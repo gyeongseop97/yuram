@@ -862,7 +862,7 @@ for(const button of document.querySelectorAll("[data-time]")){
 }
 const zoomLimit=3,zoomStep=.75;
 function adjustZoom(change){
-  if(!session)return;
+  if(!session||amusement.active)return;
   if(photoMode.camera){photoMode.zoom(change);return;}
   const zoom=Math.max(-zoomLimit,Math.min(zoomLimit,ownView.zoom+change));
   if(zoom===ownView.zoom)return;
@@ -2344,7 +2344,8 @@ const clearSceneTouch=bindSceneTouch($("game"),gameShell,{
     }
   },
   onDrag:(dx,dy,x,y)=>{
-    if(bungeoMode||amusement.active||arcade.kind==="pump"||arcade.kind==="mole")return;
+    if(amusement.active){amusement.dragLook(dx,dy);return;}
+    if(bungeoMode||arcade.kind==="pump"||arcade.kind==="mole")return;
     if(photoMode.camera){photoMode.drag(dx,dy);return;}
     if(arcade.kind==="baseball"){arcade.aimBaseball(world?.pickBaseballAim(x,y));return;}
     if(isClassic(arcade.kind)){arcade.tapClassic(world?.pickClassicTap(x,y,arcade.kind),true);return;}

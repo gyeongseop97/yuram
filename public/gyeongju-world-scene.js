@@ -140,13 +140,6 @@ export function buildGyeongjuWorld(T,root,kit){
     const [start,a]=timings[i-1],[end,b]=timings[i];
     return a+(b-a)*(seconds-start)/(end-start);
   }
-  function pose(camera,object,seat,look){
-    camera.position.copy(object.localToWorld(eye.set(...seat)));
-    object.getWorldQuaternion(facing);
-    camera.up.copy(up).applyQuaternion(facing);
-    camera.lookAt(object.localToWorld(target.set(...look)));
-    camera.up.copy(up);
-  }
   return function update(camera,active,clock,sessions,models,night,player){
     function seconds(kind,duration){
       const shared=sessions.find(ride=>ride.kind===kind);
@@ -190,22 +183,40 @@ export function buildGyeongjuWorld(T,root,kit){
       }
     }
     if(active){
+      function pose(mount,seat,look){
+        eye.set(...seat);
+        target.set(...look);
+        if(active.lookYaw||active.lookPitch){
+          // Turn in the seat's frame so the rider keeps looking the same way through banks and swings.
+          target.sub(eye);
+          const yaw=Math.atan2(target.x,target.z)-T.MathUtils.degToRad(active.lookYaw);
+          const polar=Math.atan2(Math.hypot(target.x,target.z),target.y)-T.MathUtils.degToRad(active.lookPitch);
+          target.setFromSphericalCoords(1,T.MathUtils.clamp(polar,.02,Math.PI-.02),yaw).add(eye);
+        }
+        camera.position.copy(mount.localToWorld(eye));
+        camera.up.copy(up).applyQuaternion(mount.getWorldQuaternion(facing));
+        camera.lookAt(mount.localToWorld(target));
+        camera.up.copy(up);
+      }
       const {object,x,y,z,camera:seatView}=seats[active.id][active.seat];
       if(!active.firstPerson){
         const slideTime=active.id==="beach-x"?seconds(active.id,32):0;
         if(active.id==="beach-x"&&(slideTime>10.8&&slideTime<24.6||slideTime>28.2)){
-          pose(camera,object.parent,[.15,3.12,1.85],[0,.46,0]);
-        }else if(seatView?.companion)pose(camera,object,seatView.companion.eye,seatView.companion.look);
-        else if(active.id==="wheel")pose(camera,object,[-1.95,-.03,-4.45],[0,-.24,0]);
+          pose(object.parent,[.15,3.12,1.85],[0,.46,0]);
+        }else if(seatView?.companion)pose(object,seatView.companion.eye,seatView.companion.look);
+        else if(active.id==="wheel")pose(object,[-1.95,-.03,-4.45],[0,-.24,0]);
         else if(active.id==="phaethon"){
-          const front=seats.phaethon[0].object;
-          pose(camera,front,[-.75,.95,-4.1],[.89,.74,.2]);
-        }else if(active.id==="krake")pose(camera,object,[-1.15,1.7,-3.45],[.24,.97,.08]);
-        else if(active.id==="coaster")pose(camera,train,[-2.7,2.3,-3.65],[0,1.02,.47]);
-        else pose(camera,object,[x+1.28,y+2.45,z+3.4],[x,y+1.03,z-.6]);
-      }else if(seatView)pose(camera,object,seatView.eye,seatView.look);
-      else if(active.id==="wheel")pose(camera,object,[x,.04,z],[x+.32,-.22,z-Math.sign(z)*3.4]);
-      else pose(camera,object,[x,y+1.4,z-.12],[x,y+1.03,z-4]);
+          const side=active.seat%4<2?-1:1;
+          pose(object,[side*2.45,1.05,-1.95],[-side*.34,.74,.2]);
+        }else if(active.id==="krake")pose(object,[-1.15,1.7,-3.45],[.24,.97,.08]);
+        else if(active.id==="coaster"){
+          const side=x<0?-1:1;
+          pose(train,[side*2.85,2.3,z-2.25],[x*.55,1.02,z]);
+        }
+        else pose(object,[x+1.28,y+2.45,z+3.4],[x,y+1.03,z-.6]);
+      }else if(seatView)pose(object,seatView.eye,seatView.look);
+      else if(active.id==="wheel")pose(object,[x,.04,z],[x+.32,-.22,z-Math.sign(z)*3.4]);
+      else pose(object,[x,y+1.4,z-.12],[x,y+1.03,z-4]);
     }
     landscape(clock,night,camera);
   };

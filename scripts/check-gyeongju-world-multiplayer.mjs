@@ -38,6 +38,35 @@ try{
   await initializeDatabase(client);
   await getRoomWeather(db,now,async()=>new Response(null,{status:503}));
   const a=await enter("여울"),b=await enter("마루",a.code),guest=await enter("봄",a.code),other=await enter("솔");
+  for(const {id:kind,capacity} of rideDefinitions.values()){
+    const chosen=capacity-1,adjacent=chosen-1;
+    const players=[a,b],commands=players.map(()=>({...join(),seat:chosen}));
+    const attempts=await Promise.all(players.map((p,i)=>act(p,kind,commands[i])));
+    assert.deepEqual(attempts.map(r=>r.amusementResult).sort(),["ok","seat_taken"],kind);
+    const won=attempts.findIndex(r=>r.amusementResult==="ok"),lost=1-won;
+    const taken=attempts[lost].amusementRides[0].riders;
+    assert.deepEqual(taken.map(r=>[r.id,r.seat]),[[players[won].id,chosen]],kind);
+    const neighbor={...join(),seat:adjacent};
+    const next=await act(players[lost],kind,neighbor);
+    assert.equal(next.amusementResult,"ok");
+    assert.deepEqual(next.amusementRides[0].riders.map(r=>[r.id,r.seat]),[
+      [players[won].id,chosen],[players[lost].id,adjacent]
+    ]);
+    const retry=await act(players[won],kind,commands[won]);
+    assert.deepEqual(retry.amusementRides[0].riders,next.amusementRides[0].riders);
+    await act(players[won],kind,leave(commands[won].id));
+    const denied=await act(players[lost],kind,commands[lost]);
+    assert.equal(denied.amusementResult,"seat_taken","retry replays the requested seat's original result");
+    const fresh={...join(),seat:chosen},reclaimed=await act(guest,kind,fresh);
+    assert.equal(reclaimed.amusementResult,"ok");
+    assert.equal(reclaimed.amusementRides[0].riders.find(r=>r.id===guest.id).seat,chosen);
+    await act(guest,kind,leave(fresh.id));
+    await act(players[lost],kind,leave(neighbor.id));
+    await send("room",{...a,avatar:gate(kind),view,amusement:{kind,...join(),seat:capacity}},400);
+  }
+  for(const invalid of [-1,.5,"1",null]){
+    await send("room",{...a,avatar:gate("wheel"),view,amusement:{kind:"wheel",...join(),seat:invalid}},400);
+  }
   for(const kind of rideDefinitions.keys()){
     const one=join(),two=join();
     const pair=await Promise.all([act(a,kind,one),act(b,kind,two)]);
@@ -118,4 +147,4 @@ try{
   advanceCars(session,session.starts+4000);
   assert.deepEqual(session.cars,copy.cars,"identical result at different rendering rates");
 }finally{Date.now=realTime;client.close();}
-console.log("Twelve shared rides passed: concurrent seating, late boarding, room isolation, full cabin, retry, disconnect and two-driver collision.");
+console.log("Twelve shared rides passed: exact seat selection, simultaneous claims, automatic seating, retry, late boarding, disconnect and two-driver collision.");

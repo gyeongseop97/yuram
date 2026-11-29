@@ -5,7 +5,8 @@ const onlineMs=12000;
 const validToken=value=>typeof value==="string"&&/^[a-f0-9]{32}$/.test(value);
 export function validAmusement(command){
   if(!validToken(command?.id)||!rideDefinitions.has(command.kind))return false;
-  if(command.action==="join")return true;
+  if(command.action==="join")return command.seat===undefined||
+    Number.isInteger(command.seat)&&command.seat>=0&&command.seat<rideCapacity[command.kind];
   if(!validToken(command.ticket))return false;
   return command.action==="leave"||command.action==="spin"&&command.kind==="cups"||command.action==="drive"&&command.kind==="bumper"&&
     [command.throttle,command.steer].every(value=>[-1,0,1].includes(value))&&Number.isSafeInteger(command.seq)&&command.seq>0;
@@ -64,12 +65,15 @@ function perform(state,id,actor,command,now){
     }
   }else if(!atGate(actor,kind,now))result="far";
   else if(rider||state.rides.some(entry=>entry.riders.some(person=>person.id===id)))result="already";
+  else if(command.seat!==undefined&&ride?.riders.some(person=>person.seat===command.seat))result="seat_taken";
   else if(ride?.riders.length>=rideCapacity[kind])result="full";
   else{
     if(!ride){ride=newRide(kind,now);state.rides.push(ride);}
-    const occupied=new Set(ride.riders.map(person=>person.seat));
-    let seat=0;
-    while(occupied.has(seat))seat++;
+    let seat=command.seat;
+    if(seat===undefined){
+      const occupied=new Set(ride.riders.map(person=>person.seat));
+      seat=0;while(occupied.has(seat))seat++;
+    }
     ride.riders.push({id,nickname:actor.nickname||"동행",seat,ticket:command.id});
     if(ride.cars)Object.assign(ride.cars[seat],{throttle:0,steer:0,until:0});
   }

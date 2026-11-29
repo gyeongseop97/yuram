@@ -1,9 +1,12 @@
 import {advanceCars,rideDefinitions} from "./amusement-session.js";
+import {createRideSeatPicker} from "./gyeongju-world-seats.js";
 
 import {ridePhase} from "./gyeongju-world-audio.js";
 import {localGyeongju} from "./region-coordinates.js";
 const keys=new Map([["ArrowUp","forward"],["KeyW","forward"],["ArrowDown","back"],["KeyS","back"],
   ["ArrowLeft","left"],["KeyA","left"],["ArrowRight","right"],["KeyD","right"]]);
+const lookKeys=new Map([["ArrowLeft",[-6,0]],["ArrowRight",[6,0]],["ArrowUp",[0,6]],["ArrowDown",[0,-6]],
+  ["KeyJ",[-6,0]],["KeyL",[6,0]],["KeyI",[0,6]],["KeyK",[0,-6]]]);
 const boardingPoints=[...rideDefinitions.values()];
 export function amusementRideNear({x,y}){
   return boardingPoints.find(({point})=>Math.hypot(x-point.x,y-point.y)<=5);
@@ -14,17 +17,39 @@ export function createAmusementRides(panel,{token,wake,onFinish,notify}){
   const steering=panel.querySelector("[data-steering]"),exit=panel.querySelector("[data-stop-ride]");
   const input=new Map(),queue=[];
   const view=panel.querySelector("[data-ride-view]"),phase=panel.querySelector("[data-phase]"),spin=panel.querySelector("[data-spin]");
-  let firstPerson=true,lastSpin=0;
+  let firstPerson=true,lastSpin=0,lookYaw=0,lookPitch=0;
+  function centerLook(){lookYaw=0;lookPitch=0;}
+  function turnLook(yaw,pitch){
+    lookYaw=((lookYaw+yaw+180)%360+360)%360-180;
+    lookPitch=Math.max(-78,Math.min(78,lookPitch+pitch));
+  }
   function showView(){view.textContent=firstPerson?"동행 시점으로":"탑승 시점으로";view.setAttribute("aria-pressed",String(!firstPerson));}
-  view.onclick=()=>{firstPerson=!firstPerson;showView();};
+  const lookHelp="화면을 드래그하거나 I·J·K·L 키로 둘러보세요. Home 키로 시점을 가운데로 돌려요.";
+  view.title=lookHelp;panel.setAttribute("aria-description",lookHelp);
+  view.onclick=()=>{firstPerson=!firstPerson;centerLook();showView();};
   spin.onclick=()=>{
     if(current?.kind!=="cups"||spin.disabled)return;
     lastSpin=performance.now();spin.disabled=true;
     queue.push({action:"spin",kind:"cups",ticket:seat.ticket,id:token()});wake();
   };
   let rides=[],intent=null,current=null,seat=null,seq=0,lastDrive="",lastDriveTime=0;
+  const picker=createRideSeatPicker(document.getElementById("amusement-seat-dialog"),{board:join,cancel:close});
+  function join(definition,requestedSeat){
+    if(intent||!picker.active)return;
+    picker.close();
+    const id=token();
+    intent={kind:definition.id,ticket:id};
+    const command={action:"join",kind:definition.id,id};
+    if(requestedSeat!==undefined)command.seat=requestedSeat;
+    queue.push(command);
+    title.textContent=definition.name;clock.value="탑승 중";roster.textContent="";
+    firstPerson=true;centerLook();lastSpin=-Infinity;showView();phase.textContent="승차 중";spin.hidden=true;
+    steering.hidden=true;panel.hidden=false;exit.focus({preventScroll:true});wake();
+  }
   function close(){
-    const visible=!panel.hidden;
+    const visible=!panel.hidden||picker.active;
+    picker.close();
+    firstPerson=true;centerLook();
     intent=current=seat=null;input.clear();lastDrive="";lastDriveTime=seq=0;panel.hidden=true;
     if(visible)onFinish();
   }
@@ -49,26 +74,28 @@ export function createAmusementRides(panel,{token,wake,onFinish,notify}){
       button.addEventListener(type,event=>control(event.pointerId));
   }
   window.addEventListener("keydown",event=>{
-    if(!intent||event.ctrlKey||event.altKey||event.metaKey)return;
+    if(!intent||event.ctrlKey||event.altKey||event.metaKey||event.isComposing||
+       event.target.closest?.("input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog[open]"))return;
     if(event.code==="Escape"){event.preventDefault();event.stopImmediatePropagation();stop();return;}
+    if(event.code==="Home"){event.preventDefault();event.stopImmediatePropagation();centerLook();return;}
+    const turn=lookKeys.get(event.code);
+    if(turn&&(intent.kind!=="bumper"||!keys.has(event.code))){
+      event.preventDefault();event.stopImmediatePropagation();turnLook(...turn);return;
+    }
     if(!keys.has(event.code))return;
     event.preventDefault();event.stopImmediatePropagation();control(event.code,keys.get(event.code));
   },true);
   window.addEventListener("keyup",event=>control(event.code),true);
   window.addEventListener("blur",()=>{if(input.size){input.clear();wake();}});
   return {
-    get active(){return Boolean(intent);},
+    get active(){return Boolean(intent||picker.active);},
     get driving(){return current?.kind==="bumper";},
     get pending(){return queue.length>0;},
     get rides(){return rides;},
+    dragLook(dx,dy){if(intent)turnLook(dx*.34,-dy*.26);},
     start(definition){
-      if(intent)return;
-      const id=token();
-      intent={kind:definition.id,ticket:id};
-      queue.push({action:"join",kind:definition.id,id});
-      title.textContent=definition.name;clock.value="탑승 중";roster.textContent="";
-      firstPerson=true;lastSpin=-Infinity;showView();phase.textContent="승차 중";spin.hidden=true;
-      steering.hidden=true;panel.hidden=false;exit.focus({preventScroll:true});wake();
+      if(intent||picker.active)return;
+      picker.show(definition,rides);wake();
     },
     packet(now){
       if(queue.length)return queue[0];
@@ -87,9 +114,12 @@ export function createAmusementRides(panel,{token,wake,onFinish,notify}){
         return;
       }
       rides=data.amusementRides;
+      picker.refresh(rides);
       const shared=rides.find(ride=>ride.riders.some(person=>person.id===id));
       const own=shared?.riders.find(person=>person.id===id);
       if(own&&!queue.some(cmd=>cmd.action==="leave"&&cmd.ticket===own.ticket)&&(!intent||intent.ticket===own.ticket)){
+        if(picker.active)picker.close();
+        if(!intent)showView();
         intent={kind:shared.kind,ticket:own.ticket};current=shared;seat=own;seq=Math.max(seq,own.seq??0);
         title.textContent=rideDefinitions.get(shared.kind).name;
         const unit=shared.kind==="bumper"?"호차":shared.kind==="beach-triple"?"번 레인":shared.kind==="beach-twist"?"번 튜브":"번 좌석";
@@ -98,12 +128,22 @@ export function createAmusementRides(panel,{token,wake,onFinish,notify}){
         if(roster.textContent!==label)roster.textContent=label;
         spin.hidden=shared.kind!=="cups";panel.hidden=false;steering.hidden=shared.kind!=="bumper";
       }else if(intent&&!queue.some(cmd=>cmd.action==="join"&&cmd.id===intent.ticket)){
+        const rejected=command?.action==="join"&&command.id===intent.ticket;
+        const definition=rideDefinitions.get(intent.kind);
         close();
-        if(command?.action==="join")notify(data.amusementResult==="full"?"지금은 만석이에요. 다음 운행을 기다려 주세요.":"입구에서 다시 탑승해 주세요.");
+        if(rejected&&(data.amusementResult==="seat_taken"||data.amusementResult==="full")){
+          picker.show(definition,rides,data.amusementResult==="seat_taken"?"방금 다른 사람이 그 자리에 탔어요.":"");
+        }else if(rejected)notify("입구에서 다시 탑승해 주세요.");
       }
     },
     update(now,player,enabled){
+      const count=rides.length;
       rides=rides.filter(ride=>ride.ends>now);
+      if(picker.active){
+        const {point}=picker.active;
+        if(!enabled||Math.hypot(player.x-point.x,player.y-point.y)>7)close();
+        else if(count!==rides.length)picker.refresh(rides);
+      }
       for(const ride of rides)advanceCars(ride,now);
       if(!intent)return null;
       const {point}=rideDefinitions.get(intent.kind);
@@ -115,7 +155,7 @@ export function createAmusementRides(panel,{token,wake,onFinish,notify}){
       const label=ridePhase(current.kind,(now-current.starts)/1000,seat.seat);
       if(phase.textContent!==label)phase.textContent=label;
       if(!spin.hidden)spin.disabled=now<current.starts||now-(current.cupSpins?.[seat.seat>>1]??0)<3000||performance.now()-lastSpin<3000;
-      return {id:current.kind,seat:seat.seat,firstPerson};
+      return {id:current.kind,seat:seat.seat,firstPerson,lookYaw,lookPitch};
     },
     acoustics(clock,player,heading){
       const p=localGyeongju(player);

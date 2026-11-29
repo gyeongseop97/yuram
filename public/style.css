@@ -1337,6 +1337,26 @@ dialog input,dialog code{display:block;width:100%;padding:9px;border-radius:7px;
 
 #amusement-ride-panel [data-phase] { color: #fcdb94; }
 #amusement-ride-panel [data-riders] { overflow-wrap: anywhere; }
+#amusement-seat-dialog {
+  width: min(28rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain;
+  padding: clamp(14px, 4vw, 22px);
+}
+#amusement-seat-dialog h2 { margin: 0; font-size: clamp(1.16rem, 5vw, 1.5rem); }
+#amusement-seat-dialog .close { min-width: 42px; min-height: 42px; }
+#amusement-seat-dialog p { margin: .5rem 0 1rem; }
+#amusement-seat-dialog [data-seat-grid] { display: grid; gap: 6px; }
+.ride-seat-row { display: flex; align-items: center; gap: 6px; }
+.ride-seat-row-name { flex: 0 0 3.5rem; color: var(--sage-2); font-size: .82rem; }
+.ride-seat-options { display: flex; flex: 1; gap: 5px; min-width: 0; }
+.ride-seat-options button {
+  display: grid; flex: 1; min-width: 0; min-height: 44px; gap: 1px; padding: 4px 2px;
+  line-height: 1.25; background: var(--pine-5); color: var(--ivory-2); border-color: var(--pine-8);
+}
+.ride-seat-options button:disabled { opacity: 1; background: var(--pine-1); color: var(--sage-1); border-color: var(--pine-5); }
+.ride-seat-options small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: .72rem; font-weight: 500; }
+.ride-seat-footer { display: flex; gap: .6rem; align-items: center; justify-content: space-between; margin-top: 1rem; }
+.ride-seat-footer output { color: var(--sage-3); font-size: .85rem; }
+.ride-seat-footer button { background: var(--gold-3); color: var(--pine-0); }
 @media (max-width: 680px) {
   #amusement-ride-panel:not([hidden]) { inset: 3.4rem .4rem auto auto; max-width: min(23rem, calc(100% - .8rem)); gap: .35rem; }
   #amusement-ride-panel button { min-height: 2.3rem; }

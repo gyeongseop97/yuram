@@ -617,6 +617,12 @@
     </div>
     <small class="expression-instruction"></small>
   </dialog>
+  <dialog id="amusement-seat-dialog" aria-labelledby="amusement-seat-title" aria-describedby="amusement-seat-hint">
+    <div class="dialog-top"><h2 id="amusement-seat-title">자리 선택</h2><button type="button" class="quiet close" data-cancel-seat aria-label="자리 선택 취소">×</button></div>
+    <p id="amusement-seat-hint" data-seat-hint></p>
+    <div data-seat-grid></div>
+    <div class="ride-seat-footer"><output data-seat-status aria-live="polite"></output><button type="button" data-ride-auto>빈자리 자동 선택</button></div>
+  </dialog>
   <dialog id="beach-changing" aria-labelledby="beach-changing-title">
     <div class="dialog-head"><h2 id="beach-changing-title">캘리포니아비치 탈의실</h2><button id="beach-changing-close" type="button" class="quiet">닫기</button></div>
     <div id="beach-suits" class="bag-equipped"></div>
