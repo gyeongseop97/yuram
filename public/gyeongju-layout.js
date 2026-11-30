@@ -3,7 +3,7 @@ import {southernRoads,southernBuildings,southernWalls,southernMounds,southernPar
 import {marketRooms,marketBuilding,marketRoomAt} from "./gyeongju-market.js";
 import {inAmusementPark,parkWalkable,parkRoute} from "./gyeongju-world-layout.js";
 import {gyeongjuPlantings} from "./gyeongju-planting-layout.js";
-import {centerline} from "./outdoor-sports.js";
+import {hillCenterZ} from "./outdoor-sports.js";
 import {tower,observatoryApproach,insideObservatory} from "./gyeongju-observatory.js";
 import {daereungwonPlaces,inCheonmaHall,cheonmaExhibit,cheonmaRoofHeight,cheonmaLayer,cheonmaLocal,crossesGalleryWall,michuStoneAt,twinTombName,cheonmaPoint} from "./daereungwon.js";
 import {moundSurfaceHeight} from "./gyeongju-mound-surface.js";
@@ -189,7 +189,7 @@ const pedestrianStreet=r=>r.kind!=="street"||r.name==="포석로";
 // The same surveyed districts as the buildings and roads. Unmarked ground between the
 // features is grass, including the verge around the station forecourt.
 function openGround(p){
- return p.x>=850&&p.x<=1173&&Math.abs(p.z-centerline(1120-p.x))<=53||
+ return p.x>=850&&p.x<=1173&&Math.abs(p.z-hillCenterZ)<=53||
   p.x>=-323&&p.x<=706&&p.z>=-522&&p.z<=223||
   p.x>=270&&p.x<=860&&p.z>=223&&p.z<=870||
   p.x>=-6770&&p.x<=-6398&&p.z>=4036&&p.z<=4342;

@@ -4,20 +4,36 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const rink={x:568.6,y:239,rx:23,ry:30};
 export const rinkGate={x:rink.x,y:rink.y-rink.ry};
 export const hillLength=268;
-export const gates=[32,65,102,144,189,233];
-export const gateSide=i=>i%2?1.55:-1.55;
-export const hillLane=kind=>kind==="sled"?7:-5;
-export function centerline(s){return 540+11*Math.sin(s/29)+4*Math.sin(s/12);}
-function bend(s){return 11/29*Math.cos(s/29)+4/12*Math.cos(s/12);}
-export function hillPoint(s,side=0){return gyeongjuPoint({x:1120-s,z:centerline(s)+side});}
+export const gates=[34,69,102,143,189,232],gateHalfWidth=1.45;
+export const gateSide=i=>i%2?.8:-.8;
+export const hillCenterZ=540,sledTopSpeed=25;
+const lugeTurns=[[0,-6],[9,-6],[30,-23],[46,-4],[66,-19],[81,-8],[99,-24],
+ [120,-3],[143,-22],[163,-6],[177,-19],[194,-8],[214,-24],[236,-4],[254,-13],[266,-5],[hillLength,-5]];
+export const laneHalfWidth=kind=>kind==="sled"?3.8:2.85;
+// Lateral distances use the same hill cross-sections as the terrain mesh.
+export function hillLane(kind,s){
+ if(kind==="sled")return 9;
+ const i=lugeTurns.findIndex(([end])=>end>=s);
+ if(i<1)return lugeTurns[i===0?0:lugeTurns.length-1][1];
+ const [start,a]=lugeTurns[i-1],[end,b]=lugeTurns[i];
+ const u=(s-start)/(end-start);
+ return a+(b-a)*(.5-.5*Math.cos(Math.PI*u));
+}
+function bend(s){return (hillLane("luge",s+.05)-hillLane("luge",s-.05))/.1;}
+export const crossScale=(kind,s)=>kind==="sled"?1:Math.hypot(1,bend(s));
+export function hillPoint(s,side=0){return gyeongjuPoint({x:1120-s,z:hillCenterZ+side});}
 export function hillCoords(p){
  const q=localGyeongju(p),s=1120-q.x;
- return {s,side:q.z-centerline(s)};
+ return {s,side:q.z-hillCenterZ};
 }
-const hillTop=s=>Math.max(0,(hillLength-s)*.178+2.4*(Math.sin(hillLength/31)-Math.sin(s/31)));
+const hillTop=s=>73*(1-clamp(s/hillLength,0,1))**1.85;
+export function onSledLane(p){
+ const local=hillCoords(p);
+ return local.s>=0&&local.s<=hillLength&&Math.abs(local.side-hillLane("sled",local.s))<1;
+}
 export function hillHeight(s,side){
  if(s< -52||s>hillLength||Math.abs(side)>=51)return 0;
- const shoulder=clamp((51-Math.abs(side))/33,0,1),back=clamp(1+s/52,0,1);
+ const shoulder=clamp((51-Math.abs(side))/20,0,1),back=clamp(1+s/52,0,1);
  return hillTop(Math.max(0,s))*shoulder*shoulder*(3-2*shoulder)*back*back*(3-2*back);
 }
 export function sportFloor(p){
@@ -37,7 +53,7 @@ export function iceEvent(p,time){
  return p.sport==="skate"&&age>=0&&age<duration?{kind:p.sportMove,t:age/duration}:null;
 }
 export function createSportRide(kind){
- return {kind,s:0,lateral:0,drift:0,speed:0,vx:0,vy:0,contact:false,gate:0,hits:0,elapsed:0};
+ return {kind,s:0,lateral:0,drift:0,speed:0,vx:0,vy:0,contact:false,gate:0,hits:0,elapsed:0,peakSpeed:0};
 }
 export function iceTrick(ride,p,kind,time){
  if(!ride||ride.kind!=="skate"||!["spin","hop"].includes(kind)||iceEvent(p,time))return false;
@@ -69,22 +85,36 @@ export function advanceSkater(r,p,dt,input,time){
  if(r.speed>.35)p.heading=heading(r.vx,r.vy);
 }
 export function advanceHill(r,p,dt,input){
- const sled=r.kind==="sled",width=sled?3.7:4.7,braking=Math.max(0,input.y);
  const grade=(hillTop(r.s)-hillTop(r.s+.1))/.1;
- r.speed=clamp(r.speed+(9.81*grade+.48-r.speed*(sled?.10:.065)-braking*5.8)*dt,braking?0:1,sled?8.8:11.8);
- const old=r.s;r.s=Math.min(hillLength,r.s+r.speed*dt/Math.hypot(1,bend(r.s)));
- // The cart carries momentum into each bend. Steering adjusts its cross-track velocity.
- const change=bend(r.s)-bend(old);
- r.drift=(r.drift-change*r.speed)*Math.exp(-dt*1.45)-input.x*(sled?7.5:10)*dt;
+ r.elapsed+=dt;
+ if(r.kind==="sled"){
+  // Gravity pulls down the chute, then the textured runout scrubs off speed.
+  const runoutLimit=Math.sqrt(2.5**2+2*4.7*(hillLength-r.s));
+  r.speed=Math.min(sledTopSpeed,runoutLimit,r.speed+dt*(15*grade+.55-.018*r.speed));
+  r.peakSpeed=Math.max(r.peakSpeed,r.speed);
+  r.s=Math.min(hillLength,r.s+r.speed*dt);
+  Object.assign(p,hillPoint(r.s,hillLane("sled",r.s)));p.heading=270;
+  return r.s>=hillLength;
+ }
+ const braking=clamp(input.y,0,1);
+ r.speed=clamp(r.speed+(9.81*grade+.85-.065*r.speed-braking*8)*dt,braking?0:1,11.8);
+ const oldSlope=bend(r.s);
+ r.s=Math.min(hillLength,r.s+r.speed*dt/Math.hypot(1,oldSlope));
+ const slope=bend(r.s),scale=Math.hypot(1,slope);
+ // Carry the cart outwards through each bend; the driver can countersteer or brake.
+ r.drift=(r.drift-(slope-oldSlope)*r.speed/scale)*Math.exp(-dt*1.9)-input.x*13*dt;
  r.lateral+=r.drift*dt;
- const hit=Math.abs(r.lateral)>=width;
- if(hit){r.lateral=clamp(r.lateral,-width,width);r.drift*=-.30;if(!r.contact)r.speed*=.48;else r.speed*=Math.exp(-dt*.9);}
+ const limit=(laneHalfWidth("luge")-.38)*scale,hit=Math.abs(r.lateral)>=limit;
+ if(hit){
+  r.lateral=clamp(r.lateral,-limit,limit);r.drift*=-.30;
+  r.speed*=r.contact?Math.exp(-dt*.9):.48;
+ }
  r.contact=hit;
  while(r.gate<gates.length&&r.s>=gates[r.gate]){
-  if(Math.abs(r.lateral-gateSide(r.gate))<=1.9)r.hits++;
+  if(Math.abs(r.lateral/crossScale("luge",gates[r.gate])-gateSide(r.gate))<=gateHalfWidth)r.hits++;
   r.gate++;
  }
- Object.assign(p,hillPoint(r.s,hillLane(r.kind)+r.lateral));
- p.heading=heading(-1,bend(r.s)+r.drift/Math.max(1,r.speed));r.elapsed+=dt;
+ Object.assign(p,hillPoint(r.s,hillLane("luge",r.s)+r.lateral));
+ p.heading=heading(-1,slope+scale*r.drift/Math.max(1,r.speed));
  return r.s>=hillLength;
 }

@@ -4060,7 +4060,9 @@ function motion(now,elapsed){
   if(sports.active){
     const input=movementInput(),relative=thumbId!==undefined||document.activeElement!==$("world");
     const [x,y]=mapDirection(input.x,input.y,relative);
+    const lastHeading=me.heading,followLuge=me.sport==="luge";
     const traveled=sports.step(elapsed,input,{x,y},gameTime(now));
+    if(followLuge&&traveled)ownView.pan=normalize(ownView.pan+angleDelta(lastHeading,me.heading));
     if(traveled||moving(me))dirty=true;
     return traveled;
   }

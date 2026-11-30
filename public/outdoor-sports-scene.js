@@ -1,5 +1,5 @@
 import * as T from "three";
-import {rink,hillLength,hillLane,hillPoint,hillHeight,gates,gateSide,iceEvent} from "./outdoor-sports.js";
+import {rink,hillLength,hillLane,hillPoint,hillHeight,laneHalfWidth,crossScale,sportFloor,gates,gateHalfWidth,gateSide,iceEvent} from "./outdoor-sports.js";
 
 // Static strips share one vertex-colored mesh for each venue.
 export function createSportVenue(city,origin,grade){
@@ -25,26 +25,38 @@ export function createSportVenue(city,origin,grade){
   }
  }else{
   function vertex(s,side,h=0){const p=hillPoint(s,side);return [p.x,hillHeight(s,side)+h,p.y];}
-  const widths=[-52,-41,-32,-24,-18,-10.25,-9.9,-.1,.25,2.9,3.15,10.85,11.1,18,25,33,42,52];
-  const shades=[0x90a469,0x829c61,0x70915b,0x668750,0x79945b,0xf5e7bc,0x5f686d,0xf5e7bc,0x83a05a,0xe3d487,0x9ab956,0xe3d487,0x84a360,0x759951,0x819d60,0x8ba36a,0x9baa70];
-  for(let s=-52;s<hillLength+4;s+=2){
-   for(let j=1;j<widths.length;j++)
-    quad(vertex(s,widths[j-1]),vertex(s+2,widths[j-1]),vertex(s+2,widths[j]),vertex(s,widths[j]),shades[j-1]);
-   if(s>=0&&s<hillLength)for(const side of [-10.25,.25]){
-    quad(vertex(s,side),vertex(s+2,side),vertex(s+2,side,.43),vertex(s,side,.43),Math.floor(s/6)%2?0xf4e8d4:0xd96749);
-   }
+  function crossSection(s){
+   const lane=hillLane("luge",s),edge=laneHalfWidth("luge")*crossScale("luge",s);
+   const sled=hillLane("sled",s),grass=laneHalfWidth("sled");
+   return [-52,-43,-35,-31,lane-edge-.18,lane-edge,lane+edge,lane+edge+.18,
+    sled-grass-.16,sled-grass,sled+grass,sled+grass+.16,31,39,46,52];
   }
-  for(const kind of ["luge","sled"]){
-   const lane=hillLane(kind);
-   for(const [i,s] of gates.entries())for(const offset of [-1.9,1.9]){
-    const x=lane+gateSide(i)+offset,color=i%2?0x32a3ac:0xe07540;
-    quad(vertex(s,x-.075,.03),vertex(s,x+.075,.03),vertex(s,x+.075,1.32),vertex(s,x-.075,1.32),0xf8f3df);
-    const tip=x+Math.sign(offset)*.58;
-    quad(vertex(s,x,.85),vertex(s,tip,.99),vertex(s,tip,1.3),vertex(s,x,1.3),color);
+  const shades=[0x90a469,0x829c61,0x70915b,0x79945b,0xf5e7bc,0x555e64,0xf5e7bc,0x83a05a,
+   0xe3d487,0x9ab956,0xe3d487,0x84a360,0x819d60,0x8ba36a,0x9baa70];
+  let prev=crossSection(-52);
+  for(let s=-52;s<hillLength+2;s+=2){
+   const next=crossSection(s+2),onCourse=s>=0&&s<hillLength;
+   // Mown bands and closer-spaced runout stripes give the straight chute a speed reference.
+   const grass=s>=202?(Math.floor(s/2)%2?0xb6b46c:0x9fa85c):(Math.floor(s/10)%2?0x9ebd60:0x89ae50);
+   for(let j=0;j<shades.length;j++)
+    quad(vertex(s,prev[j]),vertex(s+2,next[j]),vertex(s+2,next[j+1]),vertex(s,prev[j+1]),
+     onCourse?(j===9?grass:shades[j]):0x85a263);
+   if(onCourse)for(const edge of [4,7]){
+    quad(vertex(s,prev[edge]),vertex(s+2,next[edge]),vertex(s+2,next[edge],.43),vertex(s,prev[edge],.43),Math.floor(s/6)%2?0xf4e8d4:0xd96749);
    }
-   for(const s of [0,hillLength-2])for(let i=0;i<8;i++)for(let j=0;j<2;j++){
-    let side=lane-4+i;
-    quad(vertex(s+j*.7,side,.045),vertex(s+(j+1)*.7,side,.045),vertex(s+(j+1)*.7,side+1,.045),vertex(s+j*.7,side+1,.045),(i+j)%2?0x344047:0xfff6dc);
+   prev=next;
+  }
+  for(const [i,s] of gates.entries())for(const offset of [-gateHalfWidth,gateHalfWidth]){
+   const x=hillLane("luge",s)+(gateSide(i)+offset)*crossScale("luge",s),color=i%2?0x32a3ac:0xe07540;
+   quad(vertex(s,x-.075,.03),vertex(s,x+.075,.03),vertex(s,x+.075,1.32),vertex(s,x-.075,1.32),0xf8f3df);
+   const tip=x+Math.sign(offset)*.48;
+   quad(vertex(s,x,.85),vertex(s,tip,.99),vertex(s,tip,1.3),vertex(s,x,1.3),color);
+  }
+  for(const kind of ["luge","sled"])for(const s of [0,hillLength-2]){
+   const width=laneHalfWidth(kind),tile=width/4,lane=hillLane(kind,s);
+   for(let i=0;i<8;i++)for(let j=0;j<2;j++){
+    const side=lane-width+i*tile;
+    quad(vertex(s+j*.7,side,.045),vertex(s+(j+1)*.7,side,.045),vertex(s+(j+1)*.7,side+tile,.045),vertex(s+j*.7,side+tile,.045),(i+j)%2?0x344047:0xfff6dc);
    }
   }
  }
@@ -98,28 +110,46 @@ function equipment(model,kind){
  if(kind==="skate"){
   const blades=model.legs.map(leg=>part(leg.end,0x9abcc8,0,-.068,.05,.018,.055,.27));
   group.userData.blades=blades;
+ }else if(kind==="sled"){
+  const shell=0x00ada5;
+  part(group,shell,0,.12,.06,.62,.09,1.00);
+  const nose=part(group,shell,0,.19,.56,.60,.11,.27);nose.rotation.x=-.45;
+  part(group,0x286565,0,.18,-.08,.42,.05,.55);
+  for(const side of [-1,1]){
+   part(group,shell,side*.29,.21,0,.058,.16,.84);
+   part(group,0x184b51,side*.29,.305,-.06,.067,.045,.24);
+   part(group,0x256467,side*.19,.064,.06,.050,.038,.91);
+  }
  }else{
-  const sled=kind==="sled",color=sled?0x00ada5:0xf17648;
+  const color=0xf17648;
   part(group,color,0,.135,.04,.60,.15,1.05);
   part(group,0x394757,0,.22,-.12,.43,.11,.43);
   part(group,color,0,.36,-.36,.54,.30,.1);
   for(const side of [-1,1]){
    part(group,color,side*.28,.23,.08,.065,.15,1);
-   if(!sled)for(const z of [-.32,.37])part(group,0x293944,side*.32,.12,z,.12,.095,.12,true);
+   for(const z of [-.32,.37])part(group,0x293944,side*.32,.12,z,.12,.095,.12,true);
   }
-  if(!sled)part(group,0x293944,0,.43,.39,.38,.06,.07);
+  part(group,0x293944,0,.43,.39,.38,.06,.07);
  }
  model.group.add(group);return group;
 }
 export function poseSport(model,p,clock,floor){
  const kind=p.sport;
  if(kind!==model.sportKind){
+  if(model.sportKind==="sled"||model.sportKind==="luge")model.body.rotation.x=0;
   model.body.rotation.y=0;
   if(model.sportGear){for(const b of model.sportGear.userData.blades??[])b.removeFromParent();model.sportGear.removeFromParent();}
   model.sportKind=kind;model.sportGear=kind?equipment(model,kind):null;
  }
  if(!kind)return;
- if(kind!=="skate"){model.sportGear.position.y=floor-model.group.position.y;return;}
+ if(kind!=="skate"){
+  const yaw=(p.heading??270)*Math.PI/180;
+  const ahead={x:p.x+.65*Math.sin(yaw),y:p.y-.65*Math.cos(yaw)};
+  const pitch=Math.atan2(sportFloor(p)-sportFloor(ahead),.65);
+  model.sportGear.position.y=floor-model.group.position.y;
+  model.sportGear.rotation.x=pitch;model.body.rotation.x=pitch;
+  return;
+ }
  model.body.rotation.y=0;
  const event=iceEvent(p,clock),speed=Math.min(1,Math.hypot(p.vx??0,p.vy??0)/7);
  const sway=Math.sin(clock*.0045)*speed;

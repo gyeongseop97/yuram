@@ -1,6 +1,6 @@
 import * as T from "three";
 import {createSportVenue,createIceMarks,poseSport} from "./outdoor-sports-scene.js";
-import {onRink,rink,sportFloor,hillFinish} from "./outdoor-sports.js";
+import {onRink,rink,sportFloor,hillFinish,sledTopSpeed} from "./outdoor-sports.js";
 import { buildJeongdong, hallRooms } from "./streets.js";
 import { addWater } from "./water.js";
 import { addObstacle, solidAt, platformAt, loftHeight, bridge, gate, middle, hall, stoneHall, courtAngle, fountain,ticketGuide } from "./layout.js";
@@ -99,6 +99,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   if(renderer.debug)renderer.debug.checkShaderErrors=new URLSearchParams(location.search).has("debugShaders");
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.07;
+  const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   const handheld=matchMedia("(pointer:coarse)").matches;
   // Frame-rate governor: the render scale and shadows step down on a slow device and recover later.
   const profiles={high:{min:1.5,max:2.25},medium:{min:1,max:1.5},low:{min:.72,max:1}};
@@ -1578,7 +1579,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     const tightStreamView=!firstPerson&&approachRoof!=null&&anchorPoint.y<anchorGrade+approachRoof-.05;
     const eyeFov=camera.aspect<.78?88:79;
-    const zoomFov=state.amusementRide?.firstPerson?eyeFov+8*state.amusementRide.speed:firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7;
+    const sledRush=anchor.sport==="sled"&&!reducedMotion.matches&&!state.photoCamera?7*Math.min(1,Math.hypot(anchor.vx??0,anchor.vy??0)/sledTopSpeed)**2:0;
+    const zoomFov=sledRush+(state.amusementRide?.firstPerson?eyeFov+8*state.amusementRide.speed:firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
     const nearPlane=bodyView ? .055 : .15;
     if(camera.near!==nearPlane||Math.abs(zoomFov-camera.fov)>.01){
       camera.near=nearPlane;

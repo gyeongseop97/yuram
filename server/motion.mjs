@@ -1,3 +1,4 @@
+import {onSledLane,sledTopSpeed} from "../public/outdoor-sports.js";
 import {inGameWorld} from "../public/world-extent.js";
 import {cleanArcadeActivity} from "./room-arcade.mjs";
 import {ensureSocialTables} from "../database/social-schema.mjs";
@@ -11,8 +12,9 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
   await ensureSocialTables(db);
   if(frame!=null){
     const {seq,heading,vx,vy,running,blocked,at}=frame;
+    const limit=onSledLane(motion)?sledTopSpeed:16;
     if(!Number.isSafeInteger(seq)||seq<=0||!within(at,now-5000,now+2000)||!within(heading,0,360)||
-       !within(vx,-16,16)||!within(vy,-16,16)||typeof running!=="boolean"||typeof blocked!=="boolean")return null;
+       !within(vx,-limit,limit)||!within(vy,-limit,limit)||typeof running!=="boolean"||typeof blocked!=="boolean")return null;
     const arcade=frame.arcade&&cleanArcadeActivity({x,y,arcade:frame.arcade});
     if(frame.arcade&&!arcade)return null;
     const packet=JSON.stringify({x,y,heading,vx,vy,running,blocked,at:Math.min(at,now),arcade:arcade||null});

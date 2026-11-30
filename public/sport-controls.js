@@ -1,4 +1,4 @@
-import {createSportRide,canRent,hillStart,hillFinish,hillPoint,hillLane,gates,rinkGate,advanceHill,advanceSkater,iceTrick,iceEvent,hillLength} from "./outdoor-sports.js";
+import {createSportRide,canRent,hillStart,hillFinish,hillPoint,hillLane,gates,rinkGate,advanceHill,advanceSkater,iceTrick,iceEvent,hillLength,sledTopSpeed} from "./outdoor-sports.js";
 import {gyeongjuPoint} from "./region-coordinates.js";
 
 const bridge=gyeongjuPoint({x:553.3,z:800.2});
@@ -15,10 +15,10 @@ export function createSportControls({me,city,canStart,now,movePlayer,reset,sync,
  }
  function start(kind){
   if(ride||!canStart()||!canRent(kind,me))return;
-  if(kind!=="skate")movePlayer({...hillPoint(0,hillLane(kind)),heading:270},names[kind]);
+  if(kind!=="skate")movePlayer({...hillPoint(0,hillLane(kind,0)),heading:270},names[kind]);
   else if(gap(me,rinkGate)<3){movePlayer({x:rinkGate.x,y:rinkGate.y+2,heading:180},"서울광장 아이스링크");}
   reset();ride=createSportRide(kind);me.sport=kind;me.sportMove=null;me.sportAt=0;
-  toast(kind==="skate"?"방향을 놓아도 미끄러져요. 점프와 회전을 해보세요.":"좌우로 조향하고 뒤로 당겨 제동하세요. 깃발 사이를 통과하세요.");
+  toast(kind==="skate"?"방향을 놓아도 미끄러져요. 점프와 회전을 해보세요.":kind==="sled"?"직선 급경사로 출발해요. 마지막 감속 구간까지 그대로 활주하세요.":"좌우로 조향하고 커브 전에 뒤로 당겨 제동하세요. 깃발 사이를 통과하세요.");
   sync();focus();
  }
  function trick(kind){
@@ -47,7 +47,7 @@ export function createSportControls({me,city,canStart,now,movePlayer,reset,sync,
   if(ride){
    const event=iceEvent(me,now());
    const hint=ride.kind==="skate"?(event?.kind==="fall"?"넘어짐 · 일어나는 중":event?.kind==="spin"?"스핀":event?.kind==="hop"?"점프":"자유 활주"):
-    Math.floor(ride.s/hillLength*100)+"% · 기문 "+ride.hits+"/"+gates.length+" · "+timeText(ride.elapsed);
+    Math.floor(ride.s/hillLength*100)+"% · "+(ride.kind==="sled"?"최고 "+Math.round(ride.peakSpeed*3.6)+" km/h":"기문 "+ride.hits+"/"+gates.length+" · "+timeText(ride.elapsed));
    const label=names[ride.kind]+" · "+Math.round(ride.speed*3.6)+" km/h · "+hint;
    if(status.textContent!==label)status.textContent=label;
   }
@@ -62,14 +62,18 @@ export function createSportControls({me,city,canStart,now,movePlayer,reset,sync,
    if(kind==="skate")advanceSkater(ride,me,slice,viewDirection,time);
    else done=advanceHill(ride,me,slice,input);
   }
-  if(done){
-   const misses=gates.length-ride.hits,score=ride.elapsed+misses*2,key="yuram-hill-best-"+kind;
+  if(done&&kind==="sled"){
+   toast("잔디썰매 완주! 최고 "+Math.round(ride.peakSpeed*3.6)+" km/h · "+timeText(ride.elapsed));
+  }else if(done){
+   const misses=gates.length-ride.hits,score=ride.elapsed+misses*2,key="yuram-hill-best-luge-v2";
    let best=score;
    try{const saved=Number(localStorage.getItem(key));if(saved>0)best=Math.min(saved,score);localStorage.setItem(key,String(best));}catch{}
    toast(names[kind]+" 완주! "+timeText(ride.elapsed)+" + 기문 벌점 "+timeText(misses*2)+" · 최종 "+timeText(score)+" · 개인 최고 "+timeText(best));
-   stop();sync();
-  }else{
-   me.vx=Math.max(-12,Math.min(12,(me.x-oldX)/Math.max(.001,dt)));me.vy=Math.max(-12,Math.min(12,(me.y-oldY)/Math.max(.001,dt)));
+  }
+  if(done){stop();sync();}
+  else{
+   const limit=kind==="sled"?sledTopSpeed:12;
+   me.vx=Math.max(-limit,Math.min(limit,(me.x-oldX)/Math.max(.001,dt)));me.vy=Math.max(-limit,Math.min(limit,(me.y-oldY)/Math.max(.001,dt)));
    if(oldEvent!==me.sportAt)sync();
   }
   return me.x!==oldX||me.y!==oldY;
