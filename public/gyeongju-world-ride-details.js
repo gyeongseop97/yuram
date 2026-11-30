@@ -221,8 +221,8 @@ function bumperPavilion(T,work,{arena,cars}){
   work.batch(arena);
 }
 
-function draken(T,work,{coaster,track,train}){
-  const k=work.tools(coaster),v=work.tools(train),trackSteel=0x946e44,rail=0x657172;
+function draken(T,work,{coaster,track,trainRows}){
+  const k=work.tools(coaster),trackSteel=0x946e44,rail=0x657172;
   function frame(t){
     const p=track.getPoint(t),tangent=track.getTangent(t),len=Math.hypot(tangent.x,tangent.z)||1;
     return (side,y)=>[p.x+side*tangent.z/len,p.y+y,p.z-side*tangent.x/len];
@@ -292,7 +292,7 @@ function draken(T,work,{coaster,track,train}){
   s.beam([2.25,.98,4.83],[2.25,-1.69,8.91],.07,brass);
   standSign(T,station,"드라켄","DRAKEN VALLEY",3.77,0,4.14,5.05,"#514644","#f4ca81",.87);
   for(let row=0;row<3;row++){
-    const z=row*1.02;
+    const z=0,v=work.tools(trainRows[row]);
     for(const side of [-1,1]){
       v.box(side*1.65,.13,z,.13,.34,.91,red);v.box(side*1.70,.15,z,.045,.051,.81,gilt);
       v.disc(side*.72,-.37,z,.22,.16,.22,leather,0,0,Math.PI/2);
@@ -312,9 +312,10 @@ function draken(T,work,{coaster,track,train}){
       v.beam([x-.195,.43,z-.21],[x+.195,.43,z-.21],.044,gilt);
     }
   }
+  const v=work.tools(trainRows[0]);
   v.box(0,.07,-.52,3.32,.32,.19,red);v.box(0,.13,-.624,2.58,.08,.029,gilt);
   for(const side of [-1,1])v.bulb(side*1.37,.12,-.628,.096,.058,.032,0xffd890);
-  work.batch(train);work.batch(station);work.batch(coaster);
+  trainRows.forEach(work.batch);work.batch(station);work.batch(coaster);
 }
 
 export function addRideDetails(T,kit,objects){

@@ -7,6 +7,8 @@ import {getRoomWeather} from "../server/room-weather.mjs";
 import {api} from "../room.mjs";
 import {advanceCars,newRide,rideDefinitions} from "../public/amusement-session.js";
 
+import {wheelDock,wheelAngle,wheelLap} from "../public/park-wheel.js";
+import {drakenPosition,rideForces} from "../public/ride-motion.js";
 import {parkServices,parkWalkable,parkRoute,parkEntrance,parkDestinations,parkCounters,parkWashbasin} from "../public/gyeongju-world-layout.js";
 import {cityBenches} from "../public/gyeongju-market.js";
 import {gyeongjuPoint,localGyeongju} from "../public/region-coordinates.js";
@@ -32,14 +34,18 @@ const join=()=>({action:"join",id:token()});
 const leave=ticket=>({action:"leave",id:token(),ticket});
 const look=p=>send("room",{...p,amusementWatch:true});
 const realTime=Date.now;
-let now=realTime();
+let now=Math.floor(realTime()/18000)*18000+6500;
 Date.now=()=>now;
 try{
   await initializeDatabase(client);
   await getRoomWeather(db,now,async()=>new Response(null,{status:503}));
   const a=await enter("여울"),b=await enter("마루",a.code),guest=await enter("봄",a.code),other=await enter("솔");
+  for(let t=0;t<140;t+=.025)assert(drakenPosition(t+.025)>=drakenPosition(t)-1e-12);
+  assert.equal(drakenPosition(75),drakenPosition(79));assert(rideForces("coaster",81).speed>.65);
+  assert.equal(rideForces("coaster",77).speed,0);
   for(const {id:kind,capacity} of rideDefinitions.values()){
-    const chosen=capacity-1,adjacent=chosen-1;
+    now=(Math.floor(now/18000)+1)*18000+6500;
+    const dock=wheelDock(now),chosen=kind==="wheel"?dock.cabin*2+1:capacity-1,adjacent=chosen-1;
     const players=[a,b],commands=players.map(()=>({...join(),seat:chosen}));
     const attempts=await Promise.all(players.map((p,i)=>act(p,kind,commands[i])));
     assert.deepEqual(attempts.map(r=>r.amusementResult).sort(),["ok","seat_taken"],kind);
@@ -68,29 +74,35 @@ try{
     await send("room",{...a,avatar:gate("wheel"),view,amusement:{kind:"wheel",...join(),seat:invalid}},400);
   }
   for(const kind of rideDefinitions.keys()){
+    now=(Math.floor(now/18000)+12)*18000+6500;
+    const dock=wheelDock(now),chosen=dock.cabin*2+1;
+    await send("room",{...guest,avatar:gate(kind),view});
     const one=join(),two=join();
     const pair=await Promise.all([act(a,kind,one),act(b,kind,two)]);
     assert(pair.every(reply=>reply.amusementResult==="ok"));
     const [ride]=(await look(guest)).amusementRides;
     assert.equal(pair[0].amusementRides[0].starts,pair[1].amusementRides[0].starts);
-    assert.deepEqual(ride.riders.map(r=>r.seat).sort(),[0,1]);
+    assert.deepEqual(ride.riders.map(r=>r.seat).sort((a,b)=>a-b),kind==="wheel"?[chosen-1,chosen]:[0,1]);
     assert.deepEqual((await act(a,kind,one)).amusementRides[0].riders,ride.riders);
     assert.deepEqual((await send("room",{...other,avatar:gate(kind),view,amusementWatch:true})).amusementRides,[]);
-    const shortRide=rideDefinitions.get(kind).capacity===2;
-    const late=join();now+=4600;
-    if(shortRide){
-      assert.equal((await act(guest,kind,join())).amusementResult,"full");
-      await act(b,kind,leave(two.id));
-    }
-    const later=await act(guest,kind,late);
-    assert.equal(later.amusementResult,"ok");assert.equal(later.amusementRides[0].starts,ride.starts);
+    const hands={id:token(),ticket:one.id,action:"hands",raised:true};
+    assert.equal((await act(a,kind,hands)).amusementRides[0].riders.find(r=>r.id===a.id).raised,true);
     if(kind==="wheel"){
-      const fourth=await enter("노을",a.code),fifth=await enter("하루",a.code);
-      assert.equal((await act(fourth,kind,join())).amusementResult,"ok");
-      assert.equal((await act(fifth,kind,join())).amusementResult,"full");
-      await send("room",{...fourth,leave:true});
-      assert.equal((await look(guest)).amusementRides[0].riders.length,3);
+      assert.equal((await act(guest,kind,join())).amusementResult,"full");
+      now+=2500;assert(!wheelDock(now).open);
+      assert.equal((await act(a,kind,leave(one.id))).amusementResult,"moving");
+      now+=3500;
+      assert.equal((await act(guest,kind,{...join(),pass:dock.pass})).amusementResult,"moving");
+      const nextCar=join();assert.equal((await act(guest,kind,nextCar)).amusementResult,"ok");
+      assert.equal((await act(guest,kind,leave(nextCar.id))).amusementResult,"ok");
+      for(let step=0;step<15;step++){now+=6000;await act(a,kind,{...hands,id:token()});await act(b,kind,{...hands,ticket:two.id,id:token()});}
+      assert(wheelDock(now).open);assert.equal(wheelDock(now).cabin,dock.cabin);
+      assert.equal(wheelAngle(now),wheelAngle(now-wheelLap));
+      assert.equal((await act(a,kind,leave(one.id))).amusementResult,"ok");
+      assert.equal((await act(b,kind,leave(two.id))).amusementResult,"ok");continue;
     }
+    assert.equal(ride.starts,now+10000);now+=10000;
+    assert.equal((await act(guest,kind,join())).amusementResult,"moving");
     if(kind==="cups"){
       const spin={action:"spin",ticket:one.id,id:token()};
       assert.equal((await act(b,kind,spin)).amusementResult,"unavailable");
@@ -111,16 +123,10 @@ try{
       assert.equal(seen[carA].steer,0);
       for(const i of [carA,carB])assert(Math.hypot(seen[i].vx,seen[i].vz)>1);
     }
-    const exit=leave(one.id);
-    await act(a,kind,exit);
-    assert.equal((await act(a,kind,one)).amusementRides[0].riders.length,shortRide?1:2);
-    const rejoin=join();await act(a,kind,rejoin);
-    await act(a,kind,exit);
-    assert((await look(guest)).amusementRides[0].riders.some(r=>r.ticket===rejoin.id));
-    now+=13000;
-    assert.deepEqual((await send("room",{...guest,avatar:gate(kind),view,amusementWatch:true})).amusementRides[0].riders.map(r=>r.id),[guest.id]);
-    await act(guest,kind,leave(late.id));
-    assert.deepEqual((await look(guest)).amusementRides,[]);
+    const exit=leave(one.id);await act(a,kind,exit);
+    assert.equal((await act(a,kind,join())).amusementResult,"moving");
+    await act(b,kind,leave(two.id));
+    assert(!(await look(guest)).amusementRides.some(r=>r.kind===kind));
   }
   assert.equal((await act(a,"wheel",join(),gate("coaster"))).amusementResult,"far");
   const locker=gyeongjuPoint(parkServices.find(s=>s.type==="locker").gate),held={kind:"churros",remaining:2,started:0};
@@ -135,6 +141,19 @@ try{
   assert(!("parkLocker" in self(watch)));
   const returned=await store({...locker,bagClaim:deposit.id},{...deposit,action:"withdraw",id:token(),index:0});
   assert(returned.bagResult.ok);assert.deepEqual(self(returned).item,held);assert.deepEqual(self(returned).parkLocker,[]);
+  // A visitor party can be the first to board without a human starting the ride.
+  const tourist=await enter("산책객");
+  let npcRide;
+  for(let n=0;n<12&&!npcRide;n++){
+    now=(Math.floor(now/18000)+1)*18000+1200;
+    const snapshot=await send("room",{...tourist,avatar:gate("coaster"),view,amusementWatch:true});
+    npcRide=snapshot.amusementRides.find(r=>r.kind!=="wheel"&&r.riders.some(p=>p.npc));
+  }
+  assert(npcRide);assert.equal(npcRide.starts-now,10000);
+  assert.equal(new Set(npcRide.riders.map(r=>r.seat)).size,npcRide.riders.length);
+  now=npcRide.starts;assert.equal((await act(tourist,npcRide.kind,join())).amusementResult,"moving");
+  now=npcRide.ends+6000;
+  assert(!(await send("room",{...tourist,avatar:gate("coaster"),view,amusementWatch:true})).amusementRides.some(r=>r.starts===npcRide.starts));
   const session=newRide("bumper",now);
   session.riders=[{seat:0},{seat:1}];
   Object.assign(session.cars[0],{x:-.88,z:0,vx:4});
@@ -147,4 +166,4 @@ try{
   advanceCars(session,session.starts+4000);
   assert.deepEqual(session.cars,copy.cars,"identical result at different rendering rates");
 }finally{Date.now=realTime;client.close();}
-console.log("Twelve shared rides passed: exact seat selection, simultaneous claims, automatic seating, retry, late boarding, disconnect and two-driver collision.");
+console.log("Twelve shared rides passed: exact seat selection, simultaneous claims, automatic seating, retry, dispatch lock, wheel loading windows, hands up and two-driver collision.");

@@ -1372,7 +1372,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(nearSport&&city==="seoul"){iceMarks??=createIceMarks(outdoors,origin,outsideGroundOffset);iceMarks(roster,clock);}
     else iceMarks?.([],clock);
     const passengers=seaside?.passengers(clock,anchor,roster,residentRoom,quality.sparse?2:4)??[];
-    const guests=historicCity?.visitors(clock,anchor,quality.sparse?5:10)??[];
+    const guests=historicCity?.visitors(clock,anchor,quality.sparse?5:10,state.amusementSessions)??[];
     const locals=passengers.concat(guests,residents.visible(clock,anchor,insideId,roster,(quality.sparse?7:14)-passengers.length-guests.length,interiorAt,coast?.residentActivity));
     const visibleWalkers=roster.concat(locals),present=new Set(visibleWalkers.map(player=>player.id));
     if(!indoors&&Math.abs(anchor.x-20)<95&&Math.abs(anchor.y-1424)<95)updateEscalators?.(clock*.001);
@@ -1434,6 +1434,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const raft=historicCity&&(isRaftBus(anchor.bus?.index)||watchesRaft(state.photoCamera??anchor))?clientRaftAt(clock):null;
     const pilot=raft?.helm&&roster.find(player=>player.id===raft.helm&&isRaftBus(player.bus?.index));
     const rowing=pilot&&helmStroke(raft,pilot.bus.seat,clock);
+    const raisedRiders=new Set((state.amusementSessions??[]).flatMap(ride=>ride.riders.filter(p=>p.raised).map(p=>p.id)));
     const parkRiders=new Map((state.amusementSessions??[]).flatMap(ride=>ride.riders.map(person=>[person.id,ride.kind==="carousel"&&person.seat<10?"horse":
       ride.kind==="beach-triple"?"bodySlide":ride.kind.startsWith("beach-")?"tube":"seat"])));
     visibleWalkers.forEach((player,index)=>{
@@ -1463,7 +1464,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         }
         model.lastResidentFrame=now;
       }
-      walkerModels.update(model,diningPose(player),{now,clock,delta:animationDelta,seat:tableSeat,floor,jump:renderedJumpLift(player,clock,floor),emojiTexture,chatTexture,
+      walkerModels.update(model,onRide?{...player,rideHands:player===me?state.amusementRide?.raised:raisedRiders.has(player.id)}:diningPose(player),{now,clock,delta:animationDelta,seat:tableSeat,floor,jump:renderedJumpLift(player,clock,floor),emojiTexture,chatTexture,
         turnEase:player===me?1-Math.exp(-delta*22):1,steeringGrips:player===pilot?rowing?.hands:null});
       if(player.sport||model.sportKind)poseSport(model,player,clock,floor);
       seaside?.pose(player,model);
@@ -1572,7 +1573,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       pivot.y=Math.min(pivot.y,anchorGrade+anchorRoof-.20);
     }
     const tightStreamView=!firstPerson&&approachRoof!=null&&anchorPoint.y<anchorGrade+approachRoof-.05;
-    const zoomFov=atCoastHelm?(firstPerson?78:67)-view.zoom*2:baseFov-view.zoom*(firstPerson?6:1.7);
+    const zoomFov=state.amusementRide?.firstPerson?68+10*state.amusementRide.speed:atCoastHelm?(firstPerson?78:67)-view.zoom*2:baseFov-view.zoom*(firstPerson?6:1.7);
     if(Math.abs(zoomFov-camera.fov)>.01){
       camera.fov+=(zoomFov-camera.fov)*(1-Math.exp(-delta*12));
       camera.updateProjectionMatrix();
@@ -1809,12 +1810,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     updateSunShadow(indoors,anchor,peers,clock,now);
     renderer.render(scene,camera);
-    if(firstPerson&&!state.bungeoMode&&!bodyView){
+    if(firstPerson&&!state.bungeoMode&&!bodyView||state.amusementRide?.firstPerson&&state.amusementRide.raised){
       firstPersonView??=makeFirstPersonView(T,createItemProp);
       const mole=state.arcade?.kind==="mole"?state.arcade:null;
       const hole=mole&&MOLE_HOLES[mole.swingHole],table=ARCADE_GAMES.mole.machine;
       const swing=mole&&{swingAt:mole.swingAt,point:hole?new T.Vector3(wx(table.x+hole.z),MOLE_BOARD.top+.12,wz(table.y-hole.x)):null};
-      firstPersonView.render(renderer,camera,diningPose(me),{now,clock,delta,seat,clink:me.clink,night,mole:swing,stroke:models.get(me.id)?.swimStroke});
+      firstPersonView.render(renderer,camera,state.amusementRide?.raised?{...me,rideHands:true,item:null,secondItem:null}:diningPose(me),{now,clock,delta,seat,clink:me.clink,night,mole:swing,stroke:models.get(me.id)?.swimStroke});
     }
     return true;
   }

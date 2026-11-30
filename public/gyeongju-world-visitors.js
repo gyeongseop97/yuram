@@ -1,3 +1,4 @@
+import {rideDefinitions} from "./amusement-session.js";
 import {inCaliforniaBeach} from "./california-beach-layout.js";
 import {parkWalkways,inAmusementPark,parkWalkable} from "./gyeongju-world-layout.js";
 import {gyeongjuPoint,localGyeongju} from "./region-coordinates.js";
@@ -13,7 +14,7 @@ const lanes=parkWalkways.flatMap((path,route)=>path.slice(1).flatMap((b,i)=>{
   }
   return [{a,dx:dx/length,dz:dz/length,length,seed:route*41+i*17}];
 }));
-export function parkVisitors(clock,anchor,limit){
+export function parkVisitors(clock,anchor,limit,sessions=[]){
   const p=localGyeongju(anchor);
   if(!inAmusementPark(p)||inCaliforniaBeach(p))return [];
   const groups=[];
@@ -32,5 +33,15 @@ export function parkVisitors(clock,anchor,limit){
         ...(id%5===1?{item:{kind:"churros",remaining:2,started:0}}:{})}});
     }
   }
-  return groups.sort((a,b)=>a.d-b.d).slice(0,limit).map(p=>p.actor);
+  const riders=[];
+  for(const session of sessions){
+    const gate=rideDefinitions.get(session.kind)?.point;
+    if(!gate||Math.hypot(gate.x-anchor.x,gate.y-anchor.y)>160)continue;
+    for(const r of session.riders){
+      if(!r.npc)continue;
+      riders.push({...gate,id:r.id,nickname:r.nickname,heading:0,stepping:false,coat:coats[r.seat%coats.length],
+        character:r.seat%2?"woman":"man",look:{hair:r.seat%2?"bob":"part",outfit:"tee"}});
+    }
+  }
+  return riders.concat(groups.sort((a,b)=>a.d-b.d).slice(0,limit).map(p=>p.actor));
 }

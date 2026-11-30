@@ -1,14 +1,17 @@
 import {advanceCars,newRide,rideCapacity,rideDefinitions} from "../public/amusement-session.js";
 
+import {wheelDock,wheelLap,wheelExitAt} from "../public/park-wheel.js";
+
 const ready=new WeakMap();
 const onlineMs=12000;
 const validToken=value=>typeof value==="string"&&/^[a-f0-9]{32}$/.test(value);
 export function validAmusement(command){
   if(!validToken(command?.id)||!rideDefinitions.has(command.kind))return false;
+  if(command.action==="join"&&command.kind==="wheel"&&command.pass!==undefined&&!Number.isSafeInteger(command.pass))return false;
   if(command.action==="join")return command.seat===undefined||
     Number.isInteger(command.seat)&&command.seat>=0&&command.seat<rideCapacity[command.kind];
   if(!validToken(command.ticket))return false;
-  return command.action==="leave"||command.action==="spin"&&command.kind==="cups"||command.action==="drive"&&command.kind==="bumper"&&
+  return command.action==="hands"&&typeof command.raised==="boolean"||command.action==="leave"||command.action==="spin"&&command.kind==="cups"||command.action==="drive"&&command.kind==="bumper"&&
     [command.throttle,command.steer].every(value=>[-1,0,1].includes(value))&&Number.isSafeInteger(command.seq)&&command.seq>0;
 }
 export function ensureAmusement(db){
@@ -32,12 +35,33 @@ function settle(state,actors,now){
     if(ride.ends<=now){changed=true;return false;}
     advanceCars(ride,now);
     ride.riders=ride.riders.filter(rider=>{
-      if(atGate(actors.get(rider.id),ride.kind,now))return true;
+      if(rider.npc?(!rider.leaves||now<rider.leaves):atGate(actors.get(rider.id),ride.kind,now))return true;
       changed=true;return false;
     });
     return ride.riders.length>0;
   });
   return changed;
+}
+// Admit a small party on a staggered timetable while somebody visits this part of the park.
+function admitVisitors(state,actors,now){
+  const slot=Math.floor(now/18000);
+  if(state.visitorSlot===slot||now%18000>=5500)return false;
+  const nearby=[...actors.values()].filter(a=>a.updated>=now-onlineMs).map(a=>JSON.parse(a.avatar));
+  const options=[...rideDefinitions.values()].filter(r=>!r.id.startsWith("beach-")&&
+    nearby.some(p=>Math.hypot(p.x-r.point.x,p.y-r.point.y)<135));
+  if(!options.length)return false;
+  state.visitorSlot=slot;
+  const def=options[slot%options.length],dock=wheelDock(now);
+  let ride=state.rides.find(r=>r.kind===def.id);
+  if(def.id==="wheel"?!dock.open:ride&&now>=ride.starts)return true;
+  const seats=def.id==="wheel"?[dock.cabin*2+1]:[def.capacity-1,def.capacity-2];
+  for(const [index,seat] of seats.entries()){
+    if(ride?.riders.some(p=>p.seat===seat))continue;
+    if(!ride){ride=newRide(def.id,now);state.rides.push(ride);}
+    ride.riders.push({id:"park-rider-"+slot+"-"+index,npc:true,nickname:["나리","윤호","하늘","도윤"][(slot+index)%4],
+      seat,raised:def.id==="coaster"||def.id==="viking",...(def.id==="wheel"?{leaves:wheelExitAt(seat,now+wheelLap/2)}:{})});
+  }
+  return true;
 }
 function perform(state,id,actor,command,now){
   const {action,kind,ticket}=command;
@@ -55,24 +79,31 @@ function perform(state,id,actor,command,now){
   const receipt=state.receipts.find(receipt=>receipt.id===command.id&&receipt.player===id);
   if(receipt)return receipt.result;
   let result="ok";
-  if(action==="spin"){
+  if(action==="hands"){
+    if(!rider||rider.ticket!==ticket)result="ended";else rider.raised=command.raised;
+  }else if(action==="spin"){
     if(!rider||rider.ticket!==ticket||now<ride.starts)result="unavailable";
     else if(now-(ride.cupSpins[rider.seat>>1]??0)>=3000)ride.cupSpins[rider.seat>>1]=now;
   }else if(action==="leave"){
-    if(rider?.ticket===ticket){
+    if(rider?.ticket===ticket&&kind==="wheel"&&wheelExitAt(rider.seat,now)>now)result="moving";
+    else if(rider?.ticket===ticket){
       ride.riders=ride.riders.filter(person=>person!==rider);
       if(!ride.riders.length)state.rides=state.rides.filter(entry=>entry!==ride);
     }
   }else if(!atGate(actor,kind,now))result="far";
   else if(rider||state.rides.some(entry=>entry.riders.some(person=>person.id===id)))result="already";
+  else if(kind==="wheel"&&(!wheelDock(now).open||command.pass!==undefined&&command.pass!==wheelDock(now).pass||
+    command.seat!==undefined&&(command.seat>>1)!==wheelDock(now).cabin))result="moving";
+  else if(kind!=="wheel"&&ride&&now>=ride.starts)result="moving";
   else if(command.seat!==undefined&&ride?.riders.some(person=>person.seat===command.seat))result="seat_taken";
+  else if(kind==="wheel"&&ride?.riders.filter(p=>(p.seat>>1)===wheelDock(now).cabin).length===2)result="full";
   else if(ride?.riders.length>=rideCapacity[kind])result="full";
   else{
     if(!ride){ride=newRide(kind,now);state.rides.push(ride);}
     let seat=command.seat;
     if(seat===undefined){
       const occupied=new Set(ride.riders.map(person=>person.seat));
-      seat=0;while(occupied.has(seat))seat++;
+      seat=kind==="wheel"?wheelDock(now).cabin*2:0;while(occupied.has(seat))seat++;
     }
     ride.riders.push({id,nickname:actor.nickname||"동행",seat,ticket:command.id});
     if(ride.cars)Object.assign(ride.cars[seat],{throttle:0,steer:0,until:0});
@@ -87,8 +118,9 @@ export async function roomAmusement(db,{room,id,key,command,row,rows}){
     const actors=new Map(rows.map(actor=>[actor.id,actor]));
     const changed=settle(state,actors,now);
     const result=command?perform(state,id,actors.get(id),command,now):undefined;
+    const visitors=admitVisitors(state,actors,now);
     const reply={amusementRides:state.rides,amusementResult:result};
-    if(!command&&!changed)return reply;
+    if(!command&&!changed&&!visitors)return reply;
     const auth="EXISTS(SELECT 1 FROM walkers WHERE room=? AND id=? AND player_key=? AND updated>=?)";
     const data=JSON.stringify(state),args=[room,id,key,now-onlineMs];
     const save=row?db.prepare(`UPDATE room_amusement SET revision=revision+1,updated=?,state=?

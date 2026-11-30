@@ -4,12 +4,12 @@ import {gyeongjuPoint} from "./region-coordinates.js";
 
 export const rideDefinitions=new Map([...parkRides,...beachRides].map(ride=>[ride.id,{...ride,point:gyeongjuPoint(ride.gate)}]));
 export const rideCapacity=Object.fromEntries([...parkRides,...beachRides].map(r=>[r.id,r.capacity]));
-export const boardingDelay=4000;
+export const boardingDelay=10000;
 const stepMs=40,arenaRadius=9.45,carDiameter=1.74;
 
 export function newRide(kind,now){
-  const starts=now+boardingDelay;
-  const session={kind,starts,ends:starts+1000*rideDefinitions.get(kind).duration,riders:[]};
+  const starts=kind==="wheel"?now:now+boardingDelay;
+  const session={kind,starts,ends:kind==="wheel"?Number.MAX_SAFE_INTEGER:starts+1000*rideDefinitions.get(kind).duration,riders:[]};
   if(kind==="cups")session.cupSpins=Array(6).fill(0);
   if(kind==="bumper"){
     session.tick=starts;
@@ -51,7 +51,7 @@ function bump(a,b,time){
 // The server and viewers replay identical fixed steps from the last accepted controls.
 export function advanceCars(session,clock){
   if(!session.cars||session.tick+stepMs>clock)return;
-  const occupied=new Set(session.riders.map(person=>person.seat));
+  const occupied=new Set(session.riders.filter(person=>!person.npc).map(person=>person.seat));
   const end=Math.min(clock,session.ends);
   while(session.tick+stepMs<=end){
     session.tick+=stepMs;

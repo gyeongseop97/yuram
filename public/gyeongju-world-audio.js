@@ -1,3 +1,4 @@
+import {rideForces} from "./ride-motion.js";
 // Continuous ride machinery and one-shot cues follow the same clock as the seats.
 const clamp=x=>Math.max(0,Math.min(1,x));
 const modes={
@@ -18,11 +19,11 @@ export function ridePhase(id,t,seat=0){
       return age<1.7?"튜브 출발":age<19?"터널 활주":age<20.2?"출구 수로":age<23?"착수":"하차장";
     }
     case "beach-triple":return t<2.25?"레인 출발":t<14.4+seat*.45?"슬라이드 활주":t<17?"착수":"감속 수로";
-    case "coaster":return t<12?"체인 리프트":t<14.6?"정상 대기":t<18?"수직 낙하":t<35?"고속 주행":"브레이크 구간";
+    case "coaster":return t<8?"승강장 출발":t<60?"체인 리프트":t<75?"낙하턱 진입":t<79?"낙하턱 정지":t<82.84?"첫 수직 낙하":t<95?"고속 선회":t<99?"두 번째 낙하턱":t<102.75?"두 번째 낙하":t<108.65?"저공 질주":"브레이크 구간";
     case "splash":return t<10?"수로 출항":t<30?"리프트 상승":t<34?"정상 선회":t<36.6?"급강하":t<40?"착수":"선착장 복귀";
     case "phaethon":return t<5.6?"역사 출발":t<14.05?"리프트 상승":t<18.1?"첫 급강하":t<40?"역전 구간":t<41.1?"저공 선회":"브레이크 구간";
     case "krake":return t<12?"스윙 가속":t<35?"대회전":"감속 운행";
-    case "viking":return t<8?"스윙 가속":t<28?"최고점 왕복":"감속 운행";
+    case "viking":return t<19?"스윙 가속":t<60?"최고점 왕복":"감속 운행";
     case "wheel":return t<18?"보문호 쪽 상승":t<45?"공원 전경":"광장 쪽 하강";
     case "bumper":return "자유 운전";
     case "cups":return "손잡이로 컵 회전";
@@ -70,19 +71,21 @@ export function makeRideAudio(output){
     const phase=ridePhase(id,t,packet.seat),[rpm,cutoff,rumble]=modes[id];
     const swing=id==="viking"||id==="krake",rail=id==="coaster"||id==="phaethon",slide=id.startsWith("beach-"),wet=id==="splash"||slide;
     const lift=phase.includes("리프트"),brake=phase.includes("브레이크")||phase.includes("역사");
-    const moving=t<0?.015:swing?.15+.85*Math.abs(Math.cos(t*(id==="viking"?1.02:.64)))*clamp(t/7):
-      rail?lift?.23:brake?.3:phase==="정상 대기"?.04:.89+.1*Math.sin(t):
+    const forces=rideForces(id,t,packet.seat);
+    const moving=t<0?.015:rail||id==="viking"?forces.speed:swing?.15+.85*Math.abs(Math.cos(t*(id==="viking"?1.02:.64)))*clamp(t/7):
       slide?phase==="착수"?1.8:phase==="하차장"?.04:phase.includes("출발")?.35:.88+.32*Math.sin(t*.85):
       wet?t>=36.4&&t<39.5?1.7:lift?.34:t>=34&&t<36.4?1:.17:id==="bumper"?.18+.82*clamp(speed/6):.48;
     const set=(param,value,time=.07)=>param.setTargetAtTime(value,ctx.currentTime,time);
     set(a.mix.gain,gain);if(a.panner.pan)set(a.panner.pan,pan);
     set(a.motor.frequency,rpm*(.55+moving*1.25));set(a.machinery.gain,.008+moving*rumble);
     set(a.filter.frequency,cutoff*(.6+moving*2.4));set(a.air.gain,(wet?.16:rail?.13:.048)*moving);
-    const beat=Math.floor(Math.max(0,t)/(lift?.21:rail?.30:organ[id]?id==="cups"?.31:.41:swing?1.53:1.35));
+    const beat=rail||id==="viking"?forces.beat:Math.floor(Math.max(0,t)/(lift?.21:rail?.30:organ[id]?id==="cups"?.31:.41:swing?1.53:1.35));
     if(a.phase!==phase){
       if((a.phase==="출발 대기"||a.phase==="안전바 확인"||a.phase===null&&t<0)&&packet.onboard){
         note(a,740,737,.10,.32);note(a,990,982,.065,.44,"sine",.18);
       }
+      if(a.phase&&phase==="낙하턱 정지"){note(a,148,42,.22,.17,"triangle");note(a,1380,420,.077,.073,"square",.018);}
+      if(a.phase&&phase==="첫 수직 낙하")note(a,510,83,.09,.13,"triangle");
       if(wet&&phase==="착수")note(a,115,38,.19,.65,"triangle");
       if(brake&&a.phase)note(a,1200,360,.028,.6,"triangle");
       a.phase=phase;
@@ -96,7 +99,7 @@ export function makeRideAudio(output){
         note(a,lift?830:270,lift?320:90,lift?.078:.046,lift?.065:.13,"triangle");
         if(lift)note(a,1430,650,.024,.044,"triangle",.045);
       }else if(slide&&phase==="터널 활주"){note(a,187,161,.023,.28,"sine");}
-      else if(swing){note(a,190+moving*50,156,.047,.31,"triangle");}
+      else if(swing&&moving>.1){note(a,190+moving*50,156,.047,.31,"triangle");}
       else if(id==="wheel")note(a,348,270,.022,.1,"triangle");
     }
     if(bumpAt&&bumpAt>a.hit&&packet.clock-bumpAt<400){

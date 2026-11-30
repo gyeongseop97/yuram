@@ -1281,6 +1281,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp) {
         z=mix(z,performanceHand.z,acting.weight);pole.set(side*.96,-.39,-.28);
       }
       const armEase = wasVisible && !clasping ? 1 - Math.exp(-delta*29) : 1;
+      if(position.rideHands){x=side*.34;y=.79;z=.11;pole.set(side*.80,.29,-.1);}
       arm.target.set(mix(arm.target.x,x,armEase),mix(arm.target.y,y,armEase),mix(arm.target.z,z,armEase));
       solve(arm,arm.target,pole);
       if(peace){

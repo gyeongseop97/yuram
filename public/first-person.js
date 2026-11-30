@@ -207,6 +207,7 @@ export function makeFirstPersonView(T,createItemProp){
           utensil.group.quaternion.setFromEuler(utensilRotation).premultiply(cameraRotation);
         }
       }
+      if(position.rideHands){frame(elbow,side*.91,-.15,.58);frame(wrist,side*.70,.66,.77);}
       if(mole&&side===1){
         const swing=moleSwing(clock,mole.swingAt),strike=Math.max(0,swing);
         frame(shoulder,1.14,-1.30,.53);
