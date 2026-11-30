@@ -354,7 +354,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
   }while(uploads<8&&performance.now()<deadline);
   return uploads>0||before!==active.children.length;
  }
- return {visitors:parkVisitors,benches:cityBenches,beachAppearance,poseBeach,playerWater,
+ return {cupAngle:(...args)=>updateAmusement?.cupAngle(...args)??null,visitors:parkVisitors,benches:cityBenches,beachAppearance,poseBeach,playerWater,
   waterEye(player,clock,first){
    const w=playerWater(player,clock);
    return inSwimmingDepth(w)?w.level+(first?.29:.5):w?.kind==="river"?w.level+(first?.93:.80):null;

@@ -41,6 +41,7 @@ try{
   await getRoomWeather(db,now,async()=>new Response(null,{status:503}));
   const a=await enter("여울"),b=await enter("마루",a.code),guest=await enter("봄",a.code),other=await enter("솔");
   for(let t=0;t<140;t+=.025)assert(drakenPosition(t+.025)>=drakenPosition(t)-1e-12);
+  assert.equal(drakenPosition(99),drakenPosition(102));assert.equal(drakenPosition(122),1);
   assert.equal(drakenPosition(75),drakenPosition(79));assert(rideForces("coaster",81).speed>.65);
   assert.equal(rideForces("coaster",77).speed,0);
   for(const {id:kind,capacity} of rideDefinitions.values()){
@@ -106,10 +107,14 @@ try{
     if(kind==="cups"){
       const spin={action:"spin",ticket:one.id,id:token()};
       assert.equal((await act(b,kind,spin)).amusementResult,"unavailable");
-      const first=(await act(a,kind,spin)).amusementRides[0].cupSpins;
-      assert.equal(first[0],now);assert.equal(first[1],0);
-      assert.deepEqual((await act(a,kind,spin)).amusementRides[0].cupSpins,first);
-      assert.deepEqual((await act(b,kind,{...spin,ticket:two.id,id:token()})).amusementRides[0].cupSpins,first);
+      const first=(await act(a,kind,spin)).amusementRides[0].cupMotion;
+      assert.equal(first[0].at,now);assert.equal(first[1],null);
+      assert.deepEqual((await act(a,kind,spin)).amusementRides[0].cupMotion,first);
+      const pump={...spin,ticket:two.id,id:token(),delta:1.2};
+      const next=(await act(b,kind,pump)).amusementRides[0].cupMotion;
+      assert(next[0].speed>first[0].speed);assert.equal(next[0].hand,first[0].hand+1.2);
+      assert.deepEqual((await act(b,kind,pump)).amusementRides[0].cupMotion,next);
+      await send("room",{...b,avatar:gate(kind),view,amusement:{...pump,id:token(),delta:42,kind}},400);
     }
     if(kind==="bumper"){
       const drive=(ticket,seq,steer=0)=>({action:"drive",id:token(),ticket,seq,throttle:1,steer});

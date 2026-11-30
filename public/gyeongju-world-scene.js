@@ -1,4 +1,5 @@
-import {drakenPosition,drakenTrack,vikingAngle,rideForces} from "./ride-motion.js";
+import {buildDrakenRail} from "./draken-rail.js";
+import {drakenPosition,vikingAngle,rideForces} from "./ride-motion.js";
 import {wheelAngle,cabinCount} from "./park-wheel.js";
 import {buildCaliforniaBeach} from "./california-beach-scene.js";
 import {districtMeshes} from "./gyeongju-mesh.js";
@@ -25,14 +26,16 @@ export function buildGyeongjuWorld(T,root,kit){
   }
   const paving=districtMeshes(root);
   paving.polygon(parkBoundary,0,0xa3b581,"grass");
-  const joins=new Map();
+  const joins=new Map(),platforms=new Set(parkRides.map(r=>r.boarding));
   for(const path of parkWalkways){
-    paving.strip(path,8.9,.051,0xb59c7f,"pavers");
-    paving.strip(path,8.2,.063,0xe0c8a9,"pavers");
+    const approach=platforms.has(path.at(-1));
+    paving.strip(path,approach?3.3:8.9,.051,0xb59c7f,"pavers");
+    paving.strip(path,approach?2.9:8.2,.063,0xe0c8a9,"pavers");
     for(const p of [path[0],path.at(-1)])joins.set(p.x+","+p.z,p);
   }
-  for(const {x,z} of joins.values()){
-    const disk=Array.from({length:18},(_,i)=>({x:x+4.12*Math.cos(i*Math.PI/9),z:z+4.12*Math.sin(i*Math.PI/9)}));
+  for(const point of joins.values()){
+    const {x,z}=point,radius=platforms.has(point)?1.48:4.12;
+    const disk=Array.from({length:18},(_,i)=>({x:x+radius*Math.cos(i*Math.PI/9),z:z+radius*Math.sin(i*Math.PI/9)}));
     paving.polygon(disk,.066,0xe0c8a9,"pavers");
   }
   paving.finish();
@@ -100,20 +103,33 @@ export function buildGyeongjuWorld(T,root,kit){
   }
 
   const coaster=at(root,coasterRide.x,0,coasterRide.z);
-  const track=new T.CatmullRomCurve3(drakenTrack.map(p=>new T.Vector3(...p)),true,"centripetal");
+  const railPath=buildDrakenRail(T),{track}=railPath;
   for(const side of [-1,1]){
-    const points=Array.from({length:161},(_,i)=>{
-      const t=(i%160)/160,p=track.getPoint(t),d=track.getTangent(t);
-      const length=Math.hypot(d.x,d.z)||1;
-      return p.add(new T.Vector3(d.z/length*side*.63,0,-d.x/length*side*.63));
-    });
-    const rail=new T.CatmullRomCurve3(points.slice(0,-1),true);
-    shape(new T.TubeGeometry(rail,196,.25,7,true),0xe5ac37,0,0,0,coaster);
+    const points=Array.from({length:560},(_,i)=>railPath.section(i/560)(side*.63,0));
+    const rail=new T.CatmullRomCurve3(points,true);
+    shape(new T.TubeGeometry(rail,560,.25,7,true),0xe5ac37,0,0,0,coaster);
   }
-  for(let i=0;i<33;i++){
-    const p=track.getPoint(i/33);
-    beam(coaster,[p.x-2.6,0,p.z],[p.x,p.y-.23,p.z],.23,0x32596c);
-    if(p.y>18)beam(coaster,[p.x+3.6,0,p.z],[p.x,p.y-.23,p.z],.23,0x32596c);
+  // Keep pillars outside the swept train, including sections passing below another rail.
+  const clearance=[];
+  for(let i=0;i<480;i++){
+    const cross=railPath.section(i/480);
+    for(const x of [-1.25,0,1.25])clearance.push(cross(x,1.05));
+  }
+  const support=new T.Line3(),nearest=new T.Vector3();
+  function clearBeam(a,b){
+    support.set(a,b);
+    return clearance.every(p=>support.closestPointToPoint(p,true,nearest).distanceToSquared(p)>1.45**2);
+  }
+  for(let i=0;i<46;i++){
+    const at=track.getUtoTmapping(i/46);
+    if(Math.abs(track.getTangent(at).y)>.78)continue;
+    const cross=railPath.section(at),top=cross(0,-.94);
+    for(const side of [-1,1]){
+      const elbow=cross(side*4.4,-1.8),foot=elbow.clone();foot.y=.08;
+      if(elbow.y<=foot.y||!clearBeam(foot,elbow)||!clearBeam(elbow,top))continue;
+      beam(coaster,foot.toArray(),elbow.toArray(),.26,0x32596c);
+      beam(coaster,elbow.toArray(),top.toArray(),.22,0x32596c);break;
+    }
   }
   const trainRows=Array.from({length:3},()=>at(coaster,0,0,0));
   for(let row=0;row<3;row++){
@@ -123,18 +139,17 @@ export function buildGyeongjuWorld(T,root,kit){
   }
   const beachRoot=new T.Group();beachRoot.name="캘리포니아비치";root.add(beachRoot);
   let waterpark;
-  const details=addRideDetails(T,kit,{wheelBase,wheel,cabins,vikingBase,ship,arena,cars,coaster,track,trainRows});
-  const eye=new T.Vector3(),target=new T.Vector3(),forward=new T.Vector3(),up=new T.Vector3(0,1,0);
-  const trainFrame=new T.Matrix4(),facing=new T.Quaternion();
+  const details=addRideDetails(T,kit,{wheelBase,wheel,cabins,vikingBase,ship,arena,cars,coaster,track,trainRows,railPath});
+  const eye=new T.Vector3(),target=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const facing=new T.Quaternion();
   const seats={...attractions.seats,...classics.seats,
     wheel:Array.from({length:cabinCount*2},(_,i)=>({object:cabins[i>>1],x:0,y:-1.13,z:i%2?-.59:.59,yaw:i%2?0:Math.PI})),
     viking:Array.from({length:14},(_,i)=>({object:ship,x:i%2?.73:-.73,y:-.19,z:[0,-1,1,-2,2,-3,3][i>>1]*1.45,yaw:Math.PI})),
     coaster:Array.from({length:12},(_,i)=>({object:trainRows[Math.floor(i/4)],x:(i%4-1.5)*.76,y:-.28,z:0,yaw:Math.PI})),
     bumper:cars.map(object=>({object,x:0,y:.02,z:.12,yaw:Math.PI}))
   };
-  track.arcLengthDivisions=1600;track.updateArcLengths();
   const lengths=track.getLengths(),trackLength=track.getLength();
-  return function update(camera,active,clock,sessions,models,night,player){
+  function update(camera,active,clock,sessions,models,night,player){
     function seconds(kind,duration){
       const shared=sessions.find(ride=>ride.kind===kind);
       return shared?Math.max(0,(clock-shared.starts)/1000):0;
@@ -144,19 +159,18 @@ export function buildGyeongjuWorld(T,root,kit){
       if(!waterpark){waterpark=buildCaliforniaBeach(T,beachRoot,kit);Object.assign(seats,waterpark.seats);}
       waterpark.update(seconds,clock,sessions,night,camera);
     }
-    attractions.update(seconds,clock,sessions);
+    attractions.update(seconds,clock,sessions,active);
     classics.update(seconds,clock,sessions);
     facilities(clock,night);details(clock,night);
     wheel.rotation.z=wheelAngle(clock);
     for(const cabin of cabins)cabin.parent.rotation.z=-wheel.rotation.z;
     swing.rotation.x=vikingAngle(seconds("viking",76));
-    const t=drakenPosition(seconds("coaster",140)),index=t*(lengths.length-1),i=Math.floor(index);
+    const t=drakenPosition(seconds("coaster",122)),index=t*(lengths.length-1),i=Math.floor(index);
     const distance=lengths[i]+((lengths[i+1]??lengths[i])-lengths[i])*(index-i);
     trainRows.forEach((row,n)=>{
       const u=((distance-n*1.02+trackLength)%trackLength)/trackLength;
       const at=track.getUtoTmapping(u);
-      track.getPoint(at,row.position);track.getTangent(at,forward).add(row.position);
-      row.quaternion.setFromRotationMatrix(trainFrame.lookAt(row.position,forward,up));
+      track.getPoint(at,row.position);railPath.orientation(at,row.quaternion);
     });
     const sharedCars=sessions.find(ride=>ride.kind==="bumper")?.cars;
     cars.forEach((car,i)=>{
@@ -219,5 +233,6 @@ export function buildGyeongjuWorld(T,root,kit){
       }
     }
     landscape(clock,night,camera);
-  };
+  }
+  return Object.assign(update,{cupAngle:attractions.cupAngle});
 }

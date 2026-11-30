@@ -1,3 +1,4 @@
+import {turnCup} from "../public/cup-handle.js";
 import {advanceCars,newRide,rideCapacity,rideDefinitions} from "../public/amusement-session.js";
 
 import {wheelDock,wheelLap,wheelExitAt} from "../public/park-wheel.js";
@@ -11,7 +12,7 @@ export function validAmusement(command){
   if(command.action==="join")return command.seat===undefined||
     Number.isInteger(command.seat)&&command.seat>=0&&command.seat<rideCapacity[command.kind];
   if(!validToken(command.ticket))return false;
-  return command.action==="hands"&&typeof command.raised==="boolean"||command.action==="leave"||command.action==="spin"&&command.kind==="cups"||command.action==="drive"&&command.kind==="bumper"&&
+  return command.action==="hands"&&typeof command.raised==="boolean"||command.action==="leave"||command.action==="spin"&&command.kind==="cups"&&(command.delta===undefined||Number.isFinite(command.delta)&&Math.abs(command.delta)<=Math.PI*2)||command.action==="drive"&&command.kind==="bumper"&&
     [command.throttle,command.steer].every(value=>[-1,0,1].includes(value))&&Number.isSafeInteger(command.seq)&&command.seq>0;
 }
 export function ensureAmusement(db){
@@ -83,7 +84,11 @@ function perform(state,id,actor,command,now){
     if(!rider||rider.ticket!==ticket)result="ended";else rider.raised=command.raised;
   }else if(action==="spin"){
     if(!rider||rider.ticket!==ticket||now<ride.starts)result="unavailable";
-    else if(now-(ride.cupSpins[rider.seat>>1]??0)>=3000)ride.cupSpins[rider.seat>>1]=now;
+    else{
+      const cup=rider.seat>>1;
+      ride.cupMotion??=Array(6).fill(null);
+      ride.cupMotion[cup]=turnCup(ride.cupMotion[cup],now,command.delta??.75);
+    }
   }else if(action==="leave"){
     if(rider?.ticket===ticket&&kind==="wheel"&&wheelExitAt(rider.seat,now)>now)result="moving";
     else if(rider?.ticket===ticket){

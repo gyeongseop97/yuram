@@ -1329,14 +1329,23 @@ dialog input,dialog code{display:block;width:100%;padding:9px;border-radius:7px;
   background: #20313bec;
 }
 
-#amusement-ride-panel [data-steering]:not([hidden]) {
+#amusement-ride-actions:not([hidden]) {
+  position: absolute;
+  z-index: 12;
+  right: max(.75rem, env(safe-area-inset-right));
+  bottom: max(4.5rem, calc(env(safe-area-inset-bottom) + 3.25rem));
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+#amusement-ride-actions button { min-height: 2.6rem; }
+#amusement-ride-actions [data-steering]:not([hidden]) {
   display: flex;
   gap: .3rem;
   touch-action: none;
 }
 
-#amusement-ride-panel [data-phase] { color: #fcdb94; }
-#amusement-ride-panel [data-riders] { overflow-wrap: anywhere; }
+#amusement-ride-panel output { font-variant-numeric: tabular-nums; }
 #amusement-seat-dialog {
   width: min(28rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain;
   padding: clamp(14px, 4vw, 22px);

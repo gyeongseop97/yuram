@@ -1531,7 +1531,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const tavernView=firstPerson&&anchor.coast?.mode==="table"&&!state.photoCamera;
     const carryingBoardView=firstPerson&&!state.photoCamera&&Boolean(anchorModel?.surfboardCarrySide);
     const rowingView=firstPersonRaft&&anchor.id===pilot?.id&&!state.photoCamera;
-    const bodyView=ridingScooterView||tavernView||carryingBoardView||rowingView;
+    const bodyView=Boolean(state.amusementRide?.firstPerson)||ridingScooterView||tavernView||carryingBoardView||rowingView;
     const shipOrbit=atCoastHelm&&!firstPerson;
     const outsideRaft=bus?.kind==="raft"&&!firstPerson;
     const outsideBus=(bus||coastBus)&&!outsideRaft&&!firstPerson;
@@ -1810,12 +1810,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     updateSunShadow(indoors,anchor,peers,clock,now);
     renderer.render(scene,camera);
-    if(firstPerson&&!state.bungeoMode&&!bodyView||state.amusementRide?.firstPerson&&state.amusementRide.raised){
+    if(firstPerson&&!state.bungeoMode&&!bodyView){
       firstPersonView??=makeFirstPersonView(T,createItemProp);
       const mole=state.arcade?.kind==="mole"?state.arcade:null;
       const hole=mole&&MOLE_HOLES[mole.swingHole],table=ARCADE_GAMES.mole.machine;
       const swing=mole&&{swingAt:mole.swingAt,point:hole?new T.Vector3(wx(table.x+hole.z),MOLE_BOARD.top+.12,wz(table.y-hole.x)):null};
-      firstPersonView.render(renderer,camera,state.amusementRide?.raised?{...me,rideHands:true,item:null,secondItem:null}:diningPose(me),{now,clock,delta,seat,clink:me.clink,night,mole:swing,stroke:models.get(me.id)?.swimStroke});
+      firstPersonView.render(renderer,camera,diningPose(me),{now,clock,delta,seat,clink:me.clink,night,mole:swing,stroke:models.get(me.id)?.swimStroke});
     }
     return true;
   }
@@ -1826,6 +1826,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
        clientX<rect.left||clientX>rect.right||clientY<rect.top||clientY>rect.bottom)return false;
     ray.setFromCamera(new T.Vector2((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1),camera);
     return true;
+  }
+  function pickCup(x,y,seat,dragging){
+    return pointRay(x,y)?historicCity?.cupAngle(ray.ray,seat,dragging)??null:null;
   }
   function pickBungeo(clientX,clientY,stallId=BUNGEO_STALL.id){
     return pointRay(clientX,clientY)?cookingScenes.get(stallId)?.pick(ray)??null:null;
@@ -1884,7 +1887,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const renderStats=()=>({...renderer.info.render,quality:quality.mode,pixelRatio:quality.ratio,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,
     areas:{...Object.fromEntries(stationDistricts.map((d,i)=>["station-"+i,Boolean(d.chunks)])),west:Boolean(west.chunks),plaza:Boolean(plaza.chunks),palace:Boolean(palace.chunks),cheonggye:Boolean(cheonggye.chunks),songhyeon:Boolean(songhyeon.chunks),
       ...Object.fromEntries(Object.entries(indoorsById).map(([id,district])=>[id,Boolean(district.chunks)]))}});
-  return {render,setQuality,attachViewport,setVisitorRoom(id){cityVisitors.setRoom(id);if(id!==residentRoom){residentRoom=id;residents=createResidentLife(residentStreets,id,city);}},pick,pickBungeo,pickMole,pickBaseballAim,pickClassicTap,previewWalker,clearChat,floorHeight,groundHeight,renderStats,capturePhoto,
+  return {render,setQuality,attachViewport,setVisitorRoom(id){cityVisitors.setRoom(id);if(id!==residentRoom){residentRoom=id;residents=createResidentLife(residentStreets,id,city);}},pick,pickCup,pickBungeo,pickMole,pickBaseballAim,pickClassicTap,previewWalker,clearChat,floorHeight,groundHeight,renderStats,capturePhoto,
     benches,stations,parkLife,birds,palacePeople,museum,underDoldamAwning};
 }
 

@@ -557,7 +557,7 @@ function labelPerspective(view=currentPerspective()){
 const sound=getGameSound();
 const piano=createBeachPiano($("beach-piano"),sound);
 const seaFishing=createSeaFishing($("sea-fishing"),()=>sound.splash());
-const amusement=createAmusementRides($("amusement-ride-panel"),{token,time:gameTime,wake:wakeSync,notify:toast,onFinish:()=>{resetInput();focusGame();}});
+const amusement=createAmusementRides($("amusement-ride-panel"),{token,time:gameTime,pickCup:(...args)=>world?.pickCup(...args)??null,wake:wakeSync,notify:toast,onFinish:()=>{resetInput();focusGame();}});
 const poolCourses=new WeakSet();
 const beachControls=createBeachControls({me,available:()=>inGyeongju&&session&&world&&!amusement.active&&!riding&&!me.bus&&!isCycling(me)&&me.seat==null&&!photoMode.camera,
   time:gameTime,changed:()=>{dirty=true;wakeSync();},toast,setActivity,walkTo:target=>{

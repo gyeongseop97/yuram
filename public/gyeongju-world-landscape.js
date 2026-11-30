@@ -1,3 +1,4 @@
+import {drakenTrack} from "./ride-motion.js";
 import {inCaliforniaBeach} from "./california-beach-layout.js";
 import {districtMeshes,localFrame,randomSeed,registerDistrictLod,updateDistrictBatches} from "./gyeongju-mesh.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
@@ -283,6 +284,15 @@ function lantern(k,x,z,yaw,glow,theme){
 
 function clearOfFeatures(layout,x,z,padding){
   if(inCaliforniaBeach({x,z}))return false;
+  const ride=layout.parkRides.find(r=>r.id==="coaster"),px=x-ride.x,pz=z-ride.z;
+  if(px>-55&&px<110&&pz>-85&&pz<92){
+    for(let i=0;i<drakenTrack.length;i++){
+      const [ax,,az]=drakenTrack[i],[bx,,bz]=drakenTrack[(i+1)%drakenTrack.length];
+      const dx=bx-ax,dz=bz-az;
+      const t=Math.max(0,Math.min(1,((px-ax)*dx+(pz-az)*dz)/(dx*dx+dz*dz||1)));
+      if(Math.hypot(px-ax-t*dx,pz-az-t*dz)<7+padding)return false;
+    }
+  }
   const close=(p,r)=>Math.hypot(x-p.x,z-p.z)<r+padding;
   if(close(layout.parkEntrance,20)||close(layout.parkFountain,18.6))return false;
   if(layout.parkRides.some(ride=>close(ride.gate,7)||close(ride,ride.id==="coaster"?55:Math.max(ride.radius||0,13))))return false;
@@ -349,9 +359,9 @@ function plantPark(T,k,layout,glow){
     const a=edges[i],b=edges[(i+1)%edges.length],length=Math.hypot(b.x-a.x,b.z-a.z),n=Math.floor(length/13);
     for(let j=0;j<n;j++){
       const t=(j+.3+rng()*.45)/n,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;
-      if(!clearOfFeatures(layout,x,z,3))continue;
-      if(x<6060&&j%4===0)continue;
-      pine(x+(rng()-.5)*6,z+(rng()-.5)*6,4.8+rng()*5);
+      const tx=x+(rng()-.5)*6,tz=z+(rng()-.5)*6;
+      if(!clearOfFeatures(layout,tx,tz,3.5)||x<6060&&j%4===0)continue;
+      pine(tx,tz,4.8+rng()*5);
     }
   }
   for(let i=0;i<160;i++){

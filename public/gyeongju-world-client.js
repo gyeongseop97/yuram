@@ -1,9 +1,9 @@
+import {bindCupHandle} from "./cup-handle.js";
 import {wheelDock,wheelExitAt,wheelLap} from "./park-wheel.js";
 import {rideForces} from "./ride-motion.js";
 import {advanceCars,rideDefinitions} from "./amusement-session.js";
 import {createRideSeatPicker} from "./gyeongju-world-seats.js";
 
-import {ridePhase} from "./gyeongju-world-audio.js";
 import {localGyeongju} from "./region-coordinates.js";
 const keys=new Map([["ArrowUp","forward"],["KeyW","forward"],["ArrowDown","back"],["KeyS","back"],
   ["ArrowLeft","left"],["KeyA","left"],["ArrowRight","right"],["KeyD","right"]]);
@@ -14,33 +14,34 @@ export function amusementRideNear({x,y}){
   return boardingPoints.find(({point})=>Math.hypot(x-point.x,y-point.y)<=5);
 }
 
-export function createAmusementRides(panel,{token,time=Date.now,wake,onFinish,notify}){
-  const title=panel.querySelector("strong"),clock=panel.querySelector("output"),roster=panel.querySelector("[data-riders]");
-  const steering=panel.querySelector("[data-steering]"),exit=panel.querySelector("[data-stop-ride]");
+export function createAmusementRides(panel,{token,time=Date.now,pickCup=()=>null,wake,onFinish,notify}){
+  const clock=panel.querySelector("output"),actions=document.getElementById("amusement-ride-actions");
+  const steering=actions.querySelector("[data-steering]"),exit=panel.querySelector("[data-stop-ride]");
   const input=new Map(),queue=[];
-  const view=panel.querySelector("[data-ride-view]"),phase=panel.querySelector("[data-phase]"),spin=panel.querySelector("[data-spin]");
-  const hands=panel.querySelector("[data-ride-hands]"),motion=window.matchMedia("(prefers-reduced-motion: reduce)");
+  const view=panel.querySelector("[data-ride-view]");
+  const hands=actions.querySelector("[data-ride-hands]"),motion=window.matchMedia("(prefers-reduced-motion: reduce)");
   let raised=false,lastPickerTick=-1;
   function showHands(value){raised=value;hands.textContent=value?"손 내리기":"만세하기";hands.setAttribute("aria-pressed",String(value));}
   hands.onclick=()=>{
     if(!current||!seat)return;
     showHands(!raised);queue.push({action:"hands",id:token(),kind:current.kind,ticket:seat.ticket,raised});wake();
   };
-  let firstPerson=true,lastSpin=0,lookYaw=0,lookPitch=0;
+  let firstPerson=true,pendingTurn=0,lookYaw=0,lookPitch=0;
   function centerLook(){lookYaw=0;lookPitch=0;}
   function turnLook(yaw,pitch){
     lookYaw=((lookYaw+yaw+180)%360+360)%360-180;
     lookPitch=Math.max(-78,Math.min(78,lookPitch+pitch));
   }
-  function showView(){view.textContent=firstPerson?"동행 시점으로":"탑승 시점으로";view.setAttribute("aria-pressed",String(!firstPerson));}
+  function showView(){view.textContent="시점 변경";view.setAttribute("aria-label",firstPerson?"동행 시점으로 변경":"탑승 시점으로 변경");view.setAttribute("aria-pressed",String(!firstPerson));}
   const lookHelp="화면을 드래그하거나 I·J·K·L 키로 둘러보세요. Home 키로 시점을 가운데로 돌려요.";
   view.title=lookHelp;panel.setAttribute("aria-description",lookHelp);
   view.onclick=()=>{firstPerson=!firstPerson;centerLook();showView();};
-  spin.onclick=()=>{
-    if(current?.kind!=="cups"||spin.disabled)return;
-    lastSpin=performance.now();spin.disabled=true;
-    queue.push({action:"spin",kind:"cups",ticket:seat.ticket,id:token()});wake();
-  };
+  function canTurn(){return current?.kind==="cups"&&seat&&time()>=current.starts&&time()<current.ends;}
+  function turnWheel(delta){
+    pendingTurn=Math.max(-2*Math.PI,Math.min(2*Math.PI,pendingTurn+delta));
+    if(Math.abs(pendingTurn)>.035&&!queue.some(c=>c.action==="spin"))wake();
+  }
+  const releaseHandle=bindCupHandle(document.getElementById("game"),(x,y,dragging)=>pickCup(x,y,seat.seat,dragging),turnWheel,canTurn);
   let rides=[],intent=null,current=null,seat=null,seq=0,lastDrive="",lastDriveTime=0;
   const picker=createRideSeatPicker(document.getElementById("amusement-seat-dialog"),{board:join,cancel:close,time});
   function join(definition,requestedSeat,pass){
@@ -52,8 +53,8 @@ export function createAmusementRides(panel,{token,time=Date.now,wake,onFinish,no
     if(definition.id==="wheel")command.pass=pass;
     if(requestedSeat!==undefined)command.seat=requestedSeat;
     queue.push(command);
-    title.textContent=definition.name;clock.value="탑승 중";roster.textContent="";
-    firstPerson=true;centerLook();lastSpin=-Infinity;showView();phase.textContent="승차 중";spin.hidden=true;
+    clock.value="탑승 중";
+    firstPerson=true;centerLook();showView();
     hands.hidden=true;showHands(false);exit.disabled=definition.id==="wheel";steering.hidden=true;panel.hidden=false;exit.focus({preventScroll:true});wake();
   }
   function close(){
@@ -61,6 +62,7 @@ export function createAmusementRides(panel,{token,time=Date.now,wake,onFinish,no
     picker.close();
     firstPerson=true;centerLook();
     hands.hidden=true;showHands(false);exit.disabled=false;
+    releaseHandle();pendingTurn=0;actions.hidden=true;
     intent=current=seat=null;input.clear();lastDrive="";lastDriveTime=seq=0;panel.hidden=true;
     if(visible)onFinish();
   }
@@ -90,6 +92,7 @@ export function createAmusementRides(panel,{token,time=Date.now,wake,onFinish,no
     if(!intent||event.ctrlKey||event.altKey||event.metaKey||event.isComposing||
        event.target.closest?.("input,textarea,select,[contenteditable]:not([contenteditable=false]),dialog[open]"))return;
     if(event.code==="Escape"){event.preventDefault();event.stopImmediatePropagation();stop();return;}
+    if(event.code==="KeyG"&&canTurn()){event.preventDefault();event.stopImmediatePropagation();turnWheel(.36);return;}
     if(event.code==="KeyR"&&current){event.preventDefault();event.stopImmediatePropagation();if(!event.repeat)hands.click();return;}
     if(event.code==="Home"){event.preventDefault();event.stopImmediatePropagation();centerLook();return;}
     const turn=lookKeys.get(event.code);
@@ -104,7 +107,7 @@ export function createAmusementRides(panel,{token,time=Date.now,wake,onFinish,no
   return {
     get active(){return Boolean(intent||picker.active);},
     get driving(){return current?.kind==="bumper";},
-    get pending(){return queue.length>0;},
+    get pending(){return queue.length>0||canTurn()&&Math.abs(pendingTurn)>.035;},
     get rides(){return rides;},
     dragLook(dx,dy){if(intent)turnLook(dx*.34,-dy*.26);},
     start(definition){
@@ -113,6 +116,10 @@ export function createAmusementRides(panel,{token,time=Date.now,wake,onFinish,no
     },
     packet(now){
       if(queue.length)return queue[0];
+      if(canTurn()&&Math.abs(pendingTurn)>.025){
+        const cmd={action:"spin",kind:"cups",id:token(),ticket:seat.ticket,delta:pendingTurn};
+        pendingTurn=0;queue.push(cmd);return cmd;
+      }
       if(current?.kind!=="bumper"||!seat)return null;
       const values=new Set(input.values()),axis=(a,b)=>Number(values.has(a))-Number(values.has(b));
       const throttle=axis("forward","back"),steer=axis("left","right"),signature=throttle+","+steer;
@@ -138,12 +145,7 @@ export function createAmusementRides(panel,{token,time=Date.now,wake,onFinish,no
         intent={kind:shared.kind,ticket:own.ticket};current=shared;seat=own;seq=Math.max(seq,own.seq??0);
         hands.hidden=false;
         if(!queue.some(c=>c.action==="hands"&&c.ticket===own.ticket))showHands(Boolean(own.raised));
-        title.textContent=rideDefinitions.get(shared.kind).name;
-        const unit=shared.kind==="bumper"?"호차":shared.kind==="beach-triple"?"번 레인":shared.kind==="beach-twist"?"번 튜브":"번 좌석";
-        const names=shared.riders.filter(person=>person.id!==id).sort((a,b)=>a.seat-b.seat).map(person=>person.nickname);
-        const label=(shared.kind==="wheel"?((own.seat>>1)+1)+"번 칸 · "+(own.seat%2+1)+"번 자리":(own.seat+1)+unit)+(names.length?" · 동행 "+names.join(", "):"");
-        if(roster.textContent!==label)roster.textContent=label;
-        spin.hidden=shared.kind!=="cups";panel.hidden=false;steering.hidden=shared.kind!=="bumper";
+        actions.hidden=false;panel.hidden=false;steering.hidden=shared.kind!=="bumper";
       }else if(intent&&!queue.some(cmd=>cmd.action==="join"&&cmd.id===intent.ticket)){
         const rejected=command?.action==="join"&&command.id===intent.ticket;
         const definition=rideDefinitions.get(intent.kind);
@@ -171,12 +173,9 @@ export function createAmusementRides(panel,{token,time=Date.now,wake,onFinish,no
       exit.disabled=wheel&&(exitAt>now||queue.some(c=>c.action==="leave"));
       const remaining=wheel?(exitAt>now?"하차까지 "+Math.ceil((exitAt-now)/1000)+"초":"하차 가능 · "+Math.ceil((wheelDock(now).closes-now)/1000)+"초"):now<current.starts?"출발까지 "+Math.ceil((current.starts-now)/1000)+"초":Math.ceil((current.ends-now)/1000)+"초";
       if(clock.value!==remaining)clock.value=remaining;
-      const label=wheel?"관람차 순환 운행":ridePhase(current.kind,(now-current.starts)/1000,seat.seat);
-      if(phase.textContent!==label)phase.textContent=label;
-      if(!spin.hidden)spin.disabled=now<current.starts||now-(current.cupSpins?.[seat.seat>>1]??0)<3000||performance.now()-lastSpin<3000;
       const elapsed=(now-current.starts)/1000,reducedMotion=motion.matches;
       const speed=firstPerson&&!reducedMotion?rideForces(current.kind,elapsed,seat.seat).speed:0;
-      return {id:current.kind,seat:seat.seat,firstPerson,lookYaw,lookPitch,elapsed,reducedMotion,speed,raised};
+      return {id:current.kind,seat:seat.seat,firstPerson,lookYaw,lookPitch,elapsed,reducedMotion,speed,raised,handPreview:current.kind==="cups"?pendingTurn+(queue.find(c=>c.action==="spin")?.delta??0):0};
     },
     acoustics(clock,player,heading){
       const p=localGyeongju(player);

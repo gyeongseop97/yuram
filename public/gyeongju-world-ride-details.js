@@ -124,6 +124,7 @@ function kingViking(T,work,{vikingBase,ship}){
   const k=work.tools(ship),base=work.tools(vikingBase);
   base.disc(0,.075,0,6.55,.12,10.40,0x99977a);
   base.disc(0,.142,0,5.68,.025,9.83,0x8a8a73);
+  for(let i=0;i<4;i++)base.box(3.05,.12*(i+1),7.4-i*.42,1.72,.24*(i+1),.44,oak);
   const hull=[[-8.62,.20,1.91],[-7.79,1.12,1.06],[-6.46,1.68,.44],[-4.98,1.94,.29],[0,1.97,.26],[4.98,1.94,.29],[6.46,1.68,.44],[7.79,1.12,1.06],[8.62,.20,1.91]];
   for(const side of [-1,1]){
     for(let j=1;j<hull.length;j++){
@@ -221,17 +222,17 @@ function bumperPavilion(T,work,{arena,cars}){
   work.batch(arena);
 }
 
-function draken(T,work,{coaster,track,trainRows}){
+function draken(T,work,{coaster,track,trainRows,railPath}){
   const k=work.tools(coaster),trackSteel=0x946e44,rail=0x657172;
   function frame(t){
-    const p=track.getPoint(t),tangent=track.getTangent(t),len=Math.hypot(tangent.x,tangent.z)||1;
-    return (side,y)=>[p.x+side*tangent.z/len,p.y+y,p.z-side*tangent.x/len];
+    const cross=railPath.section(t);
+    return (side,y)=>cross(side,y).toArray();
   }
   // The far side is kept clear of the riders' crest and drop sightline.
   const length=track.getLength(),ties=Math.ceil(length/2.38);
   let prev=null;
   for(let i=0;i<=ties;i++){
-    const t=track.getUtoTmapping((i%ties)/ties),at=frame(t),onLift=t>0&&t<.245;
+    const t=track.getUtoTmapping((i%ties)/ties),at=frame(t),onLift=t>0&&t<.162;
     if(i<ties){
       k.beam(at(-.78,-.14),at(.78,-.14),.116,trackSteel);
       if(i%2===0)k.beam(at(-.59,-.20),at(0,-.81),.11,trackSteel);

@@ -187,12 +187,12 @@
       <article class="panel scene-panel">
         <div class="scene-wrap">
           <div id="amusement-ride-panel" aria-label="놀이기구 탑승" hidden>
-            <strong></strong><output aria-label="남은 운행 시간"></output>
-            <span data-phase></span><span data-riders aria-live="polite"></span>
+            <output aria-label="남은 시간"></output>
             <button type="button" class="quiet" data-ride-view>동행 시점으로</button>
-            <button type="button" class="quiet" data-ride-hands aria-pressed="false" hidden>만세하기</button>
-            <button type="button" class="quiet" data-spin hidden>손잡이 돌리기</button>
             <button type="button" class="quiet" data-stop-ride>내리기</button>
+          </div>
+          <div id="amusement-ride-actions" hidden>
+            <button type="button" class="quiet" data-ride-hands aria-pressed="false" hidden>만세하기</button>
             <div data-steering hidden>
               <button type="button" class="quiet" data-drive="left" aria-label="왼쪽으로 조향">←</button>
               <button type="button" class="quiet" data-drive="forward" aria-label="전진">↑</button>

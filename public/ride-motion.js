@@ -9,8 +9,8 @@ export const drakenTrack=[
 const course=[[0,0,0],[8,1,.13],[17,2,.06],[51,4,.08],[60,5,.12],[67,6,.14],
   [72,7,.22],[75,7.75,.30],[79,7.75,0],[80.15,9,1.05],[81.42,10,1.55],[82.09,11,1.6],
   [82.84,12,1.4],[84.1,13,.67],[86.2,14,.38],[89,15,.26],[95,16,.14],
-  [99,17,.38],[100.9,18,.9],[101.75,19,1.22],[102.75,20,.92],[104.2,21,.64],
-  [105.9,22,.62],[107.3,23,.8],[108.65,24,.68],[113,25,.15],[121,26,.10],[131,27,.10],[140,28,0]];
+  [99,17,.32],[102,17,0],[103.9,18,.9],[104.75,19,1.22],[105.75,20,.92],[107.2,21,.64],
+  [108.9,22,.62],[110.3,23,.8],[111.65,24,.68],[113.7,25,.42],[116,26,.39],[118.6,27,.33],[122,28,0]];
 export function drakenPosition(time){
   if(time<=0)return 0;
   const i=course.findIndex(k=>k[0]>time);
@@ -37,8 +37,8 @@ export function rideForces(kind,t,seat=0){
     const railPhase=lift?(t-8)*5:p*124-seat*.012;
     const fraction=railPhase-Math.floor(railPhase);
     jolt=speed*Math.exp(-fraction*8)*Math.sin(fraction*11)*.027+
-      .083*impact(t,75)-.066*impact(t,79)+.053*impact(t,82.84)+.045*impact(t,108.65);
-    heave=-.070*impact(t,79)+.065*impact(t,82.84);
+      .083*impact(t,75)-.066*impact(t,79)+.053*impact(t,82.84)+.074*impact(t,99)-.063*impact(t,102)+.045*impact(t,111.65);
+    heave=-.070*impact(t,79)+.065*impact(t,82.84)-.057*impact(t,102)+.046*impact(t,105.75);
   }else if(t>0&&kind==="viking"){
     speed=clamp(Math.abs(vikingAngle(t+.02)-vikingAngle(t))/.022);
     const phase=t*.91,load=speed**6;

@@ -2,7 +2,7 @@ import {beachRides} from "./california-beach-layout.js";
 import {parkRides} from "./gyeongju-world-layout.js";
 import {gyeongjuPoint} from "./region-coordinates.js";
 
-export const rideDefinitions=new Map([...parkRides,...beachRides].map(ride=>[ride.id,{...ride,point:gyeongjuPoint(ride.gate)}]));
+export const rideDefinitions=new Map([...parkRides,...beachRides].map(ride=>[ride.id,{...ride,point:gyeongjuPoint(ride.boarding??ride.gate)}]));
 export const rideCapacity=Object.fromEntries([...parkRides,...beachRides].map(r=>[r.id,r.capacity]));
 export const boardingDelay=10000;
 const stepMs=40,arenaRadius=9.45,carDiameter=1.74;
@@ -10,7 +10,7 @@ const stepMs=40,arenaRadius=9.45,carDiameter=1.74;
 export function newRide(kind,now){
   const starts=kind==="wheel"?now:now+boardingDelay;
   const session={kind,starts,ends:kind==="wheel"?Number.MAX_SAFE_INTEGER:starts+1000*rideDefinitions.get(kind).duration,riders:[]};
-  if(kind==="cups")session.cupSpins=Array(6).fill(0);
+  if(kind==="cups")session.cupMotion=Array(6).fill(null);
   if(kind==="bumper"){
     session.tick=starts;
     session.cars=[0,1,.5,1.34,1.67].map(turn=>{
