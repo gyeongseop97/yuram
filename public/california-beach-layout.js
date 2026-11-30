@@ -18,10 +18,24 @@ export const beachRides=[
  ["beach-triple","트리플다운",6208,247,6221,257,22,3,"서로 다른 세 레인에서 나란히 몸으로 미끄러져요."]
 ].map(([id,name,x,z,gx,gz,duration,capacity,description])=>({id,name,x,z,gate:p(gx,gz),duration,capacity,description,radius:8}));
 export const beachServices=[
- ["rental","종합대여소",6376,218,8,5,"구명재킷을 빌리거나 반납할 수 있어요."],
+ ["rental","종합대여소",6376,218,8,5,"수영복과 구명조끼를 빌리고 반납하는 곳이에요. 두 가지를 착용한 뒤 입장하세요."],
  ["changing","라커동 · 탈의실",6394,224,11,7,"래시가드와 수영복을 골라 입어요."],
  ["snack","츄러스 · 카페테리아",6364,317,11,6,"츄러스와 시원한 슬러쉬, 커피를 골라 보세요."]
 ].map(([type,name,x,z,w,d,description])=>({id:"cb-"+type,type,name,x,z,w,d,gate:p(x,z+d/2+1.15),description}));
+export const beachRentalPoint=gyeongjuPoint(beachServices[0].gate);
+export const beachEquipped=gear=>Boolean(gear?.rentedSuit&&gear.suit&&gear.vest);
+export function beachEntryMessage(gear){
+ if(!gear?.rentedSuit&&!gear?.vest)return "종합대여소에서 수영복과 구명조끼를 빌려 주세요.";
+ if(!gear?.rentedSuit)return "종합대여소에서 수영복을 빌려 주세요.";
+ if(!gear.suit)return "탈의실에서 대여한 수영복을 입어 주세요.";
+ return "종합대여소에서 구명조끼를 빌려 주세요.";
+}
+export function beachEntryBlocked(point,gear){
+ if(beachEquipped(gear))return false;
+ const p=localGyeongju(point);
+ // The ticket forecourt, changing rooms and rental counter are before admission.
+ return inCaliforniaBeach(p)&&!(p.x>=6368&&p.z<=231);
+}
 export const beachBeds=[[6356,241,210],[6360,239,210],[6348,239,202],[6343,236,202],[6361,301,241],[6363,297,241],[6340,318,352],[6344,319,352]].map(([x,z,heading])=>({x,z,heading}));
 export const beachPoolGates=[
  {id:"wave",name:"산타모니카비치",gate:p(6331,246),heading:180,description:"완만한 물가로 들어가 파도를 기다려 보세요. 깊은 물에서는 수영할 수 있어요."},

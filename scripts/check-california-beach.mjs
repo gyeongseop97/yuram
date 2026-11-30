@@ -1,3 +1,5 @@
+import {boardingStep,boardingHeight,canBoard,rideDefinitions} from "../public/park-boarding.js";
+import {beachEntryBlocked,beachRentalPoint} from "../public/california-beach-layout.js";
 import assert from "node:assert/strict";
 import { beachEntrance, beachPoolGates, beachRides, inCaliforniaBeach } from "../public/california-beach-layout.js";
 import { beachRiver, beachRiverLength, beachWaterAt, riverOffset } from "../public/california-beach-water.js";
@@ -25,6 +27,29 @@ for (const bend of beachRiver) {
   const bank = riverOffset(bend, bend.half + 1.25);
   assert.equal(beachWaterAt(bank, 600), null, "river exit is dry");
   assert(!parkSolid(bank, .4), "river exit is clear");
+}
+const gear={rentedSuit:true,suit:"tide",vest:true};
+assert(!beachEntryBlocked(beachRentalPoint,null));
+for(const def of rideDefinitions.values()){
+  const path=def.approach;
+  let actor={...path[0],beachGear:gear};
+  if(path.length===1){assert(canBoard(def,actor));continue;}
+  assert(!canBoard(def,actor));assert(!canBoard(def,{...def.point,beachGear:gear}));
+  if(def.id.startsWith("beach-")){
+    for(const partial of [null,{suit:"tide",vest:true},{rentedSuit:true,suit:"tide"},{vest:true}])assert(beachEntryBlocked(def.point,partial));
+    assert(!beachEntryBlocked(def.point,gear));
+  }
+  for(const route of [path,[...path].reverse()]){
+    for(let i=1;i<route.length;i++){
+      const a=route[i-1],b=route[i],steps=Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/.12);
+      for(let j=1;j<=steps;j++){
+        const u=j/steps,next={x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u};
+        actor={...actor,...next,parkStair:boardingStep(actor,next)};
+        assert(Math.abs(boardingHeight(actor)-(a.height+(b.height-a.height)*u))<.04,def.id+" staircase "+i);
+      }
+    }
+    assert.equal(canBoard(def,actor),route===path);
+  }
 }
 let x = 6299, z = 239, distance = 0;
 for (let i = 0; i < 6000; i++) {

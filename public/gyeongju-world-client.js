@@ -1,3 +1,4 @@
+import {canBoard} from "./park-boarding.js";
 import {bindCupHandle} from "./cup-handle.js";
 import {wheelDock,wheelExitAt,wheelLap} from "./park-wheel.js";
 import {rideForces} from "./ride-motion.js";
@@ -10,8 +11,8 @@ const keys=new Map([["ArrowUp","forward"],["KeyW","forward"],["ArrowDown","back"
 const lookKeys=new Map([["ArrowLeft",[-6,0]],["ArrowRight",[6,0]],["ArrowUp",[0,6]],["ArrowDown",[0,-6]],
   ["KeyJ",[-6,0]],["KeyL",[6,0]],["KeyI",[0,6]],["KeyK",[0,-6]]]);
 const boardingPoints=[...rideDefinitions.values()];
-export function amusementRideNear({x,y}){
-  return boardingPoints.find(({point})=>Math.hypot(x-point.x,y-point.y)<=5);
+export function amusementRideNear(player){
+  return boardingPoints.find(ride=>canBoard(ride,player));
 }
 
 export function createAmusementRides(panel,{token,time=Date.now,pickCup=()=>null,wake,onFinish,notify}){
@@ -38,6 +39,7 @@ export function createAmusementRides(panel,{token,time=Date.now,pickCup=()=>null
   view.onclick=()=>{firstPerson=!firstPerson;centerLook();showView();};
   function canTurn(){return current?.kind==="cups"&&seat&&time()>=current.starts&&time()<current.ends;}
   function turnWheel(delta){
+    if(raised)showHands(false);
     pendingTurn=Math.max(-2*Math.PI,Math.min(2*Math.PI,pendingTurn+delta));
     if(Math.abs(pendingTurn)>.035&&!queue.some(c=>c.action==="spin"))wake();
   }
@@ -159,19 +161,17 @@ export function createAmusementRides(panel,{token,time=Date.now,pickCup=()=>null
       const count=rides.length;
       rides=rides.filter(ride=>ride.ends>now);
       if(picker.active){
-        const {point}=picker.active;
-        if(!enabled||Math.hypot(player.x-point.x,player.y-point.y)>7)close();
+        if(!enabled||!canBoard(picker.active,player))close();
         else if(count!==rides.length||Math.floor(now/100)!==lastPickerTick){lastPickerTick=Math.floor(now/100);picker.refresh(rides);}
       }
       for(const ride of rides)advanceCars(ride,now);
       if(!intent)return null;
-      const {point}=rideDefinitions.get(intent.kind);
-      if(!enabled||Math.hypot(player.x-point.x,player.y-point.y)>7){stop();return null;}
+      if(!enabled||!canBoard(rideDefinitions.get(intent.kind),player)){stop();return null;}
       if(!current)return null;
       if(current.ends<=now){close();return null;}
       const wheel=current.kind==="wheel",exitAt=wheel?wheelExitAt(seat.seat,now):now;
       exit.disabled=wheel&&(exitAt>now||queue.some(c=>c.action==="leave"));
-      const remaining=wheel?(exitAt>now?"하차까지 "+Math.ceil((exitAt-now)/1000)+"초":"하차 가능 · "+Math.ceil((wheelDock(now).closes-now)/1000)+"초"):now<current.starts?"출발까지 "+Math.ceil((current.starts-now)/1000)+"초":Math.ceil((current.ends-now)/1000)+"초";
+      const remaining=current.waitingForRiders?"탑승 대기 "+current.riders.length+"/5":wheel?(exitAt>now?"하차까지 "+Math.ceil((exitAt-now)/1000)+"초":"하차 가능 · "+Math.ceil((wheelDock(now).closes-now)/1000)+"초"):now<current.starts?"출발까지 "+Math.ceil((current.starts-now)/1000)+"초":Math.ceil((current.ends-now)/1000)+"초";
       if(clock.value!==remaining)clock.value=remaining;
       const elapsed=(now-current.starts)/1000,reducedMotion=motion.matches;
       const speed=firstPerson&&!reducedMotion?rideForces(current.kind,elapsed,seat.seat).speed:0;

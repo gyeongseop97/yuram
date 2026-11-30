@@ -1,3 +1,4 @@
+import {cupGrip} from "./cup-handle.js";
 import {FEED_MS, PET_MS, JUMP_HEIGHT, avatarHands} from "./activities.js";
 import {swimwearOptions} from "./beach-swimming.js";
 import {createPlush} from "./plush-model.js";
@@ -1347,5 +1348,22 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp) {
     }
   }
 
-  return {create,update,placeChat,clearChat,dispose};
+  const cupContact=new T.Vector3(),palmOffset=new T.Vector3();
+  function poseCupGrip(model,angle){
+    const {group,chest,arms}=model;
+    // Use the finished seated skeleton, including clothing build, lean and seat orientation.
+    for(const [i,arm] of arms.entries()){
+      cupGrip(angle,i,cupContact);
+      chest.worldToLocal(group.localToWorld(cupContact));
+      pitch.setFromAxisAngle(xAxis,-.55);
+      palmOffset.set(0,-.044,.024).multiplyScalar(HAND).applyQuaternion(pitch);
+      arm.target.copy(cupContact).sub(palmOffset);
+      pole.set(SIDE[i]*.8,-.6,-.28);
+      solve(arm,arm.target,pole);
+      arm.end.quaternion.copy(globalLower).invert().multiply(pitch);
+      arm.hand.geometry=fistGeometry[i];
+      model.itemPivots[i].pivot.visible=false;
+    }
+  }
+  return {create,update,placeChat,clearChat,dispose,poseCupGrip};
 }

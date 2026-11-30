@@ -1,3 +1,5 @@
+import {boardingStep} from "./park-boarding.js";
+import {beachEntryBlocked,beachEntryMessage,beachRentalPoint} from "./california-beach-layout.js";
 import {
   route,palacePaths,palaceCourts,palaceGardens,palacePond,palaceWalls,fountain,ticket,ticketApproach,ticketGuide,gate,bridge,court,spawn,
   middle,hall,stoneHall,stoneFountain,city,pavilions,estateOutline,nearest,distance as near,walkable,solidAt,clearSegment,loftStep,loftHeight,loftStair,planWalkSearch,platformAt
@@ -568,8 +570,7 @@ const heardBeachSplashes=new Map();
 function nearbyAmusement(){
   if(!inGyeongju||!session||!world||amusement.active||riding||me.bus||isCycling(me)||me.seat!=null||
     me.groundSit||photoMode.camera||myLink()?.active)return null;
-  const ride=amusementRideNear(me);
-  return ride&&clearSegment(me,ride.point)?ride:null;
+  return worldJumpFeet(me,gameTime())==null?amusementRideNear(me):null;
 }
 $("amusement-ride").addEventListener("click",()=>{
   const ride=nearbyAmusement();
@@ -2407,9 +2408,17 @@ function keepCrossingClear(time){
   resetInput();Object.assign(me,safe,{vx:0,vy:0,blocked:false,running:false});dirty=true;wakeSync();
   toast("버스 통과를 위해 차로 밖으로 이동했어요.");
 }
+let beachNoticeAt=-Infinity;
+function denyBeachEntry(point){
+  if(!inGyeongju||!beachEntryBlocked(point,me.beachGear))return false;
+  if(performance.now()-beachNoticeAt>2500){toast(beachEntryMessage(me.beachGear));beachNoticeAt=performance.now();}
+  course=[];return true;
+}
 function move(x,y){
   if(!session||me.bus||isBikePassenger(me)||queuedBus||queuedBike||(x===me.x&&y===me.y))return false;
+  if(denyBeachEntry({x,y}))return false;
   const next={x,y},time=gameTime(),airFeet=worldJumpFeet(me,time);
+  const stair=inGyeongju&&!isCycling(me)?boardingStep(me,next):null;
   const clearance=airFeet??(me.coast?.mode==="walk"?me.coast.railY:null);
   const beachLip=coastPlay?.beachPassage(x,y);
   const localFeet=airFeet!=null?airFeet-collisionDatum(next):null;
@@ -2428,10 +2437,10 @@ function move(x,y){
       crossingNotice(time,"자전거에서 내린 뒤 안으로 들어가세요.");return false;
     }
     if(loft!==undefined||!canRideBikeSegment(me,{x,y}))return false;
-  }else if(loft===null||(loft===undefined||airFeet!=null)&&!clearSegment(me,next,.36,feet,passage))return false;
+  }else if(loft===null||!stair&&(loft===undefined||airFeet!=null)&&!clearSegment(me,next,.36,feet,passage))return false;
   const up=inGyeongju?region.gyeongjuNextUp(me,next):Boolean(loft?.up);
   if(airFeet!=null&&!onCoast){
-    const support=world.floorHeight({...next,up});
+    const support=world.floorHeight({...next,up,parkStair:stair});
     if(support>airFeet+.035&&support>world.floorHeight(me)+stepUp)return false;
   }
   const aim=normalize(Math.atan2(x-me.x,me.y-y)*180/Math.PI);
@@ -2442,7 +2451,7 @@ function move(x,y){
   const highEdge=!me.jump&&!isCycling(me)&&(regional?inGyeongju||Number.isFinite(me.coast?.railY):me.up||platformAt(me.x,me.y,true)>.3||inCheonggye(me.x,me.y));
   const oldFloor=highEdge?world?.floorHeight(me):null;
   const stepDistance=oldFloor!=null?Math.hypot(x-me.x,y-me.y):0;
-  stand();Object.assign(me,{x,y,heading,up});
+  stand();Object.assign(me,{x,y,heading,up,parkStair:stair});
   coastPlay?.afterMove(undefined,from,clearance);
   if(oldFloor!=null&&oldFloor-world.floorHeight(me)>Math.max(.36,stepDistance*2)){
     // Walking off the far side of a narrow ledge starts at rest, at the apex of the arc.
@@ -3183,6 +3192,8 @@ function useHeldItem(slot){
 }
 ITEM_SLOTS.forEach((slot,index)=>$(useItemButtons[index]).addEventListener("click",()=>useHeldItem(slot)));
 function movePlayerTo(destination,place){
+  if(denyBeachEntry(destination)){destination=beachRentalPoint;place="종합대여소";}
+  delete me.parkStair;
   if(sports.active)sports.stop();
   if(browsedMapBox)setOverview(false);
   if(me.coast)delete me.coast.track;
@@ -4294,6 +4305,7 @@ function frame(now){
     coastPlay.tick(elapsed,photoMode.camera?[0,0]:axis);
   }
   landJump(time);
+  if(denyBeachEntry(me))movePlayerTo(beachRentalPoint,"종합대여소");
   const inPool=inGyeongju&&(course.length&&poolCourses.has(course)||playerWater(me,time));
   const stepTime=inPool&&!document.hidden?Math.min(frameMs,180)/1000:elapsed;
   const stepping=studioMonitor?.active||amusement.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);

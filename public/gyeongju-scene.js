@@ -1,3 +1,4 @@
+import {boardingHeight} from "./park-boarding.js";
 import * as T from "three";
 export {default as residentStreets} from "./gyeongju-resident-streets.js";
 import {roads,buildings,mounds,parks,walls,places,woljeongBridge,stationSquare,stationBusBay,transferShelterYaw,tombGates,gyeongjuWalkable,gyeongjuMoundHeight,gyeongjuWallTop} from "./gyeongju-layout.js";
@@ -368,7 +369,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
    const p={x:world.x-origin.x,z:world.y-origin.y};
    if(inAmusementPark(p)){
     const w=playerWater(world,parkClock);
-    return w?w.level-w.depth:0;
+    return boardingHeight(world)??(w?w.level-w.depth:0);
    }
    if(inBulguksa(p))return templeHeight(p);
    return insideObservatory(p)?tower.landing:raftPierHeight(p)||footbridge.surface(p)||Math.max(gyeongjuMoundHeight(p,world.up),gyeongjuWallTop(p));
@@ -391,7 +392,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
    if(amusement.visible){
     station.visible=town.visible=temple.visible=false;
     displayLamp.intensity=0;
-    updateAmusement??=buildGyeongjuWorld(T,amusement,kit);
+    updateAmusement??=buildGyeongjuWorld(T,amusement,kit,walkerModels.poseCupGrip);
     updateAmusement(camera,state.amusementRide,state.clock??Date.now(),state.amusementSessions??[],models,night,player);
     if(Math.hypot(state.me.x-canyonDining.center.x,state.me.y-canyonDining.center.y)<55){
      if(!canyonStaff){

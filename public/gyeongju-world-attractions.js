@@ -1,4 +1,4 @@
-import {cupMotion} from "./cup-handle.js";
+import {cupMotion,cupHubHeight,cupSeatHeight,cupSeatDistance,cupRim} from "./cup-handle.js";
 const tau=Math.PI*2;
 const clamp=t=>Math.min(1,Math.max(0,t));
 const ease=t=>t*t*(3-2*t);
@@ -203,15 +203,15 @@ export function buildParkAttractions(T,root,kit,rides){
       orb(vehicle,ivory,Math.sin(angle)*1.34,1.05,Math.cos(angle)*1.34,.076,.065,.076);
     }
     cylinder(shade,0,.73,0,.1,.76,12,vehicle);
-    const handwheel=mobile(vehicle,0,1.06,0);handwheels.push(handwheel);
-    rim(handwheel,bronze,0,0,0,.43);
+    const handwheel=mobile(vehicle,0,cupHubHeight,0);handwheels.push(handwheel);
+    rim(handwheel,bronze,0,0,0,cupRim);
     for(let n=0;n<3;n++){
       const a=n*tau/3;
       beam(handwheel,n?bronze:ivory,[0,0,0],[.43*Math.cos(a),0,.43*Math.sin(a)],.035);
     }
     for(const side of [-1,1]){
-      box(blush,0,.69,side*.73,.91,.23,.48,vehicle);
-      seat("cups",vehicle,0,.27,side*.75,side===1?0:Math.PI,[0,1.14,-.035],[0,.58,-1.4]);
+      box(blush,0,.69,side*.61,.91,.23,.48,vehicle);
+      seat("cups",vehicle,0,cupSeatHeight,side*cupSeatDistance,side===1?0:Math.PI,[0,1.14,-.035],[0,.58,-1.4]);
     }
   }
   const splash=station("splash");
@@ -413,7 +413,10 @@ export function buildParkAttractions(T,root,kit,rides){
 
   batchRideParts(T,groups);
   const frame=new T.Matrix4(),point=new T.Vector3(),direction=new T.Vector3();
+  let previousClock=null;
   function update(seconds,clock,sessions=[],active=null){
+    const blend=previousClock===null?1:1-Math.exp(-Math.max(0,clock-previousClock)/65);
+    previousClock=clock;
     const k=seconds("krake",46),c=seconds("cups",36),s=seconds("splash",50);
     arm.rotation.z=swingDegrees(k)*Math.PI/180;
     wheel.rotation.y=tau*4*runningPhase(Math.max(0,k-1),44,5);
@@ -423,7 +426,10 @@ export function buildParkAttractions(T,root,kit,rides){
     cupVehicles.forEach((vehicle,i)=>{
       const motion=cupMotion(motions?.[i],clock);
       vehicle.rotation.y=i*tau/6+spin*(i%2?3:-4)+(i%2?1:-1)*motion.angle;
-      handwheels[i].rotation.y=motion.hand+(active?.id==="cups"&&(active.seat>>1)===i?active.handPreview||0:0);
+      const target=motion.hand+(active?.id==="cups"&&(active.seat>>1)===i?active.handPreview||0:0);
+      const wheel=handwheels[i];
+      if(!motions?.[i]&&!active?.handPreview)wheel.rotation.y=target;
+      else wheel.rotation.y+=(target-wheel.rotation.y)*blend;
     });
     const u=boatTiming(timing,s);
     flume.getPoint(u,point);flume.getTangent(u,direction);
@@ -433,7 +439,7 @@ export function buildParkAttractions(T,root,kit,rides){
     spray(s);
   }
   update(()=>0,0);
-  const localRay=new T.Ray(),inverse=new T.Matrix4(),hit=new T.Vector3(),wheelPlane=new T.Plane(new T.Vector3(0,1,0),-1.06);
+  const localRay=new T.Ray(),inverse=new T.Matrix4(),hit=new T.Vector3(),wheelPlane=new T.Plane(new T.Vector3(0,1,0),-cupHubHeight);
   function cupAngle(ray,seat,dragging){
     const vehicle=cupVehicles[seat>>1];
     if(!vehicle)return null;
@@ -443,7 +449,7 @@ export function buildParkAttractions(T,root,kit,rides){
     const r=Math.hypot(hit.x,hit.z);
     return r>=.045&&r<=(dragging?1.6:.56)?Math.atan2(hit.x,hit.z):null;
   }
-  return {seats,update,cupAngle};
+  return {seats,update,cupAngle,handAngle:seat=>handwheels[seat>>1].rotation.y};
 }
 
 export function batchRideParts(T,groups){

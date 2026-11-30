@@ -27,7 +27,7 @@ export function vikingAngle(t){
 const clamp=x=>Math.max(0,Math.min(1,x));
 function impact(t,at){const age=t-at;return age<0||age>.55?0:Math.exp(-age*9)*Math.sin(age*36);}
 export function rideForces(kind,t,seat=0){
-  let speed=0,jolt=0,beat=0,heave=0;
+  let speed=0,jolt=0,beat=0,heave=0,bank=0;
   if(t>0&&kind==="coaster"){
     const p=drakenPosition(t),next=drakenPosition(t+.04),k=p*drakenTrack.length;
     const i=Math.min(Math.floor(k),drakenTrack.length-1),a=drakenTrack[i],b=drakenTrack[(i+1)%drakenTrack.length];
@@ -50,5 +50,26 @@ export function rideForces(kind,t,seat=0){
   }else if(t>0&&kind==="splash"){
     speed=t<34?.11:t<36.6?clamp((t-34)/2):clamp((40-t)/4);heave=.08*impact(t,36.6);
   }
-  return {speed,jolt,beat,heave};
+  if(kind.startsWith("beach-")&&t>0){
+    const funnel=kind==="beach-x",twist=kind==="beach-twist";
+    const age=t-(twist?seat*2.45:0),start=funnel?1.5:twist?1.7:2.25;
+    const hit=funnel?27.75:twist?20.2:14.4+seat*.45;
+    const glide=clamp((age-start)/2.4)*clamp((hit+2.4-age)/2.4);
+    if(funnel){
+      const sweep=(age-10.2)*Math.PI/3.5;
+      speed=glide*(age<10.2?.16+.80*clamp((age-4.4)/2.5):.28+.70*Math.abs(Math.sin(sweep)));
+      bank=.047*glide*Math.sin(sweep)*clamp((age-10.2)/1.2);
+    }else if(twist){
+      const turn=(age-4)*1.08;
+      speed=glide*(.30+.52*clamp((age-3)/3.8)+.15*Math.sin(turn));
+      bank=.066*glide*Math.sin(turn);
+    }else{
+      const drop=seat===1?8.8:seat===2?6.9:6.2;
+      speed=glide*(.22+.75*Math.exp(-((age-drop-1.55)**2)/6)+.36*clamp((age-drop)/2));
+      bank=seat===2?.052*glide*Math.sin((age-5)*1.18):0;
+    }
+    speed=clamp(speed);
+    heave=.074*impact(age,hit);jolt=speed*.009*Math.sin(age*24)+.043*impact(age,hit+.1);
+  }
+  return {speed,jolt,beat,heave,bank};
 }

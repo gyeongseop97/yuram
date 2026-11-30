@@ -66,7 +66,7 @@ export function createRideSeatPicker(dialog,{board,cancel,time}){
       button.disabled=Boolean(occupied||locked);
     }
     auto.disabled=free===0;
-    const dockText=wheel?(dock.open?(dock.cabin+1)+"번 칸 · "+Math.ceil((dock.closes-now)/1000)+"초":"다음 칸을 기다려 주세요."):locked?"운행 중 · 다음 출발까지 "+Math.ceil((shared.ends-now)/1000)+"초":shared?"출발까지 "+Math.max(0,Math.ceil((shared.starts-now)/1000))+"초":"첫 손님 탑승 후 10초 뒤에 출발해요.";
+    const dockText=wheel?(dock.open?(dock.cabin+1)+"번 칸 · "+Math.ceil((dock.closes-now)/1000)+"초":"다음 칸을 기다려 주세요."):locked?"운행 중 · 다음 출발까지 "+Math.ceil((shared.ends-now)/1000)+"초":shared?.waitingForRiders?"탑승 대기 "+shared.riders.length+"/5":shared?"출발까지 "+Math.max(0,Math.ceil((shared.starts-now)/1000))+"초":"첫 손님 탑승 후 10초 뒤에 출발해요.";
     const text=[message,dockText,locked?"":free?"빈자리 "+free+"개":"모두 탑승 중이에요. 자리가 나면 선택할 수 있어요."].filter(Boolean).join(" ");
     if(status.textContent!==text)status.textContent=text;
     if(focusedUnavailable)(buttons.find(b=>!b.button.disabled)?.button??back).focus({preventScroll:true});

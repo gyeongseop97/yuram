@@ -1,9 +1,6 @@
-import {beachRides} from "./california-beach-layout.js";
-import {parkRides} from "./gyeongju-world-layout.js";
-import {gyeongjuPoint} from "./region-coordinates.js";
-
-export const rideDefinitions=new Map([...parkRides,...beachRides].map(ride=>[ride.id,{...ride,point:gyeongjuPoint(ride.boarding??ride.gate)}]));
-export const rideCapacity=Object.fromEntries([...parkRides,...beachRides].map(r=>[r.id,r.capacity]));
+import {rideDefinitions} from "./park-boarding.js";
+export {rideDefinitions};
+export const rideCapacity=Object.fromEntries([...rideDefinitions.values()].map(r=>[r.id,r.capacity]));
 export const boardingDelay=10000;
 const stepMs=40,arenaRadius=9.45,carDiameter=1.74;
 

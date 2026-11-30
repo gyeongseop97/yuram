@@ -18,7 +18,11 @@ for(const p of [...parkDestinations,...parkCounters,...approaches,parkWashbasin]
 }
 const client=createClient({url:"file::memory:"}),db=adaptDatabase(client);
 const token=()=>randomUUID().replaceAll("-","");
-const view={pan:0,tilt:0,zoom:0},gate=kind=>rideDefinitions.get(kind).point;
+const view={pan:0,tilt:0,zoom:0},gate=kind=>{
+  const ride=rideDefinitions.get(kind);
+  return {...ride.point,parkStair:ride.approach.length>1?{id:kind,at:ride.approach.length-1}:null,
+    ...(kind.startsWith("beach-")?{beachGear:{rentedSuit:true,suit:"tide",vest:true}}:{})};
+};
 async function send(endpoint,body,status=200){
   const response=await api(new Request("http://localhost/api/"+endpoint,{method:"POST",body:JSON.stringify(body)}),{DB:db});
   const data=await response.json();
@@ -46,6 +50,10 @@ try{
   assert.equal(rideForces("coaster",77).speed,0);
   for(const {id:kind,capacity} of rideDefinitions.values()){
     now=(Math.floor(now/18000)+1)*18000+6500;
+    if(kind!=="bumper"){
+      assert.equal((await act(a,kind,join(),{...gate(kind),parkStair:null})).amusementResult,"far",kind+" from below");
+      if(kind.startsWith("beach-"))assert.equal((await act(a,kind,join(),{...gate(kind),beachGear:null})).amusementResult,"far");
+    }
     const dock=wheelDock(now),chosen=kind==="wheel"?dock.cabin*2+1:capacity-1,adjacent=chosen-1;
     const players=[a,b],commands=players.map(()=>({...join(),seat:chosen}));
     const attempts=await Promise.all(players.map((p,i)=>act(p,kind,commands[i])));
@@ -76,6 +84,8 @@ try{
   }
   for(const kind of rideDefinitions.keys()){
     now=(Math.floor(now/18000)+12)*18000+6500;
+    // Wheel laps span visitor arrivals. Isolate each human-only scenario from those waiting parties.
+    const a=await enter("여울"),b=await enter("마루",a.code),guest=await enter("봄",a.code);
     const dock=wheelDock(now),chosen=dock.cabin*2+1;
     await send("room",{...guest,avatar:gate(kind),view});
     const one=join(),two=join();
@@ -154,7 +164,18 @@ try{
     const snapshot=await send("room",{...tourist,avatar:gate("coaster"),view,amusementWatch:true});
     npcRide=snapshot.amusementRides.find(r=>r.kind!=="wheel"&&r.riders.some(p=>p.npc));
   }
-  assert(npcRide);assert.equal(npcRide.starts-now,10000);
+  assert(npcRide?.waitingForRiders);assert(npcRide.riders.length<5);
+  const observe=async()=> (await send("room",{...tourist,avatar:gate(npcRide.kind),view,amusementWatch:true})).amusementRides.find(r=>r.kind===npcRide.kind);
+  now+=10001;npcRide=await observe();assert(npcRide.waitingForRiders);
+  now=(Math.floor(now/18000)+1)*18000+1200;npcRide=await observe();
+  assert.equal(npcRide.riders.length,4);assert(npcRide.waitingForRiders);
+  const fifth=join();
+  npcRide=(await act(tourist,npcRide.kind,fifth)).amusementRides.find(r=>r.kind===npcRide.kind);
+  assert.equal(npcRide.riders.length,5);assert.equal(npcRide.starts-now,10000);
+  npcRide=(await act(tourist,npcRide.kind,leave(fifth.id))).amusementRides.find(r=>r.kind===npcRide.kind);
+  assert(npcRide.waitingForRiders);
+  now=(Math.floor(now/18000)+1)*18000+1200;npcRide=await observe();
+  assert(npcRide.riders.length>=5);assert.equal(npcRide.starts-now,10000);
   assert.equal(new Set(npcRide.riders.map(r=>r.seat)).size,npcRide.riders.length);
   now=npcRide.starts;assert.equal((await act(tourist,npcRide.kind,join())).amusementResult,"moving");
   now=npcRide.ends+6000;

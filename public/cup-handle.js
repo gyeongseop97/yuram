@@ -1,3 +1,13 @@
+export const cupSeatDistance=.55,cupRim=.43,cupHubHeight=1.06,cupSeatHeight=.27;
+
+// Move with the rim, then slide one hand back along its near arc while the other pulls.
+export function cupGrip(angle,index,target){
+  const stride=.62,turn=angle/stride+index*.5,phase=turn-Math.floor(turn);
+  const reach=phase<.76?phase:.76*(1-(phase-.76)/.24);
+  const a=(index?1:-1)*.46+stride*(.38-reach);
+  return target.set(cupRim*Math.sin(a),cupHubHeight-cupSeatHeight,cupSeatDistance-cupRim*Math.cos(a));
+}
+
 // A pushed cup coasts with exponential drag. Integrating velocity gives the
 // same continuous angle on every client, even between room updates.
 export function cupMotion(state,now){

@@ -1,3 +1,4 @@
+import {beachEntryBlocked,beachRentalPoint} from "./public/california-beach-layout.js";
 import {busCount as coastBusCount} from "./public/coast-fleet.js";
 import {cruiseSeatById} from "./public/coast-vessel-seats.js";
 import {mainDeckRail,gangwayHeight} from "./public/coast-vessel-layout.js";
@@ -78,8 +79,9 @@ const validCoast=s=>s==null||coastModes.has(s.mode)&&typeof s.board==="boolean"&
   (s.deckSeat==null||s.mode==="deck"&&cruiseSeatById.has(s.deckSeat))&&
   (s.cafeFloor==null||finite(s.cafeFloor,1.84,6.11))&&
   (s.mode!=="bus"||Number.isInteger(s.coach)&&finite(s.coach,0,coastBusCount-1)&&Number.isInteger(s.chair)&&finite(s.chair,0,7));
-const validAvatar = (a) => validPoint(a) && validCoast(a.coast) && [a.groundSit,a.kissReady].every(v=>v===undefined||typeof v==="boolean") &&
+const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkStair.id==="string"&&a.parkStair.id.length<32&&Number.isFinite(a.parkStair.at)&&a.parkStair.at>=0&&a.parkStair.at<=24) && validCoast(a.coast) && [a.groundSit,a.kissReady].every(v=>v===undefined||typeof v==="boolean") &&
   (a.beachGear==null||typeof a.beachGear==="object"&&(a.beachGear.suit==null||["tide","coral","navy"].includes(a.beachGear.suit))&&
+    (a.beachGear.rentedSuit==null||typeof a.beachGear.rentedSuit==="boolean")&&
     (a.beachGear.vest==null||typeof a.beachGear.vest==="boolean")) &&
   (a.beachSplash==null||validTime(a.beachSplash)) &&
   (a.bagClaim==null||validId(a.bagClaim)) &&
@@ -208,6 +210,7 @@ async function enterRoom(db,body){
   }
   const fallback=0x445544+(crypto.getRandomValues(new Uint32Array(1))[0]%0x888888);
   const initialAvatar={...avatar,...belongings(avatar),seat:null,seatSide:null,feed:null,bagClaim:null};
+  if(beachEntryBlocked(initialAvatar,initialAvatar.beachGear))Object.assign(initialAvatar,beachRentalPoint,{parkStair:null});
   delete initialAvatar.chat;
   delete initialAvatar.bus;
   delete initialAvatar.bike;
@@ -246,6 +249,7 @@ async function enterRoom(db,body){
 }
 
 function avatarUpdate(db,room,id,key,avatar,view,now,active,pendingFeed="",bikeAction,pendingPicnic,pendingBungeo,busAction){
+  if(beachEntryBlocked(avatar,avatar.beachGear))avatar={...avatar,...beachRentalPoint,parkStair:null,seat:null};
   const {feed,chat,bus,bike,bikeRide,bikeFallAt,picnicClaim,bungeoClaim,arcade,bag,parkLocker,plushHead,plushBack,bagClaim,...snapshotData}=avatar;
   const activity=key&&cleanArcadeActivity(avatar);
   if(activity)snapshotData.arcade=activity;

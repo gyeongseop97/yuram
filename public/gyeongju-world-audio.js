@@ -73,12 +73,13 @@ export function makeRideAudio(output){
     const lift=phase.includes("리프트"),brake=phase.includes("브레이크")||phase.includes("역사");
     const forces=rideForces(id,t,packet.seat);
     const moving=t<0?.015:rail||id==="viking"?forces.speed:swing?.15+.85*Math.abs(Math.cos(t*(id==="viking"?1.02:.64)))*clamp(t/7):
-      slide?phase==="착수"?1.8:phase==="하차장"?.04:phase.includes("출발")?.35:.88+.32*Math.sin(t*.85):
+      slide?.07+forces.speed*1.27+(phase==="착수"?.60:0):
       wet?t>=36.4&&t<39.5?1.7:lift?.34:t>=34&&t<36.4?1:.17:id==="bumper"?.18+.82*clamp(speed/6):.48;
     const set=(param,value,time=.07)=>param.setTargetAtTime(value,ctx.currentTime,time);
     set(a.mix.gain,gain);if(a.panner.pan)set(a.panner.pan,pan);
     set(a.motor.frequency,rpm*(.55+moving*1.25));set(a.machinery.gain,.008+moving*rumble);
-    set(a.filter.frequency,cutoff*(.6+moving*2.4));set(a.air.gain,(wet?.16:rail?.13:.048)*moving);
+    const tunnel=slide&&phase==="터널 활주";
+    set(a.filter.Q,tunnel?1.65:.68);set(a.filter.frequency,cutoff*(tunnel?.48:.6)+cutoff*moving*(tunnel?1.15:2.4));set(a.air.gain,(wet?.16:rail?.13:.048)*moving);
     const beat=rail||id==="viking"?forces.beat:Math.floor(Math.max(0,t)/(lift?.21:rail?.30:organ[id]?id==="cups"?.31:.41:swing?1.53:1.35));
     if(a.phase!==phase){
       if((a.phase==="출발 대기"||a.phase==="안전바 확인"||a.phase===null&&t<0)&&packet.onboard){

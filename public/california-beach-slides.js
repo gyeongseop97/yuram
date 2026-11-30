@@ -1,3 +1,4 @@
+import {slideTowers} from "./park-boarding.js";
 import {batchRideParts} from "./gyeongju-world-attractions.js";
 import {standSign} from "./regional-stands.js";
 
@@ -95,7 +96,7 @@ export function buildBeachSlides(T,root,kit,rides){
       beam(g,[left,y+.38,deckZ-3.56],[rightX,y+rise-.12,deckZ-3.56],.07,steel);
     }
     box(0xd2b780,x,height-.13,deckZ,width+.68,.26,4.9,g);
-    barrier(g,[left,height,deckZ-2.38],[rightX,height,deckZ-2.38],6);
+    barrier(g,[left+(levels%2?1.6:0),height,deckZ-2.38],[rightX-(levels%2?0:1.6),height,deckZ-2.38],5);
     barrier(g,[rightX,height,deckZ-2.38],[rightX,height,deckZ+2.37],4);
     shade(g,x,height,deckZ,width+1.0,5.10,color);
     standSign(T,g,name,subtitle,Math.min(5.6,width),x,height-.61,z-.06,"#245856","#ffeab1",1.02);
@@ -237,7 +238,7 @@ export function buildBeachSlides(T,root,kit,rides){
   }
   const triple=buildBase("beach-triple"),twist=buildBase("beach-twist"),funnel=buildBase("beach-x");
   const triplePaths=[],bodyAnchors=[];
-  tower(triple,0,-11.5,12.8,10.1,"트리플다운","TRIPLE DOWN",0x4b9c9d);
+  tower(triple,...slideTowers["beach-triple"],"트리플다운","TRIPLE DOWN",0x4b9c9d);
   pool(triple,0,13.7,11.8,9.4);
   for(let lane=0;lane<3;lane++){
     const x=(lane-1)*3.18;
@@ -262,7 +263,7 @@ export function buildBeachSlides(T,root,kit,rides){
     anchor("beach-triple",rider,0,.13,0,0,"bodySlide",[[0,.66,-.04],[0,.30,-3.4]],
       [[.42,1.18,1.0],[0,.51,.01]]);
   }
-  tower(twist,8,-9.0,14.45,7.1,"터보트위스트","TURBO TWIST",0x67a482);
+  tower(twist,...slideTowers["beach-twist"],"터보트위스트","TURBO TWIST",0x67a482);
   pool(twist,4.6,13.5,8.4,11.2);
   const twistKnots=[[8,14.5,-9.2],[8,14.48,-6],[8.4,14.14,-3.1],[10.7,13.55,.75],
     [11.4,12.74,4.65],[9.5,12,7.7],[6,11.35,8.8],[2.4,10.65,7.2],[.55,10,4.0],
@@ -290,9 +291,9 @@ export function buildBeachSlides(T,root,kit,rides){
     const r=radius(u)-inset;
     return [r*Math.sin(angle),hubHeight(u)-r*Math.cos(angle),coneZ(u)];
   }
-  const coneAngle=u=>1.10*Math.pow(1-u,.85)*Math.cos(turn*2.05*u+.11);
+  const coneAngle=u=>1.19*Math.pow(1-u,.85)*Math.cos(turn*2.05*u+.11);
   const conePoint=u=>onCone(u,coneAngle(u),.41);
-  tower(funnel,12.2,-12.5,17.1,7.1,"엑스","TORNADO X",0xdb9755);
+  tower(funnel,...slideTowers["beach-x"],"엑스","TORNADO X",0xdb9755);
   const coneV=[],coneColors=[],panels=24,bays=11,funnelColors=[new T.Color(blue),new T.Color(pink)];
   for(let i=0;i<bays;i++)for(let j=0;j<panels;j++){
     const a=j*turn/panels,b=(j+1)*turn/panels,u=i/bays,v=(i+1)/bays;
@@ -372,13 +373,13 @@ export function buildBeachSlides(T,root,kit,rides){
     normal.crossVectors(right,d).normalize();back.copy(d).negate();
     g.quaternion.setFromRotationMatrix(frame.makeBasis(right,normal,back));
   }
-  const xTiming=[[1.5,0],[4.8,2/fTotal],[9.15,8/fTotal],[10.2,entry.length/fTotal],
-    [14.0,18/fTotal],[18.1,26/fTotal],[21.1,33/fTotal],[25.2,outletIndex/fTotal],
+  const xTiming=[[1.5,0],[5.45,2/fTotal],[7.85,7/fTotal],[9.15,8/fTotal],[10.2,entry.length/fTotal],
+    [12.25,14/fTotal],[13.1,18/fTotal],[15.55,21/fTotal],[16.55,26/fTotal],[19.35,29/fTotal],[20.65,33/fTotal],[25.2,outletIndex/fTotal],
     [27.75,(fTotal-1.1)/fTotal],[31.3,1]];
-  const twistTiming=[[1.7,0],[4,.085],[7.2,.25],[11.6,.46],[15.4,.64],[19,.856],[20.2,.929],[23.85,1]];
+  const twistTiming=[[1.7,0],[4.55,.085],[6.95,.26],[9.4,.39],[11.8,.48],[14.3,.66],[16.85,.76],[19,.856],[20.2,.929],[23.85,1]];
   const bodyTiming=triplePaths.map((path,i)=>{
     const n=path.points.length-1;
-    return [[2.25,0],[4.5,1/n],[7.1,(i===1?4.2:2.55)/n],[9.25,(i===2?6:4.1)/n],
+    return [[2.25,0],[4.75,1/n],[6.5,(i===1?3.0:2.55)/n],[8.85,(i===2?6:i===1?5.1:5.25)/n],[10.35,(i===1?7.5:i===2?7.8:6.3)/n],
       [12.68,(n-2.7)/n],[14.4+i*.45,(n-1.5)/n],[20.25+i*.19,1]];
   });
   const target=new T.Quaternion(),surfaceUp=new T.Vector3(),forward=new T.Vector3();
@@ -404,7 +405,7 @@ export function buildBeachSlides(T,root,kit,rides){
       const phase=progress(twistTiming,tt-i*2.45);
       // Two individual tubes queue and finish a tube length apart in the same runout.
       const t=i?phase*.974:.039+phase*.961;
-      follow(twistRafts[i],twistPath,t,.13*Math.sin(phase*turn*2.5)*Math.sin(phase*Math.PI));
+      follow(twistRafts[i],twistPath,t,.25*Math.sin(phase*turn*2.5)*Math.sin(phase*Math.PI));
     }
     for(let i=0;i<triplePaths.length;i++){
       const t=progress(bodyTiming[i],tb);

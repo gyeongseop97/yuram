@@ -1,5 +1,6 @@
+import {canBoard} from "../public/park-boarding.js";
 import {turnCup} from "../public/cup-handle.js";
-import {advanceCars,newRide,rideCapacity,rideDefinitions} from "../public/amusement-session.js";
+import {advanceCars,boardingDelay,newRide,rideCapacity,rideDefinitions} from "../public/amusement-session.js";
 
 import {wheelDock,wheelLap,wheelExitAt} from "../public/park-wheel.js";
 
@@ -26,9 +27,24 @@ export const pruneAmusement=(db,now)=>db.prepare("DELETE FROM room_amusement WHE
 
 function atGate(actor,kind,now){
   if(!actor||actor.updated<now-onlineMs)return false;
-  const avatar=JSON.parse(actor.avatar),point=rideDefinitions.get(kind).point;
-  return Math.hypot(avatar.x-point.x,avatar.y-point.y)<=6&&!avatar.bus&&!avatar.bikeRide&&
+  const avatar=JSON.parse(actor.avatar),ride=rideDefinitions.get(kind);
+  return canBoard(ride,avatar)&&!avatar.bus&&!avatar.bikeRide&&
     !(avatar.bike&&!avatar.bike.parked)&&avatar.seat==null&&!avatar.groundSit;
+}
+function updateDispatch(ride,now){
+  if(ride.kind==="wheel"||ride.dispatched||!ride.riders.some(p=>p.npc))return false;
+  if(!ride.waitingForRiders&&now>=ride.starts){ride.dispatched=true;return true;}
+  if(ride.riders.length<5){
+    if(ride.waitingForRiders)return false;
+    ride.waitingForRiders=true;
+    ride.starts=ride.ends=Number.MAX_SAFE_INTEGER;
+  }else if(ride.waitingForRiders){
+    delete ride.waitingForRiders;
+    ride.starts=now+boardingDelay;
+    ride.ends=ride.starts+rideDefinitions.get(ride.kind).duration*1000;
+  }else return false;
+  if(ride.cars)ride.tick=ride.starts;
+  return true;
 }
 function settle(state,actors,now){
   let changed=false;
@@ -39,6 +55,7 @@ function settle(state,actors,now){
       if(rider.npc?(!rider.leaves||now<rider.leaves):atGate(actors.get(rider.id),ride.kind,now))return true;
       changed=true;return false;
     });
+    if(updateDispatch(ride,now))changed=true;
     return ride.riders.length>0;
   });
   return changed;
@@ -52,13 +69,19 @@ function admitVisitors(state,actors,now){
     nearby.some(p=>Math.hypot(p.x-r.point.x,p.y-r.point.y)<135));
   if(!options.length)return false;
   state.visitorSlot=slot;
-  const def=options[slot%options.length],dock=wheelDock(now);
+  const filling=options.find(def=>state.rides.some(r=>r.kind===def.id&&r.waitingForRiders));
+  const def=filling??options[slot%options.length],dock=wheelDock(now);
   let ride=state.rides.find(r=>r.kind===def.id);
   if(def.id==="wheel"?!dock.open:ride&&now>=ride.starts)return true;
-  const seats=def.id==="wheel"?[dock.cabin*2+1]:[def.capacity-1,def.capacity-2];
+  const seats=def.id==="wheel"?[dock.cabin*2+1]:Array.from({length:def.capacity},(_,i)=>def.capacity-1-i)
+    .filter(seat=>!ride?.riders.some(r=>r.seat===seat)).slice(0,2);
   for(const [index,seat] of seats.entries()){
     if(ride?.riders.some(p=>p.seat===seat))continue;
     if(!ride){ride=newRide(def.id,now);state.rides.push(ride);}
+    if(def.id!=="wheel"&&!ride.riders.some(p=>p.npc)){
+      ride.starts=now+boardingDelay;ride.ends=ride.starts+def.duration*1000;
+      if(ride.cars)ride.tick=ride.starts;
+    }
     ride.riders.push({id:"park-rider-"+slot+"-"+index,npc:true,nickname:["나리","윤호","하늘","도윤"][(slot+index)%4],
       seat,raised:def.id==="coaster"||def.id==="viking",...(def.id==="wheel"?{leaves:wheelExitAt(seat,now+wheelLap/2)}:{})});
   }
@@ -85,6 +108,7 @@ function perform(state,id,actor,command,now){
   }else if(action==="spin"){
     if(!rider||rider.ticket!==ticket||now<ride.starts)result="unavailable";
     else{
+      rider.raised=false;
       const cup=rider.seat>>1;
       ride.cupMotion??=Array(6).fill(null);
       ride.cupMotion[cup]=turnCup(ride.cupMotion[cup],now,command.delta??.75);
@@ -124,6 +148,7 @@ export async function roomAmusement(db,{room,id,key,command,row,rows}){
     const changed=settle(state,actors,now);
     const result=command?perform(state,id,actors.get(id),command,now):undefined;
     const visitors=admitVisitors(state,actors,now);
+    if(command||visitors)for(const ride of state.rides)updateDispatch(ride,now);
     const reply={amusementRides:state.rides,amusementResult:result};
     if(!command&&!changed&&!visitors)return reply;
     const auth="EXISTS(SELECT 1 FROM walkers WHERE room=? AND id=? AND player_key=? AND updated>=?)";

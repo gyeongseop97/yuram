@@ -1445,6 +1445,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         updateTableTray(player,null,clock);return;}
       if(!model){model=walkerModels.create(player.coat??0xab5947,player.nickname,labelSprite,player.nickname??player.id);models.set(player.id,model);}
       else if(!model.group.parent)scene.add(model.group);
+      model.headJoint.visible=true;
+      for(const skin of model.skinParts)skin.visible=true;
       if(model.ridePose){if(model.label)model.label.visible=true;model.group.rotation.set(0,0,0);model.ridePose=false;}
       const floor=footing(player.bikeDriverPosition??player);
       const downhill=player.sport==="luge"||player.sport==="sled";
@@ -1531,7 +1533,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const tavernView=firstPerson&&anchor.coast?.mode==="table"&&!state.photoCamera;
     const carryingBoardView=firstPerson&&!state.photoCamera&&Boolean(anchorModel?.surfboardCarrySide);
     const rowingView=firstPersonRaft&&anchor.id===pilot?.id&&!state.photoCamera;
-    const bodyView=Boolean(state.amusementRide?.firstPerson)||ridingScooterView||tavernView||carryingBoardView||rowingView;
+    const walkingEyes=firstPerson&&!state.amusementRide&&!state.photoCamera&&!bus&&!coastBus&&!state.bungeoMode&&!state.arcade&&!state.minigameAimPreview;
+    const bodyView=state.amusementRide?state.amusementRide.firstPerson:walkingEyes||ridingScooterView||tavernView||carryingBoardView||rowingView;
     const shipOrbit=atCoastHelm&&!firstPerson;
     const outsideRaft=bus?.kind==="raft"&&!firstPerson;
     const outsideBus=(bus||coastBus)&&!outsideRaft&&!firstPerson;
@@ -1547,7 +1550,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     anchorPoint.set(wx(cameraPoint.x),eyeHeight+watchLift,wz(cameraPoint.y));
     const worship=anchorModel?.worshipPose;
     if(worship)anchorPoint.y-=worship.kneel*(firstPerson?.24:.14)+worship.bow*(firstPerson?.67:.28);
-    if(tavernView||rowingView)anchorModel?.headJoint.localToWorld(anchorPoint.set(0,.266,.22));
+    const useEyeJoint=anchorModel&&(tavernView||rowingView||walkingEyes&&typeof waterEye!=="number");
+    if(useEyeJoint)anchorModel.headJoint.localToWorld(anchorPoint.set(0,.35,.31));
     if(carryingBoardView){
       // Lean over the carrying shoulder when looking down so the gripping hand fits even on a phone.
       const glance=Math.max(0,Math.min(1,(view.tilt-22)/38));
@@ -1556,7 +1560,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       anchorPoint.z+=lean*Math.sin(angle)+.04*Math.cos(angle)*glance;
     }
     if(ridingScooterView){anchorPoint.x+=.08*Math.sin(angle);anchorPoint.z-=.08*Math.cos(angle);}
-    if(surfing)anchorPoint.y-=(firstPerson?.87:.42)*(1-(anchor.coast.surf?.rise??0));
+    if(surfing&&!useEyeJoint)anchorPoint.y-=(firstPerson?.87:.42)*(1-(anchor.coast.surf?.rise??0));
     if(shipOrbit)anchorPoint.set(coast.play.ship.x,5.1+watchLift,coast.play.ship.z);
     const anchorKey=bus?`${anchor.id}-${bus.index}-${firstPerson}`:anchor.bikeRide?.driver??anchor.id;
     const changed=cameraAnchor!==anchorKey||pivot.distanceToSquared(anchorPoint)>144;
@@ -1573,8 +1577,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       pivot.y=Math.min(pivot.y,anchorGrade+anchorRoof-.20);
     }
     const tightStreamView=!firstPerson&&approachRoof!=null&&anchorPoint.y<anchorGrade+approachRoof-.05;
-    const zoomFov=state.amusementRide?.firstPerson?68+10*state.amusementRide.speed:atCoastHelm?(firstPerson?78:67)-view.zoom*2:baseFov-view.zoom*(firstPerson?6:1.7);
-    if(Math.abs(zoomFov-camera.fov)>.01){
+    const eyeFov=camera.aspect<.78?88:79;
+    const zoomFov=state.amusementRide?.firstPerson?eyeFov+8*state.amusementRide.speed:firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7;
+    const nearPlane=bodyView ? .055 : .15;
+    if(camera.near!==nearPlane||Math.abs(zoomFov-camera.fov)>.01){
+      camera.near=nearPlane;
       camera.fov+=(zoomFov-camera.fov)*(1-Math.exp(-delta*12));
       camera.updateProjectionMatrix();
     }
@@ -1734,6 +1741,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     showLocalSprite(anchorModel,anchorModel?.chatSprite,selfChat,anchorModel?.chatSprite?chatText(me.chat.text):"");
     if(anchorModel){
       anchorModel.headJoint.visible=!bodyView;
+      for(const skin of anchorModel.skinParts)skin.visible=!bodyView;
       if(bodyView){
         anchorModel.group.visible=true;
         if(anchorModel.label)anchorModel.label.visible=false;

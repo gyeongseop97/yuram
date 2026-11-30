@@ -11,7 +11,7 @@ import {buildParkClassics} from "./gyeongju-world-classics.js";
 import {addRideDetails} from "./gyeongju-world-ride-details.js";
 const {parkBoundary,parkRides,parkWalkways,parkServices}=layout;
 
-export function buildGyeongjuWorld(T,root,kit){
+export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
   const steel=0x4b647a,cream=0xf3d79e,blue=0x387188,brick=0xb8624e;
   const {box,cylinder,shape}=kit;
   function beam(parent,a,b,r,color=steel){
@@ -190,12 +190,23 @@ export function buildGyeongjuWorld(T,root,kit){
         model.group.quaternion.multiply(facing.setFromAxisAngle(up,yaw));
         if(model.label)model.label.visible=!active;
         model.ridePose=true;
+        if(session.kind==="cups"){
+          const raised=active?.id==="cups"&&active.seat===rider.seat?active.raised:rider.raised;
+          if(!raised)poseCupGrip?.(model,attractions.handAngle(rider.seat));
+        }
       }
     }
     if(active){
+      const rider=sessions.find(r=>r.kind===active.id)?.riders.find(r=>r.seat===active.seat);
+      const eyeJoint=active.firstPerson&&models.get(rider?.id)?.headJoint;
       function pose(mount,seat,look){
         eye.set(...seat);
         target.set(...look);
+        if(eyeJoint){
+          target.sub(eye);
+          mount.worldToLocal(eyeJoint.localToWorld(eye.set(0,.35,.31)));
+          target.add(eye);
+        }
         if(active.lookYaw||active.lookPitch){
           // Turn in the seat's frame so the rider keeps looking the same way through banks and swings.
           target.sub(eye);
@@ -229,7 +240,7 @@ export function buildGyeongjuWorld(T,root,kit){
       else pose(object,[x,y+1.4,z-.12],[x,y+1.03,z-4]);
       if(active.firstPerson&&!active.reducedMotion){
         const forces=rideForces(active.id,active.elapsed,active.seat);
-        camera.translateY(forces.jolt+forces.heave);camera.rotateX(forces.jolt*.34);
+        camera.translateY(forces.jolt+forces.heave);camera.rotateX(forces.jolt*.34);camera.rotateZ(forces.bank??0);
       }
     }
     landscape(clock,night,camera);
