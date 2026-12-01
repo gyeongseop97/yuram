@@ -1,6 +1,7 @@
 import {beachWaterAt} from "./california-beach-water.js";
-import {beachWalkways,beachSolid,inCaliforniaBeach} from "./california-beach-layout.js";
+import {beachRides,beachWalkways,beachSolid,inCaliforniaBeach} from "./california-beach-layout.js";
 import {gyeongjuPoint} from "./region-coordinates.js";
+import {parkStationApproach,belowParkStation,parkEntryRailSolid} from "./gyeongju-world-stations.js";
 
 // Local metres. Existing landmarks and additions use OSM footprints where mapped.
 // The official visitor map supplies the district and pedestrian relationships.
@@ -9,10 +10,6 @@ const point=(x,z)=>({x,z});
 export const parkBoundary=[[5988,218],[5996,20],[6156,-473],[6483,-266],[6501,-192],[6465,-37],[6502,51],[6486,148],[6452,192],[6308,228],[5996,248]].map(([x,z])=>point(x,z));
 export const parkEntrance={x:6458,z:167,name:"경주월드 정문",heading:315};
 export const parkFountain=point(6424,138);
-// Bottom step or opening in the station's local frame. The outer gate still sets
-// the orientation of the attraction and connects it to the park's main paths.
-const boardingOffsets={wheel:[8.4,3.8,-.26],viking:[3.05,7.25,-.76],bumper:[0,11.8,1.18],
-  coaster:[-27.97,44.69,0],krake:[0,11.1],cups:[0,10.3],splash:[0,22.6],carousel:[0,10.7],phaethon:[0,36.4]};
 export const parkRides=[
   ["wheel","타임라이더",6237,-148,6254,-127,13,96,32,"친구와 한 곤돌라에 앉아 보문호와 파크의 전경을 둘러보세요."],
   ["viking","킹바이킹",6233,-100,6251,-84,13,76,14,"친구와 나란히 앉으면 배가 점점 더 높이 올라가요."],
@@ -24,9 +21,10 @@ export const parkRides=[
   ["carousel","페기의 캐로셀",6282,-20,6295,-18,9,40,12,"천천히 도는 회전목마에서 오르내리는 말을 타 보세요."],
   ["phaethon","파에톤",6160,14,6194,16,17,48,8,"매달린 열차에서 발밑을 내려다보며 루프를 통과하세요."]
 ].map(([id,name,x,z,gx,gz,radius,duration,capacity,description])=>{
-  const [u,v,yaw=Math.atan2(gx-x,gz-z)]=boardingOffsets[id];
-  const boarding=point(x+u*Math.cos(yaw)+v*Math.sin(yaw),z-u*Math.sin(yaw)+v*Math.cos(yaw));
-  return {id,name,x,z,gate:point(gx,gz),boarding,radius,duration,capacity,description};
+  const ride={id,name,x,z,gate:point(gx,gz),radius,duration,capacity,description};
+  ride.entryPath=parkStationApproach(ride);
+  ride.boarding=ride.entryPath.at(-1);
+  return ride;
 });
 export const parkServices=[
  ["canyon","restaurant","캐니언빌리지",6189,-101,14,9,"엑스존 식당에서 식사를 주문하고 식탁에서 먹을 수 있어요."],
@@ -70,7 +68,7 @@ export const parkWalkways=[
  [family,point(6262,-108),rideGate("wheel")],[family,point(6255,-52),rideGate("cups")],
  [cross,fork,point(6402,-130),rideGate("coaster"),valley,rideGate("krake")],
  [rideGate("krake"),point(6327,-184),point(6315,-144),north],
- ...parkRides.map(r=>[r.gate,r.boarding])
+ ...parkRides.map(r=>r.entryPath)
 ];
 export const parkDestinations=[{...parkEntrance,description:"보문호 옆 놀이공원이에요. 분수광장을 지나 위자드가든, 엑스존과 드라켄밸리로 갈 수 있어요."},...parkRides.map(r=>({...r.boarding,name:r.name+" 탑승장",description:r.description,heading:(Math.atan2(r.x-r.boarding.x,r.boarding.z-r.z)*180/Math.PI+360)%360})),...parkServices.map(s=>({...s.gate,name:s.name,description:s.description,heading:0}))].map(p=>({...gyeongjuPoint(p),name:p.name,label:p.name,heading:p.heading,district:"경주월드",guide:{title:p.name,description:p.description,source:parkGuide,sourceLabel:"경주월드 공식 가이드맵"}}));
 
@@ -108,16 +106,58 @@ export function parkSolid(p,height){
     if(x>s.w/2-.16||z< -s.d*.22+.13||height>3.12)return true;
     if(height<.84&&Math.abs(x-s.w*.32)<.81&&Math.abs(z-s.d*.11)<.54)return true;
   }
-  return height<3&&parkRides.some(r=>{
-    const dx=r.gate.x-r.boarding.x,dz=r.gate.z-r.boarding.z;
-    const t=Math.max(0,Math.min(1,((p.x-r.boarding.x)*dx+(p.z-r.boarding.z)*dz)/(dx*dx+dz*dz||1)));
-    if(Math.hypot(p.x-r.boarding.x-t*dx,p.z-r.boarding.z-t*dz)<1.7)return false;
+  return parkRides.some(r=>{
+    if(belowParkStation(r,p,height)||parkEntryRailSolid(r,p,height))return true;
+    if(height>=3||Math.abs(p.x-r.x)>45||Math.abs(p.z-r.z)>45)return false;
+    for(let i=1;i<r.entryPath.length;i++){
+      const a=r.entryPath[i-1],b=r.entryPath[i],dx=b.x-a.x,dz=b.z-a.z;
+      const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1)));
+      if((p.x-a.x-t*dx)**2+(p.z-a.z-t*dz)**2<1.7**2)return false;
+    }
     if(r.id==="splash")return Math.abs(p.x-r.x)<18.5&&Math.abs(p.z-r.z)<38;
     return Math.hypot(p.x-r.x,p.z-r.z)<r.radius;
   });
 }
 
 export function parkRoute(from,to){
+  const entries=[...parkRides,...beachRides];
+  const atFoot=p=>entries.find(r=>Math.hypot(p.x-r.boarding.x,p.z-r.boarding.z)<.08);
+  const start=atFoot(from),end=atFoot(to);
+  if(start===end&&start)return [to];
+  if(start||end){
+    // Keep queue bends around supports and fences instead of drawing a
+    // shortest straight line from an entrance arch to the first step.
+    if(!start){
+      const tail=queueTail(end,from);
+      if(tail)return tail;
+    }else if(!end){
+      const tail=queueTail(start,to);
+      if(tail)return [...tail.slice(0,-1).reverse(),to];
+    }
+    const a=start?.gate??from,b=end?.gate??to;
+    const down=start?start.entryPath.slice(0,-1).reverse():[];
+    const up=end?end.entryPath.slice(1):[];
+    if(Math.hypot(a.x-b.x,a.z-b.z)<.08)return [...down,...up];
+    const middle=parkGroundRoute(a,b);
+    return middle.length?[...down,...middle,...up]:[];
+  }
+  return parkGroundRoute(from,to);
+}
+function queueTail(ride,p){
+  const path=ride.entryPath;
+  let nearest=null,gap=1.05;
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i],dx=b.x-a.x,dz=b.z-a.z;
+    const u=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1)));
+    const x=a.x+u*dx,z=a.z+u*dz,d=Math.hypot(p.x-x,p.z-z);
+    if(d<gap){nearest={x,z,i};gap=d;}
+  }
+  if(!nearest)return null;
+  const rest=path.slice(nearest.i);
+  if(gap>.04)rest.unshift({x:nearest.x,z:nearest.z});
+  return rest;
+}
+function parkGroundRoute(from,to){
   if(!parkWalkable(from)||!parkWalkable(to))return [];
   const nodes=[from,to,...new Set([...parkWalkways.flat(),...beachWalkways.flat()])];
   const cost=nodes.map(()=>Infinity),previous=[],visited=new Set();

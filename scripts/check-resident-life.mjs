@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {createResidentLife} from "../public/resident-life.js";
+import {parkVisitors} from "../public/gyeongju-world-visitors.js";
+import {rideDefinitions} from "../public/park-boarding.js";
 import {interiorAt} from "../public/interior-layout.js";
 import {alcoholGait} from "../public/avatar-gestures.js";
 
@@ -58,3 +60,13 @@ for(let second=0;second<3000;second++){
  if(second%613===0)assert.deepEqual(createResidentLife(neighborhood,"journey","seoul").visible(clock,anchor,null,[],1,roomAt)[0],result);
 }
 assert(maximum-minimum>120,"residents can spend time beyond their home neighborhood");
+
+// Low-detail park views keep riders in their assigned cars before filling the midway.
+const station=rideDefinitions.get("splash").point;
+const sessions=["splash","cups","carousel","bumper"].map(kind=>({kind,
+ riders:[0,1].map(seat=>({id:kind+seat,npc:true,seat}))}));
+const shared=parkVisitors(base,station,5,sessions.slice(0,2));
+assert.equal(shared.length,5);
+const full=parkVisitors(base,station,5,sessions);
+assert.deepEqual(full.map(p=>p.id),sessions.flatMap(s=>s.riders.map(r=>r.id)));
+assert.deepEqual(town.visible(base,station,null,[],7-full.length,()=>null),[]);

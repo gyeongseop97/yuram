@@ -73,7 +73,6 @@ export function buildParkClassics(T,root,kit,rides){
     const a=i*tau/32;
     beam(platform,0xc59a6d,[2.13*Math.sin(a),.496,2.13*Math.cos(a)],[7.94*Math.sin(a),.496,7.94*Math.cos(a)],.013);
   }
-  for(let i=0;i<5;i++)box(i%2?0xc4ae8e:0xcdbba0,0,.085*(i+1),9.89-i*.36,3.36,.17*(i+1),.39,carousel);
   cylinder(gold,0,5.25,0,8.76,.16,56,carousel);
   cylinder(russet,0,5.65,0,8.67,.67,56,carousel);
   cylinder(gold,0,6.05,0,8.79,.19,56,carousel);
@@ -286,10 +285,8 @@ export function buildParkClassics(T,root,kit,rides){
     const roofPanel=box(0xa25943,0,9.20,side*3.04,21.2,.28,6.52,stationHall);
     roofPanel.rotation.x=side*.30;
     box(cream,0,8.24,side*6.12,21.3,.42,.38,stationHall);
-    fence(stationHall,-9.72,side*5.76,-2.45,side*5.76,6,3.06);
-    fence(stationHall,2.45,side*5.76,9.72,side*5.76,6,3.06);
+    fence(stationHall,-9.72,side*5.76,9.72,side*5.76,15,3.06);
   }
-  for(let i=0;i<15;i++)box(i%2?0xc7ae88:0xc2a67e,0,(i+1)*.10,11.65-i*.38,4.2,(i+1)*.20,.4,stationHall);
   standSign(T,stationHall,"파에톤","PHAETHON",5.9,0,8.15,6.36,"#453e3c","#efdaaa",1.12);
   const rows=[];
   const harness=new T.TubeGeometry(new T.CatmullRomCurve3([

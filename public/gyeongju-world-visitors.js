@@ -43,5 +43,6 @@ export function parkVisitors(clock,anchor,limit,sessions=[]){
         character:r.seat%2?"woman":"man",look:{hair:r.seat%2?"bob":"part",outfit:"tee"}});
     }
   }
-  return riders.concat(groups.sort((a,b)=>a.d-b.d).slice(0,limit).map(p=>p.actor));
+  const walkingSlots=Math.max(0,limit-riders.length);
+  return riders.concat(groups.sort((a,b)=>a.d-b.d).slice(0,walkingSlots).map(p=>p.actor));
 }

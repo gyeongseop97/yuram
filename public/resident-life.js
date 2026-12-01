@@ -138,6 +138,7 @@ export function createResidentLife(graph,room,city){
   return {x,y,a,b,leg,age,time:t};
  }
  function visible(clock,anchor,inside,players,limit,roomAt,decorate){
+  if(limit<=0)return [];
   if(clock<updated||clock-updated>=400||inside!==lastRoom||limit!==lastLimit||Math.hypot(anchor.x-lastAnchor.x,anchor.y-lastAnchor.y)>6){
    lastAnchor={x:anchor.x,y:anchor.y};updated=clock;lastRoom=inside;lastLimit=limit;
    nearby=[];

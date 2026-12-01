@@ -1,4 +1,5 @@
 import {drakenTrack} from "./ride-motion.js";
+import {parkEntryRailBays} from "./gyeongju-world-stations.js";
 import {inCaliforniaBeach} from "./california-beach-layout.js";
 import {districtMeshes,localFrame,randomSeed,registerDistrictLod,updateDistrictBatches} from "./gyeongju-mesh.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
@@ -232,9 +233,10 @@ function ridePortal(k,ride,glow,cone){
       const cap=f.at(u,0);k.geo(glow.shape,cap.x,3.82,cap.z,.17,.19,.17,0xffe2a5,0,glow.material);
     }
     // Side rails begin behind the boarding marker; the centre aisle stays clear.
-    for(let j=0;j<=3;j++)f.post(u,.51,-j*1.55,.13,1.02,.13,paint);
-    f.line([u,.91,0],[u,.91,-4.65],.068,accent);
-    f.line([u,.49,0],[u,.49,-4.65],.043,paint);
+    const bays=parkEntryRailBays(ride,side);
+    for(let j=0;j<=bays;j++)f.post(u,.51,-j*1.55,.13,1.02,.13,paint);
+    f.line([u,.91,0],[u,.91,-bays*1.55],.068,accent);
+    f.line([u,.49,0],[u,.49,-bays*1.55],.043,paint);
   }
   f.box(0,3.26,0,6.7,.44,.46,paint);f.box(0,3.59,0,6.95,.14,.57,accent);
   f.sign(ride.name,0,3.28,.241,4.85,.65,"#294650","#ffdfa3");

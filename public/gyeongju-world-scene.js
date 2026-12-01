@@ -1,4 +1,5 @@
 import {buildDrakenRail} from "./draken-rail.js";
+import {addParkStationStairs} from "./gyeongju-world-stations.js";
 import {drakenPosition,vikingAngle,rideForces} from "./ride-motion.js";
 import {wheelAngle,cabinCount} from "./park-wheel.js";
 import {buildCaliforniaBeach} from "./california-beach-scene.js";
@@ -40,6 +41,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
   }
   paving.finish();
   const landscape=buildParkLandscape(T,root,kit,layout);
+  addParkStationStairs(T,root,kit,parkRides);
   const facilities=buildParkFacilities(T,root,kit,parkServices);
   const attractions=buildParkAttractions(T,root,kit,parkRides);
   const classics=buildParkClassics(T,root,kit,parkRides);

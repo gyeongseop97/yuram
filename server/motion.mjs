@@ -1,5 +1,6 @@
 import {onSledLane,sledTopSpeed} from "../public/outdoor-sports.js";
 import {inGameWorld} from "../public/world-extent.js";
+import {boardingHeight} from "../public/park-boarding.js";
 import {cleanArcadeActivity} from "./room-arcade.mjs";
 import {ensureSocialTables} from "../database/social-schema.mjs";
 
@@ -17,7 +18,10 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
        !within(vx,-limit,limit)||!within(vy,-limit,limit)||typeof running!=="boolean"||typeof blocked!=="boolean")return null;
     const arcade=frame.arcade&&cleanArcadeActivity({x,y,arcade:frame.arcade});
     if(frame.arcade&&!arcade)return null;
-    const packet=JSON.stringify({x,y,heading,vx,vy,running,blocked,at:Math.min(at,now),arcade:arcade||null});
+    const stair=frame.parkStair;
+    if(stair!=null&&boardingHeight({x,y,parkStair:stair})==null)return null;
+    const packet=JSON.stringify({x,y,heading,vx,vy,running,blocked,at:Math.min(at,now),arcade:arcade||null,
+      parkStair:stair==null?stair:{id:stair.id,at:stair.at}});
     operations.push(db.prepare(`INSERT INTO motion_frames(room,player,seq,updated,x,y,packet)
       SELECT ?,?,?,?,?,?,? WHERE EXISTS (${authenticated})
       ON CONFLICT(room,player) DO UPDATE SET seq=excluded.seq,updated=excluded.updated,

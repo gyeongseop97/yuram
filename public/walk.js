@@ -1,10 +1,10 @@
-import {boardingStep} from "./park-boarding.js";
+import {boardingStep,boardingHeight,rideDefinitions,slideAlongBoardingRail,stairAtHeight,walkViaBoarding} from "./park-boarding.js";
 import {beachEntryBlocked,beachEntryMessage,beachRentalPoint} from "./california-beach-layout.js";
 import {
   route,palacePaths,palaceCourts,palaceGardens,palacePond,palaceWalls,fountain,ticket,ticketApproach,ticketGuide,gate,bridge,court,spawn,
   middle,hall,stoneHall,stoneFountain,city,pavilions,estateOutline,nearest,distance as near,walkable,solidAt,clearSegment,loftStep,loftHeight,loftStair,planWalkSearch,platformAt
 } from "./layout.js";
-import {normalize,angleDelta,hexCoat,moving,receivePeople,smoothPeople,handPosition,handSide,pairFits} from "./people.js";
+import {normalize,angleDelta,hexCoat,moving,receivePeople,smoothPeople,handPosition,handStep,handSide,pairFits} from "./people.js";
 import {ITEMS,PET_MS,FEED_MS,BEACH_JUMP_MS,LAND_JUMP_MS,LAND_JUMP_HEIGHT,diningTray,jumpDuration,deckJumpLift,renderedJumpLift,worldJumpFeet} from "./activities.js";
 import {makeWishDrawing} from "./wish-drawing.js";
 import {WISH_FLIGHT_MS} from "./wish-art.js";
@@ -578,6 +578,23 @@ $("amusement-ride").addEventListener("click",()=>{
   resetInput();closeActionMenus();
   Object.assign(me,{vx:0,vy:0,running:false});dirty=true;
   amusement.start(ride);
+});
+function nearbyRideStairs(){
+  if(!inGyeongju||!world||!canWalkTo()||course.length||isCycling(me)||me.seat!=null||
+     me.groundSit||photoMode.camera||worldJumpFeet(me,gameTime())!=null)return null;
+  const height=boardingHeight(me);
+  const ride=height!=null?rideDefinitions.get(me.parkStair.id):
+    [...rideDefinitions.values()].find(r=>r.approach.length>1&&near(r.approach[0],me.x,me.y)<2.5);
+  if(!ride)return null;
+  const last=ride.approach.length-1,top=ride.point;
+  const down=height!=null&&me.parkStair.at>=last-1&&Math.abs(height-top.height)<.18&&near(top,me.x,me.y)<=top.halfWidth;
+  const at=down?0:last;
+  return {label:down?"계단 내려가기":"계단 오르기",target:{...ride.approach[at],parkStair:{id:ride.id,at}}};
+}
+$("walk-ride-stairs").addEventListener("click",()=>{
+  const stairs=nearbyRideStairs();
+  if(!stairs)return;
+  resetInput();closeActionMenus();focusGame();walkTo(stairs.target);
 });
 const parkServiceLabels={info:"공원 안내지도 보기",locker:"물품보관함 열기",restroom:"세면대에서 손 씻기",firstaid:"의무실 앞에서 쉬기"};
 const lockerDialog=$("park-locker");
@@ -1220,11 +1237,13 @@ function changeLinks(next){
 function pairedPose(link,leader,follower,now){
   if(pointCity(leader)!==pointCity(follower))return follower;
   if(!formations.has(link.id))formations.set(link.id,{x:follower.x,y:follower.y,started:now});
-  const origin=formations.get(link.id),target=handPosition(leader,link.side);
+  const origin=formations.get(link.id),hand=handPosition(leader,link.side);
+  const target=leader.parkStair?handStep(leader,hand):{...hand,parkStair:null};
+  if(!target)return follower;
   const age=Math.min(1,(now-origin.started)/410),blend=age*age*(3-2*age);
   const next={x:origin.x+(target.x-origin.x)*blend,y:origin.y+(target.y-origin.y)*blend,heading:target.heading};
-  if(clearSegment(follower,next))return next;
-  return {...follower,heading:target.heading};
+  if(age===1)next.parkStair=target.parkStair;
+  return handStep(follower,next)??{...follower,heading:target.heading};
 }
 
 function request(url,body){
@@ -1453,7 +1472,14 @@ function readWalkPosition(name,code){
     if(pose&&[pose.x,pose.y,pose.heading,pose.height].every(Number.isFinite)&&
       pose.heading>=0&&pose.heading<=360&&typeof pose.up==="boolean"){
       if(onCoast)return coastModule.restoreStudioPosition(pose);
-      if(inGyeongju)return pose;
+      if(inGyeongju){
+        if(pose.height>.08&&Math.abs((boardingHeight(pose)??-1)-pose.height)>.05){
+          const stair=stairAtHeight(pose,pose.height,.14);
+          if(stair){pose.parkStair=stair;pose.height=boardingHeight(pose);}
+          else delete pose.parkStair;
+        }
+        return pose;
+      }
       if((pose.layout??0)<4){
         if(Math.abs(pose.x-1750)<4.36&&Math.abs(pose.y-690)<48.6)return {...pose,x:pose.x-110,y:pose.y-95.5};
         if(Math.abs(pose.x-1550)<12.1&&Math.abs(pose.y-515)<12.1)return {...pose,x:pose.x+66,y:pose.y+116};
@@ -1467,7 +1493,7 @@ function readWalkPosition(name,code){
   return null;
 }
 function walkPositionHeight(point){
-  if(inGyeongju&&world)return region.coastWalkable(point.x,point.y,{from:point})?world.floorHeight(point):null;
+  if(inGyeongju&&world)return boardingHeight(point)??(region.coastWalkable(point.x,point.y,{from:point})?world.floorHeight(point):null);
   const loft=loftHeight(point);
   if(point.up&&loft<=0)return null;
   const height=Math.max(platformAt(point.x,point.y),loft);
@@ -1480,7 +1506,8 @@ function rememberWalkPosition(){
   if(!deck&&coastPlay?.atSea())return;
   const {x,y,heading}=me,up=Boolean(me.up),height=deck?0:walkPositionHeight(me);
   if(height===null)return;
-  const record=JSON.stringify({x,y,heading,up,height,layout:onCoast?5:4,...(ktxTrack?{ktxTrack}:{}),
+  const record=JSON.stringify({x,y,heading,up,height,layout:onCoast?5:4,...(inGyeongju&&me.parkStair?{parkStair:me.parkStair}:{}),...(ktxTrack?{ktxTrack}:{}),
+    ...(inGyeongju&&me.beachGear?{beachGear:me.beachGear}:{}),
     ...(deck?{deck}:onCoast?{track:me.coast?.track,cafeFloor:me.coast?.cafeFloor}:{})});
   if(record===lastWalkPosition)return;
   try{
@@ -1613,6 +1640,13 @@ async function enterRoom(action,code){
       if(returning&&ticket.view)Object.assign(view,ticket.view);
       const destination=regional?(resumeRegion&&resumed?saved:region.platformArrival):ktxCoach.insideSpawn;
       Object.assign(avatar,{x:destination.x,y:destination.y,heading:destination.heading,up:Boolean(destination.up)});view.pan=destination.heading;
+      if(inGyeongju&&destination===saved){
+        if(boardingHeight(saved)!=null)avatar.parkStair=saved.parkStair;
+        const gear=saved.beachGear;
+        if(gear&&(gear.suit==null||["tide","coral","navy"].includes(gear.suit))){
+          avatar.beachGear={suit:gear.suit??null,rentedSuit:gear.rentedSuit===true,vest:gear.vest===true};
+        }
+      }
       if(onCoast){
         avatar.coast={mode:"walk",board:false};
         if(deck&&resumed)Object.assign(avatar.coast,{mode:"deck",deckX:deck.x,deckZ:deck.z,floor:deck.h});
@@ -1904,7 +1938,7 @@ const coastalMapCourses=new WeakSet();
 let coastalWalkRequest=0;
 async function coastalMapSteps(target){
   if(me.coast?.mode==="deck")return [];
-  const steps=await region.requestCoastWalkingRoute(me,target);
+  const steps=await (inGyeongju?walkViaBoarding(me,target,region.requestCoastWalkingRoute):region.requestCoastWalkingRoute(me,target));
   // Pohang walkers may swim manually, but their planned routes must remain on land.
   if(onCoast)coastalMapCourses.add(steps);
   return steps;
@@ -2419,6 +2453,7 @@ function move(x,y){
   if(denyBeachEntry({x,y}))return false;
   const next={x,y},time=gameTime(),airFeet=worldJumpFeet(me,time);
   const stair=inGyeongju&&!isCycling(me)?boardingStep(me,next):null;
+  if(stair===false)return false;
   const clearance=airFeet??(me.coast?.mode==="walk"?me.coast.railY:null);
   const beachLip=coastPlay?.beachPassage(x,y);
   const localFeet=airFeet!=null?airFeet-collisionDatum(next):null;
@@ -2446,7 +2481,7 @@ function move(x,y){
   const aim=normalize(Math.atan2(x-me.x,me.y-y)*180/Math.PI);
   const link=myLink();
   const heading=freeLookHeading(time)??(link?.active?normalize(me.heading+angleDelta(me.heading,aim)*.26):aim);
-  if(link?.active&&!loft&&!pairFits(me,{x,y,heading},link.side))return false;
+  if(link?.active&&!loft&&!pairFits(me,{x,y,heading,parkStair:stair},link.side))return false;
   const from=coastPlay&&{x:me.x,y:me.y};
   const highEdge=!me.jump&&!isCycling(me)&&(regional?inGyeongju||Number.isFinite(me.coast?.railY):me.up||platformAt(me.x,me.y,true)>.3||inCheonggye(me.x,me.y));
   const oldFloor=highEdge?world?.floorHeight(me):null;
@@ -3887,6 +3922,7 @@ function updateActivities(time,guideNearby,coastMarkers){
   setActivity("sea-fishing-open",canFish()?"바다낚시":null);
   const amusementRide=nearbyAmusement();
   setActivity("amusement-ride",amusementRide?amusementRide.name+" 타기":null);
+  setActivity("walk-ride-stairs",nearbyRideStairs()?.label);
   beachControls.update();
   if(inGyeongju){
     for(const [id,person] of people){
@@ -3998,6 +4034,7 @@ function moveWithInput(dx,dy,speed,link,cameraRelative,gait){
   stand();
   const scale=speed/Math.max(1,Math.hypot(dx,dy));
   if(staggeredStep(me,me.x+dx*scale,me.y+dy*scale,gait,move))return false;
+  if(me.parkStair&&slideAlongBoardingRail(me,dx*scale,dy*scale,move))return false;
   if(coastPlay?.slideAlongRail(dx*scale,dy*scale,move))return false;
   const heading=freeLookHeading(gameTime())??normalize(Math.atan2(dx,-dy)*180/Math.PI);
   if(me.heading!==heading&&(!link?.active||pairFits(me,{...me,heading},link.side))){
@@ -4079,7 +4116,10 @@ function motion(now,elapsed){
   if(leader){
     const next=pairedPose(link,leader.position,me,now);
     if(me.heading!==next.heading){me.heading=next.heading;dirty=true;}
-    if(next.x!==me.x||next.y!==me.y){me.x=next.x;me.y=next.y;coastPlay?.afterMove(leader.avatar?.coast,{x:oldX,y:oldY});dirty=true;}
+    if(next.x!==me.x||next.y!==me.y||next.parkStair?.at!==me.parkStair?.at||next.parkStair?.id!==me.parkStair?.id){
+      Object.assign(me,{x:next.x,y:next.y,parkStair:next.parkStair});
+      coastPlay?.afterMove(leader.avatar?.coast,{x:oldX,y:oldY});dirty=true;
+    }
     blocked=Boolean(leader.avatar.blocked);
   }else if(!exitPress&&session&&elapsed>0&&!queuedBus&&!queuedBike&&!feedingLocked(gameTime(now))&&!clinkLocked(gameTime(now))&&!sickLocked(gameTime(now))){
     const manual=keys.size||thumbId!==undefined;
@@ -4249,7 +4289,7 @@ function preferredNearbyAction(time){
   if(!$("sit").hidden&&!$("sit").disabled&&$("sit").dataset.footBath==="true")return "sit";
   if(!$("arcade-stairs").hidden)return "arcade-stairs";
   if(!venueDoorButton.hidden&&!venueDoorButton.disabled&&interiorAt(me.x,me.y))return venueDoorButton.id;
-  for(const id of ["bungeo-serve","bungeo-accept","bungeo-open","bungeo-gift","beach-piano-open","sea-fishing-open","amusement-ride","park-service","waterpark-action","waterpark-splash"]){
+  for(const id of ["bungeo-serve","bungeo-accept","bungeo-open","bungeo-gift","beach-piano-open","sea-fishing-open","amusement-ride","walk-ride-stairs","park-service","waterpark-action","waterpark-splash"]){
     const action=$(id);
     if(!action.hidden&&!action.disabled)return id;
   }

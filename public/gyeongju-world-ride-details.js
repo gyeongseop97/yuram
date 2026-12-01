@@ -104,7 +104,6 @@ function timeRider(T,work,{wheelBase,wheel,cabins}){
   }
   for(const s of [-1,1])base.box(0,5.04,3.80+s*.83,12.45,.15,1.95,teal,s*.52);
   base.box(0,5.57,3.8,12.66,.20,.18,gilt);base.box(0,4.53,5.53,12.5,.26,.21,gilt);
-  for(let i=0;i<5;i++)base.box(6.25+i*.37,.65-i*.13,3.8,.46,1.30-i*.26,2.22,0xc6aa85);
   standSign(T,wheelBase,"타임라이더","TIME RIDER",4.7,0,4.23,5.58,"#4e485d","#ffe4ab",.88);
   for(const cabin of cabins){
     const k=work.tools(cabin);
@@ -145,8 +144,15 @@ function kingViking(T,work,{vikingBase,ship}){
     for(const end of [-1,1])base.disc(side*3,.24,end*7,.81,.48,.81,0xaf9a83);
     base.box(side*3.05,.49,0,2.18,.96,12,timber);
     for(let j=0;j<18;j++)base.box(side*3.05,.985,(j-8.5)*.65,2.23,.05,.60,oak);
-    base.beam([side*4.02,2.02,-5.7],[side*4.02,2.02,5.7],.07,cream);
-    for(const z of [-5.7,-3,0,3,5.7])base.beam([side*4.02,.95,z],[side*4.02,2.04,z],.09,iron);
+    const guardRuns=side<0?[[-5.7,5.7]]:[[-5.7,.33],[2.64,5.7]];
+    for(const [a,b] of guardRuns){
+      base.beam([side*4.02,2.02,a],[side*4.02,2.02,b],.07,cream);
+      const bays=Math.ceil((b-a)/2.9);
+      for(let i=0;i<=bays;i++){
+        const z=a+(b-a)*i/bays;
+        base.beam([side*4.02,.95,z],[side*4.02,2.04,z],.09,iron);
+      }
+    }
     for(const end of [-1,1]){
       const x=side*4.92,z=end*6.33;
       base.oval(x,.56,z,.44,.62,.44,oak);
@@ -182,8 +188,21 @@ function bumperPavilion(T,work,{arena,cars}){
     const a=i*tau/24,r=8.56,s=Math.sin(a),c=Math.cos(a);
     k.box(s*r,.168,c*r,.095,.006,.42,0xc3ac81,0,a+.49);
   }
-  for(const [r,y,tint,size] of [[10.42,.37,leather,.18],[10.52,.68,brass,.07],[10.83,4.48,teal,.14],[10.83,5.01,red,.13],[5.0,4.40,steel,.04]]){
+  for(const [r,y,tint,size] of [[10.83,4.48,teal,.14],[10.83,5.01,red,.13],[5.0,4.40,steel,.04]]){
     k.ring(0,y,0,r,size,tint,Math.PI/2);
+  }
+  const entrance=Math.PI/2-1.18,opening=.12;
+  for(const [r,y,tint,size] of [[10.42,.37,leather,.18],[10.52,.68,brass,.07]]){
+    let angle=entrance+opening;
+    for(let i=1;i<=64;i++){
+      const next=entrance+opening+(tau-2*opening)*i/64;
+      k.beam([r*Math.cos(angle),y,r*Math.sin(angle)],[r*Math.cos(next),y,r*Math.sin(next)],size,tint);
+      angle=next;
+    }
+  }
+  for(const a of [entrance-opening,entrance+opening]){
+    const x=10.52*Math.cos(a),z=10.52*Math.sin(a);
+    k.disc(x,.56,z,.092,.91,.092,iron);k.oval(x,1.03,z,.12,.10,.12,gilt);
   }
   for(let i=0;i<48;i++){
     const a=i*tau/48,c=Math.cos(a),s=Math.sin(a),tint=i%2?0xffbc73:0xa4e5de;
@@ -286,11 +305,6 @@ function draken(T,work,{coaster,track,trainRows,railPath}){
     for(const z of [-3.7,-1.85,0,1.85,3.7])s.disc(side*.90,-.30,z,.26,.15,.26,leather,0,0,Math.PI/2);
   }
   s.box(0,5.20,0,.24,.25,10.30,gilt);
-  for(let i=0;i<13;i++){
-    const y=-.12-i*.22;s.box(3.3,y-.11,4.83+i*.34,2.06,.22,.39,0xb79772);
-  }
-  s.beam([4.35,.98,4.83],[4.35,-1.69,8.91],.07,brass);
-  s.beam([2.25,.98,4.83],[2.25,-1.69,8.91],.07,brass);
   standSign(T,station,"드라켄","DRAKEN VALLEY",3.77,0,4.14,5.05,"#514644","#f4ca81",.87);
   for(let row=0;row<3;row++){
     const z=0,v=work.tools(trainRows[row]);

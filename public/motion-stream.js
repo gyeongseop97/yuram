@@ -1,4 +1,6 @@
 import {receiveArcade} from "./arcade-presence.js";
+import {blendBoarding} from "./boarding-motion.js";
+import {boardingHeight,boardingStep} from "./park-boarding.js";
 
 // World interactions use reliable room updates. Position and arcade samples can overtake one another.
 export function createMotionStream(request){
@@ -19,12 +21,13 @@ export function createMotionStream(request){
       const inMotion=Boolean(active||arcade||remoteActive);
       if(!inMotion&&!wasActive){next=now+150;return;}
       wasActive=inMotion;
-      const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade]);
+      const parkStair=me.parkStair??null;
+      const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade,parkStair]);
       const send=key!==lastKey||now-lastSend>=1000;
       next=now+(arcade?150:220);
       const motion={x,y};
       if(send){
-        motion.frame={seq:++sequence,at:clock,heading,vx,vy,running:Boolean(running),blocked:Boolean(blocked),arcade};
+        motion.frame={seq:++sequence,at:clock,heading,vx,vy,running:Boolean(running),blocked:Boolean(blocked),arcade,parkStair};
         lastKey=key;lastSend=now;
       }
       inflight++;
@@ -63,8 +66,10 @@ export function drawLiveMotion(person,clock,seconds){
   if(!last||clock-last.at>650)return false;
   const {avatar,position}=person;
   if(avatar.seat!=null||avatar.groundSit||avatar.bikeRide||avatar.bus)return false;
+  if((avatar.parkStair||position.parkStair)&&last.parkStair===undefined)return false;
   // A newer full update may have moved this player across a portal.
-  if(person.sample.at>last.at&&Math.hypot(avatar.x-last.x,avatar.y-last.y)>7)return false;
+  if(person.sample.at>last.at&&(Math.hypot(avatar.x-last.x,avatar.y-last.y)>7||
+     (avatar.parkStair||last.parkStair)&&Math.abs((boardingHeight(avatar)??0)-(boardingHeight(last)??0))>1))return false;
   const previous=frames.at(-2),interval=previous?last.at-previous.at:80;
   const renderAt=clock-Math.max(55,Math.min(140,interval*.88));
   let a=frames[0],b=a;
@@ -73,7 +78,17 @@ export function drawLiveMotion(person,clock,seconds){
   const lead=last===a&&!last.blocked?Math.min(.15,Math.max(0,renderAt-last.at)/1000):0;
   const x=a.x+(b.x-a.x)*t+last.vx*lead,y=a.y+(b.y-a.y)*t+last.vy*lead;
   const easing=Math.hypot(position.x-x,position.y-y)>7?1:1-Math.exp(-seconds*32);
-  position.x+=(x-position.x)*easing;position.y+=(y-position.y)*easing;
+  if(a.parkStair||b.parkStair||position.parkStair){
+    let target=blendBoarding(a,b,t);
+    if(lead&&last.parkStair){
+      const stair=boardingStep(last,{x,y});
+      if(stair!==false)target={x,y,parkStair:stair};
+    }
+    Object.assign(position,blendBoarding(position,target,easing));
+  }else{
+    position.x+=(x-position.x)*easing;position.y+=(y-position.y)*easing;
+    position.parkStair=null;
+  }
   const turn=(from,to)=>(to-from+540)%360-180;
   position.heading=(position.heading+turn(position.heading,a.heading+turn(a.heading,b.heading)*t)*easing+360)%360;
   person.stepping=Boolean(clock-last.at<400&&(last.blocked||Math.hypot(last.vx,last.vy)>.04));

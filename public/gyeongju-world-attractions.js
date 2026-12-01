@@ -78,14 +78,6 @@ export function buildParkAttractions(T,root,kit,rides){
     }
     for(const h of [.48,1.02])beam(parent,color,[a[0],a[1]+h,a[2]],[b[0],b[1]+h,b[2]],.048);
   }
-  function stairs(parent,x,z,width,count){
-    for(let i=0;i<count;i++)box(0xc7b78f,x,.095*(i+1),z-.38*i,width,.19*(i+1),.4,parent);
-    for(const side of [-1,1]){
-      const dx=x+side*(width/2-.12);
-      beam(parent,iron,[dx,.9,z],[dx,.9+count*.19,z-.38*(count-1)],.045);
-      for(const i of [0,count-1])cylinder(iron,dx,.54+i*.19,z-.38*i,.048,.9,8,parent);
-    }
-  }
   // Every seat is a local frame looking down -Z. Both the rider and camera
   // inherit the gondola's full quaternion, including roll through an inversion.
   function seat(kind,parent,x,y,z,heading,eye,look){
@@ -97,7 +89,6 @@ export function buildParkAttractions(T,root,kit,rides){
   const krake=station("krake");
   box(0x8e816b,0,.2,0,27,.4,19,krake);
   box(0xaf926a,0,.57,4.3,19,.75,8.4,krake);
-  stairs(krake,0,10.3,3.3,5);
   for(const z of [-7.2,7.2]){
     for(const side of [-1,1]){
       const x=side*11;
@@ -179,7 +170,6 @@ export function buildParkAttractions(T,root,kit,rides){
   }
   cylinder(0x9a916c,0,6.96,0,.085,.78,10,cups);
   orb(cups,gold,0,7.37,0,.22,.25,.22);
-  stairs(cups,0,9.55,3.6,2);
   const cupProfile=[[.1,0],[.65,0],[.8,.14],[1.03,.28],[1.3,.65],[1.43,1.09],[1.40,1.18],
     [1.31,1.19],[1.29,1.04],[1.18,.72],[.93,.36],[.62,.19],[.10,.19]];
   const porcelain=new T.LatheGeometry(cupProfile.map(([x,y])=>new T.Vector2(x,y)),32);
@@ -306,7 +296,6 @@ export function buildParkAttractions(T,root,kit,rides){
   rail(landing,[-8.8,1.12,-5.6],[8.8,1.12,-5.6],10);
   rail(landing,[-8.8,1.12,5.6],[-2.6,1.12,5.6],4);
   rail(landing,[2.6,1.12,5.6],[8.8,1.12,5.6],4);
-  stairs(landing,0,7.8,4.3,6);
   // Two lines of wooden rub rails protect the hull as it enters the shed.
   for(const side of [-1,1])box(0x7a614d,0,1.65,side*2.21,17,.16,.15,landing);
   const boat=mobile(splash),hullProfile=[[-3.22,.04,.74],[-2.55,.94,.47],[-1.85,1.30,.09],

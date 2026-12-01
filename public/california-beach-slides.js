@@ -1,4 +1,4 @@
-import {slideTowers} from "./park-boarding.js";
+import {slideTowers,slideTower,slideQueueRails} from "./california-beach-stairs.js";
 import {batchRideParts} from "./gyeongju-world-attractions.js";
 import {standSign} from "./regional-stands.js";
 
@@ -67,40 +67,48 @@ export function buildBeachSlides(T,root,kit,rides){
   }
   function shade(g,x,y,z,w,depth,color){
     for(const dx of [-1,1])for(const dz of [-1,1])
-      cylinder(white,x+dx*(w/2-.24),y+1.64,z+dz*(depth/2-.24),.09,3.24,9,g);
+      cylinder(white,x+dx*(w/2+.13),y+1.64,z+dz*(depth/2-.04),.09,3.24,9,g);
     for(const side of [-1,1]){
       const cloth=box(color,x+side*w/4,y+3.25,z,w*.523,.13,depth+.32,g);cloth.rotation.z=-side*.24;
     }
   }
   // Alternating stair flights join an outside entrance landing to the dispatch deck.
-  function tower(g,x,z,height,width,name,subtitle,color){
-    const deckZ=z-2.55,left=x-width/2,rightX=x+width/2;
-    const levels=Math.round(height/3.5),rise=height/levels,far=x+width*.48,near=x-width*.48;
-    const stairZ=deckZ-2.5,steps=12;
-    for(const a of [left,rightX])for(const b of [deckZ-3.6,deckZ+2.35]){
-      cylinder(0xaebeb0,a,height/2,b,.18,height,10,g);
-      box(0xd8cfb1,a,.20,b,.92,.4,.92,g);
-    }
-    for(let j=0;j<levels;j++){
-      const y=j*rise,x0=j%2?near:far,x1=j%2?far:near,z0=stairZ+(j%2)*1.67;
-      for(let i=0;i<steps;i++){
-        const s=(i+.5)/steps;
-        box(0xbba883,x0+(x1-x0)*s,y+rise*s,z0,Math.abs(x1-x0)/steps+.04,.115,1.45,g);
+  function tower(g,id,subtitle,color){
+    const ride=rides.find(r=>r.id===id);
+    const {cx,front,height,width,deck,landings,flights,rails}=slideTower(slideTowers[id]);
+    const deckX=(deck.x0+deck.x1)/2,deckZ=(deck.z0+deck.z1)/2;
+    const slab=(surface,paint,thickness)=>{
+      const {x0,x1,z0,z1,y}=surface;
+      box(paint,(x0+x1)/2,y-thickness/2,(z0+z1)/2,x1-x0,thickness,z1-z0,g);
+    };
+    for(const s of landings)slab(s,0xc8b591,s.y>.11?.19:.10);
+    for(const f of flights){
+      const dx=(f.x1-f.x0)/f.steps,rise=(f.y1-f.y0)/f.steps;
+      for(let i=0;i<f.steps;i++){
+        const x=f.x0+(i+.5)*dx,top=f.y0+(i+.5)*rise;
+        box(0xb9a27e,x,top-rise/2,f.z,Math.abs(dx)+.004,rise,2*f.half,g);
+        box(0xe6d1a4,x-.4*dx,top+.002,f.z,.052,.006,2*f.half-.04,g);
       }
       for(const side of [-1,1]){
-        const zz=z0+side*.73;
-        beam(g,[x0,y-.11,zz],[x1,y+rise-.11,zz],.094,steel,true);
-        barrier(g,[x0,y,zz],[x1,y+rise,zz],4);
+        const z=f.z+side*(f.half-.082);
+        beam(g,[f.x0,f.y0-.18,z],[f.x1,f.y1-.18,z],.109,steel,true);
       }
-      box(0xbab397,x1,y+rise-.08,stairZ+.8,1.16,.16,3.45,g);
-      beam(g,[left,y+.38,deckZ-3.56],[rightX,y+rise-.12,deckZ-3.56],.07,steel);
     }
-    box(0xd2b780,x,height-.13,deckZ,width+.68,.26,4.9,g);
-    barrier(g,[left+(levels%2?1.6:0),height,deckZ-2.38],[rightX-(levels%2?0:1.6),height,deckZ-2.38],5);
-    barrier(g,[rightX,height,deckZ-2.38],[rightX,height,deckZ+2.37],4);
-    shade(g,x,height,deckZ,width+1.0,5.10,color);
-    standSign(T,g,name,subtitle,Math.min(5.6,width),x,height-.61,z-.06,"#245856","#ffeab1",1.02);
-    box(0x769e8b,rightX-.72,height+.57,deckZ+.62,.85,1.14,.67,g);
+    for(const {a,b,count} of rails)barrier(g,a,b,count);
+    slab(deck,0xd7bf92,.24);
+    const rear=Math.min(...flights.map(f=>f.z-f.half))-.27;
+    const outerLeft=Math.min(...landings.map(l=>l.x0))-.20,outerRight=Math.max(...landings.map(l=>l.x1))+.20;
+    for(const x of [outerLeft,outerRight])for(const z of [rear,deck.z0-.24,deck.z1+.18]){
+      cylinder(0xa2b7ac,x,height/2,z,.145,height,10,g);box(0xd8cfb1,x,.16,z,.54,.32,.54,g);
+    }
+    for(let i=0;i<flights.length;i++){
+      const f=flights[i],a=i%2?outerLeft:outerRight,b=i%2?outerRight:outerLeft;
+      beam(g,[a,f.y0+.17,rear],[b,f.y1-.27,rear],.071,steel);
+      beam(g,[b,f.y0+.17,rear],[a,f.y1-.27,rear],.071,steel);
+    }
+    shade(g,deckX,height,deckZ,deck.x1-deck.x0+.30,deck.z1-deck.z0+.24,color);
+    standSign(T,g,ride.name,subtitle,Math.min(5.6,width),cx,height-.63,front-.022,"#245856","#ffeab1",1.02);
+    box(0x769e8b,deck.x1-.47,height+.50,deck.z1-.46,.61,1.0,.53,g);
   }
   function curve(points){return new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)),false,"centripetal");}
   function basis(path,t){
@@ -207,17 +215,17 @@ export function buildBeachSlides(T,root,kit,rides){
     }
     beam(ladder,[.18,.80,-.29],[.18,.80,.29],.043,rail);
   }
-  function entryQueue(id,g,towerX,towerZ,width,subtitle){
+  function entryQueue(id,g,subtitle){
     const ride=rides.find(r=>r.id===id),x=ride.gate.x-ride.x,z=ride.gate.z-ride.z;
-    const aisle=Math.max(towerX+width/2+2.45,x-2.85),stairZ=towerZ-5.05;
-    const points=[[x,.11,z],[aisle,.11,z-2.2],[aisle,.11,stairZ],[towerX+width*.48,.11,stairZ]];
+    const profile=slideTower(slideTowers[id]),points=profile.queue({x,z});
     for(let i=1;i<points.length;i++){
-      const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[2]-a[2];
-      const paving=box(0xe2cfaa,(a[0]+b[0])/2,.105,(a[2]+b[2])/2,1.87,.08,Math.hypot(dx,dz)+.25,g);
+      const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z;
+      const paving=box(0xe2cfaa,(a.x+b.x)/2,.071,(a.z+b.z)/2,2.20,.050,Math.hypot(dx,dz)+.14,g);
       paving.rotation.y=Math.atan2(dx,dz);
     }
-    for(const side of [-1,1])
-      barrier(g,[aisle+side*.99,.14,z-3],[aisle+side*.99,.14,stairZ+1.23],Math.ceil((z-4.23-stairZ)/3.6));
+    const aisle=points[1].x,turn=points[2].z;
+    box(0xe2cfaa,aisle,.071,turn,2.2,.050,2.2,g);
+    for(const {a,b,count} of slideQueueRails(profile,points))barrier(g,a,b,count);
     const sign=group(g,x-1.47,.05,z+1.3);sign.rotation.y=.43;
     for(const xx of [-.78,.78])cylinder(steel,xx,.8,0,.057,1.60,8,sign);
     standSign(T,sign,ride.name,subtitle,1.89,0,1.54,.05,"#306664","#fff2c7",.67);
@@ -238,7 +246,7 @@ export function buildBeachSlides(T,root,kit,rides){
   }
   const triple=buildBase("beach-triple"),twist=buildBase("beach-twist"),funnel=buildBase("beach-x");
   const triplePaths=[],bodyAnchors=[];
-  tower(triple,...slideTowers["beach-triple"],"트리플다운","TRIPLE DOWN",0x4b9c9d);
+  tower(triple,"beach-triple","TRIPLE DOWN",0x4b9c9d);
   pool(triple,0,13.7,11.8,9.4);
   for(let lane=0;lane<3;lane++){
     const x=(lane-1)*3.18;
@@ -263,7 +271,7 @@ export function buildBeachSlides(T,root,kit,rides){
     anchor("beach-triple",rider,0,.13,0,0,"bodySlide",[[0,.66,-.04],[0,.30,-3.4]],
       [[.42,1.18,1.0],[0,.51,.01]]);
   }
-  tower(twist,...slideTowers["beach-twist"],"터보트위스트","TURBO TWIST",0x67a482);
+  tower(twist,"beach-twist","TURBO TWIST",0x67a482);
   pool(twist,4.6,13.5,8.4,11.2);
   const twistKnots=[[8,14.5,-9.2],[8,14.48,-6],[8.4,14.14,-3.1],[10.7,13.55,.75],
     [11.4,12.74,4.65],[9.5,12,7.7],[6,11.35,8.8],[2.4,10.65,7.2],[.55,10,4.0],
@@ -293,7 +301,7 @@ export function buildBeachSlides(T,root,kit,rides){
   }
   const coneAngle=u=>1.19*Math.pow(1-u,.85)*Math.cos(turn*2.05*u+.11);
   const conePoint=u=>onCone(u,coneAngle(u),.41);
-  tower(funnel,...slideTowers["beach-x"],"엑스","TORNADO X",0xdb9755);
+  tower(funnel,"beach-x","TORNADO X",0xdb9755);
   const coneV=[],coneColors=[],panels=24,bays=11,funnelColors=[new T.Color(blue),new T.Color(pink)];
   for(let i=0;i<bays;i++)for(let j=0;j<panels;j++){
     const a=j*turn/panels,b=(j+1)*turn/panels,u=i/bays,v=(i+1)/bays;
@@ -339,9 +347,9 @@ export function buildBeachSlides(T,root,kit,rides){
     anchor("beach-x",xRaft,Math.sin(a)*.86,-.02,Math.cos(a)*.86,a,"tube",
       [[.11,1.08,-.04],[-.20,.69,-3.0]],[[.34,1.60,.43],[0,.73,-1.05]]);
   }
-  entryQueue("beach-x",funnel,12.2,-12.5,7.1,"TORNADO X");
-  entryQueue("beach-twist",twist,8,-9.0,7.1,"TURBO TWIST");
-  entryQueue("beach-triple",triple,0,-11.5,10.1,"TRIPLE DOWN");
+  entryQueue("beach-x",funnel,"TORNADO X");
+  entryQueue("beach-twist",twist,"TURBO TWIST");
+  entryQueue("beach-triple",triple,"TRIPLE DOWN");
   function mist(g,x,z,times,width){
     const mesh=new T.InstancedMesh(sphere,new T.MeshBasicMaterial({color:0xe1f9ed,transparent:true,
       opacity:.78,depthWrite:false}),36);

@@ -1,4 +1,5 @@
 import * as T from "three";
+import {pickBoardingStair} from "./park-boarding.js";
 import {createSportVenue,createIceMarks,poseSport} from "./outdoor-sports-scene.js";
 import {onRink,rink,sportFloor,hillFinish,sledTopSpeed} from "./outdoor-sports.js";
 import { buildJeongdong, hallRooms } from "./streets.js";
@@ -1872,7 +1873,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(guideMarker.visible&&ray.intersectObject(guideMarker,false).length)return {...ticketGuide.approach,guide:true};
     if(showMarker.visible&&ray.intersectObject(showMarker,false).length)return {x:plazaShowSpot.x,y:plazaShowSpot.y};
     const trackHit=seaside?.pickTrack(ray.ray);
+    const eye=ray.ray.origin,dir=ray.ray.direction;
+    const stairHit=historicCity&&pickBoardingStair({x:eye.x+origin.x,y:eye.z+origin.y,height:eye.y},{x:dir.x,y:dir.z,height:dir.y});
     for(let step=.25;step<=105;step+=.25){
+      if(stairHit&&step>=stairHit.distance)return stairHit.point;
       if(trackHit&&step>=trackHit.distance)return trackHit.point;
       ray.ray.at(step,sample);
       const point={x:sample.x+origin.x,y:sample.z+origin.y,up:cameraOnBridge};

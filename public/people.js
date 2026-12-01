@@ -7,6 +7,8 @@ import {isBikeDriver,isCycling} from "./sejong-bike.js";
 import {drawLiveMotion} from "./motion-stream.js";
 import {HAND_SPACING} from "./social-events.js";
 import {receiveArcade} from "./arcade-presence.js";
+import {boardingStep,boardingHeight} from "./park-boarding.js";
+import {blendBoarding} from "./boarding-motion.js";
 
 export const normalize = angle => ((angle % 360) + 360) % 360;
 export const angleDelta = (from,to) => normalize(to-from+180)-180;
@@ -22,7 +24,7 @@ export function receivePeople(people,rows,self,serverTime){
     const at=row.updated??serverTime;
     let person=people.get(row.id);
     if(!person){
-      person={id:row.id,position:{x:avatar.x,y:avatar.y,heading:avatar.heading??252},
+      person={id:row.id,position:{x:avatar.x,y:avatar.y,heading:avatar.heading??252,parkStair:avatar.parkStair??null},
         view:{...row.view},sample:{at,avatar},interval:120,error:{x:0,y:0},velocity:{x:0,y:0},fresh:false};
       people.set(row.id,person);
     }
@@ -41,7 +43,7 @@ export function receivePeople(people,rows,self,serverTime){
       person.fresh=true;
     }
     if(rideChanged){
-      Object.assign(person.position,{x:avatar.x,y:avatar.y,heading:avatar.heading??person.position.heading});
+      Object.assign(person.position,{x:avatar.x,y:avatar.y,heading:avatar.heading??person.position.heading,parkStair:avatar.parkStair??null});
       person.error.x=person.error.y=person.velocity.x=person.velocity.y=0;
       person.fresh=false;
     }
@@ -72,7 +74,7 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep){
     view.night=targetView.night;
     const ride=avatar.bus&&busSeatPose(busAt(avatar.bus.index,serverTime),avatar.bus.seat);
     if(ride){
-      Object.assign(position,ride);
+      Object.assign(position,ride,{parkStair:null});
       error.x=error.y=velocity.x=velocity.y=0;
       person.fresh=person.stepping=person.running=false;
       continue;
@@ -95,7 +97,10 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep){
       const flight=worldJumpFeet(a,serverTime);
       for(const share of [1,.6,.3]){
         const guess={x:a.x+(a.vx||0)*lead*share,y:a.y+(a.vy||0)*lead*share};
-        if(airStep&&flight!=null){
+        if(a.parkStair){
+          const stair=boardingStep(a,guess);
+          if(stair!==false){goal={...guess,parkStair:stair};break;}
+        }else if(airStep&&flight!=null){
           if(airStep(a,guess,flight)){goal=guess;break;}
         }else if(isBikeDriver(a)?canRideBikeSegment(a,guess):a.up||loftStair(a.x,a.y)!=null||clearSegment(a,guess,.36,feet)){
           goal=guess;break;
@@ -106,6 +111,10 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep){
     let nextX,nextY;
     if(gap>7||seconds<=0){
       nextX=goal.x;nextY=goal.y;error.x=error.y=0;velocity.x=velocity.y=0;
+    }else if(position.parkStair||goal.parkStair){
+      const next=blendBoarding(position,goal,1-Math.exp(-seconds*16));
+      nextX=next.x;nextY=next.y;position.parkStair=next.parkStair;error.x=error.y=0;
+      velocity.x=(nextX-position.x)/seconds;velocity.y=(nextY-position.y)/seconds;
     }else{
       if(person.fresh){
         // Keep last frame's motion and absorb the correction gradually.
@@ -119,6 +128,7 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep){
     }
     person.fresh=false;
     const moved=Math.hypot(nextX-position.x,nextY-position.y);
+    if(gap>7||seconds<=0)position.parkStair=goal.parkStair??null;
     position.x=nextX;position.y=nextY;
     const facing=(seated?avatar.heading:a.heading)??targetView.pan;
     const turn=angleDelta(position.heading,facing);
@@ -134,16 +144,36 @@ export function handPosition(leader,side){
   return {x:leader.x+Math.cos(angle)*side*HAND_SPACING,y:leader.y+Math.sin(angle)*side*HAND_SPACING,heading:leader.heading??252};
 }
 
+// A companion may be on the other side of the same XY point, several flights
+// above or below. Walk the short hand span on the actual connected treads.
+export function handStep(from,to){
+  if(!from.parkStair&&!to.parkStair)return clearSegment(from,to)?{...to,parkStair:null}:null;
+  const travel=Math.hypot(to.x-from.x,to.y-from.y);
+  if(travel>7)return null;
+  const count=Math.max(1,Math.ceil(travel/.28));
+  let previous=from;
+  for(let i=1;i<=count;i++){
+    const next={x:from.x+(to.x-from.x)*i/count,y:from.y+(to.y-from.y)*i/count};
+    const stair=boardingStep(previous,next);
+    if(stair===false||!stair&&!clearSegment(previous,next))return null;
+    previous={...next,parkStair:stair};
+  }
+  if("parkStair" in to&&Math.abs((boardingHeight(previous)??0)-(boardingHeight(to)??0))>.18)return null;
+  return {...to,parkStair:previous.parkStair};
+}
+
 export function handSide(leader,follower){
   if(leader.groundSit||follower.groundSit||leader.seat!=null||follower.seat!=null||leader.bus||follower.bus||isCycling(leader)||isCycling(follower)||distance(leader,follower.x,follower.y)>2.4||
-     !clearSegment(leader,follower))return 0;
+     !handStep(leader,{...follower,parkStair:follower.parkStair??null}))return 0;
   const options=[-1,1].map(side=>({side,point:handPosition(leader,side)}))
-    .filter(({point})=>clearSegment(leader,point)&&clearSegment(follower,point))
+    .filter(({point})=>{const footing=handStep(leader,point);return footing&&handStep(follower,footing);})
     .sort((a,b)=>distance(follower,a.point.x,a.point.y)-distance(follower,b.point.x,b.point.y));
   return options[0]?.side||0;
 }
 
 export function pairFits(from,to,side){
-  const previous=handPosition(from,side),next=handPosition(to,side);
-  return clearSegment(to,next)&&clearSegment(previous,next);
+  const a=handPosition(from,side),b=handPosition(to,side);
+  if(!from.parkStair&&!to.parkStair)return clearSegment(to,b)&&clearSegment(a,b);
+  const previous=handStep(from,a),next=handStep(to,b);
+  return Boolean(previous&&next&&handStep(previous,next));
 }
