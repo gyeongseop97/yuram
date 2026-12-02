@@ -85,11 +85,14 @@ import { CHEONGGYE_WATER_LEVEL,cheonggyeSeats } from "./cheonggye-seats.js";
 import { songhyeonBounds,songhyeonWalkable,songhyeonGroundHeight,registerSonghyeonNavigation } from "./songhyeon-layout.js";
 import { decodeWishFace, WISH_WIDTH, WISH_HEIGHT, WISH_COLORS, WISH_FLIGHT_MS } from "./wish-art.js";
 
+import {createRideWind} from "./ride-wind.js";
+
 export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=null,gyeongju=null,residentStreets={homes:[],nodes:[],portals:[]}}={}) {
   const regional=coast??gyeongju;
   const city=coast?"pohang":gyeongju?"gyeongju":"seoul";
   let residentRoom=catSeed,residents=createResidentLife(residentStreets,catSeed,city);
   const scene=new T.Scene();
+  let rideWind;
   const arcadeFloors=new Set([ARCADE_SITE,ARCADE_UPPER_SITE,ARCADE_THIRD_SITE].map(venue=>venue.id));
   scene.matrixAutoUpdate=false;
   // Height samplers for the ground that comes with scanned buildings.
@@ -1811,7 +1814,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       sheltered:Boolean(shelter||anchor.umbrella),sharedShelter:Boolean(shelter),inside:indoors||Boolean(bus&&firstPerson&&!firstPersonRaft),
       sparse:quality.sparse,pixelRatio:quality.pinned?quality.max:quality.ratio,night});
     seaside?.update(state,night,camera,renderer.domElement.height,quality.sparse||quality.ratio<.9,locals);
-    historicCity?.update(state,night,camera,raft,rowing,models);
+    const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models)??0;
+    const downhill=me.sport==="sled"||me.sport==="luge";
+    const windSpeed=reducedMotion.matches||state.photoCapture||state.monitorFocus?0:
+      state.amusementRide?seatSpeed:downhill?Math.hypot(me.vx??0,me.vy??0):0;
+    if(windSpeed>2)rideWind??=createRideWind(T,scene);
+    rideWind?.(windSpeed,delta,camera.aspect);
     if(waitingForEntryFloor){
       if(!historicCity.entryReady(camera))return false;
       waitingForEntryFloor=false;

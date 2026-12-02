@@ -393,7 +393,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
     station.visible=town.visible=temple.visible=false;
     displayLamp.intensity=0;
     updateAmusement??=buildGyeongjuWorld(T,amusement,kit,walkerModels.poseCupGrip);
-    updateAmusement(camera,state.amusementRide,state.clock??Date.now(),state.amusementSessions??[],models,night,player);
+    const seatSpeed=updateAmusement(camera,state.amusementRide,state.clock??Date.now(),state.amusementSessions??[],models,night,player);
     if(Math.hypot(state.me.x-canyonDining.center.x,state.me.y-canyonDining.center.y)<55){
      if(!canyonStaff){
       const room=new T.Group();room.position.set(canyonDining.center.x-origin.x,0,canyonDining.center.y-origin.y);
@@ -402,7 +402,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
      canyonStaff.update(state.clock??Date.now(),state.diningService??[]);
     }
     marker(state.photoCapture?null:state.gyeongjuMarker,camera);
-    return;
+    return seatSpeed;
    }
    const isStation=stationSide(camera.position.x),isTemple=inBulguksa(camera.position),changed=ensure(isStation,isTemple,camera);
    if(isTemple){

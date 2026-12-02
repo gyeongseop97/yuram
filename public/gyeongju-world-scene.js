@@ -152,6 +152,8 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
     bumper:cars.map(object=>({object,x:0,y:.02,z:.12,yaw:Math.PI}))
   };
   const lengths=track.getLengths(),trackLength=track.getLength();
+  const seatPosition=new T.Vector3(),previousPosition=new T.Vector3();
+  let previousSeat=null,previousElapsed=0;
   function update(camera,active,clock,sessions,models,night,player){
     function seconds(kind,duration){
       const shared=sessions.find(ride=>ride.kind===kind);
@@ -199,6 +201,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
         }
       }
     }
+    let seatSpeed=0;
     if(active){
       const rider=sessions.find(r=>r.kind===active.id)?.riders.find(r=>r.seat===active.seat);
       const eyeJoint=active.firstPerson&&models.get(rider?.id)?.headJoint;
@@ -222,7 +225,13 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
         camera.lookAt(mount.localToWorld(target));
         camera.up.copy(up);
       }
-      const {object,x,y,z,camera:seatView}=seats[active.id][active.seat];
+      const seat=seats[active.id][active.seat];
+      const {object,x,y,z,camera:seatView}=seat;
+      // Measure the passenger, so switching views or looking around cannot create wind.
+      object.localToWorld(seatPosition.set(x,y,z));
+      const dt=active.elapsed-previousElapsed;
+      if(previousSeat===seat&&previousElapsed>=0&&dt>0&&dt<.4)seatSpeed=seatPosition.distanceTo(previousPosition)/dt;
+      previousPosition.copy(seatPosition);previousElapsed=active.elapsed;previousSeat=seat;
       if(!active.firstPerson){
         const phase=active.id==="beach-x"?slidePhase(active.id,seconds(active.id)):null;
         if(phase==="깔때기 벽 왕복"||phase==="착수"||phase==="하차장"){
@@ -245,8 +254,9 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
         const forces=rideForces(active.id,active.elapsed,active.seat);
         camera.translateY(forces.jolt+forces.heave);camera.rotateX(forces.jolt*.34);camera.rotateZ(forces.bank??0);
       }
-    }
+    }else previousSeat=null;
     landscape(clock,night,camera);
+    return seatSpeed;
   }
   return Object.assign(update,{cupAngle:attractions.cupAngle});
 }
