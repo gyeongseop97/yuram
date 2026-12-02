@@ -20,7 +20,7 @@ function ensure(db){
  return initialized.get(db);
 }
 const clampDeck=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
-const modes=new Set(["scooter","walk","swim","surf","bus","table","deck"]);
+const modes=new Set(["scooter","walk","swim","surf","bus","table","deck","glide"]);
 async function canLaunchFireworks(read,room,p,avatar,now){
  if(!inCoastSpace(avatar))return false;
  const position=seaPoint(avatar);

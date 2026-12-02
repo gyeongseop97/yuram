@@ -87,6 +87,7 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep){
       person.fresh=person.stepping=person.running=false;
       continue;
     }
+    person.drawnGlide=null;
     if(drawLiveMotion(person,serverTime,seconds,walkProjectionLimit))continue;
     const a=sample.avatar,seated=avatar.groundSit||avatar.seat!=null;
     const age=Math.max(0,(serverTime-sample.at)/1000);
@@ -108,6 +109,8 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep){
         if(a.parkStair){
           const stair=boardingStep(a,guess);
           if(stair!==false){goal={...guess,parkStair:stair};break;}
+        }else if(a.coast?.mode==="glide"){
+          goal=guess;break;
         }else if(airStep&&flight!=null){
           if(airStep(a,guess,flight)){goal=guess;break;}
         }else if(isBikeDriver(a)?canRideBikeSegment(a,guess):a.up||loftStair(a.x,a.y)!=null||clearSegment(a,guess,.36,feet)){

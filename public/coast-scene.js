@@ -49,6 +49,9 @@ import {buildHarborStreet,harborBusRoute} from "./coast-streets.js";
 import {buildSejongBusModels} from "./sejong-bus-model.js";
 import {buildSpaceWalk} from "./space-walk-model.js";
 import {parkFloor} from "./space-walk-layout.js";
+import {launchDeckFloor} from "./coast-paragliding.js";
+import {createParagliderScenery,poseParaglider} from "./coast-paraglider-model.js";
+import {createGlideWind} from "./coast-glide-wind.js";
 
 export function createCoastScene(root,play,walkers,kit){
  const updateScooters=buildCoastScooters(root);
@@ -58,6 +61,8 @@ export function createCoastScene(root,play,walkers,kit){
  const updateSurfBuoys=buildSurfBuoys(root);
  const updateSurfSpray=buildSurfSpray(root,waterline);
  buildHarborStreet(root);const parkLights=buildSpaceWalk(root);
+ const updateWindsock=createParagliderScenery(root);
+ const updateGlideWind=createGlideWind(root);
  const ship=cruiseModel();ship.scale.set(cruiseScale,1,cruiseScale);root.add(ship);
  const updateActionMarker=buildCoastActionMarker(root,ship,p=>surface(coastPoint(p)));
  const buses=buildSejongBusModels(T,root,kit,walkers,()=>1.85,()=>1.85,harborBusRoute);
@@ -133,6 +138,8 @@ export function createCoastScene(root,play,walkers,kit){
  }
  function surface(p){
   const local=seaPoint(p),s=p.coast,t=lastClock/1000%14400;
+  if(s?.mode==="glide"&&Number.isFinite(s.glide?.height))return s.glide.height;
+  const runway=launchDeckFloor(local);if(runway!=null)return runway;
   if(s?.mode==="walk"&&Number.isFinite(s.railY))return s.railY;
   if(s?.mode==="scooter")return scooterGround(local)+scooterFit.deckTop;
   const cafe=cafeLevel(local,s?.cafeFloor);if(cafe!=null)return cafe;
@@ -149,6 +156,8 @@ export function createCoastScene(root,play,walkers,kit){
  }
  function update(state,night,camera,height,reducedDetail=false,locals=[]){
   const viewer=state.monitorFocus??state.me,t=lastClock/1000%14400,b=play.ship,p=seaPoint(viewer);
+  updateWindsock(lastClock,p);
+  updateGlideWind(lastClock,p,viewer.coast?.mode==="glide");
   const id=state.me.id,attitude=hullAttitude(b,lastClock);
   deckViewer=state.me.coast?.mode==="deck"?state.me.coast:null;orbitShip=Boolean(deckViewer&&play.boat.helm===id);
   cafeViewerFloor=state.me.coast?.cafeFloor;
@@ -220,8 +229,9 @@ export function createCoastScene(root,play,walkers,kit){
   else{
    model.body.position.z=0;model.body.rotation.set(0,0,model.body.rotation.z,'XYZ');
   }
+  poseParaglider(player,model);
   let board=boards.get(player.id);
-  if(!s?.board){if(board)board.visible=false;return;}
+  if(!s?.board||s.mode==="glide"){if(board)board.visible=false;return;}
   if(!board){board=surfboard();boards.set(player.id,board);}
   board.visible=Boolean(model.surfboardCarrySide||wet||surf);
   if(!board.visible)return;

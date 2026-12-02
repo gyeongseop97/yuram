@@ -61,7 +61,9 @@ const validItem=item=>item==null||typeof item.kind==="string"&&Object.hasOwn(ITE
   Number.isInteger(item.remaining)&&finite(item.remaining,0,ITEMS[item.kind].uses)&&validTime(item.started);
 // Benches, dining chairs and the places along the Cheonggyecheon water's edge.
 const lastBenchIndex=1023;
-const coastModes=new Set(["scooter","walk","swim","surf","deck","bus","table"]);
+import {inCoastSpace} from "./public/region-coordinates.js";
+import {maxGlideSpeed,validGlidePose} from "./public/glide-pose.js";
+const coastModes=new Set(["scooter","walk","swim","surf","deck","bus","table","glide"]);
 function validCruiseFooting(s){
   if((s.floor==null||finite(s.floor,2.45,7.86))&&(s.deckX==null||finite(s.deckX,-5,5)))return true;
   if(s.mode!=="deck"||!Number.isFinite(s.deckX)||!Number.isFinite(s.deckZ))return false;
@@ -69,6 +71,8 @@ function validCruiseFooting(s){
   return h!=null&&finite(s.floor,h-.02,h+.02);
 }
 const validCoast=s=>s==null||coastModes.has(s.mode)&&typeof s.board==="boolean"&&
+  (s.paraglider==null||typeof s.paraglider==="boolean")&&
+  (s.mode==="glide"?s.paraglider===true&&validGlidePose(s.glide):s.glide==null)&&
   (s.beachJumpY==null||s.beachJumpY===1.85)&&
   (s.deckJumpY==null||finite(s.deckJumpY,1.84,7.86))&&
   (s.railY==null||finite(s.railY,0,12))&&
@@ -82,10 +86,10 @@ const validCoast=s=>s==null||coastModes.has(s.mode)&&typeof s.board==="boolean"&
   (s.mode!=="bus"||Number.isInteger(s.coach)&&finite(s.coach,0,coastBusCount-1)&&Number.isInteger(s.chair)&&finite(s.chair,0,7));
 function validVelocity(a){
   const downhill=a.sport==="sled"||a.sport==="luge";
-  const limit=downhill?Math.max(12,hillVelocityAllowance(a,a.sport)):12;
+  const limit=downhill?Math.max(12,hillVelocityAllowance(a,a.sport)):a.coast?.mode==="glide"&&inCoastSpace(a)?maxGlideSpeed:12;
   return [a.vx,a.vy].every(v=>v===undefined||finite(v,-limit,limit));
 }
-const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkStair.id==="string"&&a.parkStair.id.length<32&&Number.isFinite(a.parkStair.at)&&a.parkStair.at>=0&&a.parkStair.at<=24) && validCoast(a.coast) && [a.groundSit,a.kissReady].every(v=>v===undefined||typeof v==="boolean") &&
+const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkStair.id==="string"&&a.parkStair.id.length<32&&Number.isFinite(a.parkStair.at)&&a.parkStair.at>=0&&a.parkStair.at<=24) && validCoast(a.coast) && (a.coast?.mode!=="glide"||inCoastSpace(a)) && [a.groundSit,a.kissReady].every(v=>v===undefined||typeof v==="boolean") &&
   (a.beachGear==null||typeof a.beachGear==="object"&&(a.beachGear.suit==null||["tide","coral","navy"].includes(a.beachGear.suit))&&
     (a.beachGear.rentedSuit==null||typeof a.beachGear.rentedSuit==="boolean")&&
     (a.beachGear.vest==null||typeof a.beachGear.vest==="boolean")) &&

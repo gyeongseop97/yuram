@@ -6,7 +6,7 @@ const categories={
     "coast-disembark","coast-exitBus","raft-moor","ktx-destination","raft-helm","bus-action","coast-embark",
     "coast-moor","coast-release","coast-helm","coast-return","coast-tour","gyeongju-train","coast-train","subway",
     "gyeongju-boardBus","coast-bus","coast-cityBus","bike-action","bike-park","bike-tandem",
-    "coast-parkScooter","sport-ride","sport-lift","coast-scooter","coast-surf","coast-board","station-lift"
+    "coast-parkScooter","sport-ride","sport-lift","coast-scooter","coast-surf","coast-board","coast-paraglider","station-lift"
   ]},
   food:{label:"음식·음료",ids:[
     "dining-eat","dining-order","dining-call","bungeo-serve","bungeo-accept","bungeo-open","bungeo-gift",

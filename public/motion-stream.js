@@ -1,4 +1,5 @@
 import {receiveArcade} from "./arcade-presence.js";
+import {maxGlideSpeed} from "./glide-pose.js";
 import {blendBoarding} from "./boarding-motion.js";
 import {boardingHeight,boardingStep} from "./park-boarding.js";
 
@@ -32,12 +33,14 @@ export function createMotionStream(request){
       if(!inMotion&&!wasActive){next=now+150;return;}
       wasActive=inMotion;
       const parkStair=me.parkStair??null;
-      const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade,parkStair]);
+      const glide=me.coast?.mode==="glide"?me.coast.glide:null;
+      const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade,parkStair,glide]);
       const send=key!==lastKey||now-lastSend>=1000;
       next=now+(arcade?150:220);
       const motion={x,y};
       if(send){
         motion.frame={seq:++sequence,at:clock,heading,vx,vy,running:Boolean(running),blocked:Boolean(blocked),arcade,parkStair};
+        if(glide)motion.frame.glide=glide;
         lastKey=key;lastSend=now;
       }
       inflight++;
@@ -58,7 +61,8 @@ export function createMotionStream(request){
           if(frame.seq<=live.seq)continue;
           const previous=live.frames.at(-1);
           const gap=previous?frame.at-previous.at:0;
-          if(previous&&(gap<=0||gap>1400||Math.hypot(frame.x-previous.x,frame.y-previous.y)>7)){
+          const maxTravel=previous?.glide&&frame.glide?Math.max(7,gap*maxGlideSpeed/1000+1):7;
+          if(previous&&(gap<=0||gap>1400||Math.hypot(frame.x-previous.x,frame.y-previous.y)>maxTravel)){
             live.frames.length=0;live.playAt=null;live.delay=null;live.interval=null;
           }
           const spacing=live.frames.length?Math.min(550,gap):220;
@@ -106,6 +110,11 @@ export function drawLiveMotion(person,clock,seconds,projectionLimit){
   let a=frames[0],b=a;
   for(const frame of frames){b=frame;if(frame.at>=renderAt)break;a=frame;}
   const t=b.at>a.at?Math.max(0,Math.min(1,(renderAt-a.at)/(b.at-a.at))):0;
+  if(a.glide&&b.glide&&avatar.coast?.mode==="glide"){
+    const pitch=a.glide.pitch??0;
+    person.drawnGlide={height:a.glide.height+(b.glide.height-a.glide.height)*t,bank:a.glide.bank+(b.glide.bank-a.glide.bank)*t,
+      pitch:pitch+((b.glide.pitch??0)-pitch)*t};
+  }
   const ahead=Math.max(0,renderAt-last.at)/1000;
   const horizon=Math.max(.20,Math.min(.46,spacing*.00125));
   let lead=0;

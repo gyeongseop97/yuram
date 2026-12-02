@@ -1,5 +1,7 @@
 import {hillVelocityAllowance} from "../public/outdoor-sports.js";
 import {inGameWorld} from "../public/world-extent.js";
+import {inCoastSpace} from "../public/region-coordinates.js";
+import {maxGlideSpeed,validGlidePose} from "../public/glide-pose.js";
 import {boardingHeight} from "../public/park-boarding.js";
 import {cleanArcadeActivity} from "./room-arcade.mjs";
 import {ensureSocialTables} from "../database/social-schema.mjs";
@@ -13,7 +15,9 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
   await ensureSocialTables(db);
   if(frame!=null){
     const {seq,heading,vx,vy,running,blocked,at}=frame;
-    const limit=Math.max(16,hillVelocityAllowance(motion));
+    const glide=frame.glide;
+    if(glide!=null&&(!inCoastSpace(motion)||!validGlidePose(glide)))return null;
+    const limit=glide?maxGlideSpeed:Math.max(16,hillVelocityAllowance(motion));
     if(!Number.isSafeInteger(seq)||seq<=0||!within(at,now-5000,now+2000)||!within(heading,0,360)||
        !within(vx,-limit,limit)||!within(vy,-limit,limit)||typeof running!=="boolean"||typeof blocked!=="boolean")return null;
     const arcade=frame.arcade&&cleanArcadeActivity({x,y,arcade:frame.arcade});
@@ -21,7 +25,7 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
     const stair=frame.parkStair;
     if(stair!=null&&boardingHeight({x,y,parkStair:stair})==null)return null;
     const packet=JSON.stringify({x,y,heading,vx,vy,running,blocked,at:Math.min(at,now),arcade:arcade||null,
-      parkStair:stair==null?stair:{id:stair.id,at:stair.at}});
+      ...(glide?{glide:{height:glide.height,bank:glide.bank,pitch:glide.pitch??0}}:{}),parkStair:stair==null?stair:{id:stair.id,at:stair.at}});
     operations.push(db.prepare(`INSERT INTO motion_frames(room,player,seq,updated,x,y,packet)
       SELECT ?,?,?,?,?,?,? WHERE EXISTS (${authenticated})
       ON CONFLICT(room,player) DO UPDATE SET seq=excluded.seq,updated=excluded.updated,

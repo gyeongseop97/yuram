@@ -27,6 +27,8 @@ import {canCrossBeachEdge,harborStops,stopById,arrivalsAt,busLine,platformDoor,b
 import {canStartFestival as atFestivalBooth,festivalBooth} from "./pohang-festival-site.js";
 import {festivalFocus} from "./pohang-festival-score.js";
 import {newSurfRide,stepSurfRide} from "./coast-surfing.js";
+import {atGliderRental,createRunUp,launchGlider,flyGlider,flightSurface,launchDeckFloor,launchHeading,paragliderSite} from "./coast-paragliding.js";
+import {coastWalkable,coastObstacle} from "./coast-region.js";
 import {surfField,surfSample} from "./pohang-surf-waves.js";
 
 const swimWater=p=>inWater(p)&&!inPark(p);
@@ -39,7 +41,7 @@ export function deckOffset(ship,p){
  const x=p.x-ship.x,z=p.z-ship.z,c=Math.cos(ship.yaw),s=Math.sin(ship.yaw);
  return {x:x*c-z*s,z:x*s+z*c};
 }
-export const coastActions=["cafeCoffee","changing","rinse","scooter","parkScooter","bus","cityBus","exitBus","train","board","surf","embark","deckSit","deckStand","disembark","helm","release","tour","wine","cheese","return","moor","table","stand","bell","order","fish","drink","grill","clam","festival","studioClimb","studioWater","studioDoor","studioConsole"];
+export const coastActions=["paraglider","cafeCoffee","changing","rinse","scooter","parkScooter","bus","cityBus","exitBus","train","board","surf","embark","deckSit","deckStand","disembark","helm","release","tour","wine","cheese","return","moor","table","stand","bell","order","fish","drink","grill","clam","festival","studioClimb","studioWater","studioDoor","studioConsole"];
 export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,chooseTrainDestination,receiveFood,canReceiveFood=()=>true,tasteFood,chooseOrder,chooseSeat,openMonitor,surfaceHeight}){
  const boat={...mooring,yaw:0,helm:null,festival:0},ship={...boat};
  const remoteVessel=createVesselTrack();
@@ -55,6 +57,36 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
  let ready=false,inFlight=null,nextPoll=0,disposed=false,speed=0,tableSeat=null,orders=[],grills=new Map();
  let busHeading=null,riders=[],deck=null,wasHelm=false,watchUntil=0,actions=new Map(),pending=[],lastError=0;
  let surfRide=null;
+ const runUp=createRunUp();
+ let flight=null;
+ function canFlyAt(p,height){
+  const world=coastPoint(p);
+  return coastWalkable(world.x,world.y,true)&&!coastObstacle(p,height+.35);
+ }
+ function landingSurface(p){
+  const base=flightSurface(p);
+  if(!surfaceHeight||p.height>base+5)return base;
+  const wet=swimWater(p),surface=surfaceHeight({...coastPoint(p),coast:{mode:wet?"swim":"walk"}});
+  return Number.isFinite(surface)?surface+(wet?1.035:0):base;
+ }
+ function advanceFlight(dt,axis){
+  const s=state(),previousHeading=flight.heading,fromX=flight.x,fromZ=flight.z;
+  const landed=flyGlider(flight,dt,axis[0],axis[1],canFlyAt,landingSurface);
+  Object.assign(me,coastPoint(flight),{heading:flight.heading,running:false,blocked:false});
+  const camera=view();
+  camera.pan=(camera.pan+turn(previousHeading*radians,flight.heading*radians)/radians+360)%360;
+  if(landed){
+   const wet=swimWater(flight);
+   s.mode=wet?"swim":"walk";delete s.glide;
+   flight=null;runUp.clear();me.vx=me.vy=0;
+   reset();notice(wet?"바다에 착수했어요. 이제 수영할 수 있어요.":"착륙했어요. 날개를 접었어요.");
+  }else{
+   s.glide={height:flight.height,bank:flight.bank,pitch:flight.pitch};
+   me.vx=dt>0?(flight.x-fromX)/dt:0;
+   me.vy=dt>0?(flight.z-fromZ)/dt:0;
+  }
+  mark();
+ }
  let deckSeats=[],seatHeading=null;
  let occupiedStools=new Set();
  const seatPending=()=>pending.some(c=>c.action==="deckSit"||c.action==="deckStand");
@@ -237,6 +269,8 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
  }
  function tick(dt,axis){
   const t=now(),s=state(),id=visit()?.id;if(!id)return;
+  if(s.mode==="walk"&&s.paraglider&&!me.running)runUp.clear();
+  if(s.mode!=="glide")flight=null;
   if(t>=nextPoll)void poll();
   if(deckWatch&&(s.mode!=="deck"||axis[0]||axis[1]||Math.abs(view().pan-deckWatch.pan)>.01||
      Math.abs(view().tilt-deckWatch.tilt)>.01||t>watchUntil&&showAge(t,boat.festival)<0))deckWatch=null;
@@ -296,6 +330,9 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
    const pose=riderPose(s,t);
    if(busHeading!==null)view().pan=(view().pan+((pose.heading-busHeading+540)%360)-180+360)%360;
    busHeading=pose.heading;Object.assign(me,pose);mark();
+  }else if(s.mode==="glide"){
+   flight??={...launchGlider(seaPoint(me)),height:s.glide.height,bank:s.glide.bank,pitch:s.glide.pitch??0,heading:me.heading,speed:16,age:1};
+   advanceFlight(dt,axis);
   }else if(s.mode!=="table"&&s.mode!=="scooter"){
    const feet=worldJumpFeet(me,t),wet=swimWater(seaPoint(me));
    const overWater=wet&&feet!=null&&feet>(surfaceHeight?.(me)??-1);
@@ -311,8 +348,16 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
   deckYaw=s.mode==="deck"?ship.yaw:null;
   wasHelm=helm;
  }
- function startJump(){
+ function startJump(canLaunch=true){
   const s=state();
+  if(canLaunch&&s.paraglider&&s.mode==="walk"&&me.running&&runUp.ready(seaPoint(me),now())){
+   flight=launchGlider(seaPoint(me));runUp.clear();
+   s.mode="glide";s.glide={height:flight.height,bank:0,pitch:0};
+   delete s.track;delete s.beachJumpY;delete s.railY;delete s.cafeFloor;
+   Object.assign(me,{heading:flight.heading,jump:0,jumpOriginY:null,vaultBase:null,running:false,blocked:false});
+   view().pan=flight.heading;notice("좌우로 선회 · 앞으로 급강하 · 뒤로 감속. 영일대 백사장 착륙을 추천해요.");mark();return true;
+  }
+  runUp.clear();
   if(s.mode==="deck"&&Number.isFinite(deck?.h))s.deckJumpY=deck.h;
   else delete s.deckJumpY;
   if(s.mode==="walk"&&s.track==null&&s.cafeFloor==null&&atPromenadeLip(seaPoint(me)))s.beachJumpY=walkDeckY;
@@ -386,6 +431,7 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
  }
  function afterMove(leaderCoast,from,airFeet){
   const s=state(),p=seaPoint(me);
+  if(s.paraglider&&s.mode==="walk"&&from)runUp.step(seaPoint(from),p,me.running&&!me.jump&&!leaderCoast,now());
   const crossing=gangwayStep(from&&seaPoint(from),p);
   if(crossing){
    if(crossing.mode==="walk"){
@@ -419,6 +465,24 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
   const p=seaPoint(me),s=state(),v=visit(),t=now();actions=new Map();let hint="";
   if(!v)return {actions,hint};
   const add=(id,label,run,marker,target)=>actions.set(id,{label,run,marker,target});
+  if(s.mode==="glide"){
+   const wind=flight?.wind??0,climb=flight?.climb??0;
+   const air=wind>1?"상승기류":wind<-.6?"하강기류":"활공";
+   const kmh=Math.round(Math.hypot(me.vx??0,me.vy??0)*3.6);
+   return {actions,hint:air+" · "+kmh+"km/h · 고도 "+Math.round(s.glide.height)+"m · "+(climb>=0?"↑ ":"↓ ")+Math.abs(climb).toFixed(1)+"m/s"};
+  }
+  if(s.mode==="walk"&&me.seat==null&&!me.groundSit&&atGliderRental(p)){
+   add("paraglider",s.paraglider?"패러글라이더 반납":"패러글라이더 대여",()=>{
+    if(state().mode!=="walk"||!atGliderRental(seaPoint(me)))return;
+    runUp.clear();
+    if(s.paraglider){delete s.paraglider;notice("패러글라이더를 반납했어요.");}
+    else{
+     s.paraglider=true;view().pan=launchHeading;
+     notice("화살표를 따라 달려 끝에서 점프하세요. 민트색은 상승기류, 주황색은 하강기류예요.");
+    }
+    mark();
+   },paragliderSite.rental);
+  }
   const studio=studioInteraction(p,s.mode);
   if(studio&&me.seat==null&&!me.groundSit)add(studio.id,studio.label,()=>{
    const action=studioInteraction(seaPoint(me),state().mode);
@@ -566,11 +630,14 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
     watchUntil=t+4500;if(age<0)command("festival");
    },age<0&&!sailing?festivalBooth:null);
   }
+  if(s.paraglider&&s.mode==="walk"&&(atGliderRental(p)||launchDeckFloor(p)!=null)){
+   hint=runUp.ready(p,t)?"지금 점프!":"화살표를 따라 달려 이륙대 끝에서 점프";
+  }
   return {actions,hint};
  }
  function locked(){
   const s=state();
-  return ["bus","table"].includes(s.mode)||s.mode==="deck"&&Boolean(boat.helm===visit()?.id||s.deckSeat||seatPending());
+  return ["bus","table","glide"].includes(s.mode)||s.mode==="deck"&&Boolean(boat.helm===visit()?.id||s.deckSeat||seatPending());
  }
  function canJumpHere(){
   const mode=state().mode;
@@ -584,7 +651,8 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
   },
   locked,
   slideAlongRail,
-  atSea:()=>["scooter","deck","bus","table"].includes(state().mode),
+  onLaunchDeck:()=>state().mode==="walk"&&launchDeckFloor(seaPoint(me))!=null,
+  atSea:()=>["scooter","deck","bus","table","glide"].includes(state().mode),
   deckCheckpoint:()=>state().mode==="deck"?(restoredDeckSpot(deck)??{...boardingSpot,h:mainFloor}):null,
   get harborReady(){return ready;},
   watchLift:()=>deckWatch?Math.max(0,11.6-(state().floor??mainFloor)):
