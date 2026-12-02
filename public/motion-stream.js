@@ -2,19 +2,29 @@ import {receiveArcade} from "./arcade-presence.js";
 import {blendBoarding} from "./boarding-motion.js";
 import {boardingHeight,boardingStep} from "./park-boarding.js";
 
+function recentMovement(pose,age,limit){
+  return pose&&age<limit&&(pose.blocked||Math.hypot(pose.vx,pose.vy)>.04);
+}
+
 // World interactions use reliable room updates. Position and arcade samples can overtake one another.
 export function createMotionStream(request){
   let owner=null,next=0,inflight=0,sequence=0,lastKey="",lastSend=-Infinity,healthyUntil=0,wasActive=false;
+  let lastReply=-Infinity,failures=0;
   return {
     healthy:now=>now<healthyUntil,
     tick({visit,people,me,now,clock,active,arcadePacket}){
-      if(owner!==visit){owner=visit;next=0;inflight=0;sequence=Date.now()*1000;lastKey="";healthyUntil=0;lastSend=-Infinity;wasActive=false;}
+      if(owner!==visit){
+        owner=visit;next=0;inflight=0;sequence=Date.now()*1000;lastKey="";healthyUntil=0;
+        lastSend=lastReply=-Infinity;failures=0;wasActive=false;
+      }
       if(now<next||inflight>=2||!people.size)return;
       let nearby=false,remoteActive=false;
       for(const peer of people.values()){
         if(Math.hypot(peer.position.x-me.x,peer.position.y-me.y)>108)continue;
         nearby=true;
-        remoteActive||=Boolean(peer.stepping||peer.arcade||currentArcade(peer,clock));
+        const last=peer.live?.frames.at(-1),sample=peer.sample;
+        remoteActive||=Boolean(peer.stepping||peer.arcade||currentArcade(peer,clock)||
+          recentMovement(last,clock-last?.at,1400)||recentMovement(sample?.avatar,clock-sample?.at,2400));
       }
       if(!nearby){next=now+500;return;}
       const {x,y,heading,vx,vy,running,blocked}=me,arcade=arcadePacket();
@@ -36,21 +46,35 @@ export function createMotionStream(request){
         const {frames}=await response.json();
         if(!Array.isArray(frames))throw Error();
         if(owner!==visit)return;
-        healthyUntil=performance.now()+1600;
+        const arrived=performance.now(),receivedAt=clock+arrived-now;
+        if(now>lastReply){
+          if(failures)next=Math.min(next,arrived+220);
+          lastReply=now;failures=0;healthyUntil=arrived+1600;
+        }
         for(const frame of frames){
           const peer=people.get(frame.id);
           if(!peer)continue;
           const live=peer.live??={frames:[],seq:0,arcade:null};
           if(frame.seq<=live.seq)continue;
           const previous=live.frames.at(-1);
-          if(previous&&(frame.at<=previous.at||frame.at-previous.at>650||
-             Math.hypot(frame.x-previous.x,frame.y-previous.y)>7))live.frames.length=0;
+          const gap=previous?frame.at-previous.at:0;
+          if(previous&&(gap<=0||gap>1400||Math.hypot(frame.x-previous.x,frame.y-previous.y)>7)){
+            live.frames.length=0;live.playAt=null;live.delay=null;live.interval=null;
+          }
+          const spacing=live.frames.length?Math.min(550,gap):220;
+          live.interval=live.interval==null?spacing:live.interval+(spacing-live.interval)*.25;
+          // Account for the age on arrival as well as the sender's update rate.
+          const delay=Math.max(70,Math.min(430,receivedAt-frame.at+live.interval*.65));
+          live.delay=live.delay==null?delay:live.delay+(delay-live.delay)*.3;
           live.seq=frame.seq;live.frames.push(frame);
           if(live.frames.length>8)live.frames.shift();
           live.arcade=receiveArcade(live.arcade,frame.arcade,frame.at);
         }
       }).catch(()=>{
-        if(owner===visit){next=performance.now()+3000;healthyUntil=0;lastKey="";}
+        if(owner!==visit||now<=lastReply)return;
+        lastReply=now;failures++;healthyUntil=0;lastKey="";
+        next=performance.now()+Math.min(3000,220*2**Math.min(4,failures-1));
+        if(motion.frame)wasActive=true;
       }).finally(()=>{if(owner===visit)inflight--;});
     }
   };
@@ -61,9 +85,9 @@ export function currentArcade(peer,clock){
   return latest&&clock-latest.at<850?peer.live.arcade:peer.arcade;
 }
 
-export function drawLiveMotion(person,clock,seconds){
-  const frames=person.live?.frames,last=frames?.at(-1);
-  if(!last||clock-last.at>650)return false;
+export function drawLiveMotion(person,clock,seconds,projectionLimit){
+  const live=person.live,frames=live?.frames,last=frames?.at(-1);
+  if(!last)return false;
   const {avatar,position}=person;
   if(avatar.seat!=null||avatar.groundSit||avatar.bikeRide||avatar.bus)return false;
   if((avatar.parkStair||position.parkStair)&&last.parkStair===undefined)return false;
@@ -71,13 +95,33 @@ export function drawLiveMotion(person,clock,seconds){
   if(person.sample.at>last.at&&(Math.hypot(avatar.x-last.x,avatar.y-last.y)>7||
      (avatar.parkStair||last.parkStair)&&Math.abs((boardingHeight(avatar)??0)-(boardingHeight(last)??0))>1))return false;
   const previous=frames.at(-2),interval=previous?last.at-previous.at:80;
-  const renderAt=clock-Math.max(55,Math.min(140,interval*.88));
+  const spacing=live.interval??interval;
+  const delay=live.delay??Math.max(55,Math.min(140,spacing*.88));
+  // An older room snapshot cannot take over from a newer movement packet.
+  if(clock-last.at>Math.max(750,Math.min(1400,delay+spacing*2))&&person.sample.at>=last.at)return false;
+  const desired=clock-delay,elapsed=clock-live.clock;
+  const renderAt=live.playAt==null||elapsed>500||elapsed<0?desired:
+    live.playAt+Math.max(elapsed*.88,Math.min(elapsed*1.12,desired-live.playAt));
+  live.playAt=renderAt;live.clock=clock;
   let a=frames[0],b=a;
   for(const frame of frames){b=frame;if(frame.at>=renderAt)break;a=frame;}
   const t=b.at>a.at?Math.max(0,Math.min(1,(renderAt-a.at)/(b.at-a.at))):0;
-  const lead=last===a&&!last.blocked?Math.min(.15,Math.max(0,renderAt-last.at)/1000):0;
+  const ahead=Math.max(0,renderAt-last.at)/1000;
+  const horizon=Math.max(.20,Math.min(.46,spacing*.00125));
+  let lead=0;
+  if(last===a&&!last.blocked&&ahead>0&&(last.vx||last.vy)){
+    lead=Math.min(ahead,horizon)+.12*(1-Math.exp(-Math.max(0,ahead-horizon)/.12));
+    // Check the unconfirmed part of the path once per packet, including the approach to walls.
+    if(projectionLimit){
+      if(live.checkedFrame!==last){
+        live.checkedFrame=last;live.clearLead=projectionLimit(last,avatar,clock,horizon+.12);
+      }
+      lead=Math.min(lead,live.clearLead);
+    }
+  }
   const x=a.x+(b.x-a.x)*t+last.vx*lead,y=a.y+(b.y-a.y)*t+last.vy*lead;
-  const easing=Math.hypot(position.x-x,position.y-y)>7?1:1-Math.exp(-seconds*32);
+  const oldX=position.x,oldY=position.y;
+  const snap=Math.hypot(oldX-x,oldY-y)>7,easing=snap?1:1-Math.exp(-seconds*32);
   if(a.parkStair||b.parkStair||position.parkStair){
     let target=blendBoarding(a,b,t);
     if(lead&&last.parkStair){
@@ -91,9 +135,11 @@ export function drawLiveMotion(person,clock,seconds){
   }
   const turn=(from,to)=>(to-from+540)%360-180;
   position.heading=(position.heading+turn(position.heading,a.heading+turn(a.heading,b.heading)*t)*easing+360)%360;
-  person.stepping=Boolean(clock-last.at<400&&(last.blocked||Math.hypot(last.vx,last.vy)>.04));
-  person.running=person.stepping&&last.running;
-  person.error.x=person.error.y=0;person.velocity.x=last.vx;person.velocity.y=last.vy;
+  person.stepping=Boolean(ahead<horizon+.28&&(a.blocked||Math.hypot(a.vx,a.vy)>.04));
+  person.running=person.stepping&&a.running;
+  person.error.x=person.error.y=0;
+  person.velocity.x=seconds>0&&!snap?(position.x-oldX)/seconds:0;
+  person.velocity.y=seconds>0&&!snap?(position.y-oldY)/seconds:0;
   person.fresh=true;
   return true;
 }

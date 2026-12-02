@@ -57,10 +57,18 @@ export function receivePeople(people,rows,self,serverTime){
   for(const id of people.keys())if(!present.has(id))people.delete(id);
 }
 
-// Remote walkers are drawn where they are now, not where the last message left them.
-// Each frame extends the newest report along its velocity (dead reckoning). When a
-// fresh report disagrees with the prediction, the difference is blended away over a
-// few frames, so the motion stays continuous without holding the walker back in time.
+function walkProjectionLimit(frame,avatar,clock,limit){
+  if(frame.parkStair||avatar.up||avatar.sport||isCycling(avatar)||avatar.coast&&avatar.coast.mode!=="walk"||
+     jumpLift(avatar,clock)>0||loftStair(frame.x,frame.y)!=null)return limit;
+  const feet=platformAt(frame.x,frame.y)+.19;
+  for(const share of [1,.5,.25]){
+    const lead=limit*share,to={x:frame.x+frame.vx*lead,y:frame.y+frame.vy*lead};
+    if(clearSegment(frame,to,.36,feet))return lead;
+  }
+  return 0;
+}
+
+// Nearby walkers use timestamped movement packets. Room snapshots supply the fallback pose.
 export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep){
   const lookEase=1-Math.exp(-seconds*19),turnEase=1-Math.exp(-seconds*13);
   const settle=Math.exp(-seconds/.24);
@@ -79,7 +87,7 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep){
       person.fresh=person.stepping=person.running=false;
       continue;
     }
-    if(drawLiveMotion(person,serverTime,seconds))continue;
+    if(drawLiveMotion(person,serverTime,seconds,walkProjectionLimit))continue;
     const a=sample.avatar,seated=avatar.groundSit||avatar.seat!=null;
     const age=Math.max(0,(serverTime-sample.at)/1000);
     const travelling=!seated&&!a.blocked&&moving(a);
