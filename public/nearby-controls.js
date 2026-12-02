@@ -202,6 +202,7 @@ export function bindNearbyControls(root,focusGame,prefix="nearby",position=()=>n
           grid.style.setProperty("--context-rows",String(rows));
         }
         grid.toggleAttribute("data-empty",!rows);
+        grid.toggleAttribute("data-single",ordered.length===1&&nextRows===1);
         while(slots.length<choices.length)growGrid();
         const first=ordered[0]?.button??null;
         if(featured!==first){

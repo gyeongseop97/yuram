@@ -970,6 +970,7 @@ const expressionWheel=bindExpressionWheel($("expression-wheel"),sceneWrap,{
   prepare:mode=>{if(mode==="gesture")syncGestureButtons(gameTime());},
   onOpen:()=>{clearManualInput();closeActionMenus();},
 });
+$("travel-expression").addEventListener("click",()=>expressionWheel.open());
 function syncExpressionTriggers(){
   for(const kind of ["emote","gesture"]){
     const button=$(kind+"-open");
@@ -3154,6 +3155,7 @@ $("landmark-guide").addEventListener("click",()=>{
   const guide=session&&world&&nearbyLandmarkGuide();
   if(!guide)return;
   resetInput();
+  $("landmark-guide-dialog").dataset.place=guide.id;
   $("landmark-guide-title").textContent=guide.title;
   $("landmark-guide-area").textContent=inGyeongju?"경주 / "+region.coastDistrict(me):"서울 / "+outdoorMap(me);
   $("landmark-guide-description").textContent=guide.description;

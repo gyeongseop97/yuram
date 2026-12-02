@@ -68,8 +68,8 @@ export function bindExpressionWheel(dialog,scene,{menus,prepare,onOpen}){
     onOpen();held=hold;
     dialog.showModal();
     showMode(next);
-    hint.textContent=hold?"마우스로 고르고 T를 떼세요":"원하는 표현을 클릭하세요";
-    const sceneBounds=scene.getBoundingClientRect();
+    hint.textContent=hold?"마우스로 고르고 T를 떼세요":"원하는 표현을 선택하세요";
+    const sceneBounds=(scene.querySelector("#game")||scene).getBoundingClientRect();
     radius=ring.getBoundingClientRect().width/2;
     const place=(value,low,high)=>Math.max(low,Math.min(high,value));
     const left=Math.max(0,sceneBounds.left),right=Math.min(innerWidth,sceneBounds.right);

@@ -28,6 +28,7 @@ export function bindWalkBag({avatar,peers,busy,command,openGame}){
       b.textContent=p?.kind==="surfboard"?"서핑보드":p?ITEMS[p.kind]?.name??"물건":label||"";
       if(p){
         const icon=document.createElement("i");icon.setAttribute("aria-hidden","true");
+        icon.dataset.item=p.kind;
         icon.textContent=p.kind==="surfboard"?"🏄":icons[ITEMS[p.kind]?.type??p.kind]??(p.kind.startsWith("bungeo")?"🐟":p.kind.startsWith("hotteok")?"🥞":"🍽️");
         b.prepend(icon);
       }
