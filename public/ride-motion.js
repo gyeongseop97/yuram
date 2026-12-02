@@ -1,3 +1,4 @@
+import {slideSpeed,slideProgress,slideSplashTime} from "./beach-slide-motion.js";
 // Times are seconds from dispatch. Positions and tangents are in track knots.
 export const drakenTrack=[
   [-31,3,35],[-29,3.1,24],[-24,7,13],[-10,29,-13],[7,59,-46],[17,63,-55],
@@ -51,25 +52,11 @@ export function rideForces(kind,t,seat=0){
     speed=t<34?.11:t<36.6?clamp((t-34)/2):clamp((40-t)/4);heave=.08*impact(t,36.6);
   }
   if(kind.startsWith("beach-")&&t>0){
-    const funnel=kind==="beach-x",twist=kind==="beach-twist";
-    const age=t-(twist?seat*2.45:0),start=funnel?1.5:twist?1.7:2.25;
-    const hit=funnel?27.75:twist?20.2:14.4+seat*.45;
-    const glide=clamp((age-start)/2.4)*clamp((hit+2.4-age)/2.4);
-    if(funnel){
-      const sweep=(age-10.2)*Math.PI/3.5;
-      speed=glide*(age<10.2?.16+.80*clamp((age-4.4)/2.5):.28+.70*Math.abs(Math.sin(sweep)));
-      bank=.047*glide*Math.sin(sweep)*clamp((age-10.2)/1.2);
-    }else if(twist){
-      const turn=(age-4)*1.08;
-      speed=glide*(.30+.52*clamp((age-3)/3.8)+.15*Math.sin(turn));
-      bank=.066*glide*Math.sin(turn);
-    }else{
-      const drop=seat===1?8.8:seat===2?6.9:6.2;
-      speed=glide*(.22+.75*Math.exp(-((age-drop-1.55)**2)/6)+.36*clamp((age-drop)/2));
-      bank=seat===2?.052*glide*Math.sin((age-5)*1.18):0;
-    }
-    speed=clamp(speed);
-    heave=.074*impact(age,hit);jolt=speed*.009*Math.sin(age*24)+.043*impact(age,hit+.1);
+    const metres=slideSpeed(kind,t,seat),progress=slideProgress(kind,t,seat);
+    speed=1-Math.exp(-metres/7.5);
+    const hit=slideSplashTime(kind,seat);
+    bank=(kind==="beach-twist"?.075:kind==="beach-x"?.05:seat===2?.055:0)*speed*Math.sin(progress*Math.PI*5);
+    heave=.074*impact(t,hit);jolt=speed*.009*Math.sin(t*24)+.043*impact(t,hit+.1);
   }
   return {speed,jolt,beat,heave,bank};
 }

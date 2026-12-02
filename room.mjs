@@ -1,4 +1,4 @@
-import {onSledLane,sledTopSpeed} from "./public/outdoor-sports.js";
+import {hillVelocityAllowance} from "./public/outdoor-sports.js";
 import {beachEntryBlocked,beachRentalPoint} from "./public/california-beach-layout.js";
 import {busCount as coastBusCount} from "./public/coast-fleet.js";
 import {cruiseSeatById} from "./public/coast-vessel-seats.js";
@@ -81,7 +81,8 @@ const validCoast=s=>s==null||coastModes.has(s.mode)&&typeof s.board==="boolean"&
   (s.cafeFloor==null||finite(s.cafeFloor,1.84,6.11))&&
   (s.mode!=="bus"||Number.isInteger(s.coach)&&finite(s.coach,0,coastBusCount-1)&&Number.isInteger(s.chair)&&finite(s.chair,0,7));
 function validVelocity(a){
-  const limit=a.sport==="sled"&&onSledLane(a)?sledTopSpeed:12;
+  const downhill=a.sport==="sled"||a.sport==="luge";
+  const limit=downhill?Math.max(12,hillVelocityAllowance(a,a.sport)):12;
   return [a.vx,a.vy].every(v=>v===undefined||finite(v,-limit,limit));
 }
 const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkStair.id==="string"&&a.parkStair.id.length<32&&Number.isFinite(a.parkStair.at)&&a.parkStair.at>=0&&a.parkStair.at<=24) && validCoast(a.coast) && [a.groundSit,a.kissReady].every(v=>v===undefined||typeof v==="boolean") &&

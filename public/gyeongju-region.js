@@ -46,7 +46,7 @@ const cityBusSites=gyeongjuBusStops.map((stop,index)=>{
 const sites=[
  ...beachDestinations.map(s=>[s,s.name.includes("카페테리아")?"shop":"activity"]),
  ...parkDestinations.map((point,i)=>[point,i===0?"heritage":i<=parkRides.length?"activity":["restaurant","snack","cafe"].includes(parkServices[i-1-parkRides.length]?.type)?"shop":"activity"]),
- [{...hillStart,name:"산악 루지·잔디썰매 출발장",label:"산악 루지·잔디썰매",district:"교촌·월정교",heading:270,guide:{title:"산악 루지·잔디썰매",description:"월정교 동쪽에 산악 루지와 직선 잔디썰매 코스가 있어요.",directions:"루지는 좁은 커브에서 좌우로 조향하고 뒤로 당겨 감속하세요. 잔디썰매는 타면 직선 급경사를 자동으로 내려가요."}},"activity"],
+ [{...hillStart,name:"산악 루지·잔디썰매 출발장",label:"산악 루지·잔디썰매",district:"교촌·월정교",heading:270,guide:{title:"산악 루지·잔디썰매",description:"월정교 동쪽에 산악 루지와 직선 잔디썰매 코스가 있어요.",directions:"루지는 직선에서 가속하고 좁은 커브에서 속도가 줄어요. 뒤로 당겨 제동할 수 있어요. 잔디썰매는 좌우로 움직일 수 있고, 크게 틀수록 잔디에 쓸려 느려져요."}},"activity"],
  [travelStops.stationExit,"railway"],[travelStops.stationBus,"bus"],[travelStops.townBus,"bus"],[travelStops.townReturnBus,"bus"],
  [describe("hwangnidan","황리단길"),"activity"],
  ...marketRooms.map(r=>[{...gyeongjuPoint(r.entry),name:r.name,label:r.name,heading:r.heading,district:r.id==="pub"?"교촌·월정교":"황리단길",guide:{...r.guide,title:r.name}},"shop"]),

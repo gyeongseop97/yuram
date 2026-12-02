@@ -1,3 +1,4 @@
+import {slidePhase} from "./beach-slide-motion.js";
 import {buildDrakenRail} from "./draken-rail.js";
 import {addParkStationStairs} from "./gyeongju-world-stations.js";
 import {drakenPosition,vikingAngle,rideForces} from "./ride-motion.js";
@@ -223,8 +224,8 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
       }
       const {object,x,y,z,camera:seatView}=seats[active.id][active.seat];
       if(!active.firstPerson){
-        const slideTime=active.id==="beach-x"?seconds(active.id,32):0;
-        if(active.id==="beach-x"&&(slideTime>10.8&&slideTime<24.6||slideTime>28.2)){
+        const phase=active.id==="beach-x"?slidePhase(active.id,seconds(active.id)):null;
+        if(phase==="깔때기 벽 왕복"||phase==="착수"||phase==="하차장"){
           pose(object.parent,[.15,3.12,1.85],[0,.46,0]);
         }else if(seatView?.companion)pose(object,seatView.companion.eye,seatView.companion.look);
         else if(active.id==="wheel")pose(object,[-1.95,-.03,-4.45],[0,-.24,0]);

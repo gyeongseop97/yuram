@@ -1,7 +1,7 @@
 import * as T from "three";
 import {pickBoardingStair} from "./park-boarding.js";
 import {createSportVenue,createIceMarks,poseSport} from "./outdoor-sports-scene.js";
-import {onRink,rink,sportFloor,hillFinish,sledTopSpeed} from "./outdoor-sports.js";
+import {onRink,rink,sportFloor,hillFinish} from "./outdoor-sports.js";
 import { buildJeongdong, hallRooms } from "./streets.js";
 import { addWater } from "./water.js";
 import { addObstacle, solidAt, platformAt, loftHeight, bridge, gate, middle, hall, stoneHall, courtAngle, fountain,ticketGuide } from "./layout.js";
@@ -1580,8 +1580,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     const tightStreamView=!firstPerson&&approachRoof!=null&&anchorPoint.y<anchorGrade+approachRoof-.05;
     const eyeFov=camera.aspect<.78?88:79;
-    const sledRush=anchor.sport==="sled"&&!reducedMotion.matches&&!state.photoCamera?7*Math.min(1,Math.hypot(anchor.vx??0,anchor.vy??0)/sledTopSpeed)**2:0;
-    const zoomFov=sledRush+(state.amusementRide?.firstPerson?eyeFov+8*state.amusementRide.speed:firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
+    const sledRush=anchor.sport==="sled"&&!reducedMotion.matches&&!state.photoCamera?10*(-Math.expm1(-((anchor.vx??0)**2+(anchor.vy??0)**2)/620)):0;
+    const rideFovBoost=state.amusementRide?.id.startsWith("beach-")?12:8;
+    const zoomFov=sledRush+(state.amusementRide?.firstPerson?eyeFov+rideFovBoost*state.amusementRide.speed:firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
     const nearPlane=bodyView ? .055 : .15;
     if(camera.near!==nearPlane||Math.abs(zoomFov-camera.fov)>.01){
       camera.near=nearPlane;

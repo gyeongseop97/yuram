@@ -1,4 +1,4 @@
-import {onSledLane,sledTopSpeed} from "../public/outdoor-sports.js";
+import {hillVelocityAllowance} from "../public/outdoor-sports.js";
 import {inGameWorld} from "../public/world-extent.js";
 import {boardingHeight} from "../public/park-boarding.js";
 import {cleanArcadeActivity} from "./room-arcade.mjs";
@@ -13,7 +13,7 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
   await ensureSocialTables(db);
   if(frame!=null){
     const {seq,heading,vx,vy,running,blocked,at}=frame;
-    const limit=onSledLane(motion)?sledTopSpeed:16;
+    const limit=Math.max(16,hillVelocityAllowance(motion));
     if(!Number.isSafeInteger(seq)||seq<=0||!within(at,now-5000,now+2000)||!within(heading,0,360)||
        !within(vx,-limit,limit)||!within(vy,-limit,limit)||typeof running!=="boolean"||typeof blocked!=="boolean")return null;
     const arcade=frame.arcade&&cleanArcadeActivity({x,y,arcade:frame.arcade});

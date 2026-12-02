@@ -2162,7 +2162,7 @@ function movementInput(){
   for(const key of keys){const [dx,dy]=vectors[key];x+=dx;y+=dy;}
   if(!keys.size&&thumbId===undefined&&mapRoute?.walking&&course===mapRoute.steps)
     return {x:0,y:0,run:true,runBlend:1};
-  if(thumbId!==undefined&&!keys.size&&!isCycling(me)&&me.coast?.mode!=="scooter"&&me.coast?.mode!=="surf"){
+  if(thumbId!==undefined&&!keys.size&&me.sport!=="sled"&&me.sport!=="luge"&&!isCycling(me)&&me.coast?.mode!=="scooter"&&me.coast?.mode!=="surf"){
     const strength=Math.min(1,Math.hypot(x,y)),scale=Math.max(stickWalkLimit,strength);
     return {x:x/scale,y:y/scale,run:stickRun,runBlend:Math.max(0,(strength-stickWalkLimit)/(1-stickWalkLimit))};
   }

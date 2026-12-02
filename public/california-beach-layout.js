@@ -1,3 +1,4 @@
+import {slideDuration} from "./beach-slide-motion.js";
 import {gyeongjuPoint,localGyeongju} from "./region-coordinates.js";
 import {slideTower,slideTowers,slideQueueRails} from "./california-beach-stairs.js";
 const p=(x,z)=>({x,z});
@@ -14,15 +15,15 @@ export function inCaliforniaBeach(q){
  return inside;
 }
 export const beachRides=[
- ["beach-x","엑스",6231,287,6251,307,32,4,"네 명이 한 튜브에 둘러앉아 대형 깔때기의 벽을 왕복해요."],
- ["beach-twist","터보트위스트",6254,334,6276,346,27,2,"한 사람씩 튜브를 타고 시차를 두고 어두운 터널로 들어가요."],
- ["beach-triple","트리플다운",6208,247,6221,257,22,3,"서로 다른 세 레인에서 나란히 몸으로 미끄러져요."]
-].map(([id,name,x,z,gx,gz,duration,capacity,description])=>{
+ ["beach-x","엑스",6231,287,6251,307,4,"네 명이 한 튜브에 둘러앉아 대형 깔때기의 벽을 왕복해요."],
+ ["beach-twist","터보트위스트",6254,334,6276,346,2,"한 사람씩 튜브를 타고 시차를 두고 어두운 터널로 들어가요."],
+ ["beach-triple","트리플다운",6208,247,6221,257,3,"서로 다른 세 레인에서 나란히 몸으로 미끄러져요."]
+].map(([id,name,x,z,gx,gz,capacity,description])=>{
  const gate=p(gx,gz),tower=slideTower(slideTowers[id]),queue=tower.queue(p(gx-x,gz-z));
  const [footX,footZ]=tower.route[0],boarding=p(x+footX,z+footZ);
  const entryPath=[gate,...queue.slice(1,-1).map(q=>p(x+q.x,z+q.z)),boarding];
  const lowRails=tower.rails.filter(({a,b})=>a[1]===tower.landings[0].y&&b[1]===a[1]);
- return {id,name,x,z,gate,boarding,entryPath,duration,capacity,description,radius:8,
+ return {id,name,x,z,gate,boarding,entryPath,duration:slideDuration(id),capacity,description,radius:8,
    queueRails:[...slideQueueRails(tower,queue),...lowRails]};
 });
 export const beachServices=[

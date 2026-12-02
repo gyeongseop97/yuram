@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {rink,onRink,createSportRide,advanceSkater,iceTrick,iceEvent,advanceHill,hillPoint,hillHeight,hillLength,gates,hillLane,laneHalfWidth,crossScale,onSledLane,sledTopSpeed} from "../public/outdoor-sports.js";
+import {rink,onRink,createSportRide,advanceSkater,iceTrick,iceEvent,advanceHill,hillPoint,hillHeight,hillLength,gates,hillLane,laneHalfWidth,crossScale,hillVelocityAllowance} from "../public/outdoor-sports.js";
 import {replyToWave} from "../public/resident-greeting.js";
 import {gyeongjuWalkable} from "../public/gyeongju-layout.js";
 import {localGyeongju} from "../public/region-coordinates.js";
@@ -35,19 +35,38 @@ for(let i=0;i<16000&&!done;i++){
 assert(done&&collided&&luge.gate===gates.length);
 const braking=createSportRide("luge");braking.speed=6;
 advanceHill(braking,{},.1,{x:0,y:1});assert(braking.speed<6);
-const sled=createSportRide("sled"),withInput=createSportRide("sled"),rider={},steering={};
-let launchSpeed=0;
-for(let i=0;i<5000;i++){
- const atEnd=advanceHill(sled,rider,1/60,zero);
- advanceHill(withInput,steering,1/60,{x:Math.sin(i),y:1});
- assert(onSledLane(rider)&&gyeongjuWalkable(localGyeongju(rider))&&rider.heading===270);
- assert.deepEqual(steering,rider);assert.equal(withInput.speed,sled.speed);
- if(i===119)launchSpeed=sled.speed;
- if(atEnd)break;
+function downhill(kind,input,hz=60){
+ const ride=createSportRide(kind),p=hillPoint(0,hillLane(kind,0));let peak=0,maxSide=0;
+ for(let i=0;i<hz*160;i++){
+  const {x,y}=p,done=advanceHill(ride,p,1/hz,input(i/hz,ride));
+  assert(hillVelocityAllowance(p,kind)>Math.max(Math.abs(p.x-x),Math.abs(p.y-y))*hz,"network motion on course");
+  assert(gyeongjuWalkable(localGyeongju(p)));
+  peak=Math.max(peak,ride.speed);maxSide=Math.max(maxSide,Math.abs(ride.lateral));
+  if(done)return {...ride,peak,maxSide};
+ }
+ assert.fail(kind+" finish");
 }
-assert.equal(sled.s,hillLength);assert.equal(sled.gate,0);assert.equal(sled.peakSpeed,sledTopSpeed);
-assert(launchSpeed>12&&sled.speed<3&&sled.elapsed<20);
-console.log("Sled peak",sled.peakSpeed*3.6,"km/h; finish",sled.elapsed.toFixed(1),"s. Luge",length.toFixed(1),"m,",turns,"direction changes.");
+const direct=downhill("sled",()=>zero),light=downhill("sled",()=>({x:.4,y:0})),hard=downhill("sled",()=>({x:1,y:0}));
+assert(direct.peak>25&&direct.speed<direct.peak*.13);
+assert(direct.elapsed<light.elapsed&&light.elapsed<hard.elapsed&&direct.peak>light.peak&&light.peak>hard.peak);
+assert.equal(direct.maxSide,0);assert(hard.maxSide>3&&hard.maxSide<laneHalfWidth("sled"));
+assert.deepEqual(downhill("sled",()=>({x:0,y:1})),direct);
+const left=createSportRide("sled"),right=createSportRide("sled");
+for(let i=0;i<130;i++){
+ const x=i<70?.6:-.6;
+ advanceHill(left,{},1/60,{x,y:0});advanceHill(right,{},1/60,{x:-x,y:0});
+ assert(Math.abs(left.lateral+right.lateral)<1e-9);assert.equal(left.speed,right.speed);
+ if(i===69)assert(left.lateral<-.05);
+}
+assert(left.drift>0);
+assert(downhill("luge",()=>zero).peak>11.8);
+function lugeChange(s,steer,speed){
+ const r=Object.assign(createSportRide("luge"),{s,steer,speed});
+ advanceHill(r,{},.01,{x:steer,y:0});return r.speed-speed;
+}
+assert(lugeChange(3,0,18)>0&&lugeChange(30,1,18)<lugeChange(30,0,18)&&lugeChange(30,0,18)<0);
+for(const hz of [30,120])assert(Math.abs(downhill("sled",()=>({x:.5,y:0}),hz).elapsed-downhill("sled",()=>({x:.5,y:0})).elapsed)<.12);
+console.log("Sled straight / light / full steering (km/h):",...[direct,light,hard].map(r=>(3.6*r.peak).toFixed(1)));
 const npc={},pose={x:300,y:225,heading:0,stepping:true},start=10000;
 const player={x:301,y:225,gesture:{kind:"wave",at:start}};
 replyToWave(npc,pose,[player],start);assert(!pose.gesture);

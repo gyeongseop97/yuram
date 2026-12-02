@@ -1,5 +1,6 @@
 import {boardingStep,boardingHeight,canBoard,rideDefinitions} from "../public/park-boarding.js";
 import {beachEntryBlocked,beachRentalPoint} from "../public/california-beach-layout.js";
+import {slidePhase,slideProgress,slideSpeed,slideSplashTime} from "../public/beach-slide-motion.js";
 import assert from "node:assert/strict";
 import { beachEntrance, beachPoolGates, beachRides, inCaliforniaBeach } from "../public/california-beach-layout.js";
 import { beachRiver, beachRiverLength, beachWaterAt, riverOffset } from "../public/california-beach-water.js";
@@ -51,6 +52,25 @@ for(const def of rideDefinitions.values()){
     assert.equal(canBoard(def,actor),route===path);
   }
 }
+for(const ride of beachRides){
+  for(let seat=0;seat<ride.capacity;seat++){
+    const splash=slideSplashTime(ride.id,seat);
+    const progress=t=>slideProgress(ride.id,t,seat);
+    let previous=progress(0),peak=0;
+    for(let tick=1;tick<=ride.duration*60;tick++){
+      const t=tick/60,current=progress(t);
+      assert(current>=previous-1e-8&&current<=1,ride.name+" forward progress");
+      peak=Math.max(peak,slideSpeed(ride.id,t,seat));previous=current;
+    }
+    assert(peak>8,ride.name+" descent");
+    assert.equal(slidePhase(ride.id,splash,seat),"착수");
+    assert.equal(slidePhase(ride.id,ride.duration,seat),"하차장");
+    assert.equal(slideSpeed(ride.id,ride.duration,seat),0);
+    assert.equal(slideSpeed(ride.id,0,seat),0);
+  }
+}
+assert(slideProgress("beach-twist",2.5,0)>slideProgress("beach-twist",0,0));
+assert.equal(slideProgress("beach-twist",2.5,1),slideProgress("beach-twist",0,1));
 let x = 6299, z = 239, distance = 0;
 for (let i = 0; i < 6000; i++) {
   const w = beachWaterAt({x, z}, i * 100);
