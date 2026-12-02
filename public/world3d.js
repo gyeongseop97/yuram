@@ -1818,8 +1818,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const downhill=me.sport==="sled"||me.sport==="luge";
     const windSpeed=reducedMotion.matches||state.photoCapture||state.monitorFocus?0:
       state.amusementRide?seatSpeed:downhill?Math.hypot(me.vx??0,me.vy??0):0;
-    if(windSpeed>2)rideWind??=createRideWind(T,scene);
-    rideWind?.(windSpeed,delta,camera.aspect);
+    const rideId=state.amusementRide?.id;
+    const waterRide=rideId==="splash"||Boolean(rideId?.startsWith("beach-"));
+    if(windSpeed>0)rideWind??=createRideWind(T,scene);
+    rideWind?.(windSpeed,delta,camera.aspect,waterRide);
     if(waitingForEntryFloor){
       if(!historicCity.entryReady(camera))return false;
       waitingForEntryFloor=false;
