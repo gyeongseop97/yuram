@@ -462,7 +462,7 @@ chatInput.addEventListener("compositionstart",()=>{composingChat=true;});
 chatInput.addEventListener("compositionend",()=>{composingChat=false;updateChatSend();});
 chatInput.addEventListener("keydown",event=>{
   const composing=event.isComposing||event.keyCode===229||composingChat;
-  if(event.key==="Enter"&&composing)event.preventDefault();
+  if(event.key==="Enter"&&(composing||event.repeat))event.preventDefault();
   if(event.key==="Escape"&&!composing){
     event.preventDefault();
     event.stopPropagation();
@@ -2255,6 +2255,14 @@ function pcPlayShortcut(event){
   return code;
 }
 window.addEventListener("keydown",event=>{
+  if(event.key==="Enter"&&!event.defaultPrevented&&!event.repeat&&!event.isComposing&&event.keyCode!==229&&
+     !event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&nearbyKeyboardAvailable()&&
+     !event.target.closest("button,a,summary,input,textarea,select,[contenteditable]:not([contenteditable=false]),#map-panel,[role=button]")){
+    event.preventDefault();
+    clearManualInput();
+    chatInput.focus({preventScroll:true});
+    return;
+  }
   const shortcut=pcPlayShortcut(event);
   if(shortcut==="KeyT"&&nearbyKeyboardAvailable()&&!event.target.closest("#map-panel,#mobile-settings")){
     event.preventDefault();expressionWheel.open(undefined,true);return;

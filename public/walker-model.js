@@ -411,7 +411,7 @@ function chimaGeometry(T) {
   return geometry;
 }
 
-export function makeWalkerModels(T, scene, {wx, wz}, createItemProp) {
+export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShadow = () => false) {
   const makeUtensil=makeDiningUtensil(T);
   const tavernDining=makeTavernDining(T,{wx,wz},solve,BODY,HAND);
   const wearables=makeWearables(T),umbrellaTemplate=makeUmbrella(T);
@@ -1089,7 +1089,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp) {
     if(position.greetingLook)headJoint.rotation.y+=position.greetingLook;
     if(tavern)tavernDining.lean(model,seat,tavern);
     body.rotation.z=scooting?0:-(fall?.weight??0)*1.48;
-    model.shadow.visible = !seat&&!scooting;
+    model.shadow.visible = !seat&&!scooting&&!hasSunShadow();
     model.shadow.position.y = .028-lift-(model.floorY-floor);
     model.shadow.material.opacity = .25 - sprint*bob*1.12 - airborne*.09;
     model.shadow.scale.set(1+sprint*.05-airborne*.18,1+crouch*.13-airborne*.18,1);

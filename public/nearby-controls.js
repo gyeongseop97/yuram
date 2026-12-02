@@ -202,7 +202,8 @@ export function bindNearbyControls(root,focusGame,prefix="nearby",position=()=>n
           grid.style.setProperty("--context-rows",String(rows));
         }
         grid.toggleAttribute("data-empty",!rows);
-        grid.toggleAttribute("data-single",ordered.length===1&&nextRows===1);
+        const single=ordered.length===1&&nextRows===1;
+        grid.toggleAttribute("data-single",single);
         while(slots.length<choices.length)growGrid();
         const first=ordered[0]?.button??null;
         if(featured!==first){
@@ -213,7 +214,7 @@ export function bindNearbyControls(root,focusGame,prefix="nearby",position=()=>n
         for(let i=0;i<Math.max(previousCount,choices.length);i++){
           const slot=slots[i],choice=choices[i],element=slot.element;
           if(choice){
-            const row=String(rows-Math.floor(i/2)),column=String(i%2+1);
+            const row=String(rows-Math.floor(i/2)),column=single?"1":String(i%2+1);
             if(element.style.gridRow!==row)element.style.gridRow=row;
             if(element.style.gridColumn!==column)element.style.gridColumn=column;
           }else if(slot.action)show(slot,null);

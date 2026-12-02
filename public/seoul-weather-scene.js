@@ -107,21 +107,16 @@ export function addSeoulPrecipitation(T, parent) {
 }
 
 export function makeSeasonFoliage(T) {
-  const crowns = new Set();
+  const frost = new T.Color(0xd7e5ed);
   const leafTint = { value: new T.Color() }, leafMix = { value: 0 };
   const groundTint = { value: new T.Color() }, groundMix = { value: 0 };
   const evergreenTint = { value: new T.Color() }, evergreenMix = { value: 0 };
-  let winter = false;
   function register(material, kind) {
     if (material.userData.seasonRegistered) return;
     material.userData.seasonFoliage = kind;
     material.userData.seasonRegistered = true;
     const [tint, blend] = kind === "leaf" ? [leafTint, leafMix] :
       kind === "evergreen" ? [evergreenTint, evergreenMix] : [groundTint, groundMix];
-    if (kind === "leaf") {
-      crowns.add(material);
-      material.visible = !winter;
-    }
     material.onBeforeCompile = shader => {
       shader.uniforms.seasonTint = tint;
       shader.uniforms.seasonBlend = blend;
@@ -134,13 +129,11 @@ export function makeSeasonFoliage(T) {
     material.customProgramCacheKey = () => "seoul-season-foliage";
   }
   function update(season, snow) {
-    const dormant = season === "winter";
-    if (winter !== dormant) {
-      winter = dormant;
-      for (const material of crowns) material.visible = !winter;
-    }
-    leafTint.value.setHex(season === "spring" ? 0x9bc75f : 0x5eab52);
-    leafMix.value = season === "spring" ? .88 : season === "summer" ? .85 : 0;
+    const winter = season === "winter";
+    // These low-poly crowns also supply the silhouette above the short trunk.
+    leafTint.value.setHex(winter ? 0x989b88 : season === "spring" ? 0x9bc75f : 0x5eab52);
+    if (winter) leafTint.value.lerp(frost, snow * .72);
+    leafMix.value = winter ? .94 : season === "spring" ? .88 : season === "summer" ? .85 : 0;
     groundTint.value.setHex(winter ? 0xc5c9bc : season === "spring" ? 0x9abc69 : 0x71984f);
     groundMix.value = winter ? .5 + snow * .3 : season === "autumn" ? snow * .38 : .73;
     evergreenTint.value.setHex(0xb5c9c8);

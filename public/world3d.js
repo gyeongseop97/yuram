@@ -246,7 +246,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   if(!regional)addDocks(deoksExtras,dock=>dock.y>=28&&dock.area!=="west"&&dock.area!=="station",southWorldSurfaceHeight);
   if(!regional)addDocks(corridorRoot,dock=>dock.y<28&&dock.y>-280&&dock.area!=="cheonggye"&&dock.area!=="west",southWorldSurfaceHeight);
   const createItemProp=makeItemProps(T,kit);
-  const walkerModels=makeWalkerModels(T,scene,kit,createItemProp);
+  const walkerModels=makeWalkerModels(T,scene,kit,createItemProp,()=>renderer.shadowMap.enabled&&sun.castShadow);
   const seaside=coast?.create(outdoors,coast.play,walkerModels,{...kit,chatTexture});
   const regionalPrograms=new WeakMap(),preparingScenery=new WeakSet();
   function prepareScenery(mesh){
@@ -872,18 +872,20 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   }
   function labelSprite(nickname,coat){
     const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
-    const font='650 36px "Segoe UI","Malgun Gothic",sans-serif';
+    const font='700 36px "Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif';
     ctx.font=font;
-    canvas.width=Math.ceil(ctx.measureText(nickname).width+65);canvas.height=62;
+    const width=Math.ceil(ctx.measureText(nickname).width+65);
+    canvas.width=width*2;canvas.height=124;
+    ctx.scale(2,2);
     ctx.fillStyle="rgba(28,64,75,.9)";
-    ctx.beginPath();ctx.roundRect(1,1,canvas.width-2,60,[9,21,9,21]);ctx.fill();
+    ctx.beginPath();ctx.roundRect(1,1,width-2,60,[9,21,9,21]);ctx.fill();
     ctx.strokeStyle="rgba(237,220,175,.8)";ctx.lineWidth=2;ctx.stroke();
     ctx.fillStyle="#"+coat.toString(16).padStart(6,"0");
     ctx.beginPath();ctx.moveTo(22,23);ctx.lineTo(30,31);ctx.lineTo(22,39);ctx.lineTo(14,31);ctx.closePath();ctx.fill();ctx.stroke();
     ctx.fillStyle="#fff1cf";ctx.font=font;ctx.textBaseline="middle";ctx.fillText(nickname,40,32);
     const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
     const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false}));
-    sprite.scale.set(Math.min(3.6,canvas.width/160),.38,1);sprite.position.y=1.84;
+    sprite.scale.set(Math.min(3.6,width/160),.38,1);sprite.position.y=1.84;
     return sprite;
   }
   function emojiTexture(emoji){
@@ -1184,13 +1186,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       }
     }
   }
-  function updateSunShadow(indoors,anchor,peers,clock,now){
-    const enabled=quality.shadows&&!indoors&&sun.intensity>.24;
-    if(sun.castShadow!==enabled){
-      sun.castShadow=enabled;
-      shadowDirty=true;
-    }
-    if(!enabled)return;
+  function updateSunShadow(anchor,peers,clock,now){
+    if(!sun.castShadow)return;
     const movingCaster=player=>{
       const actionAge=clock-Math.max(player.wave??0,player.gesture?.at??0,player.itemUse?player[player.itemUse]?.started??0:0,
         player.feed?.at??0,player.pet?.at??0);
@@ -1357,6 +1354,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     sun.visible=sun.intensity>0;
     moonLight.visible=moonLight.intensity>0;
     govern(now);
+    const castSunShadow=quality.shadows&&!indoors&&sun.intensity>.24;
+    if(sun.castShadow!==castSunShadow){sun.castShadow=castSunShadow;shadowDirty=true;}
     lampMaterial.emissiveIntensity=.03+night*2.15;
     spotLights.forEach((light,i)=>{
       light.intensity=lightDay[i]*(1-night)+night*lightPower[i];
@@ -1830,7 +1829,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(!indoors)for(const item of lodSurveys){
       if(item.root.parent===outdoors&&item.lod.update(camera))shadowDirty=true;
     }
-    updateSunShadow(indoors,anchor,peers,clock,now);
+    updateSunShadow(anchor,peers,clock,now);
     renderer.render(scene,camera);
     if(firstPerson&&!state.bungeoMode&&!bodyView){
       firstPersonView??=makeFirstPersonView(T,createItemProp);

@@ -1,23 +1,22 @@
 /* The same illustrated field kit is used by the touch and keyboard HUDs. */
 :root {
-  --travel-ink: #224652;
-  --travel-deep: #194553;
-  --travel-teal: #357a87;
-  --travel-cream: #fff0c9;
-  --travel-sand: #dcc397;
-  --travel-gold: #ffd373;
-  --travel-type: "Gmarket Sans TTF","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --travel-ink: #153b68;
+  --travel-blue: #125ac4;
+  --travel-sky: #9cddff;
+  --travel-ice: #effaff;
+  --travel-type: "Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",system-ui,sans-serif;
   --travel-book: url("./art/travel-ui/book.webp");
   --travel-bag: url("./art/travel-ui/bag.webp");
   --travel-compass: url("./art/travel-ui/compass.webp");
   --travel-face: url("./art/travel-ui/face.webp");
-  --travel-glaze: linear-gradient(155deg,#fff7d6,#f7dda3 75%,#e9bc76);
-  --travel-shadow: inset 0 2px #fff9da,0 3px #8d8562,0 4px var(--travel-ink);
+  --travel-glaze: linear-gradient(155deg,#f4fcff,#abe4ff 75%,#71c5ff);
+  --travel-shadow: inset 0 2px #f6fdff,0 3px #5197db,0 4px var(--travel-ink);
 }
+#entry-flow,#game-shell,dialog {font-family:var(--travel-type);font-synthesis:none}
 #game-shell {
   --travel-edge: max(12px,env(safe-area-inset-left));
   --travel-top: max(12px,env(safe-area-inset-top));
-  --hud-overlay: #1e454fe8; --hud-menu: #f9edce; --hud-button: #fff1d1;
+  --hud-overlay: #184f91eb; --hud-menu: #eef9ff; --hud-button: #e6f7ff;
 }
 #game-shell>.top {
   pointer-events:none;position:absolute;z-index:8;inset:var(--travel-top) auto auto 50%;
@@ -25,7 +24,7 @@
   padding:0;gap:8px;background:transparent;border:0;box-shadow:none;
 }
 #game-shell .top :is(button,summary,.mobile-settings-actions){pointer-events:auto}
-#game-shell .top .game-identity {border:0;padding:4px 10px;background:#fff1d4f2;border-radius:8px 12px 9px 12px;box-shadow:0 2px #26485570}
+#game-shell .top .game-identity {border:0;padding:4px 10px;background:#effafff5;border-radius:8px 12px 9px 12px;box-shadow:0 2px #26599360}
 #game-shell .top .brand {margin:0;padding:0;line-height:1}
 #game-shell .top .brand img {width:auto;height:29px;max-width:85px}
 #game-shell .top :is(#bag-open,#presence,.mobile-settings summary,#controls-help-open),
@@ -34,13 +33,13 @@
   border-radius:10px 7px 11px 8px;box-shadow:var(--travel-shadow);
 }
 #game-shell .top :is(#bag-open,#presence,.mobile-settings summary,#controls-help-open) {
-  min-width:36px;min-height:37px;height:auto;padding:4px 9px;font:800 13px/1.2 var(--travel-type);gap:5px;
+  min-width:36px;min-height:37px;height:auto;padding:4px 9px;font:700 13px/1.2 var(--travel-type);gap:5px;
 }
 #game-shell .top #bag-open::before{content:"";width:29px;height:29px;background:var(--travel-bag) center/contain no-repeat}
 #game-shell .top #bag-open svg{display:none}
-#game-shell .top :is(#bag-open,.mobile-settings summary,#controls-help-open):active,.travel-bevel:active{transform:translateY(2px);box-shadow:inset 0 1px #fff6c8,0 1px var(--travel-ink)}
-#game-shell #mobile-settings-actions {border:2px solid var(--travel-ink);border-radius:13px;background:#fff0d2;color:var(--travel-ink);box-shadow:0 4px #21465380}
-#game-shell #mobile-settings-actions :is(button,select) {background:#fae4ad;color:var(--travel-ink);border:1px solid #b29e79;box-shadow:none}
+#game-shell .top :is(#bag-open,.mobile-settings summary,#controls-help-open):active,.travel-bevel:active{transform:translateY(2px);box-shadow:inset 0 1px #ecfaff,0 1px var(--travel-ink)}
+#game-shell #mobile-settings-actions {border:2px solid var(--travel-ink);border-radius:13px;background:#e7f7ff;color:var(--travel-ink);box-shadow:0 4px #195aa166}
+#game-shell #mobile-settings-actions :is(button,select) {background:#f6fcff;color:var(--travel-ink);border:1px solid #89bde8;box-shadow:none}
 #game-shell #mobile-settings-actions :is(.graphics-setting,.map-key){color:var(--travel-ink)}
 #game-shell>main{padding:0}
 #game-shell .experience{margin:0;gap:0}
@@ -51,52 +50,52 @@
   position:relative;isolation:isolate;display:grid;align-content:center;width:max-content;
   max-width:100%;min-height:47px;padding:4px 18px 4px 46px;filter:drop-shadow(0 2px 1px #173c4966);
 }
-.travel-location::before {content:"";position:absolute;z-index:-1;inset:4px 0 1px 16px;background:#194553ed;border-block:1px solid #a3bfaa;clip-path:polygon(0 0,100% 0,96% 50%,100% 100%,0 100%)}
+.travel-location::before {content:"";position:absolute;z-index:-1;inset:4px 0 1px 16px;background:#164c8feb;border-block:1px solid #88d9ff;clip-path:polygon(0 0,100% 0,96% 50%,100% 100%,0 100%)}
 .travel-location::after {content:"";position:absolute;left:-2px;top:0;width:45px;height:47px;background:var(--travel-compass) center/contain no-repeat}
-#game-shell .travel-location #header-region {display:block;margin:0;padding:0;border:0;background:none;color:#beeddd;font:750 11px/1.2 var(--travel-type)}
-#game-shell .travel-location .game-place {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;padding:1px 0 0;border:0;border-radius:0;background:none;color:#fff1ca;text-shadow:none;font:900 18px/1.2 var(--travel-type)}
+#game-shell .travel-location #header-region {display:block;margin:0;padding:0;border:0;background:none;color:#bceaff;font:600 11px/1.2 var(--travel-type)}
+#game-shell .travel-location .game-place {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;padding:1px 0 0;border:0;border-radius:0;background:none;color:#ffffff;text-shadow:none;font:700 18px/1.2 var(--travel-type)}
 #game-shell .place-row{gap:2px;max-width:100%}
 #game-shell .place-row #perspective {color:var(--travel-ink)}
 #game-shell .game-info #perspective svg {padding:5px}
-#game-shell .game-info #perspective[data-view=first] svg {background:#266779;color:#fff4cb}
-#game-shell #map-toggle {border:3px solid #ecd49c;border-radius:13px 6px 14px 7px;box-shadow:0 0 0 2px var(--travel-ink),0 3px 3px #15383c80}
+#game-shell .game-info #perspective[data-view=first] svg {background:var(--travel-blue);color:white}
+#game-shell #map-toggle {border:3px solid #c2ecff;border-radius:13px 6px 14px 7px;box-shadow:0 0 0 2px var(--travel-ink),0 3px 3px #12417b80}
 #game-shell #map-toggle svg {border-radius:9px 4px 10px 4px}
 #game-shell .play-social{display:none}
-#game-shell .game-info :is(.scene-status,.walking-guide),#game-shell :is(.peer-hud .quiet,.scene-wrap .game-presence,.tracked-direction) {background:#214853ed;color:#fff1d4;border-color:#b3c0a6;text-shadow:none}
-#game-shell .game-info :is(.bus-status,.bus-status p,.bus-status dt,.walking-guide small){color:#c6e4da}
-#game-shell .game-info :is(.bus-status dd,.walking-guide>svg,#walking-guide-stop){color:#ffdc8a}
+#game-shell .game-info :is(.scene-status,.walking-guide),#game-shell :is(.peer-hud .quiet,.scene-wrap .game-presence,.tracked-direction) {background:#194e89ed;color:#f5fcff;border-color:#8bcfff;text-shadow:none}
+#game-shell .game-info :is(.bus-status,.bus-status p,.bus-status dt,.walking-guide small){color:#d8f5ff}
+#game-shell .game-info :is(.bus-status dd,.walking-guide>svg,#walking-guide-stop){color:#a9e6ff}
 #game-shell .scene-controls {background:none;border:0;box-shadow:none}
-#game-shell .chat-composer {display:flex;align-items:center;gap:5px;border:1px solid #8dafa5;background:linear-gradient(105deg,#214956f5,#214956df);border-radius:4px 12px 5px 12px;padding:3px 6px;pointer-events:auto;box-shadow:0 2px #233f4b66}
-#game-shell .chat-composer::before {content:"같은 방";white-space:nowrap;color:#ffdd94;font:800 12px var(--travel-type);padding-left:5px}
-#game-shell #chat-input {border:0;border-radius:5px;background:transparent;box-shadow:none;color:#fff5dc;height:36px;min-height:0;min-width:0;padding:3px 5px;font-size:16px}
-#game-shell #chat-input::placeholder {color:#e0e8db}
-#game-shell #chat-send {min-height:32px;border:1px solid #cfb27c;border-radius:7px 5px 7px 5px;background:#ffda88;color:var(--travel-ink);font-weight:800}
-#game-shell #chat-send:disabled{background:#2c5762;color:#c6d8d4;border-color:#698a8b}
-#game-shell .joystick {background:radial-gradient(circle,#2b4a5359 58%,#2847538c 59%);border:2px solid #f5e8c4c9;box-shadow:0 0 0 2px #335666ab}
-#game-shell .joystick span {background:radial-gradient(ellipse at 35% 25%,#fff6d5,#d6ddc7 60%,#9db5ae 66%);border:2px solid #355d68;box-shadow:0 3px #395963}
-.joystick span::after {content:"";position:absolute;inset:38%;background:#6d9897;transform:rotate(45deg)}
+#game-shell .chat-composer {display:flex;align-items:center;gap:5px;border:1px solid #83ccff;background:linear-gradient(105deg,#14457dea,#12528bdf);border-radius:4px 12px 5px 12px;padding:3px 6px;pointer-events:auto;box-shadow:0 2px #12386666}
+#game-shell .chat-composer::before {content:"같은 방";white-space:nowrap;color:#c3edff;font:700 12px var(--travel-type);padding-left:5px}
+#game-shell #chat-input {border:0;border-radius:5px;background:transparent;box-shadow:none;color:#ffffff;height:36px;min-height:0;min-width:0;padding:3px 5px;font-size:16px}
+#game-shell #chat-input::placeholder {color:#d9eeff}
+#game-shell #chat-send {min-height:32px;border:1px solid #75baf5;border-radius:7px 5px 7px 5px;background:var(--travel-sky);color:var(--travel-ink);font-weight:700}
+#game-shell #chat-send:disabled{background:#d1e7f6;color:#48647d;border-color:#aacde3;opacity:1}
+#game-shell .joystick {background:radial-gradient(circle,#205c8e59 58%,#2369a18c 59%);border:2px solid #d9f6ffe0;box-shadow:0 0 0 2px #24568bab}
+#game-shell .joystick span {background:radial-gradient(ellipse at 35% 25%,#ffffff,#b1e9ff 60%,#69b8f4 66%);border:2px solid #24598d;box-shadow:0 3px #28649a}
+.joystick span::after {content:"";position:absolute;inset:38%;background:#3987c7;transform:rotate(45deg)}
 #game-shell .scene-wrap .game-hud{--play-edge:max(14px,env(safe-area-inset-right))}
 #game-shell #nearby-controls .play-secondary{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:2px 2px 4px}
 #game-shell #nearby-controls .play-secondary :is(#travel-expression,#jump){
   position:relative;isolation:isolate;min-width:48px;min-height:48px;line-height:1;padding:0 3px 2px;
-  color:var(--travel-cream);text-align:center;background:radial-gradient(circle at 37% 28%,#fff2c6,#edd295 67%,#caad6b);
-  border-radius:50%;border:2px solid var(--travel-ink);box-shadow:inset 0 0 0 2px #ffedb6,0 3px #807953,0 4px #234858;
+  color:var(--travel-ice);text-align:center;background:radial-gradient(circle at 37% 28%,#f6fdff,#a9e6ff 67%,#56b5ff);
+  border-radius:50%;border:2px solid var(--travel-ink);box-shadow:inset 0 0 0 2px #d4f4ff,0 3px #3e8aca,0 4px #204e83;
 }
-#game-shell #nearby-controls #travel-expression {width:46px;min-width:46px;min-height:46px;background:radial-gradient(circle at 34% 22%,#dcf8db,#8fd5c5 70%,#68a7ad)}
+#game-shell #nearby-controls #travel-expression {width:46px;min-width:46px;min-height:46px;background:radial-gradient(circle at 34% 22%,#f1fdff,#a7e6ff 70%,#5bb9fb)}
 #travel-expression::before,#jump::before{content:"";position:absolute;inset:3px;background:var(--travel-face) center/contain no-repeat}
 #travel-expression span{position:absolute;bottom:-2px;right:-2px}
-#game-shell #nearby-controls .play-secondary #jump{width:58px;height:58px;padding-top:38px;font:850 11px var(--travel-type);text-shadow:0 1px 2px #193d4e,1px 0 #193d4e,-1px 0 #193d4e;z-index:0}
+#game-shell #nearby-controls .play-secondary #jump{width:58px;height:58px;padding-top:38px;font:700 11px var(--travel-type);color:var(--travel-ink);text-shadow:0 1px 2px white;z-index:0}
 #jump::before{inset:3px 1px 12px;background-image:url("./art/travel-ui/shoe.webp");z-index:-1}
-#game-shell #nearby-controls .play-secondary button:active:not(:disabled){transform:translateY(2px) scale(.96);box-shadow:0 0 0 2px #ffe198,0 1px #274954}
+#game-shell #nearby-controls .play-secondary button:active:not(:disabled){transform:translateY(2px) scale(.96);box-shadow:0 0 0 2px #9cddff,0 1px #274954}
 #game-shell #nearby-grid {--context-row-height:3.8rem;direction:rtl;gap:5px;padding:2px 3px 5px;scrollbar-gutter:auto}
 #game-shell #nearby-controls #nearby-grid .context-choice:not([hidden]) {
   --action-pic:var(--travel-compass);direction:ltr;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
   position:relative;min-width:0;gap:1px;padding:5px 6px 5px 9px;color:var(--travel-ink);border:2px solid var(--travel-ink);
-  border-radius:10px 7px 11px 7px;background:var(--travel-glaze);box-shadow:inset 0 2px #fff8d3,0 2px #8e8361;
-  font:800 13px/1.16 var(--travel-type);text-shadow:none;
+  border-radius:10px 7px 11px 7px;background:var(--travel-glaze);box-shadow:inset 0 2px #f3fcff,0 2px #458ed0;
+  font:700 13px/1.16 var(--travel-type);text-shadow:none;
 }
-#game-shell #nearby-controls #nearby-grid .context-choice:is([data-current-action=primary],[data-key-primary]){background:linear-gradient(140deg,#fff2b8,#ffd473 82%);border-color:#46606a}
-#game-shell #nearby-controls #nearby-grid .context-choice small {order:-1;color:#565d4d;font:650 10px/1.1 var(--travel-type)}
+#game-shell #nearby-controls #nearby-grid .context-choice:is([data-current-action=primary],[data-key-primary]){background:linear-gradient(140deg,#d6f4ff,#78cbff 82%);border-color:#2876c5}
+#game-shell #nearby-controls #nearby-grid .context-choice small {order:-1;color:#31577e;font:600 11px/1.1 var(--travel-type)}
 #game-shell #nearby-grid .context-choice span {max-width:100%;overflow-wrap:anywhere;white-space:normal;text-align:left}
 #game-shell #nearby-controls #nearby-grid .context-choice[data-category=guide]{--action-pic:var(--travel-book)}
 #game-shell #nearby-controls #nearby-grid .context-choice[data-category=item]{--action-pic:var(--travel-bag)}
@@ -109,22 +108,25 @@
 #game-shell #nearby-controls #nearby-grid .context-choice[data-category=activity] {
   --action-pic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' stroke='%23274c58' stroke-width='2.5' stroke-linejoin='round'%3E%3Cpath fill='%23ffd278' d='m8 39 6-33 4 1-6 34z'/%3E%3Cpath fill='%2354adad' d='m17 7 25 6-13 5 8 7-23-5z'/%3E%3C/svg%3E");
 }
-#game-shell #nearby-controls #nearby-grid[data-single] {--context-row-height:86px;overflow:visible}
+#game-shell #nearby-controls #nearby-grid[data-single] {--context-row-height:86px;grid-template-columns:minmax(0,1fr);overflow:visible}
 #game-shell #nearby-controls #nearby-grid[data-single] .context-choice:not([hidden]){
   align-self:end;justify-self:right;align-items:center;justify-content:flex-end;width:82px;max-width:100%;height:81px;
-  border-radius:50%;padding:0;background:radial-gradient(ellipse at 35% 25%,#fff6c2,#f4c04a 67%,#d09c41);
-  box-shadow:inset 0 0 0 3px #ffe8a0,inset 0 0 0 5px #b89053,0 3px #8d723b,0 5px #294853;
+  border-radius:50%;padding:0;background:radial-gradient(ellipse at 35% 25%,#f5fdff,#77ceff 67%,#379cf0);
+  box-shadow:inset 0 0 0 3px #d9f7ff,inset 0 0 0 5px #51a8e6,0 3px #307cc4,0 5px #193f71;
 }
 #game-shell #nearby-grid[data-single] .context-choice::after {content:"";position:absolute;inset:5px 5px 15px;background:var(--action-pic) center/contain no-repeat;pointer-events:none}
 #game-shell #nearby-grid[data-single] .context-choice small {display:none}
-#game-shell #nearby-grid[data-single] .context-choice span {z-index:1;box-sizing:border-box;max-width:120%;width:max-content;min-width:56px;margin-bottom:-2px;padding:4px 7px;background:#244b59;color:#fff4cd;border-radius:4px 8px 4px 8px;font-size:12px;line-height:1.16;text-align:center;word-break:keep-all}
-#game-shell #nearby-controls #nearby-grid .context-choice:active:not(:disabled){transform:translateY(2px);box-shadow:0 0 0 2px #fff2a1,inset 0 2px 3px #766b4945}
+#game-shell #nearby-grid[data-single] .context-choice span {z-index:1;box-sizing:border-box;max-width:100%;width:max-content;min-width:56px;margin-bottom:-2px;padding:4px 7px;background:var(--travel-blue);color:white;border-radius:4px 8px 4px 8px;font-size:12px;line-height:1.16;text-align:center;word-break:keep-all}
+#game-shell #nearby-controls #nearby-grid .context-choice:active:not(:disabled){transform:translateY(2px);box-shadow:0 0 0 2px #99e4ff,inset 0 2px 3px #34689745}
 #game-shell #nearby-grid[data-single] .context-choice:active::after{transform:translateY(2px) scale(.93)}
 #game-shell #nearby-controls #nearby-grid .context-choice:disabled{filter:grayscale(.65);opacity:.65}
+.chat-key {display:none}
+#game-shell .top #bag-open {display:inline-flex;align-items:center;justify-content:center;width:auto}
+#game-shell #nearby-grid:not([data-single]) {grid-template-rows:repeat(var(--context-rows,1),minmax(var(--context-row-height),max-content))}
 @media(pointer:fine){
-  #travel-expression span,#game-shell .top #bag-open::after,#game-shell #map-toggle::after,#game-shell #nearby-grid .context-choice[data-interaction-key]::before {
-    display:inline-grid;place-items:center;min-width:18px;height:19px;padding:0 3px;border:1px solid #e1c18b;border-radius:4px;
-    background:#214657;color:#fff3c9;box-shadow:0 1px #143740;font:800 12px/1 system-ui;
+  #travel-expression span,#game-shell .chat-key,#game-shell .top #bag-open::after,#game-shell #map-toggle::after,#game-shell #nearby-grid .context-choice[data-interaction-key]::before {
+    display:inline-grid;place-items:center;min-width:18px;height:19px;padding:0 3px;border:1px solid #8acfff;border-radius:4px;
+    background:#164d9a;color:#ffffff;box-shadow:0 1px #163b72;font:700 12px/1 system-ui;
   }
   #game-shell #nearby-grid .context-choice[data-interaction-key]::before{position:absolute;inset:3px 3px auto auto;z-index:2}
   #game-shell #nearby-controls #nearby-grid:not([data-single]) .context-choice[data-interaction-key]{padding-right:23px}
@@ -143,9 +145,9 @@
   #game-shell .top .game-identity {padding:1px 2px;border-radius:5px}
   #game-shell .top .brand img{height:25px}
   #game-shell .top .top-game-actions{gap:0}
-  #game-shell .top :is(#bag-open,.mobile-settings summary,#controls-help-open){min-width:44px;min-height:44px;padding:4px;border:4px solid transparent;background-clip:padding-box;box-shadow:inset 0 1px #fff6d6,inset 0 -2px #627473;border-radius:13px}
+  #game-shell .top :is(#bag-open,.mobile-settings summary,#controls-help-open){min-width:44px;min-height:44px;padding:4px;border:4px solid transparent;background-clip:padding-box;box-shadow:inset 0 1px #f2fcff,inset 0 -2px #4590bc;border-radius:13px}
   #game-shell .top .mobile-settings{position:static}
-  #game-shell .top .mobile-settings-actions{position:absolute;left:0;right:auto;top:calc(100% + 4px);width:min(264px,calc(100vw - 28px))}
+  #game-shell .top .mobile-settings-actions{position:absolute;left:0;right:auto;top:calc(100% + 4px);width:min(264px,calc(100vw - 28px));max-height:calc(var(--play-visible-height,100dvh) - var(--travel-top) - 49px - 100% - max(12px,env(safe-area-inset-bottom)));scroll-padding-block:8px}
   #game-shell .game-info .scene-status:not([hidden]){margin-top:44px}
   #game-shell .scene-controls{padding:2px max(10px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) var(--travel-edge)}
   #game-shell .game-info .place-row{max-width:calc(100vw - 146px)}
@@ -157,16 +159,16 @@
 @media(pointer:coarse){#travel-expression span{display:none}}
 
 /* The map artwork has its own regional palette; these are its paper margins. */
-#game-shell #map-panel {background:linear-gradient(103deg,#ebd5a9,#fff0ce 16%,#f9e9c6);color:var(--travel-ink);border-color:#7d8b77}
+#game-shell #map-panel {background:linear-gradient(103deg,#bfdef4,#f4fbff 16%,#e1f2ff);color:var(--travel-ink);border-color:#80b6e1}
 #map-panel > :not(#map-route-view),#map-panel #map-route-view > :not(.map-wrap) {
-  --map-paper:#f5e3be;--map-tile:#fff3d4;--map-ink:#234951;--map-muted:#4a6460;
-  --map-line:#c5af88;--map-pine:#266776;
+  --map-paper:#e8f6ff;--map-tile:#f5fcff;--map-ink:#183d68;--map-muted:#415f7b;
+  --map-line:#aecfe8;--map-pine:#175caa;
 }
 #game-shell #map-panel .panel-head :is(h2,p){color:var(--travel-ink)}
-#map-panel .map-modes,#map-panel #close-map {background:#e4d0a8;color:var(--travel-ink)}
-#map-panel .map-modes button[aria-pressed=true],#map-panel .map-submit:not(:disabled){background:#296b78;color:#fff1ce}
-#game-shell .map-wrap{border-color:#aa9e7e}
-#game-shell #map-panel.expanded {background:#fff0cf}
+#map-panel .map-modes,#map-panel #close-map {background:#cce8fa;color:var(--travel-ink)}
+#map-panel .map-modes button[aria-pressed=true],#map-panel .map-submit:not(:disabled){background:#175caa;color:#ffffff}
+#game-shell .map-wrap{border-color:#8bb4d2}
+#game-shell #map-panel.expanded {background:#eef8ff}
 #game-shell:has(#map-panel.expanded)>.top {z-index:5}
 @media(max-width:810px),(pointer:coarse){
   #game-shell:has(#map-panel.expanded)>.top{visibility:hidden}
@@ -174,65 +176,80 @@
 dialog.place-guide,#visitor-guide-dialog.place-guide,dialog#controls-help,dialog#walk-bag,
 :is(#roster-dialog,#transit-dialog,#ktx-destinations,#bus-seat-dialog,#dining-menu-dialog,#amusement-seat-dialog,#environment-dialog,#invite-dialog,#leave-save-dialog) {
   color:var(--travel-ink);border:3px solid var(--travel-ink);border-radius:12px 20px 15px 12px;
-  background:#fff0ce;box-shadow:inset 0 0 0 2px #d4b988,0 4px #376274,0 12px 32px #193d4e52;
+  background:#f4fbff;box-shadow:inset 0 0 0 2px #b2dafa,0 4px #3878b8,0 12px 32px #193d4e52;
 }
 dialog::backdrop{background:#132f3f7a}
-dialog.place-guide h2,dialog#controls-help h2,dialog#walk-bag h2 {font-family:var(--travel-type);font-weight:900}
+dialog.place-guide h2,dialog#controls-help h2,dialog#walk-bag h2 {font-family:var(--travel-type);font-weight:700}
 dialog#landmark-guide-dialog {
-  width:min(490px,calc(100% - 28px));padding:0 0 4px;background:linear-gradient(105deg,#efd7ac,#fff1d1 18%,#f9e6bd);
-  border:6px solid #38717b;outline:2px solid var(--travel-ink);outline-offset:0;
+  width:min(490px,calc(100% - 28px));padding:0 0 4px;background:linear-gradient(105deg,#d0e9fb,#e6f7ff 18%,#e5f3fc);
+  border:6px solid #2f81c7;outline:2px solid var(--travel-ink);outline-offset:0;
 }
 #landmark-guide-dialog .place-guide-heading {position:relative;padding:22px var(--guide-inset) 12px;background:transparent;border-bottom:0}
 #landmark-guide-dialog .place-guide-heading::before {content:"";position:absolute;top:-3px;left:18px;width:63px;height:13px;background:repeating-linear-gradient(90deg,#5a604b 0px,#edca84 2px,#a28253 5px,transparent 6px 15px)}
-.travel-journal-label {display:inline-block;font:800 13px var(--travel-type);color:#236572;border-bottom:2px solid #7bac9e;margin:0 10px 5px 0}
-#landmark-guide-dialog #landmark-guide-area {display:inline;color:#54675d;font-size:12px}
+.travel-journal-label {display:inline-block;font:700 13px var(--travel-type);color:#205f9b;border-bottom:2px solid #81b9e4;margin:0 10px 5px 0}
+#landmark-guide-dialog #landmark-guide-area {display:inline;color:#466780;font-size:12px}
 #landmark-guide-dialog .place-guide-heading::after {content:"";position:absolute;right:16px;top:12px;width:62px;height:58px;background:var(--travel-book) center/contain no-repeat;transform:rotate(6deg)}
 #landmark-guide-dialog[data-place=daehanmun] .place-guide-heading::after {background-image:url("./art/travel-ui/gate-stamp.webp");width:72px;height:65px}
 #landmark-guide-dialog h2 {margin:4px 69px 0 0;color:var(--travel-ink);font-size:clamp(22px,3.6vw,31px)}
-#landmark-guide-dialog #landmark-guide-description{color:#2b4951;line-height:1.75;margin-top:7px}
-#landmark-guide-dialog #landmark-guide-walk{background:#f7e4bd;border-color:#c2ab86}
-#landmark-guide-dialog #landmark-guide-walk summary,#landmark-guide-dialog #landmark-guide-source{color:#265e69}
-#landmark-guide-dialog #landmark-guide-directions{color:#485c5a}
-#landmark-guide-dialog .place-guide-footer {border-top:1px dashed #bfa781}
+#landmark-guide-dialog #landmark-guide-description{color:#244965;line-height:1.75;margin-top:7px}
+#landmark-guide-dialog #landmark-guide-walk{background:#dfedfa;border-color:#a1c7e4}
+#landmark-guide-dialog #landmark-guide-walk summary,#landmark-guide-dialog #landmark-guide-source{color:#185f9c}
+#landmark-guide-dialog #landmark-guide-directions{color:#405d74}
+#landmark-guide-dialog .place-guide-footer {border-top:1px dashed #9ac8e4}
 #landmark-guide-dialog .place-guide-footer button.sheet-dismiss:not(:disabled),#walk-bag #bag-actions button:not(:disabled),#game-shell .tutorial-card button.primary {
-  background:linear-gradient(#ffeb9d,#f5c35b);color:#21444f;border:2px solid var(--travel-ink);border-radius:10px 6px 11px 7px;box-shadow:0 2px #8d7952;
+  background:linear-gradient(#ccf3ff,#78c9ff);color:#163b64;border:2px solid var(--travel-ink);border-radius:10px 6px 11px 7px;box-shadow:0 2px #468ac4;
 }
-#visitor-guide-dialog .dialog-top,.place-guide .visitor-guide-list section{background:#f7e6bd;color:var(--travel-ink);border-color:#c0a983}
+#visitor-guide-dialog .dialog-top,.place-guide .visitor-guide-list section{background:#e9f6ff;color:var(--travel-ink);border-color:#adcee6}
 dialog#walk-bag {
   width:min(480px,calc(100% - 24px));padding:17px 19px 20px;
-  background:repeating-linear-gradient(35deg,transparent 0 4px,#ffffff08 4px 5px),linear-gradient(125deg,#43868a,#28606e);
-  color:#fff2ce;border-radius:23px 22px 28px 25px;outline:1px dashed #c0d6bc;outline-offset:-7px;box-shadow:inset 0 3px #8ab7af,0 4px #193e4c,0 10px 24px #183d5055;
+  background:repeating-linear-gradient(35deg,transparent 0 4px,#ffffff08 4px 5px),linear-gradient(125deg,#2676b9,#124d91);
+  color:#ffffff;border-radius:23px 22px 28px 25px;outline:1px dashed #a1ddff;outline-offset:-7px;box-shadow:inset 0 3px #84cbff,0 4px #164175,0 10px 24px #183d5055;
 }
 #walk-bag .dialog-head {gap:8px;padding-bottom:8px;border:0}
 #walk-bag .dialog-head::before {content:"";flex:none;width:48px;height:51px;background:var(--travel-bag) center/contain no-repeat}
-#walk-bag .dialog-head h2{margin-right:auto;color:#fff2ce;font-size:24px}
-#walk-bag :is(#bag-count,#bag-detail,h3){color:#fff1cf}
-#walk-bag :is(#bag-close,#bag-actions select){color:var(--travel-ink);background:#ffdf9e;border:1px solid var(--travel-ink)}
-#walk-bag .bag-grid,#walk-bag .bag-equipped{padding:7px;border:2px solid #294956;background:#e5cfaa;border-radius:11px 11px 14px 13px}
-#walk-bag .bag-cell {min-width:0;min-height:52px;padding:4px 2px;background:#fff0c9;color:var(--travel-ink);border:1px solid #ab9271;box-shadow:inset 0 2px #fff4db}
-#walk-bag .bag-cell span{color:#4e655e}
-#walk-bag .bag-cell:disabled {color:#665f51;background:#dfc79e;border:1px solid #bea480;box-shadow:inset 0 2px #d0b48d}
-#walk-bag .bag-cell:empty::after{content:"";width:4px;height:4px;margin:auto;border-radius:50%;background:#bca37d}
-#walk-bag .bag-cell[aria-pressed=true] {background:#ffdd87;color:var(--travel-ink);border-color:#176c7b;outline:1px solid #176c7b}
+#walk-bag .dialog-head h2{margin-right:auto;color:#ffffff;font-size:24px}
+#walk-bag :is(#bag-count,#bag-detail,h3){color:#effaff}
+#walk-bag :is(#bag-close,#bag-actions select){color:var(--travel-ink);background:#c0ebff;border:1px solid var(--travel-ink)}
+#walk-bag .bag-grid,#walk-bag .bag-equipped{padding:7px;border:2px solid #19548b;background:#b8dcf4;border-radius:11px 11px 14px 13px}
+#walk-bag .bag-cell {min-width:0;min-height:52px;padding:4px 2px;background:#f1faff;color:var(--travel-ink);border:1px solid #8bb8df;box-shadow:inset 0 2px #ffffff}
+#walk-bag .bag-cell span{color:#416384}
+#walk-bag .bag-cell:disabled {color:#48647b;background:#cee1ef;border:1px solid #a4c2d9;box-shadow:inset 0 2px #c6e2f5}
+#walk-bag .bag-cell:empty::after{content:"";width:4px;height:4px;margin:auto;border-radius:50%;background:#91afcb}
+#walk-bag .bag-cell[aria-pressed=true] {background:#9cddff;color:var(--travel-ink);border-color:#1465b5;outline:1px solid #1465b5}
 #walk-bag i[data-item^=bungeo]{--item-art:url("./art/travel-ui/fish-pastry.webp")}
 #walk-bag i[data-item=icedAmericano]{--item-art:url("./art/travel-ui/coffee.webp")}
 #walk-bag i[data-item=surfboard]{--item-art:url("./art/travel-ui/board.webp")}
 #walk-bag :is(i[data-item^=bungeo],i[data-item=icedAmericano],i[data-item=surfboard]){width:34px;height:31px;margin:auto;font-size:0;background:var(--item-art) center/contain no-repeat}
-#expression-wheel .expression-ring {border:3px solid #e2c58a;box-shadow:0 0 0 2px #254751,0 4px 12px #18374483;background-color:#214f60}
-#expression-wheel .expression-switch{border-color:#244854}
-#expression-wheel .expression-switch button {background:#f0dfb9;color:var(--travel-ink)}
-#expression-wheel .expression-switch button[aria-pressed=true] {background:#ffd272;color:#244650}
-#expression-wheel .expression-choice {color:#fff6d6}
-#expression-wheel .expression-choice[data-selected]{background:#386f79;color:#fff4bf}
-#controls-help kbd,.context-cycle-hint kbd {background:#ffdb8a;color:var(--travel-ink);border-color:#b4a079}
-#controls-help dd {color:#415e60}
+#expression-wheel .expression-ring {border:3px solid #9cddff;box-shadow:0 0 0 2px #1a4776,0 4px 12px #18374483;background:radial-gradient(circle,#327cb8,#15518e 78%)}
+#expression-wheel .expression-switch{border-color:#194875}
+#expression-wheel .expression-switch button {background:#dff3ff;color:var(--travel-ink)}
+#expression-wheel .expression-switch button[aria-pressed=true] {background:#8bd4ff;color:#193d68}
+#expression-wheel .expression-choice {color:#f2fcff}
+#expression-wheel .expression-choice[data-selected]{background:#226fb4;color:#ffffff}
+#controls-help kbd,.context-cycle-hint kbd {background:#c3eaff;color:var(--travel-ink);border-color:#83b7dd}
+#controls-help dd {color:#3c5a75}
 body:has(dialog[open]) #game-shell :is(.top,.game-hud,.game-info,.joystick,.peer-hud,#map-toggle,#game-presence,.scene-controls) {visibility:hidden}
-#game-shell :is(button,summary,input,a):focus-visible,dialog :is(button,a,summary,input,select):focus-visible {outline:3px solid #f5a84c;outline-offset:2px;box-shadow:0 0 0 1px #1f424e}
+#game-shell :is(button,summary,input,a):focus-visible,dialog :is(button,a,summary,input,select):focus-visible {outline:3px solid #2676da;outline-offset:2px;box-shadow:0 0 0 1px #103762}
 @media(max-width:810px),(pointer:coarse){dialog#landmark-guide-dialog{bottom:max(10px,env(safe-area-inset-bottom));border-radius:10px 17px 12px 9px}}
-@media(prefers-reduced-transparency:reduce){#game-shell .chat-composer,.travel-location::before{background:#204653}}
+@media(prefers-reduced-transparency:reduce){#game-shell .chat-composer,.travel-location::before{background:#14457d}}
 @media(max-height:560px) and (orientation:landscape){
   #game-shell .game-info .scene-status:not([hidden]){margin-top:35px}
   #game-shell .scene-controls{width:min(380px,52%);justify-self:center}
   #game-shell #nearby-controls #nearby-grid[data-single]{--context-row-height:64px}
   #game-shell #nearby-controls #nearby-grid[data-single] .context-choice:not([hidden]){width:66px;height:62px}
+}
+
+@media (orientation:landscape) and (max-height:560px) {
+  #game-shell .scene-panel {--minimap-width:76px}
+  #game-shell .scene-wrap #game-presence {top:max(7px,env(safe-area-inset-top));right:calc(var(--minimap-width) + max(18px,env(safe-area-inset-right)))}
+  #game-shell .play-command #nearby-grid:not([data-single]) {max-height:min(46dvh,max(48px,calc(var(--play-visible-height,100dvh) - 224px)))}
+}
+/* Keep the status panel on screen while its last message fades out. */
+@media (prefers-reduced-motion:no-preference) {
+  @supports (transition-behavior:allow-discrete) {
+    :is(#toast,#game-notice,#cat-run-tip,#bike-fall-tip,#tutorial-card)[hidden],
+    #game-shell .scene-status:not(:has(>:not([hidden]))) {
+      opacity:0;pointer-events:none;transition:opacity .42s ease-out,display .42s allow-discrete;
+    }
+  }
 }

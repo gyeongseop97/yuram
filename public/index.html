@@ -448,7 +448,8 @@
         </div>
         <div class="scene-controls">
           <form class="chat-composer" id="chat-form" aria-label="산책방 채팅">
-            <input id="chat-input" type="text" maxlength="160" enterkeyhint="send" autocomplete="off" aria-label="채팅 메시지" placeholder="채팅 보내기…">
+            <kbd class="chat-key" aria-hidden="true">Enter</kbd>
+            <input id="chat-input" aria-keyshortcuts="Enter" type="text" maxlength="160" enterkeyhint="send" autocomplete="off" aria-label="채팅 메시지" placeholder="채팅 보내기…">
             <button id="chat-send" class="primary" type="submit" disabled>전송</button>
           </form>
         </div>
@@ -604,6 +605,7 @@
       <div class="help-keyboard"><dt>주변 행동</dt><dd><kbd>F</kbd>로 탈것에 타거나 물건을 받고 건물에 들어가요. 여러 행동이 겹치면 타기가 먼저예요. <kbd>R</kbd>은 보조 행동, <kbd>G</kbd>는 다음 행동 묶음이에요.</dd></div>
       <div class="help-keyboard"><dt>손에 든 물건</dt><dd>왼손은 <kbd>Q</kbd>, 오른손은 <kbd>E</kbd>로 사용해요. 빈손 쪽 키로는 화면에 표시된 다른 행동을 할 수 있어요.</dd></div>
       <div class="help-touch"><dt>상호작용</dt><dd>가까이 가면 오른쪽 아래에 행동이 보여요. 원하는 행동을 누르고, 더 보려면 목록을 위아래로 밀어 보세요.</dd></div>
+      <div class="help-keyboard"><dt>채팅</dt><dd><kbd>Enter</kbd>로 입력을 시작하고, 다시 누르면 전송해요. <kbd>Esc</kbd>로 산책에 돌아가요.</dd></div>
       <div class="help-keyboard"><dt>가방·지도</dt><dd><kbd>I</kbd>로 가방을, <kbd>M</kbd>으로 지도를 열어요. 같은 키를 다시 누르면 닫혀요.</dd></div>
       <div class="help-keyboard"><dt>감정표현·몸짓</dt><dd><kbd>T</kbd>를 누른 채 원하는 표현에 마우스를 옮긴 뒤 키를 떼세요. 중앙의 두 칸을 클릭하면 감정표현과 몸짓을 바꿔요.</dd></div>
       <div class="help-touch"><dt>몸짓·감정</dt><dd>손 모양으로 몸짓을, 웃는 얼굴로 감정을 골라요.</dd></div>
