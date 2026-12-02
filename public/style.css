@@ -215,7 +215,7 @@ dialog input,dialog code{display:block;width:100%;padding:9px;border-radius:7px;
 #boat-message{margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;border-inline-start:3px solid var(--paper,var(--gold-2));background:var(--pine-4)}
 
 .game-info .scene-status:not(:has(> :not([hidden]))){display:none}
-.scene-status>small{font-size:12px;color:var(--lettering)}
+.scene-status>small{font-size:12px}
 .bus-status{
   width:max-content;max-width:100%;padding:8px 11px;background:#172923ed;color:var(--ivory-2);
   border:1px solid #9bbdb185;border-radius:10px;box-shadow:0 4px 14px #13231d53;

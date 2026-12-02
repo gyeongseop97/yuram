@@ -877,12 +877,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const width=Math.ceil(ctx.measureText(nickname).width+65);
     canvas.width=width*2;canvas.height=124;
     ctx.scale(2,2);
-    ctx.fillStyle="rgba(28,64,75,.9)";
+    ctx.fillStyle="rgba(255,255,255,.76)";
     ctx.beginPath();ctx.roundRect(1,1,width-2,60,[9,21,9,21]);ctx.fill();
-    ctx.strokeStyle="rgba(237,220,175,.8)";ctx.lineWidth=2;ctx.stroke();
+    ctx.strokeStyle="rgba(43,76,104,.48)";ctx.lineWidth=2;ctx.stroke();
     ctx.fillStyle="#"+coat.toString(16).padStart(6,"0");
     ctx.beginPath();ctx.moveTo(22,23);ctx.lineTo(30,31);ctx.lineTo(22,39);ctx.lineTo(14,31);ctx.closePath();ctx.fill();ctx.stroke();
-    ctx.fillStyle="#fff1cf";ctx.font=font;ctx.textBaseline="middle";ctx.fillText(nickname,40,32);
+    ctx.fillStyle="#17324b";ctx.font=font;ctx.textBaseline="middle";ctx.fillText(nickname,40,32);
     const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
     const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false}));
     sprite.scale.set(Math.min(3.6,width/160),.38,1);sprite.position.y=1.84;
