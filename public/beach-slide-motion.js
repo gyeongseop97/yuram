@@ -48,8 +48,10 @@ const routes={"beach-x":[xTimes],"beach-twist":[twistFront,twistRear],"beach-tri
 function schedule(id,seat){return routes[id][seat]??routes[id][0];}
 function offset(id,seat){return id==="beach-twist"?seat*twistDelay:0;}
 export function slideSplashTime(id,seat=0){return schedule(id,seat).at(-2)[0]+offset(id,seat);}
+export function slideArrivalTime(id,seat=0){return schedule(id,seat).at(-1)[0]+offset(id,seat);}
 export function slideDuration(id){
- return Math.ceil(Math.max(...routes[id].map((keys,seat)=>keys.at(-1)[0]+offset(id,seat)))+.5);
+ // Keep the last tube at the end of its runout long enough to see the landing.
+ return Math.ceil(Math.max(...routes[id].map((_,seat)=>slideArrivalTime(id,seat)))+2);
 }
 export function slidePhase(id,t,seat=0){
  const keys=schedule(id,seat),age=t-offset(id,seat);

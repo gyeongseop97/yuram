@@ -1,3 +1,4 @@
+import {slideArrivalTime} from "./beach-slide-motion.js";
 import {canBoard} from "./park-boarding.js";
 import {bindCupHandle} from "./cup-handle.js";
 import {wheelDock,wheelExitAt,wheelLap} from "./park-wheel.js";
@@ -59,21 +60,30 @@ export function createAmusementRides(panel,{token,time=Date.now,pickCup=()=>null
     firstPerson=true;centerLook();showView();
     hands.hidden=true;showHands(false);exit.disabled=definition.id==="wheel";steering.hidden=true;panel.hidden=false;exit.focus({preventScroll:true});wake();
   }
-  function close(){
+  let lastSlideTicket=null;
+  function startedSlide(now){return Boolean(current?.kind.startsWith("beach-")&&seat&&now>=current.starts);}
+  function slideDocked(now){return startedSlide(now)&&now>=current.starts+1000*slideArrivalTime(current.kind,seat.seat);}
+  function close(landed=false){
+    const destination=landed===true&&current&&rideDefinitions.get(current.kind);
+    if(intent?.kind.startsWith("beach-")){
+      lastSlideTicket=intent.ticket;
+      rides=rides.map(r=>r.kind===intent.kind?{...r,riders:r.riders.filter(p=>p.ticket!==lastSlideTicket)}:r);
+    }
     const visible=!panel.hidden||picker.active;
     picker.close();
     firstPerson=true;centerLook();
     hands.hidden=true;showHands(false);exit.disabled=false;
     releaseHandle();pendingTurn=0;actions.hidden=true;
     intent=current=seat=null;input.clear();lastDrive="";lastDriveTime=seq=0;panel.hidden=true;
-    if(visible)onFinish();
+    if(visible)onFinish(destination?.exit,destination?.name);
   }
   function stop(){
     if(!intent||queue.some(c=>c.action==="leave"&&c.ticket===intent.ticket))return;
     const now=time();
     if(intent.kind==="wheel"&&(!seat||wheelExitAt(seat.seat,now)>now))return;
+    if(startedSlide(now)&&!slideDocked(now))return;
     queue.push({action:"leave",kind:intent.kind,ticket:intent.ticket,id:token()});
-    if(intent.kind!=="wheel")close();wake();
+    if(intent.kind!=="wheel")close(Boolean(slideDocked(now)));wake();
   }
   function control(key,value){
     if(value===input.get(key))return;
@@ -136,7 +146,13 @@ export function createAmusementRides(panel,{token,time=Date.now,pickCup=()=>null
         if(command?.action==="join"&&intent?.ticket===command.id){close();notify("지금은 놀이기구에 연결할 수 없어요.");}
         return;
       }
-      rides=data.amusementRides;
+      rides=data.amusementRides.map(ride=>{
+        if(!ride.kind.startsWith("beach-"))return ride;
+        // In-flight sessions created before an update can have a shorter unload interval.
+        const ends=Math.max(ride.ends,ride.starts+rideDefinitions.get(ride.kind).duration*1000);
+        const riders=lastSlideTicket?ride.riders.filter(p=>p.id!==id||p.ticket!==lastSlideTicket):ride.riders;
+        return {...ride,ends,riders};
+      });
       picker.refresh(rides);
       const shared=rides.find(ride=>ride.riders.some(person=>person.id===id));
       const own=shared?.riders.find(person=>person.id===id);
@@ -149,6 +165,12 @@ export function createAmusementRides(panel,{token,time=Date.now,pickCup=()=>null
         if(!queue.some(c=>c.action==="hands"&&c.ticket===own.ticket))showHands(Boolean(own.raised));
         actions.hidden=false;panel.hidden=false;steering.hidden=shared.kind!=="bumper";
       }else if(intent&&!queue.some(cmd=>cmd.action==="join"&&cmd.id===intent.ticket)){
+        if(startedSlide(time())){
+          if(time()>=current.ends){close(true);return;}
+          // A delayed room snapshot must not pull the local rider off the moving tube.
+          rides=rides.filter(r=>r.kind!==current.kind).concat(current);
+          return;
+        }
         const rejected=command?.action==="join"&&command.id===intent.ticket;
         const definition=rideDefinitions.get(intent.kind);
         close();
@@ -166,12 +188,12 @@ export function createAmusementRides(panel,{token,time=Date.now,pickCup=()=>null
       }
       for(const ride of rides)advanceCars(ride,now);
       if(!intent)return null;
-      if(!enabled||!canBoard(rideDefinitions.get(intent.kind),player)){stop();return null;}
+      if(!enabled||!startedSlide(now)&&!canBoard(rideDefinitions.get(intent.kind),player)){stop();return null;}
       if(!current)return null;
-      if(current.ends<=now){close();return null;}
+      if(current.ends<=now){close(startedSlide(now));return null;}
       const wheel=current.kind==="wheel",exitAt=wheel?wheelExitAt(seat.seat,now):now;
-      exit.disabled=wheel&&(exitAt>now||queue.some(c=>c.action==="leave"));
-      const remaining=current.waitingForRiders?"탑승 대기 "+current.riders.length+"/5":wheel?(exitAt>now?"하차까지 "+Math.ceil((exitAt-now)/1000)+"초":"하차 가능 · "+Math.ceil((wheelDock(now).closes-now)/1000)+"초"):now<current.starts?"출발까지 "+Math.ceil((current.starts-now)/1000)+"초":Math.ceil((current.ends-now)/1000)+"초";
+      exit.disabled=wheel&&(exitAt>now||queue.some(c=>c.action==="leave"))||(startedSlide(now)&&!slideDocked(now));
+      const remaining=slideDocked(now)?"하차 가능":current.waitingForRiders?"탑승 대기 "+current.riders.length+"/5":wheel?(exitAt>now?"하차까지 "+Math.ceil((exitAt-now)/1000)+"초":"하차 가능 · "+Math.ceil((wheelDock(now).closes-now)/1000)+"초"):now<current.starts?"출발까지 "+Math.ceil((current.starts-now)/1000)+"초":Math.ceil((current.ends-now)/1000)+"초";
       if(clock.value!==remaining)clock.value=remaining;
       const elapsed=(now-current.starts)/1000,reducedMotion=motion.matches;
       const speed=firstPerson&&!reducedMotion?rideForces(current.kind,elapsed,seat.seat).speed:0;

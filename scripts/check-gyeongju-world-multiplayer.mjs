@@ -7,6 +7,7 @@ import {getRoomWeather} from "../server/room-weather.mjs";
 import {api} from "../room.mjs";
 import {advanceCars,newRide,rideDefinitions} from "../public/amusement-session.js";
 
+import {slideArrivalTime} from "../public/beach-slide-motion.js";
 import {wheelDock,wheelAngle,wheelLap} from "../public/park-wheel.js";
 import {drakenPosition,rideForces} from "../public/ride-motion.js";
 import {parkServices,parkWalkable,parkRoute,parkEntrance,parkDestinations,parkCounters,parkWashbasin} from "../public/gyeongju-world-layout.js";
@@ -114,6 +115,26 @@ try{
     }
     assert.equal(ride.starts,now+10000);now+=10000;
     assert.equal((await act(guest,kind,join())).amusementResult,"moving");
+    if(kind.startsWith("beach-")){
+      const def=rideDefinitions.get(kind);
+      const displaced={...gate(kind),x:def.point.x+2,parkStair:null};
+      assert.equal((await act(a,kind,leave(one.id),displaced)).amusementResult,"moving");
+      assert((await look(guest)).amusementRides[0].riders.some(p=>p.id===a.id));
+      const arrived=ride.starts+1000*Math.max(...ride.riders.map(r=>slideArrivalTime(kind,r.seat)));
+      while(now+4000<arrived){
+        now+=4000;
+        await send("room",{...a,avatar:displaced,view,amusementWatch:true});
+        await send("room",{...b,avatar:gate(kind),view});
+        await send("room",{...guest,avatar:gate(kind),view});
+      }
+      now=arrived;
+      assert(now<ride.ends);
+      assert.equal((await act(a,kind,leave(one.id),displaced)).amusementResult,"ok");
+      assert((await look(guest)).amusementRides.some(r=>r.kind===kind));
+      now=ride.ends;
+      assert(!(await look(guest)).amusementRides.some(r=>r.kind===kind));
+      continue;
+    }
     if(kind==="cups"){
       const spin={action:"spin",ticket:one.id,id:token()};
       assert.equal((await act(b,kind,spin)).amusementResult,"unavailable");

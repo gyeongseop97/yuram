@@ -559,7 +559,10 @@ function labelPerspective(view=currentPerspective()){
 const sound=getGameSound();
 const piano=createBeachPiano($("beach-piano"),sound);
 const seaFishing=createSeaFishing($("sea-fishing"),()=>sound.splash());
-const amusement=createAmusementRides($("amusement-ride-panel"),{token,time:gameTime,pickCup:(...args)=>world?.pickCup(...args)??null,wake:wakeSync,notify:toast,onFinish:()=>{resetInput();focusGame();}});
+const amusement=createAmusementRides($("amusement-ride-panel"),{token,time:gameTime,pickCup:(...args)=>world?.pickCup(...args)??null,wake:wakeSync,notify:toast,onFinish:(landing,name)=>{
+  if(landing)movePlayerTo(landing,name+" 하차장");else resetInput();
+  focusGame();
+}});
 const poolCourses=new WeakSet();
 const beachControls=createBeachControls({me,available:()=>inGyeongju&&session&&world&&!amusement.active&&!riding&&!me.bus&&!isCycling(me)&&me.seat==null&&!photoMode.camera,
   time:gameTime,changed:()=>{dirty=true;wakeSync();},toast,setActivity,walkTo:target=>{
@@ -4348,6 +4351,7 @@ function frame(now){
   }
   landJump(time);
   if(denyBeachEntry(me))movePlayerTo(beachRentalPoint,"종합대여소");
+  const amusementRide=amusement.update(time,me,Boolean(world&&session&&inGyeongju&&!photoMode.camera));
   const inPool=inGyeongju&&(course.length&&poolCourses.has(course)||playerWater(me,time));
   const stepTime=inPool&&!document.hidden?Math.min(frameMs,180)/1000:elapsed;
   const stepping=studioMonitor?.active||amusement.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
@@ -4418,7 +4422,7 @@ function frame(now){
   }
   const perspective=currentPerspective();
   labelPerspective(perspective);
-  const amusementRide=amusement.update(time,me,Boolean(world&&session&&inGyeongju&&!photoMode.camera));
+
   sound.parkRide(inGyeongju&&world&&!riding?amusement.acoustics(time,me,ownView.pan):null);
   lastScene={paperBoats:paperBoats.states(),me:self,peers:[...others.values()],parkedBikes,view:ownView,coastMarker,gyeongjuMarker:inGyeongju?coastMarker:null,
     firstPerson:perspective.first&&!amusementRide,amusementRide,amusementSessions:amusement.rides,

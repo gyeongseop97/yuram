@@ -1,4 +1,5 @@
-import {slideTracks,slideProgress,slideSplashTime,radius,hubHeight,coneZ,onCone,coneAngle,funnelEntry,outletIndex} from "./beach-slide-motion.js";
+import {createSlideSpray} from "./beach-slide-spray.js";
+import {slideTracks,slideProgress,radius,hubHeight,coneZ,onCone,coneAngle,funnelEntry,outletIndex} from "./beach-slide-motion.js";
 import {slideTowers,slideTower,slideQueueRails} from "./california-beach-stairs.js";
 import {batchRideParts} from "./gyeongju-world-attractions.js";
 import {standSign} from "./regional-stands.js";
@@ -8,7 +9,7 @@ const pink=0xbd377e,blue=0x276eab,mint=0x20a9b2,white=0xe5e9d7;
 const steel=0x7c9793,rail=0xc2d0c3,apricot=0xd89755,water=0x54cdd4;
 
 export function buildBeachSlides(T,root,kit,rides){
-  const {shape,box,cylinder}=kit,groups=[],seats={},sprays=[];
+  const {shape,box,cylinder}=kit,groups=[],seats={};
   const sphere=new T.SphereGeometry(1,14,10),tubeRing=new T.TorusGeometry(1,.25,12,40);
   const narrowRing=new T.TorusGeometry(1,.022,6,48);
   const up=new T.Vector3(0,1,0),p=new T.Vector3(),d=new T.Vector3(),right=new T.Vector3(),normal=new T.Vector3();
@@ -233,7 +234,7 @@ export function buildBeachSlides(T,root,kit,rides){
   const triple=buildBase("beach-triple"),twist=buildBase("beach-twist"),funnel=buildBase("beach-x");
   const triplePaths=[],bodyAnchors=[];
   tower(triple,"beach-triple","TRIPLE DOWN",0x4b9c9d);
-  pool(triple,0,13.7,11.8,9.4);
+  pool(triple,...rides.find(r=>r.id==="beach-triple").pool);
   for(let lane=0;lane<3;lane++){
     const points=slideTracks["beach-triple"][lane];
     const path=curve(points),end=(points.length-3)/(points.length-1);
@@ -250,7 +251,7 @@ export function buildBeachSlides(T,root,kit,rides){
       [[.42,1.18,1.0],[0,.51,.01]]);
   }
   tower(twist,"beach-twist","TURBO TWIST",0x67a482);
-  pool(twist,4.6,13.5,8.4,11.2);
+  pool(twist,...rides.find(r=>r.id==="beach-twist").pool);
   const twistPath=curve(slideTracks["beach-twist"][0]),twistRafts=[];
   flume(twist,twistPath,{to:.082,r:1.35,palette:[0xde4d42],samples:12});
   flume(twist,twistPath,{from:.082,to:.866,r:1.35,closed:true,palette:[0xef553d,white,0xf1954e,0xc44837],samples:171});
@@ -297,7 +298,7 @@ export function buildBeachSlides(T,root,kit,rides){
     bank:t=>coneAngle(0)*clamp((t*fTotal-funnelEntry+2)/1.8),palette:[mint,blue],samples:18});
   flume(funnel,funnelPath,{from:outletIndex/fTotal,to:(fTotal-2)/fTotal,r:1.98,palette:[mint],samples:23});
   supports(funnel,funnelPath,[.025,.07,.115,.155],2.05);
-  pool(funnel,0,20.9,9.6,9.5);
+  pool(funnel,...rides.find(r=>r.id==="beach-x").pool);
   const xRaft=group(funnel,0,0,0,true);
   inflatable(xRaft,1.27,0xe8b63d,true);
   for(let i=0;i<4;i++){
@@ -308,32 +309,6 @@ export function buildBeachSlides(T,root,kit,rides){
   entryQueue("beach-x",funnel,"TORNADO X");
   entryQueue("beach-twist",twist,"TURBO TWIST");
   entryQueue("beach-triple",triple,"TRIPLE DOWN");
-  function mist(g,x,z,times,width){
-    const mesh=new T.InstancedMesh(sphere,new T.MeshBasicMaterial({color:0xe1f9ed,transparent:true,
-      opacity:.78,depthWrite:false}),36);
-    g.add(mesh);mesh.frustumCulled=false;sprays.push({mesh,x,z,times,width});
-  }
-  mist(funnel,.15,18.6,[slideSplashTime("beach-x")],2.0);
-  mist(twist,4.6,11.2,[0,1].map(i=>slideSplashTime("beach-twist",i)),1.26);
-  for(let i=0;i<3;i++)mist(triple,(i-1)*3.18,10.7,[slideSplashTime("beach-triple",i)],.89);
-  const foamDummy=new T.Object3D();
-  function sprayAt(spray,t){
-    const {mesh,x,z,times,width}=spray;let n=0;
-    for(const start of times){
-      const elapsed=t-start;if(elapsed<0||elapsed>2.14)continue;
-      for(let i=0;i<36&&n<36;i++){
-        const flight=elapsed-(i%7)*.058,life=.51+(i%8)*.11;
-        if(flight<0||flight>life)continue;
-        const u=flight/life,a=i*2.3999,size=Math.sin(Math.PI*u)*(.045+.018*(i%5));
-        const rad=width*(.21+u*(.9+.16*(i%5)));
-        foamDummy.position.set(x+Math.sin(a)*rad,.48+4*u*(1-u)*width*(.37+.15*(i%5)),z+Math.cos(a)*rad+u*.72);
-        foamDummy.scale.set(size*1.08,size*(.9+.18*(i%4)),size);
-        foamDummy.updateMatrix();mesh.setMatrixAt(n++,foamDummy.matrix);
-      }
-    }
-    mesh.count=n;mesh.visible=n>0;
-    if(n)mesh.instanceMatrix.needsUpdate=true;
-  }
   function follow(g,path,t,bank=0){
     basis(path,t);g.position.copy(p);right.applyAxisAngle(d,bank);
     normal.crossVectors(right,d).normalize();back.copy(d).negate();
@@ -341,7 +316,12 @@ export function buildBeachSlides(T,root,kit,rides){
   }
   const target=new T.Quaternion(),surfaceUp=new T.Vector3(),forward=new T.Vector3();
   batchRideParts(T,groups);
-  function update(seconds,clock){
+  const spray=createSlideSpray(T,[
+    {id:"beach-x",seat:0,root:funnel,mount:xRaft,path:funnelPath,width:1.39},
+    ...twistRafts.map((mount,seat)=>({id:"beach-twist",seat,root:twist,mount,path:twistPath,width:.72})),
+    ...bodyAnchors.map((mount,seat)=>({id:"beach-triple",seat,root:triple,mount,path:triplePaths[seat],width:.43}))
+  ]);
+  function update(seconds,clock,sessions=[]){
     const tx=seconds("beach-x"),tt=seconds("beach-twist"),tb=seconds("beach-triple");
     flowTime.value=Number.isFinite(clock)?clock*.001%4096:tx;
     const xf=slideProgress("beach-x",tx),u=clamp((xf*fTotal-funnelEntry)/36);
@@ -366,7 +346,7 @@ export function buildBeachSlides(T,root,kit,rides){
       const t=slideProgress("beach-triple",tb,i);
       follow(bodyAnchors[i],triplePaths[i],t,i===2?.18*Math.sin(2*turn*t)*Math.sin(Math.PI*t):0);
     }
-    for(const [i,spray] of sprays.entries())sprayAt(spray,i===0?tx:i===1?tt:tb);
+    spray(seconds,sessions);
   }
   update(()=>0);
   return {seats,update};

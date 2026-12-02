@@ -1,12 +1,12 @@
 import {boardingStep,boardingHeight,canBoard,rideDefinitions} from "../public/park-boarding.js";
 import {beachEntryBlocked,beachRentalPoint} from "../public/california-beach-layout.js";
-import {slidePhase,slideProgress,slideSpeed,slideSplashTime} from "../public/beach-slide-motion.js";
+import {slideArrivalTime,slidePhase,slideProgress,slideSpeed,slideSplashTime} from "../public/beach-slide-motion.js";
 import assert from "node:assert/strict";
 import { beachEntrance, beachPoolGates, beachRides, inCaliforniaBeach } from "../public/california-beach-layout.js";
 import { beachRiver, beachRiverLength, beachWaterAt, riverOffset } from "../public/california-beach-water.js";
 import { inSwimmingDepth, playerWater } from "../public/california-beach-play.js";
 import { parkRoute, parkSolid } from "../public/gyeongju-world-layout.js";
-import { gyeongjuPoint } from "../public/region-coordinates.js";
+import { gyeongjuPoint,localGyeongju } from "../public/region-coordinates.js";
 
 for (const site of [...beachPoolGates, ...beachRides]) {
   assert(inCaliforniaBeach(site.gate));
@@ -53,8 +53,12 @@ for(const def of rideDefinitions.values()){
   }
 }
 for(const ride of beachRides){
+  const exit=localGyeongju(ride.exit);
+  assert(inCaliforniaBeach(exit)&&!parkSolid(exit,.4)&&!beachWaterAt(exit,0),ride.name+" dry exit");
+  assert(parkRoute(exit,ride.gate).length,ride.name+" can walk back to queue");
   for(let seat=0;seat<ride.capacity;seat++){
-    const splash=slideSplashTime(ride.id,seat);
+    const splash=slideSplashTime(ride.id,seat),arrive=slideArrivalTime(ride.id,seat);
+    assert(splash<arrive&&arrive+2<=ride.duration,ride.name+" full runout before unloading");
     const progress=t=>slideProgress(ride.id,t,seat);
     let previous=progress(0),peak=0;
     for(let tick=1;tick<=ride.duration*60;tick++){

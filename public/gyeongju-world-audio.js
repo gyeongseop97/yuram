@@ -56,6 +56,15 @@ export function makeRideAudio(output){
     osc.connect(env).connect(mix);osc.start(t);osc.stop(t+decay+.02);
     osc.onended=()=>{osc.disconnect();env.disconnect();};
   }
+  function splashSound({ctx,mix,wind}){
+    const noise=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),env=ctx.createGain(),t=ctx.currentTime;
+    noise.buffer=wind.buffer;noise.loop=true;filter.type="lowpass";
+    filter.frequency.setValueAtTime(6700,t);filter.frequency.exponentialRampToValueAtTime(840,t+.9);
+    env.gain.setValueAtTime(.0001,t);env.gain.exponentialRampToValueAtTime(.44,t+.036);
+    env.gain.exponentialRampToValueAtTime(.0001,t+1.05);
+    noise.connect(filter).connect(env).connect(mix);noise.start(t);noise.stop(t+1.06);
+    noise.onended=()=>{noise.disconnect();filter.disconnect();env.disconnect();};
+  }
   function update(packet){
     const out=packet&&output();
     if(!out){stop();return;}
@@ -83,7 +92,10 @@ export function makeRideAudio(output){
       }
       if(a.phase&&phase.endsWith("낙하턱 정지")){note(a,148,42,.22,.17,"triangle");note(a,1380,420,.077,.073,"square",.018);}
       if(a.phase&&(phase==="첫 수직 낙하"||phase==="두 번째 낙하"))note(a,510,83,.09,.13,"triangle");
-      if(wet&&phase==="착수")note(a,115,38,.19,.65,"triangle");
+      if(wet&&phase==="착수"){
+        note(a,115,38,.19,.65,"triangle");
+        if(slide)splashSound(a);
+      }
       if(brake&&a.phase)note(a,1200,360,.028,.6,"triangle");
       a.phase=phase;
     }

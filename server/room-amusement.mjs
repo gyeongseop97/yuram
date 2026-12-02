@@ -1,3 +1,4 @@
+import {slideArrivalTime} from "../public/beach-slide-motion.js";
 import {canBoard} from "../public/park-boarding.js";
 import {turnCup} from "../public/cup-handle.js";
 import {advanceCars,boardingDelay,newRide,rideCapacity,rideDefinitions} from "../public/amusement-session.js";
@@ -52,7 +53,9 @@ function settle(state,actors,now){
     if(ride.ends<=now){changed=true;return false;}
     advanceCars(ride,now);
     ride.riders=ride.riders.filter(rider=>{
-      if(rider.npc?(!rider.leaves||now<rider.leaves):atGate(actors.get(rider.id),ride.kind,now))return true;
+      // An admitted slide rider is carried to the pool independently of their last walking position.
+      const launchedSlide=ride.kind.startsWith("beach-")&&now>=ride.starts;
+      if(rider.npc?(!rider.leaves||now<rider.leaves):launchedSlide||atGate(actors.get(rider.id),ride.kind,now))return true;
       changed=true;return false;
     });
     if(updateDispatch(ride,now))changed=true;
@@ -114,7 +117,8 @@ function perform(state,id,actor,command,now){
       ride.cupMotion[cup]=turnCup(ride.cupMotion[cup],now,command.delta??.75);
     }
   }else if(action==="leave"){
-    if(rider?.ticket===ticket&&kind==="wheel"&&wheelExitAt(rider.seat,now)>now)result="moving";
+    if(rider?.ticket===ticket&&kind.startsWith("beach-")&&now>=ride.starts&&now<ride.starts+1000*slideArrivalTime(kind,rider.seat))result="moving";
+    else if(rider?.ticket===ticket&&kind==="wheel"&&wheelExitAt(rider.seat,now)>now)result="moving";
     else if(rider?.ticket===ticket){
       ride.riders=ride.riders.filter(person=>person!==rider);
       if(!ride.riders.length)state.rides=state.rides.filter(entry=>entry!==ride);

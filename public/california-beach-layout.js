@@ -14,16 +14,20 @@ export function inCaliforniaBeach(q){
  }
  return inside;
 }
+// Pool centre and dimensions in each slide's local frame. The exit steps are on the far bank.
+const runoutPools={"beach-x":[0,20.9,9.6,9.5],"beach-twist":[4.6,13.5,8.4,11.2],"beach-triple":[0,13.7,11.8,9.4]};
 export const beachRides=[
  ["beach-x","엑스",6231,287,6251,307,4,"네 명이 한 튜브에 둘러앉아 대형 깔때기의 벽을 왕복해요."],
  ["beach-twist","터보트위스트",6254,334,6276,346,2,"한 사람씩 튜브를 타고 시차를 두고 어두운 터널로 들어가요."],
  ["beach-triple","트리플다운",6208,247,6221,257,3,"서로 다른 세 레인에서 나란히 몸으로 미끄러져요."]
 ].map(([id,name,x,z,gx,gz,capacity,description])=>{
+ const pool=runoutPools[id],[px,pz,width,depth]=pool;
+ const exit={...gyeongjuPoint(p(x+px+width*.32,z+pz+depth/2+1.15)),heading:180};
  const gate=p(gx,gz),tower=slideTower(slideTowers[id]),queue=tower.queue(p(gx-x,gz-z));
  const [footX,footZ]=tower.route[0],boarding=p(x+footX,z+footZ);
  const entryPath=[gate,...queue.slice(1,-1).map(q=>p(x+q.x,z+q.z)),boarding];
  const lowRails=tower.rails.filter(({a,b})=>a[1]===tower.landings[0].y&&b[1]===a[1]);
- return {id,name,x,z,gate,boarding,entryPath,duration:slideDuration(id),capacity,description,radius:8,
+ return {id,name,x,z,gate,pool,exit,boarding,entryPath,duration:slideDuration(id),capacity,description,radius:8,
    queueRails:[...slideQueueRails(tower,queue),...lowRails]};
 });
 export const beachServices=[
