@@ -1365,5 +1365,13 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       model.itemPivots[i].pivot.visible=false;
     }
   }
-  return {create,update,placeChat,clearChat,dispose,poseCupGrip};
+  function gripTool(model,index,palm){
+    const arm=model.arms[index];
+    arm.target.copy(palm);
+    arm.target.y+=.044*HAND;arm.target.z-=.024*HAND;
+    pole.set(SIDE[index]*.8,-.6,-.28);solve(arm,arm.target,pole);
+    arm.end.quaternion.copy(globalLower).invert();arm.hand.geometry=fistGeometry[index];
+    model.itemPivots[index].pivot.visible=false;
+  }
+  return {create,update,placeChat,clearChat,dispose,poseCupGrip,gripTool};
 }

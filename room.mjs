@@ -63,6 +63,7 @@ const validItem=item=>item==null||typeof item.kind==="string"&&Object.hasOwn(ITE
 const lastBenchIndex=1023;
 import {inCoastSpace} from "./public/region-coordinates.js";
 import {maxGlideSpeed,validGlidePose} from "./public/glide-pose.js";
+import {validFishingPose} from "./public/sea-fishing.js";
 const coastModes=new Set(["scooter","walk","swim","surf","deck","bus","table","glide"]);
 function validCruiseFooting(s){
   if((s.floor==null||finite(s.floor,2.45,7.86))&&(s.deckX==null||finite(s.deckX,-5,5)))return true;
@@ -89,7 +90,7 @@ function validVelocity(a){
   const limit=downhill?Math.max(12,hillVelocityAllowance(a,a.sport)):a.coast?.mode==="glide"&&inCoastSpace(a)?maxGlideSpeed:12;
   return [a.vx,a.vy].every(v=>v===undefined||finite(v,-limit,limit));
 }
-const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkStair.id==="string"&&a.parkStair.id.length<32&&Number.isFinite(a.parkStair.at)&&a.parkStair.at>=0&&a.parkStair.at<=24) && validCoast(a.coast) && (a.coast?.mode!=="glide"||inCoastSpace(a)) && [a.groundSit,a.kissReady].every(v=>v===undefined||typeof v==="boolean") &&
+const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkStair.id==="string"&&a.parkStair.id.length<32&&Number.isFinite(a.parkStair.at)&&a.parkStair.at>=0&&a.parkStair.at<=24) && validCoast(a.coast) && validFishingPose(a) && (a.coast?.mode!=="glide"||inCoastSpace(a)) && [a.groundSit,a.kissReady].every(v=>v===undefined||typeof v==="boolean") &&
   (a.beachGear==null||typeof a.beachGear==="object"&&(a.beachGear.suit==null||["tide","coral","navy"].includes(a.beachGear.suit))&&
     (a.beachGear.rentedSuit==null||typeof a.beachGear.rentedSuit==="boolean")&&
     (a.beachGear.vest==null||typeof a.beachGear.vest==="boolean")) &&

@@ -322,6 +322,11 @@ export function makeSound(){
     washHands(){
       for(let i=0;i<5;i++)burst({type:"bandpass",frequency:1850+i%2*390,q:.62,gain:.048,attack:.13,decay:.52,delay:i*.44,rate:1.12});
     },
+    fishingCue(kind,tension=0){
+      if(kind==="cast")burst({type:"bandpass",frequency:1650,q:.6,gain:.066,attack:.035,decay:.16});
+      else if(kind==="snap")tone(670,160,{gain:.09,attack:.002,decay:.075,type:"triangle"});
+      else burst({type:"highpass",frequency:1900+1350*tension,q:1.3,gain:.033+.017*tension,decay:.025});
+    },
     splash(){
       burst({type:"bandpass",frequency:1500+Math.random()*500,q:.8,gain:.085,attack:.006,decay:.15,rate:.9});
       burst({type:"lowpass",frequency:420,gain:.05,decay:.11,rate:.5});

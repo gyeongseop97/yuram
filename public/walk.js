@@ -558,7 +558,16 @@ function labelPerspective(view=currentPerspective()){
 }
 const sound=getGameSound();
 const piano=createBeachPiano($("beach-piano"),sound);
-const seaFishing=createSeaFishing($("sea-fishing"),()=>sound.splash());
+let beforeFishingView=null;
+const seaFishing=createSeaFishing($("sea-fishing"),{
+  game:$("game"),now:gameTime,splash:()=>sound.splash(),cue:(kind,load)=>sound.fishingCue(kind,load),
+  publish:(pose,immediate)=>{
+    me.fishing=pose;
+    if(pose){me.heading=pose.bearing;ownView.pan=pose.bearing;}
+    dirty=true;if(immediate)wakeSync();
+  },
+  finish:()=>{if(beforeFishingView)Object.assign(ownView,beforeFishingView);beforeFishingView=null;resetInput();}
+});
 const amusement=createAmusementRides($("amusement-ride-panel"),{token,time:gameTime,pickCup:(...args)=>world?.pickCup(...args)??null,wake:wakeSync,notify:toast,onFinish:(landing,name)=>{
   if(landing)movePlayerTo(landing,name+" 하차장");else resetInput();
   focusGame();
@@ -640,13 +649,16 @@ $("park-service").onclick=()=>{
   }
 };
 function canFish(){
-  return Boolean(onCoast&&session&&world&&me.coast?.mode==="walk"&&!riding&&!me.bus&&!bungeoMode&&
+  return Boolean(onCoast&&session&&world&&me.coast?.mode==="walk"&&!riding&&!me.bus&&!isCycling(me)&&!bungeoMode&&!jumpInProgress(gameTime())&&
     me.seat==null&&!me.groundSit&&!photoMode.camera&&!myLink()?.active&&
     near(fishingSpot,me.x,me.y)<=2.5&&clearSegment(me,fishingSpot));
 }
 $("sea-fishing-open").addEventListener("click",()=>{
   if(!canFish())return;
-  resetInput();closeActionMenus();seaFishing.open();
+  if(seaFishing.active)return;
+  resetInput();closeActionMenus();setMap(false,{fold:true});focusGame();
+  beforeFishingView={pan:ownView.pan,tilt:ownView.tilt};ownView.tilt=10;
+  Object.assign(me,{running:false,blocked:false,vx:0,vy:0});seaFishing.open(seaPoint(me));
 });
 function nearBeachPiano(){
   return Boolean(onCoast&&session&&world&&!bungeoMode&&!riding&&!me.bus&&!isCycling(me)&&
@@ -1299,6 +1311,7 @@ function syncCadence(){
   if(pendingRoomAction())return 100;
   if(amusement.driving||isRaftBus(me.bus?.index)||bungeoMode||liftRide||arcade.kind==="bowling")return 350;
   if(!people.size)return 4000;
+  if(me.fishing||[...people.values()].some(p=>p.avatar.fishing&&near(p.position,me.x,me.y)<70))return 300;
   if(myLink()||minigames.active()||roomPhoto||amusement.rides.some(ride=>ride.kind==="bumper"))return 350;
   if(motionStream.healthy(performance.now()))return 1200;
   if(moving(me)||me.blocked||arcade.kind)return 350;
@@ -1552,6 +1565,7 @@ function showProfile(){
   nickname.focus({preventScroll:true});
 }
 function returnToLobby(message=""){
+  seaFishing.stop();
   awaitingMapFrame=false;inviteAfterArrival=false;leavingByKtx=false;delete document.documentElement.dataset.ktxTransfer;
   studioMonitor?.close();
   saveBag();bagCommand=null;walkBag.close();
@@ -1831,11 +1845,13 @@ $("model-credits").addEventListener("click",event=>{
   $("credits-dialog").showModal();
 });
 window.addEventListener("pagehide",()=>{
+  seaFishing.stop();
   saveBag();
   rememberWalkPosition();
   active=false;pageVersion++;clearSyncTimer();sound.bus(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);if(!leavingByKtx&&!awaitingMapFrame&&!regional)leaveBeacon();
 });
 document.addEventListener("visibilitychange",()=>{
+  if(document.hidden)seaFishing.neutral();
   if(document.hidden){beginBackgroundTrip();rememberWalkPosition();clearManualInput();exitPress=null;sound.bus(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);}
   else finishBackgroundTrip();
   clearSyncTimer();scheduleSync(document.hidden?backgroundCadence():0);
@@ -1848,6 +1864,7 @@ window.addEventListener("pageshow",event=>{
 });
 
 function canJump(time){
+  if(seaFishing.active)return false;
   if(sports.active)return me.sport==="skate";
   if(!session||!world||bungeoMode||arcade.kind||riding||me.bus||isCycling(me)||queuedBus||queuedBike||sharingUmbrella()||feedingLocked(time)||clinkLocked(time)||sickLocked(time)||carryingDiningTray(time)||mealBiteLocked(time)||jumpInProgress(time))return false;
   if(inGyeongju&&playerWater(me,time))return false;
@@ -1939,6 +1956,7 @@ function setMapMode(mode){
   if(!routing)refreshShortcuts();
 }
 function setMap(open,{fold=false}={}){
+  if(open&&seaFishing.active)seaFishing.stop();
   const panel=$("map-panel"),overlay=mobileHeader.matches||gameShell.classList.contains("game-fullscreen");
   const restoreFocus=!open&&panel.contains(document.activeElement)&&(overlay||fold);
   if(open){
@@ -2010,6 +2028,7 @@ function leaveWater(){
   }
 }
 function canWalkTo(){
+  if(seaFishing.active)return false;
   const time=gameTime();
   return Boolean(session&&!bungeoMode&&!amusement.active&&!arcade.frozen&&!riding&&!me.bus&&!isBikePassenger(me)&&!queuedBus&&!queuedBike&&!amFollowingHands()&&
     !clinkLocked(time)&&!sickLocked(time)&&(world||worldFailed));
@@ -2194,7 +2213,7 @@ function movementInput(){
 }
 function beginBackgroundTrip(){
   if(sports.active)return;
-  if(backgroundTrip||!session||!world||riding||photoMode.camera||me.bus||me.coast?.mode==="surf"||me.coast?.mode==="glide"||me.seat!=null||isBikePassenger(me)||amFollowingHands()||
+  if(backgroundTrip||!session||!world||seaFishing.active||riding||photoMode.camera||me.bus||me.coast?.mode==="surf"||me.coast?.mode==="glide"||me.seat!=null||isBikePassenger(me)||amFollowingHands()||
     arcade.frozen||bungeoMode||(!keys.size&&thumbId===undefined&&!course.length))return;
   const input=movementInput(),length=Math.hypot(input.x,input.y);
   let x=0,y=0;
@@ -2274,6 +2293,7 @@ function pcPlayShortcut(event){
   return code;
 }
 window.addEventListener("keydown",event=>{
+  if(seaFishing.key(event,true)){event.preventDefault();return;}
   if(event.key==="Enter"&&!event.defaultPrevented&&!event.repeat&&!event.isComposing&&event.keyCode!==229&&
      !event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&nearbyKeyboardAvailable()&&
      !event.target.closest("button,a,summary,input,textarea,select,[contenteditable]:not([contenteditable=false]),#map-panel,[role=button]")){
@@ -2355,6 +2375,7 @@ window.addEventListener("keydown",event=>{
   beginManualMove();keys.add(key);
 });
 window.addEventListener("keyup",event=>{
+  seaFishing.key(event,false);
   arcade.keyUp(event);
   keys.delete(event.key.length===1?event.key.toLowerCase():event.key);
 });
@@ -2389,7 +2410,7 @@ $("world").addEventListener("keydown",event=>{
 const canTapToWalk=started=>thumbId===undefined&&!keys.size&&started>manualInputAt;
 const clearSceneTouch=bindSceneTouch($("game"),gameShell,{
   allowHeldTap:()=>Boolean(photoMode.camera),
-  canTap:started=>Boolean(session&&!amusement.active&&(photoMode.camera||canTapToWalk(started)||ktxBoardingAt(me.x,me.y))),
+  canTap:started=>Boolean(session&&!amusement.active&&!seaFishing.active&&(photoMode.camera||canTapToWalk(started)||ktxBoardingAt(me.x,me.y))),
   onBegin:()=>{setEmotes(false);focusGame();},
   onTap:(x,y,started)=>{
     if(photoMode.camera){photoMode.toggleTools();return;}
@@ -2410,6 +2431,7 @@ const clearSceneTouch=bindSceneTouch($("game"),gameShell,{
     }
   },
   onDrag:(dx,dy,x,y)=>{
+    if(seaFishing.active){seaFishing.drag(dx);return;}
     if(amusement.active){amusement.dragLook(dx,dy);return;}
     if(bungeoMode||arcade.kind==="pump"||arcade.kind==="mole")return;
     if(photoMode.camera){photoMode.drag(dx,dy);return;}
@@ -3259,6 +3281,7 @@ function useHeldItem(slot){
 }
 ITEM_SLOTS.forEach((slot,index)=>$(useItemButtons[index]).addEventListener("click",()=>useHeldItem(slot)));
 function movePlayerTo(destination,place){
+  seaFishing.stop();
   if(denyBeachEntry(destination)){destination=beachRentalPoint;place="종합대여소";}
   delete me.parkStair;
   if(sports.active)sports.stop();
@@ -4047,6 +4070,7 @@ function mapDirection(dx,dy,cameraRelative){
   return [dx*Math.cos(angle)-dy*Math.sin(angle),dx*Math.sin(angle)+dy*Math.cos(angle)];
 }
 function freeLookHeading(time){
+  if(seaFishing.active)return null;
   if(!(firstPerson||gyeongjuActivities?.insideTower())||!session||!world||photoMode.camera||riding||bungeoMode||arcade.kind||minigames.active())return null;
   if(me.sport||me.bus||isCycling(me)||me.seat!=null||me.groundSit||coastPlay?.locked()||me.coast?.mode==="surf"||amFollowingHands())return null;
   if(worshipping(time)||feedingLocked(time)||clinkLocked(time)||sickLocked(time)||mealBiteLocked(time))return null;
@@ -4384,7 +4408,13 @@ function frame(now){
   const amusementRide=amusement.update(time,me,Boolean(world&&session&&inGyeongju&&!photoMode.camera));
   const inPool=inGyeongju&&(course.length&&poolCourses.has(course)||playerWater(me,time));
   const stepTime=inPool&&!document.hidden?Math.min(frameMs,180)/1000:elapsed;
-  const stepping=studioMonitor?.active||amusement.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
+  if(seaFishing.active){
+    if(!canFish()||leavingByKtx||document.querySelector("dialog[open]"))seaFishing.stop();
+    else{
+      seaFishing.tick(time,thumb[0]);me.heading=ownView.pan=me.fishing.bearing;
+    }
+  }
+  const stepping=studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
   if(me.blushLevel&&time>=me.blushUntil){me.blushLevel=0;me.blushUntil=0;me.alcoholGlasses=0;me.sickAt=0;dirty=true;}
   faceFirstPersonView(time);
   stationConveyor(elapsed);

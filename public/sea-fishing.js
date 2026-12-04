@@ -1,4 +1,4 @@
-import {dock} from "./pohang-layout.js";
+import {dock,inWater} from "./pohang-layout.js";
 import {coastPoint} from "./region-coordinates.js";
 
 export const fishingDock={x:dock.x-3,z:dock.z+1};
@@ -28,24 +28,117 @@ export function rollFish(random=Math.random,zone=1){
   return {name:species.name,size};
 }
 
-export function startFight(fish){
-  const strength=clamp((fish.size-8)/112,0,1);
-  return {fish,strength,time:0,tension:.26,landed:0,outcome:null,surge:false};
+export const fishingPhases=["ready","windup","cast","wait","bite","fight","caught","miss"];
+export function validFishingPose(avatar){
+  const f=avatar.fishing;
+  if(f==null)return true;
+  const localPoint=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.hypot(x-fishingDock.x,z-fishingDock.z)<=39;
+  return avatar.coast?.mode==="walk"&&Math.hypot(avatar.x-fishingSpot.x,avatar.y-fishingSpot.y)<=2.7&&
+    fishingPhases.includes(f.phase)&&Number.isFinite(f.at)&&Number.isFinite(f.twitch)&&
+    localPoint(f.x,f.z)&&localPoint(f.fromX,f.fromZ)&&localPoint(f.fishX,f.fishZ)&&
+    [f.tension,f.charge].every(v=>Number.isFinite(v)&&v>=0&&v<=1)&&
+    Number.isFinite(f.bearing)&&f.bearing>=0&&f.bearing<=360&&Number.isFinite(f.pull)&&Math.abs(f.pull)<=1&&
+    Number.isFinite(f.size)&&f.size>=0&&f.size<=120&&typeof f.reel==="boolean"&&typeof f.surge==="boolean";
 }
 
-export function advanceFight(fight,seconds,reeling){
-  if(fight.outcome)return;
-  const strength=fight.strength;
-  fight.time+=seconds;
-  const cycle=3.5-strength*.75;
-  fight.surge=fight.time%cycle>cycle-(.65+strength*.7);
-  const force=fight.surge ? .12+strength*.20 : .02+strength*.06;
-  const change=reeling ? .14+strength*.15+force : force-(fight.surge ? .53 : .50);
-  fight.tension=clamp(fight.tension+seconds*change,0,1);
-  fight.landed=clamp(fight.landed+seconds*(reeling
-    ?(.26-strength*.095)*(fight.surge ? .55 : 1)
-    :-(.013+strength*.026)*(fight.surge?1.8:1)),0,1);
-  if(fight.tension>=1)fight.outcome="snapped";
-  else if(fight.landed>=1)fight.outcome="caught";
-  else if(fight.time>=24+strength*18)fight.outcome="escaped";
+export function newFishingLine(foot,time,random=Math.random){
+  // Cast from the south side of the pier, clear of the cruise berth to the east.
+  const pose={phase:"ready",at:time,fromX:foot.x,fromZ:foot.z,x:foot.x,z:foot.z,
+    fishX:foot.x,fishZ:foot.z,bearing:198,charge:0,pull:0,tension:0,reel:false,surge:false,size:0,twitch:0};
+  let fish=null,radius=0,nearEdge=0,angle=0,side=0,slack=0,nextRun=0,runEnd=0,runSide=1;
+  let held=false,clock=time,outcome="";
+  const end=(phase,reason,t)=>{
+    outcome=reason;phaseAt(phase,t);held=false;pose.reel=false;pose.surge=false;
+  };
+  function phaseAt(phase,t){pose.phase=phase;pose.at=t;}
+  function locate(distance,offset=0){
+    return {x:foot.x+Math.sin(angle)*distance+Math.cos(angle)*offset,
+      z:foot.z-Math.cos(angle)*distance+Math.sin(angle)*offset};
+  }
+  function placeLure(){
+    let p=locate(radius,side);
+    if(!inWater(p)){side=0;p=locate(radius);}
+    pose.x=p.x;pose.z=p.z;
+  }
+  function ready(t){
+    phaseAt("ready",t);held=false;pose.charge=0;pose.tension=0;pose.reel=false;pose.surge=false;
+    pose.pull=0;pose.size=0;pose.twitch=0;fish=null;
+  }
+  function aim(degrees){
+    if(pose.phase==="ready"||pose.phase==="windup")pose.bearing=clamp(pose.bearing+degrees,176,227);
+  }
+  function cast(t){
+    pose.charge=clamp((t-pose.at)/1000,0,1);angle=pose.bearing*Math.PI/180;
+    nearEdge=.9;
+    while(nearEdge<8&&!inWater(locate(nearEdge)))nearEdge+=.22;
+    nearEdge+=.30;
+    radius=nearEdge+4+pose.charge*13;side=0;placeLure();
+    fish=rollFish(random,pose.charge<.33?0:pose.charge<.72?1:2);
+    pose.size=fish.size;
+    const search=locate(radius+3+random()*2.7,(random()-.5)*4);
+    pose.fishX=search.x;pose.fishZ=search.z;
+    phaseAt("cast",t);
+  }
+  function press(t){
+    if(held)return;
+    held=true;
+    if(pose.phase==="ready"){outcome="";phaseAt("windup",t);}
+    else if(pose.phase==="wait"){pose.reel=true;twitch(t);}
+    else if(pose.phase==="bite"){
+      phaseAt("fight",t);pose.reel=true;pose.tension=.24;slack=0;
+      nextRun=t+900+random()*600;runEnd=0;runSide=random()<.5?-1:1;
+    }else if(pose.phase==="fight")pose.reel=true;
+  }
+  function release(t,cancel=false){
+    if(!held)return;
+    held=false;pose.reel=false;
+    if(pose.phase==="windup"){if(cancel)ready(t);else cast(t);}
+  }
+  function twitch(t,direction=0){
+    if(pose.phase!=="wait"||t-pose.twitch<430)return;
+    pose.twitch=t;side=clamp(side+(direction||runSide)*.40,-1.8,1.8);runSide*=-1;
+    radius=Math.max(nearEdge+.1,radius-.14);placeLure();
+  }
+  function tick(t,steer=0){
+    const dt=clamp((t-clock)/1000,0,.16);clock=t;
+    const age=t-pose.at;
+    if(pose.phase==="ready"||pose.phase==="windup"){
+      aim(steer*dt*47);
+      if(pose.phase==="windup")pose.charge=clamp(age/1000,0,1);
+    }else if(pose.phase==="cast"){
+      if(age>=780)phaseAt("wait",t);
+    }else if(pose.phase==="wait"){
+      if(steer)twitch(t,Math.sign(steer));
+      if(held){radius-=dt*2.75;placeLure();}
+      if(radius<=nearEdge){end("miss","retrieved",t);return;}
+      const dx=pose.x-pose.fishX,dz=pose.z-pose.fishZ,dist=Math.hypot(dx,dz);
+      const speed=t-pose.twitch<900?2.55:1.25;
+      const fraction=Math.min(1,speed*dt/Math.max(.001,dist));
+      pose.fishX+=dx*fraction;pose.fishZ+=dz*fraction;
+      if(dist<.30)phaseAt("bite",t);
+    }else if(pose.phase==="bite"){
+      if(age>1550)end("miss","missed",t);
+    }else if(pose.phase==="fight"){
+      const strength=clamp((fish.size-8)/112,0,1);
+      if(t>=nextRun){
+        runSide=random()<.5?-1:1;runEnd=t+870+850*strength+random()*390;
+        nextRun=runEnd+1300+random()*1300;
+      }
+      pose.surge=t<runEnd;
+      pose.pull+=(steer-pose.pull)*-Math.expm1(-dt*8);
+      const oppose=-runSide*pose.pull;
+      const load=pose.surge?.43+.25*strength-.15*oppose:.06+.06*strength;
+      pose.tension=clamp(pose.tension+dt*(held?load:pose.surge?-.27:-.43),0,1);
+      slack=pose.tension<.045&&!held?slack+dt:Math.max(0,slack-dt*2);
+      radius+=dt*(held?-(pose.surge?.65:2.65)*(1-.30*strength):pose.surge?1.15+.65*strength:.10);
+      radius=Math.min(radius,24);
+      const lane=pose.surge?runSide*(1.5+strength):.65*Math.sin(age*.003);
+      side+=(lane+pose.pull*.50-side)*-Math.expm1(-dt*2.4);placeLure();
+      pose.fishX=pose.x;pose.fishZ=pose.z;
+      if(pose.tension>=1)end("miss","snapped",t);
+      else if(slack>3.1)end("miss","escaped",t);
+      else if(radius<=nearEdge+.28)end("caught","caught",t);
+    }else if(age>(pose.phase==="caught"?2200:900))ready(t);
+  }
+  return {pose,press,release,twitch,aim,tick,get outcome(){return outcome;},get fish(){return fish;}};
 }

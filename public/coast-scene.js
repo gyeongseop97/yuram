@@ -51,6 +51,7 @@ import {buildSpaceWalk} from "./space-walk-model.js";
 import {parkFloor} from "./space-walk-layout.js";
 import {launchDeckFloor} from "./coast-paragliding.js";
 import {createParagliderScenery,poseParaglider} from "./coast-paraglider-model.js";
+import {createFishingModels} from "./coast-fishing-model.js";
 import {createGlideWind} from "./coast-glide-wind.js";
 
 export function createCoastScene(root,play,walkers,kit){
@@ -63,6 +64,7 @@ export function createCoastScene(root,play,walkers,kit){
  buildHarborStreet(root);const parkLights=buildSpaceWalk(root);
  const updateWindsock=createParagliderScenery(root);
  const updateGlideWind=createGlideWind(root);
+ const poseFishing=createFishingModels(root,waterline,walkers.gripTool);
  const ship=cruiseModel();ship.scale.set(cruiseScale,1,cruiseScale);root.add(ship);
  const updateActionMarker=buildCoastActionMarker(root,ship,p=>surface(coastPoint(p)));
  const buses=buildSejongBusModels(T,root,kit,walkers,()=>1.85,()=>1.85,harborBusRoute);
@@ -230,8 +232,9 @@ export function createCoastScene(root,play,walkers,kit){
    model.body.position.z=0;model.body.rotation.set(0,0,model.body.rotation.z,'XYZ');
   }
   poseParaglider(player,model,lastClock);
+  poseFishing(player,model,lastClock);
   let board=boards.get(player.id);
-  if(!s?.board||s.mode==="glide"){if(board)board.visible=false;return;}
+  if(!s?.board||s.mode==="glide"||player.fishing){if(board)board.visible=false;return;}
   if(!board){board=surfboard();boards.set(player.id,board);}
   board.visible=Boolean(model.surfboardCarrySide||wet||surf);
   if(!board.visible)return;

@@ -229,6 +229,17 @@
             </button>
           </div>
           <div id="joystick" class="joystick" role="group" aria-label="이동 조이스틱"><span aria-hidden="true"></span></div>
+          <section id="sea-fishing" aria-label="선착장 낚시 조작" hidden>
+            <div class="fishing-readout">
+              <p role="status"></p>
+              <label data-meter-label hidden><span>줄 장력</span><meter min="0" max="1" low=".55" high=".8" optimum=".2"></meter></label>
+            </div>
+            <div class="fishing-tools">
+              <button type="button" class="quiet" data-stop>낚시 접기</button>
+              <details><summary>어획 기록</summary><ul></ul></details>
+            </div>
+            <button type="button" class="primary" data-native-touch data-line aria-keyshortcuts="Space"><span>던지기</span><kbd>Space</kbd></button>
+          </section>
 
           <div class="game-info">
             <div class="place-row">
@@ -551,28 +562,6 @@
   </main>
   </div>
   <div id="passport-mount"></div>
-  <dialog id="sea-fishing" aria-labelledby="sea-fishing-title" data-zone="1">
-    <form method="dialog" class="dialog-top">
-      <h2 id="sea-fishing-title">영일대 바다낚시</h2>
-      <button type="submit" class="quiet close" data-fishing-close aria-label="낚시 끝내기">×</button>
-    </form>
-    <div class="fishing-water" aria-hidden="true"><span class="fishing-bobber"></span></div>
-    <div class="fishing-zones" aria-label="던질 위치">
-      <button type="button" class="quiet" data-fishing-zone aria-pressed="false">가까이</button>
-      <button type="button" class="quiet" data-fishing-zone aria-pressed="true">중간</button>
-      <button type="button" class="quiet" data-fishing-zone aria-pressed="false">멀리</button>
-    </div>
-    <p role="status"></p>
-    <div class="fishing-gauges" data-gauges hidden>
-      <label>줄 장력 <meter data-tension min="0" max="1" low=".55" high=".8" optimum=".2"></meter></label>
-      <label>끌어올리기 <progress data-progress max="1"></progress></label>
-    </div>
-    <button type="button" class="primary" data-cast autofocus>낚싯대 던지기</button>
-    <button type="button" class="quiet" data-twitch hidden>미끼 움직이기 · E</button>
-    <button type="button" class="primary" data-reel hidden>눌러서 줄 감기</button>
-    <p class="fishing-help">스페이스로 던지고 챔질하세요. 물고기가 걸리면 누르고 있는 동안 줄이 감깁니다.</p>
-    <details><summary data-tally></summary><ul data-records></ul></details>
-  </dialog>
   <dialog id="beach-piano" aria-labelledby="beach-piano-title">
     <form method="dialog">
       <div class="dialog-top">

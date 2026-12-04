@@ -1,143 +1,119 @@
-import {advanceFight,fishSpecies,rollFish,startFight} from "./sea-fishing.js";
+import {fishSpecies,newFishingLine} from "./sea-fishing.js";
 
 const storageKey="yuram-sea-fishing:v1";
-
-export function createSeaFishing(dialog,splash){
-  const status=dialog.querySelector("[role=status]");
-  const action=dialog.querySelector("[data-cast]");
-  const reel=dialog.querySelector("[data-reel]");
-  const twitch=dialog.querySelector("[data-twitch]");
-  const bobber=dialog.querySelector(".fishing-bobber");
-  const zones=Array.from(dialog.querySelectorAll("[data-fishing-zone]"));
-  const gauges=dialog.querySelector("[data-gauges]");
-  const tension=dialog.querySelector("[data-tension]");
-  const progress=dialog.querySelector("[data-progress]");
-  const tally=dialog.querySelector("[data-tally]");
-  const records=dialog.querySelector("[data-records]");
-  let phase="ready",deadline=0,fight=null,frame=0,lastTime=0,recordBook={};
-  let heldPointer=null,heldSpace=false,zone=1,lastTwitch=0;
-  try{
-    const saved=JSON.parse(localStorage.getItem(storageKey));
-    if(saved&&typeof saved==="object"&&!Array.isArray(saved))recordBook=saved;
-  }catch{}
-
-  function refreshRecords(){
-    const entries=fishSpecies.filter(fish=>Number.isFinite(recordBook[fish.name]?.size));
-    tally.textContent=`어종 기록 ${entries.length}/${fishSpecies.length}`;
-    records.replaceChildren(...entries.map(({name})=>{
-      const item=document.createElement("li"),record=recordBook[name];
-      item.textContent=`${name} · 최대 ${record.size} cm · ${record.count}마리`;
-      return item;
+const captions={
+  ready:"방향을 잡고 길게 눌렀다 놓아 던지세요.",windup:"놓으면 던져요",cast:"",wait:"찌를 보세요. 살짝 감거나 좌우로 움직이면 미끼가 움직여요.",
+  bite:"지금 챔질!",fight:"",caught:"",miss:""
+};
+const labels={ready:"던지기",windup:"놓아 던지기",cast:"던지는 중",wait:"줄 감기",bite:"챔질",fight:"줄 감기",caught:"",miss:""};
+const lost={retrieved:"미끼를 회수했어요.",missed:"물고기가 미끼를 놓쳤어요.",snapped:"줄이 끊어졌어요.",escaped:"줄이 풀려 물고기가 달아났어요."};
+export function createSeaFishing(hud,{game,now,publish,splash,cue,finish}){
+  const action=hud.querySelector("[data-line]"),status=hud.querySelector("[role=status]");
+  const gauge=hud.querySelector("meter"),gaugeLabel=hud.querySelector("[data-meter-label]");
+  const touch=matchMedia("(pointer:coarse)");
+  const book=hud.querySelector("details"),recordList=book.querySelector("ul");
+  let line=null,input=null,steering=new Set(),previous="",lastText="",lastSent=0,previousState="",nextClick=0,recordBook={};
+  try{const saved=JSON.parse(localStorage.getItem(storageKey));if(saved&&typeof saved==="object")recordBook=saved;}catch{}
+  function records(){
+    const species=fishSpecies.filter(fish=>Number.isFinite(recordBook[fish.name]?.size));
+    book.querySelector("summary").textContent="어획 기록 "+species.length+"/"+fishSpecies.length;
+    recordList.replaceChildren(...species.map(({name})=>{
+      const row=document.createElement("li"),r=recordBook[name];
+      row.textContent=name+" · "+r.size+" cm · "+r.count+"마리";return row;
     }));
+    if(!species.length){const row=document.createElement("li");row.textContent="아직 잡은 물고기가 없어요.";recordList.append(row);}
   }
-  function setPhase(next,message,label){
-    phase=next;
-    dialog.dataset.phase=next;
-    status.textContent=message;
-    gauges.hidden=reel.hidden=next!=="fight";
-    action.hidden=next==="fight";
-    action.disabled=next==="waiting";
-    twitch.hidden=next!=="waiting";
-    for(const button of zones)button.disabled=next!=="ready";
-    action.textContent=label??"낚싯대 던지기";
-    if(next==="fight")reel.focus({preventScroll:true});
-    else if(next!=="waiting"&&dialog.open)action.focus({preventScroll:true});
-  }
-  function saveFish(fish){
-    const previous=recordBook[fish.name];
-    recordBook[fish.name]={size:Math.max(fish.size,previous?.size??0),count:(previous?.count??0)+1};
-    try{localStorage.setItem(storageKey,JSON.stringify(recordBook));}catch{}
-    refreshRecords();
-  }
-  function release(){
-    heldPointer=null;heldSpace=false;
-    reel.classList.remove("reeling");
-  }
-  function update(now){
-    if(!dialog.open)return;
-    if(phase==="waiting"&&now>=deadline){
-      deadline=now+2000;
-      setPhase("bite","찌가 잠겼어요! 지금 챔질하세요.","챔질하기");
-      splash();
-    }else if(phase==="bite"&&now>=deadline){
-      setPhase("ready","물고기가 미끼를 놓고 갔어요. 다시 던져 보세요.");
-    }else if(phase==="fight"){
-      advanceFight(fight,Math.min(.07,(now-lastTime)/1000),heldSpace||heldPointer!==null);
-      tension.value=fight.tension;
-      progress.value=fight.landed;
-      if(fight.outcome){
-        release();
-        if(fight.outcome==="caught"){
-          saveFish(fight.fish);
-          setPhase("ready",`${fight.fish.size} cm ${fight.fish.name}을(를) 낚았어요!`);
-        }else setPhase("ready",fight.outcome==="snapped"?"줄이 끊어졌어요. 팽팽해지면 잠깐 놓아 주세요.":"물고기가 달아났어요. 힘이 빠질 때 줄을 감아 보세요.");
-      }else{
-        const message=fight.surge?"물고기가 힘껏 당겨요! 잠깐 놓아 주세요.":"줄이 느슨할 때 감아 올리세요.";
-        if(status.textContent!==message)status.textContent=message;
+  function refresh(t,force=false){
+    const f=line.pose,phase=f.phase,transition=previous!==phase;
+    if(transition){
+      if(phase==="wait"||phase==="bite"||phase==="caught")splash();
+      if(phase==="cast")cue("cast");
+      if(phase==="miss"&&line.outcome==="snapped")cue("snap");
+      if(phase==="caught"){
+        const fish=line.fish,r=recordBook[fish.name];
+        recordBook[fish.name]={size:Math.max(fish.size,r?.size??0),count:(r?.count??0)+1};
+        try{localStorage.setItem(storageKey,JSON.stringify(recordBook));}catch{}
+        records();
       }
+      hud.dataset.phase=phase;action.querySelector("span").textContent=labels[phase];
+      action.hidden=!labels[phase];previous=phase;
     }
-    lastTime=now;
-    frame=requestAnimationFrame(update);
-  }
-  function act(){
-    if(phase==="ready"){
-      deadline=performance.now()+1800+Math.random()*2600;
-      lastTwitch=0;
-      setPhase("waiting","찌를 지켜보세요. 물고기가 물면 챔질할 수 있어요.","입질 기다리는 중");
-      splash();
-    }else if(phase==="bite"){
-      fight=startFight(rollFish(Math.random,zone));
-      lastTime=performance.now();
-      tension.value=fight.tension;progress.value=0;
-      setPhase("fight","줄을 감아 올리세요.");
+    let message=captions[phase];
+    if(phase==="ready")message=touch.matches?"조이스틱으로 조준 · 던지기를 눌렀다 놓기":"A·D로 조준 · 마우스나 Space를 눌렀다 놓기";
+    if(phase==="fight")message=f.tension>.74?"줄이 팽팽해요! 손을 놓으세요.":f.surge?"물고기가 치고 나가요!":"힘이 빠졌어요. 줄을 감으세요.";
+    if(phase==="caught")message=line.fish.name+" "+line.fish.size+" cm 잡았어요!";
+    if(phase==="miss")message=lost[line.outcome];
+    if(lastText!==message){status.textContent=message;lastText=message;}
+    if(f.reel&&(phase==="fight"||phase==="wait")&&t>=nextClick){cue("reel",f.tension);nextClick=t+125+f.tension*90;}
+    const meter=phase==="fight"||phase==="windup";
+    gaugeLabel.hidden=!meter;
+    if(meter){gauge.value=phase==="fight"?f.tension:f.charge;if(transition)gaugeLabel.firstElementChild.textContent=phase==="fight"?"줄 장력":"던지는 힘";}
+    action.classList.toggle("pressed",input!=null);
+    if(force||transition||t-lastSent>=220){
+      const signature=JSON.stringify(f);
+      if(signature!==previousState){publish(f,force||transition);previousState=signature;}
+      lastSent=t;
     }
   }
-  function moveLure(){
-    const now=performance.now();
-    if(phase!=="waiting"||now-lastTwitch<650)return;
-    lastTwitch=now;
-    deadline=Math.max(now+250,deadline-430);
-    bobber.animate([{translate:"0 0"},{translate:"7px 3px"},{translate:"0 0"}],{duration:300});
+  function press(id){
+    if(!line||input!=null)return;
+    book.open=false;input=id;const t=now();line.press(t);refresh(t,true);
   }
-  for(const [index,button] of zones.entries())button.addEventListener("click",()=>{
-    zone=index;
-    dialog.dataset.zone=String(index);
-    for(const [i,option] of zones.entries())option.setAttribute("aria-pressed",String(i===zone));
-  });
-  twitch.addEventListener("click",moveLure);
-  action.addEventListener("click",act);
-  reel.addEventListener("pointerdown",event=>{
-    if(event.button!==0||heldPointer!==null)return;
-    event.preventDefault();
-    heldPointer=event.pointerId;reel.setPointerCapture(event.pointerId);reel.classList.add("reeling");
-  });
-  for(const type of ["pointerup","pointercancel","lostpointercapture"]){
-    reel.addEventListener(type,event=>{
-      if(heldPointer!==event.pointerId)return;
-      heldPointer=null;reel.classList.toggle("reeling",heldSpace);
-    });
+  function release(id,cancel=false){
+    if(!line||input!==id)return;
+    input=null;const t=now();line.release(t,cancel);refresh(t,true);
   }
-  dialog.addEventListener("keydown",event=>{
-    if(event.code==="KeyE"&&phase==="waiting"&&!event.repeat){event.preventDefault();event.stopPropagation();moveLure();return;}
-    if(event.code!=="Space"||event.ctrlKey||event.metaKey||event.altKey)return;
-    if(event.target.closest("summary, [data-fishing-close]")&&phase!=="fight")return;
-    event.preventDefault();event.stopPropagation();
-    if(event.repeat)return;
-    if(phase==="fight"){heldSpace=true;reel.classList.add("reeling");}
-    else act();
+  function neutral(){
+    steering.clear();if(input!=null)release(input,true);
+  }
+  function stop(){
+    if(!line)return;
+    line=null;input=null;steering.clear();hud.hidden=true;book.open=false;
+    hud.closest(".scene-wrap").classList.remove("fishing-active");publish(null,true);finish();
+  }
+  function pointerTarget(target,mouseOnly){
+    target.addEventListener("pointerdown",e=>{
+      if(!line||e.button!==0||mouseOnly&&(e.pointerType!=="mouse"||e.target.closest("button,input,details,dialog")))return;
+      if(input!=null)return;
+      e.preventDefault();e.stopImmediatePropagation();target.setPointerCapture(e.pointerId);press(e.pointerId);
+    },true);
+    for(const type of ["pointerup","pointercancel","lostpointercapture"])target.addEventListener(type,e=>{
+      if(input!==e.pointerId)return;
+      e.preventDefault();e.stopImmediatePropagation();release(e.pointerId,type!=="pointerup");
+    },true);
+  }
+  pointerTarget(action,false);pointerTarget(game,true);
+  action.addEventListener("click",e=>{
+    if(!line||e.detail!==0)return;
+    if(input==="accessible")release("accessible");else press("accessible");
   });
-  dialog.addEventListener("keyup",event=>{
-    if(event.code!=="Space")return;
-    heldSpace=false;reel.classList.toggle("reeling",heldPointer!==null);
-  });
-  window.addEventListener("blur",release);
-  dialog.addEventListener("close",()=>{cancelAnimationFrame(frame);release();fight=null;});
-  return {open(){
-    if(dialog.open)return;
-    refreshRecords();
-    setPhase("ready","낚싯대를 던져 바닷속에 뭐가 있는지 확인해 보세요.");
-    dialog.showModal();
-    lastTime=performance.now();
-    frame=requestAnimationFrame(update);
-  }};
+  hud.querySelector("[data-stop]").onclick=stop;
+  window.addEventListener("blur",neutral);
+  return {
+    get active(){return !!line;},stop,neutral,
+    open(foot){
+      line=newFishingLine(foot,now());previous="";previousState="";lastText="";input=null;
+      records();hud.hidden=false;hud.closest(".scene-wrap").classList.add("fishing-active");refresh(now(),true);
+    },
+    key(e,down){
+      if(!line||e.ctrlKey||e.metaKey||e.altKey)return false;
+      if(!down){
+        if(e.code==="Space")release("keyboard");
+        steering.delete(e.code);
+        return false;
+      }
+      if(e.target.closest("input,textarea,select,[contenteditable=true],dialog"))return false;
+      if(e.code==="Escape"){stop();return true;}
+      if(e.target.closest("button,summary")&&(e.code==="Space"||e.code==="Enter")&&!action.contains(e.target))return false;
+      if(e.code==="Space"){if(!e.repeat)press("keyboard");return true;}
+      if(["KeyA","ArrowLeft","KeyD","ArrowRight"].includes(e.code)){steering.add(e.code);return true;}
+      return ["KeyW","KeyS","ArrowUp","ArrowDown","KeyQ","KeyE","KeyF","KeyG","KeyR","KeyT","ShiftLeft","ShiftRight"].includes(e.code);
+    },
+    drag(dx){if(line)line.aim(dx*.22);},
+    tick(t,stick){
+      if(!line)return;
+      const key=Number(steering.has("KeyD")||steering.has("ArrowRight"))-Number(steering.has("KeyA")||steering.has("ArrowLeft"));
+      line.tick(t,Math.max(-1,Math.min(1,key+stick)));refresh(t);
+    }
+  };
 }

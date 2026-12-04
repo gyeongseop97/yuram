@@ -1529,7 +1529,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         }
       }else if(model.moleHammer)model.moleHammer.visible=false;
       if(insideId!==ARCADE_UPPER_SITE.id&&model.arcadeGear)model.arcadeGear.group.visible=false;
-      if(model.label)model.label.visible=!state.photoCapture&&!(firstPersonRaft&&player.bus?.index===bus.index);
+      if(model.label)model.label.visible=!state.photoCapture&&!(player===me&&player.fishing)&&!(firstPersonRaft&&player.bus?.index===bus.index);
       if(state.photoCapture){
         model.emote.visible=false;
         if(model.chatSprite)model.chatSprite.visible=false;
@@ -1652,7 +1652,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         camera.lookAt(gaze.add(camera.position));
       }
     }
-    if(baking){
+    if(seaside&&anchor.fishing&&!state.photoCamera&&!state.monitorFocus&&!firstPerson){
+      const bearing=anchor.fishing.bearing*Math.PI/180,dx=Math.sin(bearing),dz=-Math.cos(bearing);
+      const x=wx(anchor.x),z=wz(anchor.y),portrait=camera.aspect<.85;
+      const offset=portrait?.82:1.42,back=portrait?3.05:2.70;
+      camera.position.set(x-dx*back-dz*offset,floor+2.18,z-dz*back+dx*offset);
+      camera.lookAt(x+4.2*dx,floor+.72,z+4.2*dz);cameraDistance=Math.hypot(back,offset);
+    }else if(baking){
       const {body}=baking,portrait=camera.aspect<.85,fov=portrait?73:54;
       const distance=Math.max(2.14,1.49/(Math.tan(fov*Math.PI/360)*camera.aspect)+.45);
       const ground=groundHeight(body),side=Math.sin(baking.angle),forward=Math.cos(baking.angle);
