@@ -111,9 +111,13 @@ export function drawLiveMotion(person,clock,seconds,projectionLimit){
   for(const frame of frames){b=frame;if(frame.at>=renderAt)break;a=frame;}
   const t=b.at>a.at?Math.max(0,Math.min(1,(renderAt-a.at)/(b.at-a.at))):0;
   if(a.glide&&b.glide&&avatar.coast?.mode==="glide"){
-    const pitch=a.glide.pitch??0;
-    person.drawnGlide={height:a.glide.height+(b.glide.height-a.glide.height)*t,bank:a.glide.bank+(b.glide.bank-a.glide.bank)*t,
-      pitch:pitch+((b.glide.pitch??0)-pitch)*t};
+    const blend=(key,base=0)=>{
+      const start=a.glide[key]??base;
+      return start+((b.glide[key]??base)-start)*t;
+    };
+    person.drawnGlide={height:blend("height"),bank:blend("bank"),pitch:blend("pitch"),approach:blend("approach"),deployment:blend("deployment",1)};
+    if(a.glide.landing!=null||b.glide.landing!=null&&t===1)
+      Object.assign(person.drawnGlide,{landing:blend("landing"),water:b.glide.water,impact:b.glide.impact});
   }
   const ahead=Math.max(0,renderAt-last.at)/1000;
   const horizon=Math.max(.20,Math.min(.46,spacing*.00125));

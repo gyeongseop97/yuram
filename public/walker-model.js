@@ -963,7 +963,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const riding = !scooting && !seat && isCycling(position);
     if(scooting)steeringGrips=scooterGrips;
     for(const slot of ["plushHead","plushBack"]){
-      const kind=position[slot]||null;
+      const kind=Object.hasOwn(plushItems,position[slot])?position[slot]:null;
       if((model[slot]?.name??null)===kind)continue;
       model[slot]?.removeFromParent();model[slot]=null;
       const spec=plushItems[kind];

@@ -96,7 +96,7 @@ export function glideWind(p, height) {
 
 export function launchGlider(p) {
   return {x: p.x, z: p.z, height: paragliderSite.deckY + .08, heading: launchHeading,
-    speed: 7.8, bank: 0, pitch: 0, wind: 0, climb: 0, age: 0};
+    speed: 7.8, bank: 0, pitch: 0, wind: 0, climb: 0, age: 0, approach:0, deployment:0};
 }
 
 export function flyGlider(flight, dt, steer, pitch, canPass, surfaceAt=flightSurface) {
@@ -113,7 +113,7 @@ export function flyGlider(flight, dt, steer, pitch, canPass, surfaceAt=flightSur
     flight.pitch += (desiredPitch - flight.pitch) * -Math.expm1(-step * 3.1);
     const dive = Math.max(0, flight.pitch / .42), brake = Math.max(0, -flight.pitch / .24);
     const turnDrag = 3.8 * (flight.bank / .55) ** 2;
-    const targetSpeed = 16 + dive * 10.5 - brake * 5.6 - turnDrag;
+    const targetSpeed = Math.max(5,16 + dive * 10.5 - brake * 5.6 - turnDrag - 7.5 * (flight.approach??0));
     flight.speed += (targetSpeed - flight.speed) * -Math.expm1(-step * .95);
     const angle = flight.heading * Math.PI / 180, distance = flight.speed * step;
     const next = {x: flight.x + Math.sin(angle) * distance, z: flight.z - Math.cos(angle) * distance};
@@ -130,7 +130,48 @@ export function flyGlider(flight, dt, steer, pitch, canPass, surfaceAt=flightSur
     const launchRise = Math.max(0, 1 - flight.age / .7) * 4.8;
     flight.climb = launchRise + flight.wind - .83 - dive * 5.8 + brake * .20 - Math.abs(flight.bank) * .85;
     flight.height += flight.climb * step;
-    if (flight.height <= surfaceAt(flight)) return true;
+    const floor=surfaceAt(flight), clearance=flight.height-floor;
+    flight.deployment=clamp(flight.age/.60,0,1);
+    const flare=flight.age>1&&flight.climb<0?clamp(1-clearance/(4.8-flight.climb*.72),0,1):0;
+    flight.approach+=(flare-flight.approach)*-Math.expm1(-step*7);
+    if (clearance<=0) {
+      flight.height=floor;
+      return true;
+    }
   }
   return false;
+}
+
+// Keep moving along the last heading while the pilot takes weight on their feet or settles into the water.
+export function settleGlider(f,dt,wetAt,surfaceAt,canPass){
+  if(f.landing==null){
+    f.landing=0;f.water=wetAt(f);f.impact=clamp((-f.climb+.09*f.speed)/9,0,1);
+    f.touchSpeed=clamp(f.speed*(f.water ? .44 : .48),2,10);
+    f.duration=f.water?1.65:1.30+.32*f.impact;
+  }
+  let remaining=clamp(dt,0,.3);
+  while(remaining>1e-6&&f.landing<1){
+    const step=Math.min(remaining,1/45,(1-f.landing)*f.duration);
+    remaining-=step;
+    const middle=f.landing+step/(2*f.duration);
+    const speed=f.touchSpeed*(1-middle)**(f.water?3.3:1.85);
+    const angle=f.heading*Math.PI/180;
+    const next={x:f.x+Math.sin(angle)*speed*step,z:f.z-Math.cos(angle)*speed*step,height:f.height};
+    const floor=surfaceAt(f);
+    const accessible=point=>{
+      const level=surfaceAt(point);
+      return wetAt(point)===f.water&&Math.abs(level-floor)<.20&&canPass(point,level);
+    };
+    if(accessible(next)){f.x=next.x;f.z=next.z;}
+    else if(accessible({...next,x:f.x}))f.z=next.z;
+    else if(accessible({...next,z:f.z}))f.x=next.x;
+    else f.touchSpeed=0;
+    f.landing=Math.min(1,f.landing+step/f.duration);
+    const sink=f.landing*f.landing*(3-2*f.landing);
+    f.height=surfaceAt(f)-(f.water?1.035*sink:0);
+    f.bank*=Math.exp(-step*7);f.pitch*=Math.exp(-step*7);
+    f.approach=1;f.speed=speed;
+    if(f.landing>1-1e-8)f.landing=1;
+  }
+  return f.landing===1;
 }

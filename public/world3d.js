@@ -89,6 +89,7 @@ import {createRideWind} from "./ride-wind.js";
 import {glideWindSpeed} from "./glide-pose.js";
 
 export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=null,gyeongju=null,residentStreets={homes:[],nodes:[],portals:[]}}={}) {
+  let outsideGliderPose,gliderModelLoading;
   const regional=coast??gyeongju;
   const city=coast?"pohang":gyeongju?"gyeongju":"seoul";
   let residentRoom=catSeed,residents=createResidentLife(residentStreets,catSeed,city);
@@ -1475,6 +1476,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         turnEase:player===me?1-Math.exp(-delta*22):1,steeringGrips:player===pilot?rowing?.hands:null});
       if(player.sport||model.sportKind)poseSport(model,player,clock,floor);
       seaside?.pose(player,model);
+      if(!seaside){
+        if(outsideGliderPose)outsideGliderPose(player,model,clock);
+        else if(!gliderModelLoading&&player.plushBack==="paraglider")
+          gliderModelLoading=import("./coast-paraglider-model.js").then(module=>{outsideGliderPose=module.poseParaglider;})
+            .catch(()=>{gliderModelLoading=null;});
+      }
       historicCity?.poseBeach(player,model,clock,parkRiders.get(player.id));
       minigameWorld.pose(player,model,state.photoCapture);
       if(arcadeFloors.has(insideId)){
@@ -1534,6 +1541,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const atCoastHelm=coast&&anchor.coast?.mode==="deck"&&coast.play.boat.helm===anchor.id;
     const surfing=seaside&&anchor.coast?.mode==="surf";
     const gliding=seaside&&anchor.coast?.mode==="glide";
+    const landing=gliding?(anchor.coast.glide?.landing??0):0;
+    const flightView=1-landing*landing*(3-2*landing);
     const anchorModel=models.get(anchor.id);
     const ridingScooterView=firstPerson&&anchor.coast?.mode==="scooter"&&!state.photoCamera;
     const tavernView=firstPerson&&anchor.coast?.mode==="table"&&!state.photoCamera;
@@ -1567,7 +1576,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     if(ridingScooterView){anchorPoint.x+=.08*Math.sin(angle);anchorPoint.z-=.08*Math.cos(angle);}
     if(surfing&&!useEyeJoint)anchorPoint.y-=(firstPerson?.87:.42)*(1-(anchor.coast.surf?.rise??0));
-    if(gliding&&!firstPerson)anchorPoint.y+=1.65;
+    if(gliding&&!firstPerson)anchorPoint.y+=1.65*flightView;
     if(shipOrbit)anchorPoint.set(coast.play.ship.x,5.1+watchLift,coast.play.ship.z);
     const anchorKey=bus?`${anchor.id}-${bus.index}-${firstPerson}`:anchor.bikeRide?.driver??anchor.id;
     const changed=cameraAnchor!==anchorKey||pivot.distanceToSquared(anchorPoint)>144;
@@ -1611,7 +1620,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       cameraDistance=0;
     }else{
       const ceiling=insideId==="ktx-coach"?2.4:sameStation(insideId,"station-hall")?(railHeight(anchor.x,anchor.y)??0)+8:arcadeFloors.has(insideId)?3.74:diningById[insideId]?4.5:4.97;
-      const distance=Math.min(shipOrbit?42-view.zoom*3:outsideBus?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?(camera.aspect<.85?13:9.2)-view.zoom*.6:surfing?5.7-view.zoom*.50:4.55-view.zoom*.42,
+      const walkDistance=4.55-view.zoom*.42;
+      const flightDistance=(camera.aspect<.85?13:9.2)-view.zoom*.6;
+      const distance=Math.min(shipOrbit?42-view.zoom*3:outsideBus?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?walkDistance+(flightDistance-walkDistance)*flightView:surfing?5.7-view.zoom*.50:walkDistance,
         indoors&&arm.y>0?(ceiling-pivot.y)/arm.y:Infinity,tightStreamView?2.36:bathView?3.3:Infinity);
       let available=distance;
       // Shorten the orbit arm at walls and let it ease back out as space opens.

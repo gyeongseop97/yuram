@@ -25,7 +25,8 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
     const stair=frame.parkStair;
     if(stair!=null&&boardingHeight({x,y,parkStair:stair})==null)return null;
     const packet=JSON.stringify({x,y,heading,vx,vy,running,blocked,at:Math.min(at,now),arcade:arcade||null,
-      ...(glide?{glide:{height:glide.height,bank:glide.bank,pitch:glide.pitch??0}}:{}),parkStair:stair==null?stair:{id:stair.id,at:stair.at}});
+      ...(glide?{glide:{height:glide.height,bank:glide.bank,pitch:glide.pitch??0,approach:glide.approach,deployment:glide.deployment,
+        landing:glide.landing,water:glide.water,impact:glide.impact}}:{}),parkStair:stair==null?stair:{id:stair.id,at:stair.at}});
     operations.push(db.prepare(`INSERT INTO motion_frames(room,player,seq,updated,x,y,packet)
       SELECT ?,?,?,?,?,?,? WHERE EXISTS (${authenticated})
       ON CONFLICT(room,player) DO UPDATE SET seq=excluded.seq,updated=excluded.updated,

@@ -1,6 +1,8 @@
 import * as T from "three";
 import {hillFloor} from "./space-walk-layout.js";
 import {paragliderSite} from "./coast-paragliding.js";
+import {breaststroke,swimSeed,swimStroke} from "./beach-swimming.js";
+import {oceanSurface} from "./pohang-water.js";
 
 const blue=0x137bd2,sky=0x47c8ec,ink=0x233e51,cream=0xfff3d6,orange=0xff8045;
 const shade=new T.MeshStandardMaterial({roughness:.82,vertexColors:true,side:T.DoubleSide});
@@ -212,66 +214,188 @@ function riserGeometry(){
   geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));return geometry;
 }
 
-let kit;
-function sharedKit(){
-  if(kit)return kit;
-  kit={
-    wing:buildWing(),lines:riserGeometry(),wire:new T.LineBasicMaterial({vertexColors:true}),
-    oval:new T.SphereGeometry(1,12,8),bag:new T.MeshStandardMaterial({color:ink,roughness:.90}),
-    flap:new T.MeshStandardMaterial({color:blue,roughness:.85}),strap:new T.MeshStandardMaterial({color:cream,roughness:1})
-  };
-  return kit;
+const smooth=T.MathUtils.smoothstep,mix=T.MathUtils.lerp;
+let bagShapes;
+function makePack(model){
+  if(!bagShapes){
+    const shell=fabricMesh(),roll=fabricMesh(),seat=fabricMesh();
+    // Horizontal gussets cut a flat-backed, tapered rucksack. The outer flap
+    // and pleated wing roll can close without hiding either shoulder strap.
+    const rows=[[-.12,.14,-.21,.077],[-.07,.21,-.284,.13],[.06,.242,-.294,.154],
+      [.28,.23,-.288,.148],[.36,.20,-.276,.115],[.39,.15,-.255,.09]];
+    function ring([y,x,z,d]){
+      return [[-x*.78,y,z-d],[x*.78,y,z-d],[x,y,z-d*.55],[x,y,z+d*.57],
+        [x*.73,y,z+d],[-x*.73,y,z+d],[-x,y,z+d*.57],[-x,y,z-d*.55]];
+    }
+    const rings=rows.map(ring);
+    for(let j=1;j<rings.length;j++)for(let i=0;i<8;i++){
+      const k=(i+1)%8,color=i===0&&j>1?(j===4?sky:blue):i===0?0x344e62:ink;
+      shell.quad(rings[j-1][i],rings[j][i],rings[j][k],rings[j-1][k],color);
+    }
+    for(const row of [rings[0],rings.at(-1)])for(let i=1;i<7;i++)shell.triangle(row[0],row[i],row[i+1],ink);
+    function strap(side,track,width,color){
+      for(let i=1;i<track.length;i++){
+        const v=(row,edge)=>[side*row[0]+edge*width*.5,row[1],row[2]];
+        shell.quad(v(track[i-1],-1),v(track[i],-1),v(track[i],1),v(track[i-1],1),color);
+      }
+    }
+    for(const side of [-1,1]){
+      strap(side,[[.145,.27,-.28],[.153,.43,-.16],[.147,.477,-.018],[.141,.461,.093],
+        [.129,.33,.201],[.150,.12,.201],[.22,-.006,.07],[.209,-.039,-.21]],.064,ink);
+      strap(side,[[.147,.466,-.05],[.141,.466,.091],[.129,.335,.206]],.012,sky);
+      strap(side,[[.15,.21,-.449],[.153,.11,-.456],[.133,-.031,-.423]],.034,ink);
+      strap(side,[[.154,.137,-.46],[.153,.103,-.458]],.059,orange);
+    }
+    shell.quad([-.16,.179,.213],[.16,.179,.213],[.16,.20,.213],[-.16,.20,.213],ink);
+    shell.quad([.004,.174,.218],[.053,.174,.218],[.053,.205,.218],[.004,.205,.218],orange);
+    const foldColors=[blue,sky,cream,sky];
+    for(let i=0;i<4;i++){
+      const y=.313+i*.023;
+      roll.quad([-.164,y,-.399],[.164,y,-.399],[.18,y+.022,-.379],[-.18,y+.022,-.379],foldColors[i]);
+    }
+    roll.quad([-.18,.403,-.379],[.18,.403,-.379],[.155,.395,-.25],[-.155,.395,-.25],blue);
+    seat.quad([-.205,-.065,-.24],[.205,-.065,-.24],[.18,-.16,.06],[-.18,-.16,.06],ink);
+    for(const side of [-1,1])seat.triangle([side*.205,-.065,-.24],[side*.18,-.16,.06],[side*.21,.07,-.09],0x37566a);
+    bagShapes=[shell.geometry(),roll.geometry(),seat.geometry()];
+  }
+  const pack=new T.Group(),[shell,roll,seat]=bagShapes.map(geometry=>new T.Mesh(geometry,shade));
+  pack.name="패러글라이딩 하네스 배낭";pack.add(shell,roll,seat);model.chest.add(pack);seat.visible=false;
+  return {pack,roll,seat};
 }
 
-function equipment(model){
-  const parts=sharedKit(),pack=new T.Group(),rig=new T.Group();
-  pack.name="패러글라이딩 하네스 배낭";rig.name="환호공원 패러글라이더";
-  model.chest.add(pack);model.group.add(rig);
-  function oval(x,y,z,w,h,d,mat){
-    const part=new T.Mesh(parts.oval,mat);part.position.set(x,y,z);part.scale.set(w,h,d);pack.add(part);return part;
-  }
-  oval(0,.17,-.275,.25,.30,.14,parts.bag);
-  oval(0,.18,-.354,.205,.21,.10,parts.flap);
-  const roll=oval(0,.37,-.31,.232,.105,.13,parts.flap);
-  oval(0,.285,-.432,.17,.022,.019,parts.strap);
-  for(const side of [-1,1]){
-    oval(side*.137,.21,.158,.035,.215,.045,parts.bag).rotation.z=side*.14;
-  }
-  const seat=oval(0,-.056,-.12,.237,.097,.241,parts.bag);
-  rig.add(new T.Mesh(parts.wing,shade),new T.LineSegments(parts.lines,parts.wire));
-  const brakes=model.arms.map(()=>{
-    const brake=new T.Mesh(cordShape,cordMaterial);rig.add(brake);return brake;
+// These two shapes are also applied to the brake-line endpoints. Low riser
+// attachments stay on the pilot as the loose fabric trails aft and folds away.
+function canopyShape(out,x,y,z,packed){
+  const pull=smooth(y,.55,1.85);
+  const targetY=packed?.64+(y-3.6)*.014:.58+y*.28;
+  return out.set(mix(x,x*(packed?.033:.57),pull),mix(y,targetY,pull),
+    mix(z,packed?-.245+z*.039:-1.08-y*.32+z*.51,pull));
+}
+function foldingGeometry(geometry){
+  const p=geometry.attributes.position,v=new T.Vector3();
+  geometry.morphAttributes.position=[false,true].map(packed=>{
+    const points=new Float32Array(p.count*3);
+    for(let i=0;i<p.count;i++)canopyShape(v,p.getX(i),p.getY(i),p.getZ(i),packed).toArray(points,3*i);
+    return new T.BufferAttribute(points,3);
   });
-  return {pack,rig,brakes,roll,seat};
+  geometry.computeBoundingSphere();return geometry;
+}
+let flightKit;
+function makeFlightGear(model,gear){
+  flightKit??={wing:foldingGeometry(buildWing()),lines:foldingGeometry(riserGeometry()),
+    wire:new T.LineBasicMaterial({vertexColors:true})};
+  gear.rig=new T.Group();gear.rig.name="환호공원 패러글라이더";model.group.add(gear.rig);
+  gear.wing=new T.Mesh(flightKit.wing,shade);gear.lines=new T.LineSegments(flightKit.lines,flightKit.wire);
+  gear.brakes=model.arms.map(()=>new T.Mesh(cordShape,cordMaterial));
+  gear.rig.add(gear.wing,gear.lines,...gear.brakes);
+  const joints=[model.body,model.pelvis,model.chest,model.headJoint];
+  for(const chain of [...model.arms,...model.legs])joints.push(chain.upper,chain.lower,chain.end);
+  gear.joints=joints.map(joint=>({joint,base:new T.Quaternion()}));
 }
 
-const equipped=new WeakMap(),hand=new T.Vector3(),end=new T.Vector3(),delta=new T.Vector3();
-export function poseParaglider(player,model){
-  const flying=player.coast?.mode==="glide",rented=Boolean(player.coast?.paraglider);
-  let gear=equipped.get(model);
-  if(!gear&&!rented&&!flying)return;
-  if(!gear){gear=equipment(model);equipped.set(model,gear);}
-  gear.pack.visible=rented||flying;gear.rig.visible=flying;gear.roll.visible=!flying;gear.seat.visible=flying;
-  if(!flying)return;
-  const bank=T.MathUtils.clamp(player.coast.glide?.bank??0,-.72,.72);
-  const pitch=player.coast.glide?.pitch??0;
-  gear.rig.rotation.set(pitch*.75,0,bank,"YXZ");
-  model.body.position.set(0,0,0);model.body.rotation.set(-.12+pitch*.82,0,bank*.47);
-  model.pelvis.position.set(0,.66,0);model.chest.rotation.set(-.13,0,0);model.headJoint.rotation.x=.15;
-  model.shadow.visible=false;
-  for(const slot of model.itemPivots)slot.pivot.visible=false;
-  model.tray.visible=false;
+const hand=new T.Vector3(),end=new T.Vector3(),delta=new T.Vector3(),fold=new T.Vector3();
+function updateRig(model,gear,open,bank,pitch){
+  gear.rig.visible=open>.004;
+  if(!gear.rig.visible)return;
+  const loose=smooth(open,0,.48)*(1-smooth(open,.48,1)),packed=1-smooth(open,0,.48);
+  gear.rig.rotation.set(pitch*.75*open,0,bank*open,"YXZ");
+  for(const mesh of [gear.wing,gear.lines]){
+    mesh.morphTargetInfluences[0]=loose;mesh.morphTargetInfluences[1]=packed;
+  }
   for(let i=0;i<2;i++){
-    const side=i?1:-1,arm=model.arms[i],leg=model.legs[i];
-    const pull=side*bank;
-    arm.upper.rotation.set(-.68+.35*pull-pitch*.35,0,side*(1.78-.19*pull));
-    arm.lower.rotation.set(-1.26+.36*pull,-side*.24,side*.30);
-    leg.upper.rotation.set(-1.02,0,side*.105);leg.lower.rotation.set(1.19,0,0);
-    leg.end.rotation.set(-.12,0,0);
-    hand.set(0,-.045,0);arm.end.localToWorld(hand);gear.rig.worldToLocal(hand);
-    end.set(side*.72,1.90,-.02);delta.subVectors(end,hand);
-    const brake=gear.brakes[i],length=delta.length();
+    const x=i?.72:-.72,y=1.90,z=-.02;
+    end.set(x,y,z).multiplyScalar(1-loose-packed);
+    end.addScaledVector(canopyShape(fold,x,y,z,false),loose).addScaledVector(canopyShape(fold,x,y,z,true),packed);
+    hand.set(0,-.045,0);model.arms[i].end.localToWorld(hand);gear.rig.worldToLocal(hand);
+    const brake=gear.brakes[i],length=delta.subVectors(end,hand).length();
     brake.position.copy(hand).lerp(end,.5);brake.scale.set(.007,length,.007);
     brake.quaternion.setFromUnitVectors(up,delta.normalize());
   }
+}
+
+const angleTarget=new T.Quaternion(),footAngle=new T.Euler();
+function aimRotation(joint,x,y,z,weight){
+  angleTarget.setFromEuler(footAngle.set(x,y,z));joint.quaternion.slerp(angleTarget,weight);
+}
+// Solve in the hip's sagittal plane. A flat planted shoe follows the ground
+// as the knees compress, instead of lowering an already-extended leg into it.
+function landFoot(leg,hipHeight,phase,amplitude,weight){
+  const stride=phase<.53, swing=(phase-.53)/.47;
+  const z=amplitude*(stride?1-2*phase/.53:-1+2*smooth(swing,0,1));
+  const lift=stride?0:.15*Math.sin(Math.PI*swing)**2*(amplitude/.18);
+  const shoe=leg.foot.geometry; if(!shoe.boundingBox)shoe.computeBoundingBox();
+  const ankle=-shoe.boundingBox.min.y*leg.foot.scale.y+.001+lift;
+  const down=hipHeight+leg.upper.position.y-ankle,[thigh,shin]=leg.lengths;
+  const distance=T.MathUtils.clamp(Math.hypot(down,z),.05,thigh+shin-.001);
+  const knee=Math.acos(T.MathUtils.clamp((distance*distance-thigh*thigh-shin*shin)/(2*thigh*shin),-1,1));
+  const hip=-Math.atan2(z,down)-Math.atan2(shin*Math.sin(knee),thigh+shin*Math.cos(knee));
+  aimRotation(leg.upper,hip,0,0,weight);aimRotation(leg.lower,knee,0,0,weight);aimRotation(leg.end,-hip-knee,0,0,weight);
+}
+
+const equipped=new WeakMap(),bodyBase=new T.Vector3(),pelvisBase=new T.Vector3(),face=new T.Vector3();
+export function poseParaglider(player,model,clock=Date.now()){
+  const coast=player.coast,flying=coast?.mode==="glide",worn=player.plushBack==="paraglider"||Boolean(coast?.paraglider);
+  let gear=equipped.get(model);
+  if(!gear&&!worn&&!flying)return;
+  if(!gear){gear=makePack(model);equipped.set(model,gear);}
+  gear.pack.visible=worn||flying;
+  if(!flying){
+    gear.roll.visible=true;gear.roll.scale.setScalar(1);gear.roll.position.set(0,0,0);
+    gear.seat.visible=false;if(gear.rig)gear.rig.visible=false;return;
+  }
+  if(!gear.rig)makeFlightGear(model,gear);
+  const glide=coast.glide??{},contact=Number.isFinite(glide.landing),water=contact&&glide.water;
+  const t=contact?T.MathUtils.clamp(glide.landing,0,1):0;
+  const approach=contact?1:smooth(glide.approach??0,0,1);
+  const deployment=smooth(glide.deployment??1,0,1),open=deployment*(1-smooth(t,.08,.87));
+  const weight=deployment*(1-(water?smooth(t,0,.92):smooth(t,.73,1)));
+  const bank=T.MathUtils.clamp(glide.bank??0,-.72,.72)*(1-.85*approach)*(1-smooth(t,0,.21));
+  const pitch=(glide.pitch??0)*(1-.93*approach);
+  const packed=1-open;
+  gear.roll.visible=packed>.035;gear.roll.scale.setScalar(.35+.65*packed);
+  gear.roll.position.set(0,.235*open,-.225*open);gear.seat.visible=open>.12;
+
+  let stroke;
+  if(water){
+    stroke=swimStroke(clock/1000,false,swimSeed(player),false,model.swimStroke);
+    model.swimStroke=stroke;breaststroke(model,stroke);
+  }
+  if(weight<1){
+    for(const {joint,base} of gear.joints)base.copy(joint.quaternion);
+    bodyBase.copy(model.body.position);pelvisBase.copy(model.pelvis.position);
+  }
+  if(weight>0){
+    const impact=T.MathUtils.clamp(glide.impact??.5,0,1);
+    const cycle=1.4*(1-(1-t)**1.65),contactWave=Math.sin(Math.PI*smooth(t,0,.40));
+    const amplitude=.18*(1-.68*smooth(t,.31,.94));
+    const pelvisY=mix(.66,.605,approach)-contactWave*(.081+.099*impact);
+    model.body.position.set(0,0,0);model.body.rotation.set((-.12+pitch*.82)*(1-approach),0,bank*.47*(1-approach));
+    model.pelvis.position.set(0,pelvisY,0);model.pelvis.rotation.set(0,0,0);
+    model.chest.rotation.set(mix(-.13,.06,approach)+contactWave*.29,0,0);model.headJoint.rotation.set(.15*(1-approach)-.10*contactWave,0,0);
+    for(let i=0;i<2;i++){
+      const side=i?1:-1,arm=model.arms[i],leg=model.legs[i],pull=side*bank;
+      const phase=(cycle+(i?.58:0))%1,release=smooth(t,.15,.81),flare=approach*(1-release);
+      arm.upper.rotation.set(mix(-.68+.35*pull-pitch*.35+.32*flare,-.22+.38*Math.sin(phase*2*Math.PI),release),0,
+        side*mix(1.78-.19*pull-.42*flare,.24,release));
+      arm.lower.rotation.set(mix(-1.26+.36*pull+.59*flare,-.68,release),-side*.24*(1-release),side*.30*(1-release));
+      leg.upper.rotation.set(-1.02,0,side*.105);leg.lower.rotation.set(1.19,0,0);leg.end.rotation.set(-.12,0,0);
+      if(approach>0)landFoot(leg,pelvisY,phase,amplitude,approach);
+    }
+    if(weight<1){
+      for(const {joint,base} of gear.joints)joint.quaternion.slerp(base,1-weight);
+      model.body.position.lerp(bodyBase,1-weight);model.pelvis.position.lerp(pelvisBase,1-weight);
+    }
+  }
+  if(water&&weight<1){
+    model.face.getWorldPosition(face);
+    const waterY=oceanSurface(face.x,face.z,clock/1000%14400);
+    model.group.position.y+=(waterY+.242-face.y)*(1-weight);
+    if(model.label)model.label.position.y=mix(model.label.position.y,waterY+.92-model.group.position.y,1-weight);
+  }
+  if(!contact||water)model.shadow.visible=false;
+  if(weight>.15){
+    for(const item of model.itemPivots)item.pivot.visible=false;
+    model.tray.visible=false;
+  }
+  updateRig(model,gear,open,bank,pitch);
 }

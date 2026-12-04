@@ -8,15 +8,35 @@ export const wearSlots=["plushHead","plushBack"];
 export const portable=kind=>Object.hasOwn(ITEMS,kind)&&!ITEMS[kind].meal;
 export const packedBoard={kind:"surfboard",remaining:1,started:0};
 export const canPackBoard=a=>inCoastSpace(a)&&Boolean(a.coast)&&a.coast.mode!=="surf";
-export const validPacked=p=>p&&(p.kind==="surfboard"?p.remaining===1:portable(p.kind)&&Number.isInteger(p.remaining)&&p.remaining>0&&p.remaining<=ITEMS[p.kind].uses);
+export const rentalGear=kind=>kind==="surfboard"||kind==="paraglider";
+export const validPacked=p=>p&&(rentalGear(p.kind)?p.remaining===1:portable(p.kind)&&Number.isInteger(p.remaining)&&p.remaining>0&&p.remaining<=ITEMS[p.kind].uses);
 const pack=p=>({kind:p.kind,remaining:p.remaining,started:0});
 export function belongings(a){
-  return {parkLocker:(Array.isArray(a?.parkLocker)?a.parkLocker:[]).slice(0,PARK_LOCKER_SIZE).filter(p=>validPacked(p)&&p.kind!=="surfboard").map(pack),bag:(Array.isArray(a?.bag)?a.bag:[]).slice(0,BAG_SIZE).filter(validPacked).map(pack),
+  return {parkLocker:(Array.isArray(a?.parkLocker)?a.parkLocker:[]).slice(0,PARK_LOCKER_SIZE).filter(p=>validPacked(p)&&!rentalGear(p.kind)).map(pack),bag:(Array.isArray(a?.bag)?a.bag:[]).slice(0,BAG_SIZE).filter(validPacked).map(pack),
     plushHead:Object.hasOwn(plushItems,a?.plushHead)?a.plushHead:null,
-    plushBack:Object.hasOwn(plushItems,a?.plushBack)?a.plushBack:null};
+    plushBack:a?.plushBack==="paraglider"||Object.hasOwn(plushItems,a?.plushBack)?a.plushBack:null};
 }
 export function inventoryAction(a,cmd,now,recipient){
   const bag=a.bag??=[],i=cmd.index,slot=cmd.slot,wear=cmd.wear;
+  if(cmd.action==="rentGlider"||cmd.action==="returnGlider"){
+    if(cmd.kind!=="paraglider"||!inCoastSpace(a)||a.coast?.mode!=="walk"||a.seat!=null||a.groundSit)
+      return "환호공원 대여소 앞에서 이용해 주세요.";
+    const packed=bag.findIndex(p=>p.kind==="paraglider"),worn=a.plushBack==="paraglider";
+    if(cmd.action==="rentGlider"){
+      if(worn||packed>=0)return "이미 대여한 장비가 있어요.";
+      if(a.plushBack&&bag.length>=BAG_SIZE)return "등에 멘 물건을 보관할 가방 한 칸이 필요해요.";
+      if(a.plushBack)a.bag=[...bag,{kind:a.plushBack,remaining:1,started:0}];
+      a.plushBack="paraglider";
+    }else{
+      if(!worn&&packed<0)return "반납할 패러글라이더가 없어요.";
+      if(worn)a.plushBack=null;
+      if(packed>=0)a.bag=bag.filter((_,n)=>n!==packed);
+    }
+    a.coast.paraglider=a.plushBack==="paraglider";
+    return;
+  }
+  if(wear==="plushBack"&&a.coast?.mode==="glide"&&(cmd.action==="wear"||cmd.action==="remove"))
+    return "착륙한 뒤 등 장비를 바꿀 수 있어요.";
   if(cmd.action==="deposit"||cmd.action==="withdraw"){
     const locker=a.parkLocker??[];
     if(cmd.action==="deposit"){
@@ -50,7 +70,9 @@ export function inventoryAction(a,cmd,now,recipient){
   if(cmd.action==="remove"){
     if(!wearSlots.includes(wear)||!a[wear]||a[wear]!==cmd.kind)return "착용한 인형을 다시 선택해 주세요.";
     if(bag.length>=BAG_SIZE)return "가방을 한 칸 비워 주세요.";
-    a.bag=[...bag,{kind:a[wear],remaining:1,started:0}];a[wear]=null;return;
+    a.bag=[...bag,{kind:a[wear],remaining:1,started:0}];a[wear]=null;
+    if(wear==="plushBack"&&a.coast)a.coast.paraglider=false;
+    return;
   }
   if(cmd.action==="store"||cmd.action==="give"){
     const held=validItemSlot(slot)&&a[slot];
@@ -72,11 +94,13 @@ export function inventoryAction(a,cmd,now,recipient){
   if(!Number.isInteger(i)||!selected||selected.kind!==cmd.kind||selected.remaining!==cmd.remaining)return "가방에서 물건을 다시 선택해 주세요.";
   const next=bag.slice();
   if(cmd.action==="hold"){
+    if(rentalGear(selected.kind))return "등에 메는 장비예요.";
     if(!validItemSlot(slot)||diningTray(a,now)||a[slot]?.remaining||itemAnimating(a[slot],now))return "선택한 손을 비워 주세요.";
     a[slot]=pack(selected);next.splice(i,1);
-  }else if(cmd.action==="wear"&&wearSlots.includes(wear)&&ITEMS[selected.kind].plush){
+  }else if(cmd.action==="wear"&&wearSlots.includes(wear)&&(ITEMS[selected.kind]?.plush||selected.kind==="paraglider"&&wear==="plushBack")){
     if(a[wear])next[i]={kind:a[wear],remaining:1,started:0};else next.splice(i,1);
     a[wear]=selected.kind;
+    if(wear==="plushBack"&&a.coast)a.coast.paraglider=selected.kind==="paraglider";
   }else return "물건을 다시 선택해 주세요.";
   a.bag=next;
 }

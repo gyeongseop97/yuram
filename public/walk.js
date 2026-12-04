@@ -99,7 +99,7 @@ import {arcadeTitles,bindArcade} from "./arcade-client.js";
 import {isClassic} from "./arcade-classics.js";
 import {arcadeSnapshot,visibleArcade} from "./arcade-presence.js";
 import {ITEM_SLOTS,handLabel,itemAnimating,freeItemSlot,handsFree} from "./held-items.js";
-import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,validPacked} from "./walk-inventory.js";
+import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,validPacked,rentalGear} from "./walk-inventory.js";
 import {bindWalkBag} from "./walk-bag-client.js";
 import {bindExpressionWheel} from "./expression-wheel.js";
 import {BIKE_FALL_DURATION_MS,GESTURE_DURATIONS,SICK_DURATION_MS,alcoholGait,bikeFallChance,finishAlcoholSip,staggeredStep} from "./avatar-gestures.js";
@@ -160,7 +160,7 @@ function bagSaveKey(name){return "palace-walk-bag/"+name;}
 function readBag(name){
   let data={};
   try{data=JSON.parse(localStorage.getItem(bagSaveKey(name)))??{};}catch{}
-  return {...belongings(data),...Object.fromEntries(ITEM_SLOTS.map(s=>[s,validPacked(data[s])&&data[s].kind!=="surfboard"?{...data[s],started:0}:null])),bagClaim:null};
+  return {...belongings(data),...Object.fromEntries(ITEM_SLOTS.map(s=>[s,validPacked(data[s])&&!rentalGear(data[s].kind)?{...data[s],started:0}:null])),bagClaim:null};
 }
 function saveBag(){
   if(!session||bagCommand)return;
@@ -1411,6 +1411,7 @@ async function sync(){
     receiveBungeo(data,confirmed,bungeo,bungeoWatch);
     if(confirmed?.bagClaim&&confirmed.bagClaim!==me.bagClaim){
       Object.assign(me,belongings(confirmed),{bagClaim:confirmed.bagClaim});
+      if(me.coast)me.coast.paraglider=me.plushBack==="paraglider";
       if(me.coast&&confirmed.coast&&inventory?.kind==="surfboard")me.coast.board=confirmed.coast.board;
       for(const s of ITEM_SLOTS)me[s]=confirmed[s]??null;
       if(confirmed.bagClaim!==inventory?.id)toast("친구가 손에 선물을 건넸어요.");
@@ -1419,6 +1420,8 @@ async function sync(){
     if(inventory&&bagCommand===inventory&&data.bagResult?.id===inventory.id&&!data.bagResult.retry){
       bagCommand=null;
       if(data.bagResult.error)toast(data.bagResult.error);
+      else if(inventory.action==="rentGlider")toast("패러글라이더를 등에 멨어요. 화살표를 따라 달려 끝에서 점프하세요.");
+      else if(inventory.action==="returnGlider")toast("패러글라이더를 반납했어요.");
       else if(inventory.action==="prize")toast(ITEMS[inventory.kind].name+"을 가방에 담았어요.");
       else if(inventory.action==="give")toast("친구에게 건넸어요.");
       else if(inventory.action==="collect")toast(ITEMS[inventory.kind].name+"을 가방에 담았어요.");
@@ -1512,8 +1515,7 @@ function rememberWalkPosition(){
   if(height===null)return;
   const record=JSON.stringify({x,y,heading,up,height,layout:onCoast?5:4,...(inGyeongju&&me.parkStair?{parkStair:me.parkStair}:{}),...(ktxTrack?{ktxTrack}:{}),
     ...(inGyeongju&&me.beachGear?{beachGear:me.beachGear}:{}),
-    ...(deck?{deck}:onCoast?{track:me.coast?.track,cafeFloor:me.coast?.cafeFloor}:{}),
-    ...(onCoast&&me.coast?.paraglider?{paraglider:true}:{})});
+    ...(deck?{deck}:onCoast?{track:me.coast?.track,cafeFloor:me.coast?.cafeFloor}:{})});
   if(record===lastWalkPosition)return;
   try{
     localStorage.setItem(walkPositionKey(session.nickname,session.code),record);
@@ -1654,7 +1656,11 @@ async function enterRoom(action,code){
       }
       if(onCoast){
         avatar.coast={mode:"walk",board:false};
-        if(destination===saved&&saved?.paraglider===true)avatar.coast.paraglider=true;
+        if(destination===saved&&saved?.paraglider===true&&!avatar.bag.some(p=>p.kind==="paraglider")){
+          if(!avatar.plushBack)avatar.plushBack="paraglider";
+          else if(avatar.plushBack!=="paraglider"&&avatar.bag.length<BAG_SIZE)avatar.bag.push({kind:"paraglider",remaining:1,started:0});
+        }
+        avatar.coast.paraglider=avatar.plushBack==="paraglider";
         if(deck&&resumed)Object.assign(avatar.coast,{mode:"deck",deckX:deck.x,deckZ:deck.z,floor:deck.h});
         for(const field of ["track","cafeFloor"])if(Number.isFinite(destination[field]))avatar.coast[field]=destination[field];
       }
@@ -1685,6 +1691,10 @@ async function enterRoom(action,code){
     updateClock(data.serverTime,sent,performance.now());
     if(continuing){
       const self=data.walkers.find(player=>player.id===id);
+      if(self.avatar){
+        Object.assign(avatar,belongings(self.avatar),{bagClaim:self.avatar.bagClaim});
+        if(avatar.coast)avatar.coast.paraglider=avatar.plushBack==="paraglider";
+      }
       session={room:ticket.room,code:ticket.code,mode:ticket.mode,id,key,nickname:self.nickname,coat:self.coat};
       setPresence(data.walkers.length+"명 접속 중",data.walkers.length);
     }else session={room:data.room,code:data.code,mode:data.mode??"private",id,key,...data.profile};
@@ -5273,7 +5283,8 @@ function loadWorld(){
   worldLoading=Promise.all([import("./world3d.js"),onCoast?import("./coast-scene.js"):inGyeongju?import("./gyeongju-scene.js"):import("./seoul-resident-streets.js")]).then(([{makeWorld},stage])=>{
     if(onCoast&&!coastPlay)coastPlay=coastModule.createCoastPlay({
       me,visit:()=>session,view:()=>ownView,request,now:gameTime,surfaceHeight:point=>world?.floorHeight(point),
-      changed:()=>{dirty=true;},reset:resetInput,notice:toast,openMonitor:openStudioMonitor,chooseTrainDestination,
+      changed:()=>{dirty=true;},reset:resetInput,notice:toast,openMonitor:openStudioMonitor,chooseTrainDestination,manageGlider:action=>bagRequest({action,kind:"paraglider"}),
+      backEquipmentPending:()=>bagCommand?.kind==="paraglider"||bagCommand?.wear==="plushBack",
       canReceiveFood:()=>!bagLocked()&&Boolean(freeItemSlot(me,gameTime())),receiveFood:takeCoastFood,tasteFood:tasteCoastFood,
       chooseOrder:async submit=>{const {openTavernOrder}=await import("./tavern-client.js");if(me.coast?.mode==="table")openTavernOrder(submit);},
       chooseSeat:(index,stop)=>{selectedBus={coast:true,index,stop};resetInput();busDialog.showModal();refreshBusSeats(gameTime());}

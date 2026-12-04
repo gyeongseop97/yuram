@@ -17,7 +17,7 @@ export function bindWalkBag({avatar,peers,busy,command,openGame}){
     if(!dialog.open)return;
     const bag=avatar.bag??[],near=peers();
     const board=avatar.coast?.board?packedBoard:null;
-    const stamp=JSON.stringify([bag,...ITEM_SLOTS.map(s=>avatar[s]),avatar.plushHead,avatar.plushBack,board,canPackBoard(avatar),near,busy(),selected]);
+    const stamp=JSON.stringify([bag,...ITEM_SLOTS.map(s=>avatar[s]),avatar.plushHead,avatar.plushBack,board,canPackBoard(avatar),avatar.coast?.mode==="glide",near,busy(),selected]);
     if(!force&&signature===stamp)return;
     signature=stamp;el("bag-count").textContent=bag.length+" / "+BAG_SIZE;
     const grid=el("bag-grid"),equip=el("bag-equipped"),actions=el("bag-actions");
@@ -25,11 +25,11 @@ export function bindWalkBag({avatar,peers,busy,command,openGame}){
     function cell(root,key,p,label){
       const b=document.createElement("button");b.className="bag-cell";b.type="button";b.disabled=!p;
       b.setAttribute("aria-pressed",String(key===selected&&!!p));
-      b.textContent=p?.kind==="surfboard"?"서핑보드":p?ITEMS[p.kind]?.name??"물건":label||"";
+      b.textContent=p?.kind==="paraglider"?"패러글라이더":p?.kind==="surfboard"?"서핑보드":p?ITEMS[p.kind]?.name??"물건":label||"";
       if(p){
         const icon=document.createElement("i");icon.setAttribute("aria-hidden","true");
         icon.dataset.item=p.kind;
-        icon.textContent=p.kind==="surfboard"?"🏄":icons[ITEMS[p.kind]?.type??p.kind]??(p.kind.startsWith("bungeo")?"🐟":p.kind.startsWith("hotteok")?"🥞":"🍽️");
+        icon.textContent=p.kind==="paraglider"?"🪂":p.kind==="surfboard"?"🏄":icons[ITEMS[p.kind]?.type??p.kind]??(p.kind.startsWith("bungeo")?"🐟":p.kind.startsWith("hotteok")?"🥞":"🍽️");
         b.prepend(icon);
       }
       if(label&&p){const s=document.createElement("span");s.textContent=label;b.prepend(s);}
@@ -48,6 +48,13 @@ export function bindWalkBag({avatar,peers,busy,command,openGame}){
       const b=document.createElement("button");b.type="button";b.textContent=text;b.disabled=busy()||disabled;
       b.onclick=()=>command({...fields,kind:p.kind,remaining:p.remaining,...(fields.action==="give"?{to:friend}:{})});actions.append(b);
     }
+    if(p?.kind==="paraglider"){
+      const flying=avatar.coast?.mode==="glide";
+      el("bag-detail").textContent=flying?"착륙한 뒤 장비를 바꿀 수 있어요.":"환호공원 대여 패러글라이더 · 등 장비";
+      if(worn)action("가방에 넣기",{action:"remove",wear:"plushBack"},flying||bag.length>=BAG_SIZE);
+      else action("등에 메기",{action:"wear",wear:"plushBack",index:selected},flying);
+      return;
+    }
     if(p?.kind==="surfboard"){
       el("bag-detail").textContent=canPackBoard(avatar)?"영일대 대여 서핑보드":avatar.coast?.mode==="surf"?"보드에서 내리면 가방에 넣을 수 있어요.":"포항에서 다시 꺼낼 수 있어요.";
       if(packed)action("서핑보드 꺼내기",{action:"unpackBoard",index:selected},!canPackBoard(avatar));
@@ -58,7 +65,7 @@ export function bindWalkBag({avatar,peers,busy,command,openGame}){
     if(worn){action("가방에 넣기",{action:"remove",wear:selected},bag.length>=BAG_SIZE);return;}
     if(packed){
       for(const s of ITEM_SLOTS)action(handLabel(s)+"에 들기",{action:"hold",index:selected,slot:s},!!avatar[s]?.remaining);
-      if(spec.plush)for(const w of wearSlots)action(w==="plushHead"?"머리에 얹기":"등에 메기",{action:"wear",index:selected,wear:w});
+      if(spec.plush)for(const w of wearSlots)action(w==="plushHead"?"머리에 얹기":"등에 메기",{action:"wear",index:selected,wear:w},w==="plushBack"&&avatar.coast?.mode==="glide");
     }else if(portable(p.kind)){
       action("가방에 넣기",{action:"store",slot:selected},bag.length>=BAG_SIZE);
       if(near.length){

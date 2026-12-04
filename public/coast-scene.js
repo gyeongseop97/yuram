@@ -229,7 +229,7 @@ export function createCoastScene(root,play,walkers,kit){
   else{
    model.body.position.z=0;model.body.rotation.set(0,0,model.body.rotation.z,'XYZ');
   }
-  poseParaglider(player,model);
+  poseParaglider(player,model,lastClock);
   let board=boards.get(player.id);
   if(!s?.board||s.mode==="glide"){if(board)board.visible=false;return;}
   if(!board){board=surfboard();boards.set(player.id,board);}
