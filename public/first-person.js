@@ -248,14 +248,16 @@ export function makeFirstPersonView(T,createItemProp){
       mitten.scale.y=gripping?.042:mix(.058,performanceHand?.curl<-.8?.043:.058,weight);
       if(surfing)mitten.scale.y=.060;
       const {pivot:itemPivot,show}=props[i];
-      itemPivot.visible=holding&&!mole&&!swimming;
+      const carryingRod=item?.kind==="fishingRod";
+      itemPivot.visible=holding&&!mole&&!swimming&&!(carryingRod&&position.fishing);
       if(holding){
         itemPivot.position.copy(wrist);itemPivot.position.x-=side*(spec.snack?.035:.050)*size;
         itemPivot.position.y+=(spec.snack?.022:.002)*size;itemPivot.position.z-=(spec.snack?.023:.036)*size;
         itemPivot.scale.setScalar(size*(spark?.76:.85));
         itemPivot.rotation.set(spark?.12:drink?-.76*use:.26*use,side*.09,.05*side);
+        if(carryingRod){itemPivot.position.copy(wrist);itemPivot.rotation.set(-.78,.16,0,"YXZ");}
       }
-      show(item?.kind??null,serving?feedAge/1000:spark&&item.started?itemAge/1000:-1);
+      show(carryingRod&&position.fishing?null:item?.kind??null,serving?feedAge/1000:spark&&item.started?itemAge/1000:-1);
       foldedShins[i].visible=Boolean(seat?.ground);
       if(seated){
         frame(knees[i].position,side*(seat?.ground?.58:.44),seat?.ground?-1.0:-1.12,.89);

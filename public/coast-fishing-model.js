@@ -1,6 +1,7 @@
 import * as T from "three";
+import {makeFishingRod} from "./fishing-rod-model.js";
 
-const tau=2*Math.PI, steps=12, sides=7, shaftLength=2.65;
+const tau=2*Math.PI;
 const smooth=(from,to,t)=>T.MathUtils.smoothstep(t,from,to);
 const mix=T.MathUtils.lerp;
 let kit;
@@ -41,9 +42,7 @@ function buildAssets(){
     tail:fin([0,.035,.04,0,.18,-.18,0,-.008,-.105,0,-.16,-.17,0,-.035,.04],[0,1,2,0,2,4,4,2,3]),
     dorsal:fin([0,.11,-.13,0,.27,-.018,0,.145,.115],[0,1,2]),
     fins:new T.MeshStandardMaterial({color:0x37757b,roughness:.65,side:T.DoubleSide}),
-    eye:finished(0x152e35),cork:finished(0xc49562),metal:finished(0xb8d0ce),spool:finished(0x274b54),
-    signal:new T.MeshBasicMaterial({color:0xff5734}),float:new T.MeshBasicMaterial({color:0xfff5bd}),
-    shaft:new T.MeshStandardMaterial({vertexColors:true,roughness:.48,metalness:.10})
+    eye:finished(0x152e35),signal:new T.MeshBasicMaterial({color:0xff5734}),float:new T.MeshBasicMaterial({color:0xfff5bd})
   };
 }
 
@@ -52,63 +51,11 @@ function mesh(parent,geometry,material,x,y,z,w=1,h=1,d=1){
   node.position.set(x,y,z);node.scale.set(w,h,d);parent.add(node);return node;
 }
 
-function flexibleBlank(){
-  const rings=steps+1;
-  const positions=new T.BufferAttribute(new Float32Array(rings*sides*3),3).setUsage(T.DynamicDrawUsage);
-  const normals=new T.BufferAttribute(new Float32Array(rings*sides*3),3).setUsage(T.DynamicDrawUsage);
-  const colors=[],idx=[],tint=new T.Color();
-  for(let j=0;j<rings;j++)for(let i=0;i<sides;i++){
-    tint.setHex(j===steps?0xff7352:j>=steps-2?0xffe5a7:j===2||j===6?0x93bbb7:0x1f505a);
-    colors.push(tint.r,tint.g,tint.b);
-    if(j===steps)continue;
-    const a=j*sides+i,b=j*sides+(i+1)%sides;
-    idx.push(a,a+sides,b,b,a+sides,b+sides);
-  }
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute("position",positions);geometry.setAttribute("normal",normals);
-  geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));geometry.setIndex(idx);
-  const cos=Array.from({length:sides},(_,i)=>Math.cos(tau*i/sides));
-  const sin=Array.from({length:sides},(_,i)=>Math.sin(tau*i/sides));
-  let previous=-Infinity,tip=new T.Vector3();
-  function bend(amount){
-    if(Math.abs(amount-previous)<.002)return tip;
-    previous=amount;
-    for(let j=0;j<rings;j++){
-      const t=j/steps,t2=t*t;
-      const y=shaftLength*t*(1-.23*amount*t2),z=shaftLength*.49*amount*t2*t;
-      const slope=1.47*amount*t2/(1-.69*amount*t2);
-      const normalLength=Math.hypot(1,slope),radius=.012+.029*(1-t);
-      for(let i=0;i<sides;i++){
-        const ny=-slope*sin[i]/normalLength,nz=sin[i]/normalLength,index=j*sides+i;
-        positions.setXYZ(index,radius*cos[i],y+ny*radius,z+nz*radius);
-        normals.setXYZ(index,cos[i],ny,nz);
-      }
-      if(j===steps)tip.set(0,y,z);
-    }
-    positions.needsUpdate=normals.needsUpdate=true;return tip;
-  }
-  return {geometry,bend};
-}
-
 function makeTackle(model){
-  const a=kit??=buildAssets();
-  const rod=new T.Group(),sea=new T.Group();
-  rod.name="낚싯대";sea.name="낚싯줄과 찌";
-  // The walker faces local +Z. Its right hand and the right-hand item slot are on −X.
-  rod.scale.x=-1;
+  const a=kit??=buildAssets(),sea=new T.Group();
+  const {rod,shaft,crank,knob}=makeFishingRod(T,true);
+  sea.name="낚싯줄과 찌";
   model.chest.add(rod);model.group.add(sea);sea.matrixAutoUpdate=false;
-  const shaft=flexibleBlank(),blank=mesh(rod,shaft.geometry,a.shaft,0,0,0);
-  blank.frustumCulled=false;
-  mesh(rod,a.cylinder,a.cork,0,-.09,0,.045,.39,.045);
-  mesh(rod,a.cylinder,a.metal,0,-.268,0,.048,.031,.048);
-  mesh(rod,a.cylinder,a.spool,0,.123,0,.046,.06,.046);
-  const hub=mesh(rod,a.cylinder,a.spool,-.07,-.011,.018,.064,.12,.064);
-  hub.rotation.z=Math.PI/2;
-  const spool=mesh(rod,a.cylinder,a.metal,-.134,-.011,.018,.066,.014,.066);
-  spool.rotation.z=Math.PI/2;
-  const crank=new T.Group();crank.position.set(-.15,-.011,.018);rod.add(crank);
-  mesh(crank,a.cylinder,a.metal,0,-.028,0,.012,.063,.012);
-  const knob=mesh(crank,a.sphere,a.cork,-.021,-.058,0,.040,.030,.031);
   const linePos=new T.BufferAttribute(new Float32Array(21*3),3).setUsage(T.DynamicDrawUsage);
   const lineGeometry=new T.BufferGeometry();lineGeometry.setAttribute("position",linePos);
   const lineMaterial=new T.LineBasicMaterial({color:0xe0efe6,transparent:true,opacity:.91,depthWrite:false});

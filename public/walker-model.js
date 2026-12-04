@@ -1180,15 +1180,17 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const side = SIDE[i], arm = arms[i];
       const {pivot,show}=itemPivots[i];
       const prop=itemFor(side),item=prop?.item,spec=prop?.spec,itemAge=prop?.itemAge;
+      const carryingRod=item?.kind==="fishingRod";
       const spark=item?.kind==="sparkler";
       const eat=prop&&!spark&&item.kind!=="churu"&&itemAge<spec.duration
         ?smooth(Math.min(itemAge/255,(spec.duration-itemAge)/360)):0;
       const toasting=side===clinkSide?clink:0,serving=side===feedingSide?feedPose:0;
-      pivot.visible=Boolean(prop);
+      pivot.visible=Boolean(prop)&&!(carryingRod&&position.fishing);
+      if(carryingRod&&position.fishing){show(null);continue;}
       const performanceHand=performance.hand(side);
       const fist=performanceHand?.curl<-.8&&acting.weight>.4;
       const peace=smiling&&performanceHand&&!steeringGrips;
-      arm.hand.geometry=peace?peaceGeometry[i]:fist||steeringGrips?fistGeometry[i]:handGeometry[i];
+      arm.hand.geometry=carryingRod?fistGeometry[i]:peace?peaceGeometry[i]:fist||steeringGrips?fistGeometry[i]:handGeometry[i];
       if(side===model.surfboardCarrySide){
         arm.hand.geometry=boardGrip(i);
         arm.target.set(arm.upper.position.x+side*.097,.437+strideDip,.127);
@@ -1298,7 +1300,11 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         utensil.position.set(hand.x+.013,hand.y+.013,hand.z+.014);
         utensil.rotation.set(mix(.17+dip*.26,-.39,lift),mix(.47,2.89,lift),-.16,"YXZ");
       }
-      if(prop){
+      if(carryingRod){
+        grip.set(0,-.044*HAND,.024*HAND);
+        pivot.position.copy(chest.worldToLocal(arm.end.localToWorld(grip)));
+        pivot.rotation.set(.78,-.25,0,"YXZ");
+      }else if(prop){
         const hand=toasting||spec.snack?chest.worldToLocal(arm.end.getWorldPosition(grip)):arm.target;
         pivot.position.set(hand.x,hand.y+(spec.snack?.026:.015),hand.z+(spec.snack?.019:.039));
         if(clasping)pivot.position.x+=side*.13;

@@ -1,8 +1,8 @@
 import {ITEMS} from "./activities.js";
-import {BAG_SIZE,portable,wearSlots,packedBoard,canPackBoard} from "./walk-inventory.js";
+import {BAG_SIZE,portable,wearSlots,packedBoard,canPackBoard,rodInHand} from "./walk-inventory.js";
 import {ITEM_SLOTS,handLabel} from "./held-items.js";
 const icons={bear:"🧸",rabbit:"🐰",cat:"🐱",duck:"🐤",panda:"🐼",star:"⭐",frog:"🐸",penguin:"🐧",
-  ssambap:"🥬",hwangnamBread:"🥮",sikhye:"🥤",beopju:"🍶",
+  fishingRod:"🎣",ssambap:"🥬",hwangnamBread:"🥮",sikhye:"🥤",beopju:"🍶",
   churros:"🥖",icedAmericano:"🧊",blueSlush:"🥤",greenLatte:"🍵",fishcakeUdon:"🍜",spicyPorkRice:"🍚",
   coffee:"☕",cannedBeer:"🍺",cupNoodles:"🍜",cheese:"🧀",beer:"🍺",wine:"🍷",fruitWine:"🍷",highball:"🥃",makgeolli:"🍶",crepe:"🥞",cake:"🍰",
   triangleRice:"🍙",fruitMochi:"🍓",stationBurger:"🍔",churu:"🐾",riceCake:"🍡",sparkler:"🎇",yakgwa:"🌼",bingsu:"🍧"};
@@ -39,14 +39,23 @@ export function bindWalkBag({avatar,peers,busy,command,openGame}){
     for(let i=0;i<BAG_SIZE;i++)cell(grid,i,bag[i]);
     for(const s of ITEM_SLOTS)cell(equip,s,avatar[s],handLabel(s));
     for(const w of wearSlots)cell(equip,w,avatar[w]&&{kind:avatar[w]},wearName(w));
+    const spareRod=rodInHand(avatar)?null:{kind:"fishingRod",remaining:1};
+    if(spareRod)cell(equip,"rodPocket",spareRod,"기본 장비");
     if(board)cell(equip,"surfboard",board,"대여 장비");
     const packed=Number.isInteger(selected),worn=wearSlots.includes(selected);
-    const p=packed?bag[selected]:selected==="surfboard"?board:worn&&avatar[selected]?{kind:avatar[selected]}:avatar[selected];
+    const p=packed?bag[selected]:selected==="rodPocket"?spareRod:selected==="surfboard"?board:worn&&avatar[selected]?{kind:avatar[selected]}:avatar[selected];
     const spec=ITEMS[p?.kind];
     el("bag-detail").textContent=spec?spec.name+(spec.plush?"":(" · 남은 횟수 "+p.remaining)):"옮기거나 건넬 물건을 선택하세요.";
     function action(text,fields,disabled=false){
       const b=document.createElement("button");b.type="button";b.textContent=text;b.disabled=busy()||disabled;
       b.onclick=()=>command({...fields,kind:p.kind,remaining:p.remaining,...(fields.action==="give"?{to:friend}:{})});actions.append(b);
+    }
+    if(p?.kind==="fishingRod"){
+      const equipped=rodInHand(avatar);
+      el("bag-detail").textContent=equipped?"낚싯대 · 포항 물가에서 바다를 보고 던지세요.":
+        avatar.secondItem?.remaining?"낚싯대를 장착하면 오른손 물건은 가방에 보관해요.":"낚싯대 · 포항 바닷가 어디서든 쓸 수 있어요.";
+      action(equipped?"낚싯대 보관":"오른손에 장착",{action:equipped?"stowRod":"equipRod"});
+      return;
     }
     if(p?.kind==="paraglider"){
       const flying=avatar.coast?.mode==="glide";

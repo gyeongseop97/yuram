@@ -22,7 +22,7 @@ import {bindMapLabels} from "./map-labels.js";
 import {getGameSound} from "./sound.js";
 import {beachPiano} from "./beach-market-layout.js";
 import {createBeachPiano} from "./beach-piano.js";
-import {fishingSpot} from "./sea-fishing.js";
+import {nearFishingWater} from "./sea-fishing.js";
 import {createSeaFishing} from "./sea-fishing-client.js";
 import {createBeachControls,inSwimmingDepth,playerWater} from "./california-beach-play.js";
 import {parkServiceNear,parkWashbasin} from "./gyeongju-world-layout.js";
@@ -99,7 +99,7 @@ import {arcadeTitles,bindArcade} from "./arcade-client.js";
 import {isClassic} from "./arcade-classics.js";
 import {arcadeSnapshot,visibleArcade} from "./arcade-presence.js";
 import {ITEM_SLOTS,handLabel,itemAnimating,freeItemSlot,handsFree} from "./held-items.js";
-import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,validPacked,rentalGear} from "./walk-inventory.js";
+import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,validPacked,validSavedHand,rodInHand} from "./walk-inventory.js";
 import {bindWalkBag} from "./walk-bag-client.js";
 import {bindExpressionWheel} from "./expression-wheel.js";
 import {BIKE_FALL_DURATION_MS,GESTURE_DURATIONS,SICK_DURATION_MS,alcoholGait,bikeFallChance,finishAlcoholSip,staggeredStep} from "./avatar-gestures.js";
@@ -160,11 +160,11 @@ function bagSaveKey(name){return "palace-walk-bag/"+name;}
 function readBag(name){
   let data={};
   try{data=JSON.parse(localStorage.getItem(bagSaveKey(name)))??{};}catch{}
-  return {...belongings(data),...Object.fromEntries(ITEM_SLOTS.map(s=>[s,validPacked(data[s])&&!rentalGear(data[s].kind)?{...data[s],started:0}:null])),bagClaim:null};
+  return {...belongings(data),...Object.fromEntries(ITEM_SLOTS.map(s=>[s,validSavedHand(data[s],s)?{...data[s],started:0}:null])),bagClaim:null};
 }
 function saveBag(){
   if(!session||bagCommand)return;
-  const data=JSON.stringify({...belongings(me),...Object.fromEntries(ITEM_SLOTS.map(s=>[s,validPacked(me[s])?me[s]:null]))});
+  const data=JSON.stringify({...belongings(me),...Object.fromEntries(ITEM_SLOTS.map(s=>[s,validSavedHand(me[s],s)?me[s]:null]))});
   if(data!==lastBagSave)try{localStorage.setItem(bagSaveKey(session.nickname),data);lastBagSave=data;}catch{}
 }
 function bagLocked(){
@@ -648,18 +648,27 @@ $("park-service").onclick=()=>{
     resetInput();me.heading=0;me.gesture={kind:"wash",at:gameTime()};dirty=true;wakeSync();sound.washHands();toast("세면대에서 손을 씻어요.");
   }
 };
-function canFish(){
+function canStandAndFish(){
   return Boolean(onCoast&&session&&world&&me.coast?.mode==="walk"&&!riding&&!me.bus&&!isCycling(me)&&!bungeoMode&&!jumpInProgress(gameTime())&&
-    me.seat==null&&!me.groundSit&&!photoMode.camera&&!myLink()?.active&&
-    near(fishingSpot,me.x,me.y)<=2.5&&clearSegment(me,fishingSpot));
+    me.seat==null&&!me.groundSit&&!photoMode.camera&&!myLink()?.active&&!studioMonitor?.active);
+}
+let lastShoreCheck=null;
+function waterNearby(){
+  const foot=seaPoint(me);
+  if(!lastShoreCheck||Math.hypot(foot.x-lastShoreCheck.x,foot.z-lastShoreCheck.z)>.75){
+    lastShoreCheck={...foot,near:nearFishingWater(foot)};
+  }
+  return lastShoreCheck.near;
 }
 $("sea-fishing-open").addEventListener("click",()=>{
-  if(!canFish())return;
-  if(seaFishing.active)return;
-  resetInput();closeActionMenus();setMap(false,{fold:true});focusGame();
-  beforeFishingView={pan:ownView.pan,tilt:ownView.tilt};ownView.tilt=10;
-  Object.assign(me,{running:false,blocked:false,vx:0,vy:0});seaFishing.open(seaPoint(me));
+  if(canStandAndFish()&&waterNearby()&&!rodInHand(me))bagRequest({action:"equipRod",kind:"fishingRod"});
 });
+function startRodFishing(){
+  if(seaFishing.active||!rodInHand(me)||!canStandAndFish())return;
+  resetInput();closeActionMenus();setMap(false,{fold:true});focusGame();
+  beforeFishingView={tilt:ownView.tilt};ownView.tilt=10;
+  Object.assign(me,{running:false,blocked:false,vx:0,vy:0});seaFishing.open(seaPoint(me),ownView.pan);
+}
 function nearBeachPiano(){
   return Boolean(onCoast&&session&&world&&!bungeoMode&&!riding&&!me.bus&&!isCycling(me)&&
     me.seat==null&&!photoMode.camera&&near(beachPiano.action,me.x,me.y)<2.3&&clearSegment(me,beachPiano.action));
@@ -1433,6 +1442,8 @@ async function sync(){
     if(inventory&&bagCommand===inventory&&data.bagResult?.id===inventory.id&&!data.bagResult.retry){
       bagCommand=null;
       if(data.bagResult.error)toast(data.bagResult.error);
+      else if(inventory.action==="equipRod")toast("오른손에 낚싯대를 들었어요. 물가에서 바다낚시를 눌러 보세요.");
+      else if(inventory.action==="stowRod")toast("낚싯대를 보관했어요.");
       else if(inventory.action==="rentGlider")toast("패러글라이더를 등에 멨어요. 화살표를 따라 달려 끝에서 점프하세요.");
       else if(inventory.action==="returnGlider")toast("패러글라이더를 반납했어요.");
       else if(inventory.action==="prize")toast(ITEMS[inventory.kind].name+"을 가방에 담았어요.");
@@ -3257,6 +3268,7 @@ function disableHeldActions(){
 }
 function useHeldItem(slot){
   if(!session)return;
+  if(me[slot]?.kind==="fishingRod"){if(canUseItem(gameTime(),slot))startRodFishing();return;}
   if(ITEMS[me[slot]?.kind]?.plush){walkBag.open(slot);return;}
   const time=gameTime();
   if(ITEMS[me[slot]?.kind]?.meal&&!atDiningTable()){toast("식탁에 앉아야 먹을 수 있어요.");return;}
@@ -3974,7 +3986,8 @@ function updateActivities(time,guideNearby,coastMarkers){
   const eligible=world&&session&&!me.sport&&!me.bus&&me.coast?.mode!=="glide"&&!isCycling(me)&&!queuedBus&&!queuedBike;
   updateSocial(time,eligible);
   updateBungeoControls(time);
-  setActivity("sea-fishing-open",canFish()?"바다낚시":null);
+  const offerRod=!rodInHand(me)&&canStandAndFish()&&waterNearby();
+  setActivity("sea-fishing-open",offerRod?"낚싯대 장착":null,offerRod&&bagLocked());
   const amusementRide=nearbyAmusement();
   setActivity("amusement-ride",amusementRide?amusementRide.name+" 타기":null);
   setActivity("walk-ride-stairs",nearbyRideStairs()?.label);
@@ -4032,12 +4045,12 @@ function updateActivities(time,guideNearby,coastMarkers){
     const button=$(useItemButtons[index]),hand=spec?.meal?"식사 트레이":handLabel(slot);
     const action=feedingHere?(queuedFeed?"주는 중":"먹는 중"):
       churu&&!nearbyFeedCat?"고양이 찾기":spec?.verb;
-    button.hidden=!spec;
+    button.hidden=!spec||item.kind==="fishingRod"&&!canStandAndFish();
     const carrying=spec?.meal&&item?.remaining&&!atDiningTable();
     button.disabled=(!carrying&&!canUseItem(time,slot))||churu&&(!nearbyFeedCat||time-(me.pet?.at??0)<PET_MS);
     if(spec){
       attr(button,"data-action-target",item.kind);
-      const itemLabel=spec.name+(item.remaining&&!feedingHere&&!spec.plush?` · ${item.remaining}회`:"");
+      const itemLabel=spec.name+(item.remaining&&!feedingHere&&!spec.plush&&item.kind!=="fishingRod"?` · ${item.remaining}회`:"");
       setText(button.firstElementChild,spec.meal?itemLabel:`${hand} · ${itemLabel}`);
       setText(button.lastElementChild,action);
       attr(button,"aria-label",`${hand} · ${itemLabel} · ${action}`);
@@ -4409,7 +4422,7 @@ function frame(now){
   const inPool=inGyeongju&&(course.length&&poolCourses.has(course)||playerWater(me,time));
   const stepTime=inPool&&!document.hidden?Math.min(frameMs,180)/1000:elapsed;
   if(seaFishing.active){
-    if(!canFish()||leavingByKtx||document.querySelector("dialog[open]"))seaFishing.stop();
+    if(!rodInHand(me)||!canStandAndFish()||leavingByKtx||document.querySelector("dialog[open]"))seaFishing.stop();
     else{
       seaFishing.tick(time,thumb[0]);me.heading=ownView.pan=me.fishing.bearing;
     }

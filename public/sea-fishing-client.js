@@ -40,6 +40,7 @@ export function createSeaFishing(hud,{game,now,publish,splash,cue,finish}){
     }
     let message=captions[phase];
     if(phase==="ready")message=touch.matches?"조이스틱으로 조준 · 던지기를 눌렀다 놓기":"A·D로 조준 · 마우스나 Space를 눌렀다 놓기";
+    if(phase==="ready"&&line.outcome==="dry")message="이 방향은 찌가 바다에 닿지 않아요. 물 쪽으로 돌려 다시 던져 보세요.";
     if(phase==="fight")message=f.tension>.74?"줄이 팽팽해요! 손을 놓으세요.":f.surge?"물고기가 치고 나가요!":"힘이 빠졌어요. 줄을 감으세요.";
     if(phase==="caught")message=line.fish.name+" "+line.fish.size+" cm 잡았어요!";
     if(phase==="miss")message=lost[line.outcome];
@@ -91,8 +92,8 @@ export function createSeaFishing(hud,{game,now,publish,splash,cue,finish}){
   window.addEventListener("blur",neutral);
   return {
     get active(){return !!line;},stop,neutral,
-    open(foot){
-      line=newFishingLine(foot,now());previous="";previousState="";lastText="";input=null;
+    open(foot,heading){
+      line=newFishingLine(foot,now(),heading);previous="";previousState="";lastText="";input=null;
       records();hud.hidden=false;hud.closest(".scene-wrap").classList.add("fishing-active");refresh(now(),true);
     },
     key(e,down){

@@ -5,7 +5,9 @@ import {inCoastSpace} from "./region-coordinates.js";
 
 export const BAG_SIZE=15, PARK_LOCKER_SIZE=6;
 export const wearSlots=["plushHead","plushBack"];
-export const portable=kind=>Object.hasOwn(ITEMS,kind)&&!ITEMS[kind].meal;
+export const portable=kind=>Object.hasOwn(ITEMS,kind)&&!ITEMS[kind].meal&&kind!=="fishingRod";
+export const rodInHand=a=>a.secondItem?.kind==="fishingRod"&&a.secondItem.remaining===1;
+export const validSavedHand=(p,slot)=>p?.kind==="fishingRod"?slot==="secondItem"&&p.remaining===1:validPacked(p)&&!rentalGear(p.kind);
 export const packedBoard={kind:"surfboard",remaining:1,started:0};
 export const canPackBoard=a=>inCoastSpace(a)&&Boolean(a.coast)&&a.coast.mode!=="surf";
 export const rentalGear=kind=>kind==="surfboard"||kind==="paraglider";
@@ -18,6 +20,22 @@ export function belongings(a){
 }
 export function inventoryAction(a,cmd,now,recipient){
   const bag=a.bag??=[],i=cmd.index,slot=cmd.slot,wear=cmd.wear;
+  if(cmd.kind==="fishingRod"){
+    if(cmd.action==="equipRod"){
+      if(rodInHand(a))return;
+      if(diningTray(a,now)||itemAnimating(a.secondItem,now))return "오른손을 비운 뒤 낚싯대를 장착해 주세요.";
+      if(a.secondItem?.remaining){
+        if(!portable(a.secondItem.kind)||bag.length>=BAG_SIZE)return "오른손 물건을 보관할 가방 한 칸이 필요해요.";
+        a.bag=[...bag,pack(a.secondItem)];
+      }
+      a.secondItem={kind:"fishingRod",remaining:1,started:0};return;
+    }
+    if(cmd.action==="stowRod"){
+      if(rodInHand(a)){a.secondItem=null;a.fishing=null;}
+      return;
+    }
+    return "가방의 기본 장비에서 낚싯대를 장착해 주세요.";
+  }
   if(cmd.action==="rentGlider"||cmd.action==="returnGlider"){
     if(cmd.kind!=="paraglider"||!inCoastSpace(a)||a.coast?.mode!=="walk"||a.seat!=null||a.groundSit)
       return "환호공원 대여소 앞에서 이용해 주세요.";

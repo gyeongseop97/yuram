@@ -1,8 +1,7 @@
-import {dock,inWater} from "./pohang-layout.js";
-import {coastPoint} from "./region-coordinates.js";
+import {dock,inWater,shore} from "./pohang-layout.js";
+import {inCoastSpace,seaPoint} from "./region-coordinates.js";
 
 export const fishingDock={x:dock.x-3,z:dock.z+1};
-export const fishingSpot={...coastPoint(fishingDock),name:"영일대 바다낚시"};
 export const fishSpecies=[
   {name:"멸치",min:8,max:17,weight:13},
   {name:"전갱이",min:13,max:38,weight:15},
@@ -29,23 +28,41 @@ export function rollFish(random=Math.random,zone=1){
 }
 
 export const fishingPhases=["ready","windup","cast","wait","bite","fight","caught","miss"];
+const castReach=26;
+const wrap=degrees=>((degrees%360)+360)%360;
+
+// A cheap proximity hint for an unequipped walker. The actual cast always
+// checks the water along the player's chosen ray, including piers and inlets.
+export function nearFishingWater(p){
+  if(p.x<Math.min(shore(p.z-26),shore(p.z),shore(p.z+26))-52)return false;
+  for(const distance of [8,17,24]){
+    for(let i=0;i<16;i++){
+      const angle=i*Math.PI/8;
+      if(inWater({x:p.x+Math.cos(angle)*distance,z:p.z+Math.sin(angle)*distance}))return true;
+    }
+  }
+  return false;
+}
 export function validFishingPose(avatar){
   const f=avatar.fishing;
   if(f==null)return true;
-  const localPoint=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.hypot(x-fishingDock.x,z-fishingDock.z)<=39;
-  return avatar.coast?.mode==="walk"&&Math.hypot(avatar.x-fishingSpot.x,avatar.y-fishingSpot.y)<=2.7&&
+  const foot=seaPoint(avatar);
+  const localPoint=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.hypot(x-f.fromX,z-f.fromZ)<=castReach+1;
+  return inCoastSpace(avatar)&&avatar.coast?.mode==="walk"&&avatar.secondItem?.kind==="fishingRod"&&
+    Math.hypot(f.fromX-foot.x,f.fromZ-foot.z)<1&&
     fishingPhases.includes(f.phase)&&Number.isFinite(f.at)&&Number.isFinite(f.twitch)&&
     localPoint(f.x,f.z)&&localPoint(f.fromX,f.fromZ)&&localPoint(f.fishX,f.fishZ)&&
+    (!["cast","wait","bite","fight"].includes(f.phase)||inWater(f)&&inWater({x:f.fishX,z:f.fishZ}))&&
     [f.tension,f.charge].every(v=>Number.isFinite(v)&&v>=0&&v<=1)&&
     Number.isFinite(f.bearing)&&f.bearing>=0&&f.bearing<=360&&Number.isFinite(f.pull)&&Math.abs(f.pull)<=1&&
     Number.isFinite(f.size)&&f.size>=0&&f.size<=120&&typeof f.reel==="boolean"&&typeof f.surge==="boolean";
 }
 
-export function newFishingLine(foot,time,random=Math.random){
-  // Cast from the south side of the pier, clear of the cruise berth to the east.
+export function newFishingLine(foot,time,heading,random=Math.random){
   const pose={phase:"ready",at:time,fromX:foot.x,fromZ:foot.z,x:foot.x,z:foot.z,
-    fishX:foot.x,fishZ:foot.z,bearing:198,charge:0,pull:0,tension:0,reel:false,surge:false,size:0,twitch:0};
-  let fish=null,radius=0,nearEdge=0,angle=0,side=0,slack=0,nextRun=0,runEnd=0,runSide=1;
+    fishX:foot.x,fishZ:foot.z,bearing:wrap(heading),charge:0,pull:0,tension:0,reel:false,surge:false,size:0,twitch:0};
+  let fish=null,radius=0,nearEdge=0,farEdge=0,angle=0,side=0,slack=0,nextRun=0,runEnd=0,runSide=1;
+  let fishDistance=0,fishSide=0;
   let held=false,clock=time,outcome="";
   const end=(phase,reason,t)=>{
     outcome=reason;phaseAt(phase,t);held=false;pose.reel=false;pose.surge=false;
@@ -55,9 +72,19 @@ export function newFishingLine(foot,time,random=Math.random){
     return {x:foot.x+Math.sin(angle)*distance+Math.cos(angle)*offset,
       z:foot.z-Math.cos(angle)*distance+Math.sin(angle)*offset};
   }
+  function wetPoint(distance,offset){
+    distance=clamp(distance,nearEdge,farEdge);
+    let p=locate(distance);
+    const steps=Math.ceil(Math.abs(offset)/.35);
+    for(let i=1;i<=steps;i++){
+      const next=locate(distance,offset*i/steps);
+      if(!inWater(next))break;
+      p=next;
+    }
+    return p;
+  }
   function placeLure(){
-    let p=locate(radius,side);
-    if(!inWater(p)){side=0;p=locate(radius);}
+    const p=wetPoint(radius,side);
     pose.x=p.x;pose.z=p.z;
   }
   function ready(t){
@@ -65,17 +92,29 @@ export function newFishingLine(foot,time,random=Math.random){
     pose.pull=0;pose.size=0;pose.twitch=0;fish=null;
   }
   function aim(degrees){
-    if(pose.phase==="ready"||pose.phase==="windup")pose.bearing=clamp(pose.bearing+degrees,176,227);
+    if(pose.phase==="ready"||pose.phase==="windup")pose.bearing=wrap(pose.bearing+degrees);
   }
   function cast(t){
     pose.charge=clamp((t-pose.at)/1000,0,1);angle=pose.bearing*Math.PI/180;
-    nearEdge=.9;
-    while(nearEdge<8&&!inWater(locate(nearEdge)))nearEdge+=.22;
-    nearEdge+=.30;
-    radius=nearEdge+4+pose.charge*13;side=0;placeLure();
+    let first=null,last=0;
+    for(let d=.5;d<=castReach;d+=.25){
+      if(inWater(locate(d))){
+        first??=d;last=d;
+      }else if(first!==null){
+        if(last-first>=2)break;
+        first=null;
+      }
+    }
+    if(first===null||last-first<2){
+      ready(t);outcome="dry";return;
+    }
+    nearEdge=first+.15;farEdge=last-.15;
+    const shortest=Math.min(nearEdge+4,nearEdge+(farEdge-nearEdge)*.55);
+    radius=shortest+pose.charge*(Math.min(nearEdge+18,farEdge)-shortest);side=0;placeLure();
     fish=rollFish(random,pose.charge<.33?0:pose.charge<.72?1:2);
     pose.size=fish.size;
-    const search=locate(radius+3+random()*2.7,(random()-.5)*4);
+    fishDistance=Math.min(farEdge,radius+3+random()*2.7);fishSide=(random()-.5)*4;
+    const search=wetPoint(fishDistance,fishSide);
     pose.fishX=search.x;pose.fishZ=search.z;
     phaseAt("cast",t);
   }
@@ -111,10 +150,11 @@ export function newFishingLine(foot,time,random=Math.random){
       if(steer)twitch(t,Math.sign(steer));
       if(held){radius-=dt*2.75;placeLure();}
       if(radius<=nearEdge){end("miss","retrieved",t);return;}
-      const dx=pose.x-pose.fishX,dz=pose.z-pose.fishZ,dist=Math.hypot(dx,dz);
+      const dist=Math.hypot(pose.x-pose.fishX,pose.z-pose.fishZ);
       const speed=t-pose.twitch<900?2.55:1.25;
-      const fraction=Math.min(1,speed*dt/Math.max(.001,dist));
-      pose.fishX+=dx*fraction;pose.fishZ+=dz*fraction;
+      const fraction=Math.min(1,speed*dt/Math.max(.001,Math.hypot(radius-fishDistance,side-fishSide)));
+      fishDistance+=(radius-fishDistance)*fraction;fishSide+=(side-fishSide)*fraction;
+      const next=wetPoint(fishDistance,fishSide);pose.fishX=next.x;pose.fishZ=next.z;
       if(dist<.30)phaseAt("bite",t);
     }else if(pose.phase==="bite"){
       if(age>1550)end("miss","missed",t);
@@ -131,7 +171,7 @@ export function newFishingLine(foot,time,random=Math.random){
       pose.tension=clamp(pose.tension+dt*(held?load:pose.surge?-.27:-.43),0,1);
       slack=pose.tension<.045&&!held?slack+dt:Math.max(0,slack-dt*2);
       radius+=dt*(held?-(pose.surge?.65:2.65)*(1-.30*strength):pose.surge?1.15+.65*strength:.10);
-      radius=Math.min(radius,24);
+      radius=Math.min(radius,farEdge);
       const lane=pose.surge?runSide*(1.5+strength):.65*Math.sin(age*.003);
       side+=(lane+pose.pull*.50-side)*-Math.expm1(-dt*2.4);placeLure();
       pose.fishX=pose.x;pose.fishZ=pose.z;

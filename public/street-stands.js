@@ -5,6 +5,7 @@ import {sparklerStall} from "./gyeongbok-layout.js";
 import {addConvenienceStore,standBatcher,standSign} from "./regional-stands.js";
 import {makeRegionalItemProps} from "./regional-item-props.js";
 import {makeDiningDishes} from "./dining-dishes.js";
+import {makeFishingRod} from "./fishing-rod-model.js";
 
 export {addRegionalStands,regionalStations,registerRegionalStands} from "./regional-stands.js";
 
@@ -305,7 +306,12 @@ export function makeItemProps(T,{box,cylinder,shape}){
     }
     return {update,dispose:()=>geometry.dispose()};
   }
-  const models={coffee,crepe,parfait:crepe,beer,sparkler,churu,...makeRegionalItemProps(T,{box,cylinder,shape}),
+  function fishingRod(group){
+    const {rod}=makeFishingRod(T);
+    // Hand props use world metres, while the active fishing rig uses scaled body units.
+    rod.scale.multiplyScalar(.675);group.add(rod);
+  }
+  const models={coffee,crepe,parfait:crepe,beer,sparkler,churu,fishingRod,...makeRegionalItemProps(T,{box,cylinder,shape}),
     ...makeDiningDishes(T,{box,cylinder,shape})};
   for(const [kind,{type,variant}] of Object.entries(plushItems)){
     models[kind]=group=>{const toy=createPlush(T,type,variant);toy.position.y=-.08;group.add(toy);};
