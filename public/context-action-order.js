@@ -21,7 +21,7 @@ const categories={
     "sport-extra","worship","wish","pet-cat","mmca-light"
   ]},
   guide:{label:"관람·안내",ids:["landmark-guide","visitor-guide","museum-exhibit","venue-guestbook"]},
-  item:{label:"소지품",ids:["take-item","use-item","use-second-item","umbrella"]}
+  item:{label:"소지품",ids:["take-item","rod-rental","use-item","use-second-item","umbrella"]}
 };
 const idOrder=new Map();
 for(const [key,{ids}] of Object.entries(categories)){
@@ -53,7 +53,7 @@ function categoryOf(button){
   if(id==="museum-door"&&target.startsWith("ktx-coach-"))return "travel";
   if(id==="take-item"||id==="use-item"||id==="use-second-item"){
     const item=ITEMS[target];
-    return item&&!item.plush&&target!=="sparkler"&&target!=="churu"?"food":"item";
+    return item&&!item.plush&&target!=="sparkler"&&target!=="churu"&&target!=="fishingRod"?"food":"item";
   }
   // Arcade machines are registered from the current catalogue at startup.
   return idOrder.get(id)?.key??"activity";

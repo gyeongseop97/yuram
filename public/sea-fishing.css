@@ -14,6 +14,8 @@
 #sea-fishing [data-line]{position:absolute;right:clamp(.7rem,4%,2rem);bottom:calc(env(safe-area-inset-bottom) + 3.35rem);min-width:5.4rem;min-height:3.2rem;display:grid;place-content:center;gap:.12rem;border-radius:1.25rem;background:#196db8;color:white;border:2px solid #d3f4ff;box-shadow:0 3px 0 #194a79,0 4px 12px #12395b45;touch-action:none;user-select:none;-webkit-user-select:none}
 #sea-fishing [data-line].pressed{transform:translateY(2px);background:#11558d}
 #sea-fishing kbd{font:inherit;font-size:.67rem;color:#dcf4ff}
+.fishing-tools{max-width:calc(100% - 1rem)}
+#sea-fishing .fishing-tools kbd{color:#315f82}
 #sea-fishing[data-phase=bite] [data-line]{background:#a14416}
 @media (pointer:coarse){#sea-fishing kbd{display:none}.fishing-readout{bottom:clamp(7.1rem,24%,10rem);max-width:78%}}
 @media (max-height:430px){.fishing-readout{bottom:1.2rem;max-width:50%}.fishing-tools{right:.35rem}.fishing-readout p{font-size:.75rem}}

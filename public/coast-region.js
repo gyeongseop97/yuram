@@ -21,11 +21,12 @@ import {scooterHubs} from "./coast-scooters.js";
 import {festivalBooth} from "./pohang-festival-site.js";
 import {beachMarketObstacle,beachMarketStalls,beachPiano} from "./beach-market-layout.js";
 import {fishingDock} from "./sea-fishing.js";
+import {rodRental,rodKioskObstacle} from "./coast-rod-rental.js";
 import {surfLineup} from "./pohang-surf-waves.js";
 import {tavernArrival,tavernBlockIndex,tavernObstacle,tavernTerrace} from "./coast-tavern-layout.js";
 
 export const platformArrival={...coastPoint(arrival),heading:38};
-export const destinations=[[stationForecourt,"포항역 광장"],[stopById("beach"),"영일대 정류장"],[boardRack,"백사장 · 서핑보드 대여"],[fishingDock,"선착장 · 바다낚시"],[parkEntry,"스페이스워크"],[tavernArrival,"바다야장"],[pavilionApproach,"해상누각"],[seaPoint(beachPiano.action),"영일대 야시장"],[{...paragliderSite.rental,heading:launchHeading},"환호공원 패러글라이딩 대여소"]]
+export const destinations=[[stationForecourt,"포항역 광장"],[stopById("beach"),"영일대 정류장"],[boardRack,"백사장 · 서핑보드 대여"],[fishingDock,"선착장 · 바다낚시"],[parkEntry,"스페이스워크"],[tavernArrival,"바다야장"],[pavilionApproach,"해상누각"],[seaPoint(beachPiano.action),"영일대 야시장"],[{...paragliderSite.rental,heading:launchHeading},"환호공원 패러글라이딩 대여소"],[rodRental,rodRental.name]]
  .map(([p,name])=>({...coastPoint(p),label:name,name,heading:p.heading??90}));
 export {counters};
 // The model of the offshore hall has open colonnades at both levels.
@@ -38,7 +39,7 @@ for(const b of blocks)for(let x=Math.floor(b.minX/80);x<=Math.floor(b.maxX/80);x
  }
 export function coastObstacle(p,height,stationFeet=height){
  if(height<4.55&&amenityObstacle(p))return true;
- if(cafeCameraWall(p,height)||tavernObstacle(p,height)||beachMarketObstacle(p,height))return true;
+ if(cafeCameraWall(p,height)||tavernObstacle(p,height)||beachMarketObstacle(p,height)||rodKioskObstacle(p,height))return true;
  if(stationObstacle(p,stationFeet)||pavilionObstacle(p,height))return true;
  const nearby=blocksByCell.get(Math.floor(p.x/80)+","+Math.floor(p.z/80));
  for(const b of nearby??[]){
@@ -185,7 +186,7 @@ export function drawCoastMap(base,svg,drawMarker,mini=false){
  svg(base,"polygon",{points:pts([[-10,1.4],[10,1.4],[10,13.05],[-10,13.05]].map(([u,v])=>pavilionPoint(u,v))),fill:"#726c61"});
  path(stationWalkLine,"#c9a362",1.6);
  drawMarker(base,{...coastPoint(platformDoor),label:"KTX 승강장",name:"KTX 승강장"},"railway",mini);
- const categories=["railway","bus","activity","activity","heritage","shop","heritage","shop","activity"];
+ const categories=["railway","bus","activity","activity","heritage","shop","heritage","shop","activity","shop"];
  destinations.forEach((p,i)=>{if(i!==1)drawMarker(base,p,categories[i],mini);});
  for(const stop of harborStops){
   const name=stop.name+" · "+(stop.line==="express"?"급행 ":"")+stop.direction;

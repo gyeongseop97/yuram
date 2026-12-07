@@ -235,7 +235,8 @@
               <label data-meter-label hidden><span>줄 장력</span><meter min="0" max="1" low=".55" high=".8" optimum=".2"></meter></label>
             </div>
             <div class="fishing-tools">
-              <button type="button" class="quiet" data-stop>낚시 접기</button>
+              <button type="button" class="quiet" data-retrieve aria-keyshortcuts="R" hidden>줄 거두기 <kbd>R</kbd></button>
+              <button type="button" class="quiet" data-stop aria-keyshortcuts="E">낚싯대 넣기 <kbd>E</kbd></button>
               <details><summary>어획 기록</summary><ul></ul></details>
             </div>
             <button type="button" class="primary" data-native-touch data-line aria-keyshortcuts="Space"><span>던지기</span><kbd>Space</kbd></button>
@@ -338,7 +339,7 @@
                   <button id="bungeo-accept" type="button" class="quiet activity-button" aria-describedby="bungeo-order-status" hidden>주문 받기</button>
                   <button id="bungeo-open" type="button" class="quiet activity-button" hidden>붕어빵 굽기</button>
                   <button id="beach-piano-open" type="button" class="quiet activity-button" hidden>피아노 연주</button>
-                  <button id="sea-fishing-open" type="button" class="quiet activity-button" hidden>낚싯대 장착</button>
+                  <button id="rod-rental" type="button" class="quiet activity-button" hidden>낚싯대 빌리기</button>
                   <button id="waterpark-action" type="button" class="quiet activity-button" hidden></button>
                   <button id="waterpark-splash" type="button" class="quiet activity-button" hidden>물 튀기기</button>
                   <button id="park-service" type="button" class="quiet activity-button" hidden></button>

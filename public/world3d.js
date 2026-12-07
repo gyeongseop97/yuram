@@ -1540,6 +1540,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const coastBus=coast&&anchor.coast?.mode==="bus";
     const atCoastHelm=coast&&anchor.coast?.mode==="deck"&&coast.play.boat.helm===anchor.id;
     const surfing=seaside&&anchor.coast?.mode==="surf";
+    const fishingOrbit=seaside&&anchor.fishing&&!firstPerson&&!state.photoCamera&&!state.monitorFocus;
     const gliding=seaside&&anchor.coast?.mode==="glide";
     const landing=gliding?(anchor.coast.glide?.landing??0):0;
     const flightView=1-landing*landing*(3-2*landing);
@@ -1563,6 +1564,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const cameraPoint=(outsideBus||outsideRaft)&&bus?bus:seat??anchor;
     const watchLift=seaside?.watchLift()??0;
     anchorPoint.set(wx(cameraPoint.x),eyeHeight+watchLift,wz(cameraPoint.y));
+    if(fishingOrbit){
+      const shoulder=camera.aspect<.85?.40:.65;
+      const x=shoulder*Math.cos(angle),z=shoulder*Math.sin(angle);
+      if(!seaside.cameraBlocked({x:anchor.x+x,y:anchor.y+z},anchorPoint.y)){
+        anchorPoint.x+=x;anchorPoint.z+=z;
+      }
+    }
     const worship=anchorModel?.worshipPose;
     if(worship)anchorPoint.y-=worship.kneel*(firstPerson?.24:.14)+worship.bow*(firstPerson?.67:.28);
     const useEyeJoint=anchorModel&&(tavernView||rowingView||walkingEyes&&typeof waterEye!=="number");
@@ -1620,7 +1628,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       cameraDistance=0;
     }else{
       const ceiling=insideId==="ktx-coach"?2.4:sameStation(insideId,"station-hall")?(railHeight(anchor.x,anchor.y)??0)+8:arcadeFloors.has(insideId)?3.74:diningById[insideId]?4.5:4.97;
-      const walkDistance=4.55-view.zoom*.42;
+      const walkDistance=(fishingOrbit?3.35:4.55)-view.zoom*.42;
       const flightDistance=(camera.aspect<.85?13:9.2)-view.zoom*.6;
       const distance=Math.min(shipOrbit?42-view.zoom*3:outsideBus?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?walkDistance+(flightDistance-walkDistance)*flightView:surfing?5.7-view.zoom*.50:walkDistance,
         indoors&&arm.y>0?(ceiling-pivot.y)/arm.y:Infinity,tightStreamView?2.36:bathView?3.3:Infinity);
@@ -1644,7 +1652,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       if(changed||!cameraDistance||available<cameraDistance)cameraDistance=available;
       else cameraDistance+=(available-cameraDistance)*(1-Math.exp(-delta*8));
       camera.position.copy(pivot).addScaledVector(arm,cameraDistance);
-      if(surfing)camera.position.y=Math.max(camera.position.y,seaside.waterline(camera.position.x,camera.position.z)+.30);
+      if(surfing||fishingOrbit)camera.position.y=Math.max(camera.position.y,seaside.waterline(camera.position.x,camera.position.z)+.30);
       if(pitch===orbitPitch)camera.lookAt(pivot);
       else{
         const direction=pitch*Math.PI/180;
@@ -1652,13 +1660,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         camera.lookAt(gaze.add(camera.position));
       }
     }
-    if(seaside&&anchor.fishing&&!state.photoCamera&&!state.monitorFocus&&!firstPerson){
-      const bearing=anchor.fishing.bearing*Math.PI/180,dx=Math.sin(bearing),dz=-Math.cos(bearing);
-      const x=wx(anchor.x),z=wz(anchor.y),portrait=camera.aspect<.85;
-      const offset=portrait?.82:1.42,back=portrait?3.05:2.70;
-      camera.position.set(x-dx*back-dz*offset,floor+2.18,z-dz*back+dx*offset);
-      camera.lookAt(x+4.2*dx,floor+.72,z+4.2*dz);cameraDistance=Math.hypot(back,offset);
-    }else if(baking){
+    if(baking){
       const {body}=baking,portrait=camera.aspect<.85,fov=portrait?73:54;
       const distance=Math.max(2.14,1.49/(Math.tan(fov*Math.PI/360)*camera.aspect)+.45);
       const ground=groundHeight(body),side=Math.sin(baking.angle),forward=Math.cos(baking.angle);

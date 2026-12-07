@@ -1,4 +1,4 @@
-import {dock,inWater,shore} from "./pohang-layout.js";
+import {dock,inWater} from "./pohang-layout.js";
 import {inCoastSpace,seaPoint} from "./region-coordinates.js";
 
 export const fishingDock={x:dock.x-3,z:dock.z+1};
@@ -27,22 +27,11 @@ export function rollFish(random=Math.random,zone=1){
   return {name:species.name,size};
 }
 
-export const fishingPhases=["ready","windup","cast","wait","bite","fight","caught","miss"];
+export const fishingPhases=["ready","windup","cast","wait","bite","fight","retrieve","caught","miss"];
+export const canRetrieve=phase=>["windup","cast","wait","bite","fight"].includes(phase);
 const castReach=26;
 const wrap=degrees=>((degrees%360)+360)%360;
 
-// A cheap proximity hint for an unequipped walker. The actual cast always
-// checks the water along the player's chosen ray, including piers and inlets.
-export function nearFishingWater(p){
-  if(p.x<Math.min(shore(p.z-26),shore(p.z),shore(p.z+26))-52)return false;
-  for(const distance of [8,17,24]){
-    for(let i=0;i<16;i++){
-      const angle=i*Math.PI/8;
-      if(inWater({x:p.x+Math.cos(angle)*distance,z:p.z+Math.sin(angle)*distance}))return true;
-    }
-  }
-  return false;
-}
 export function validFishingPose(avatar){
   const f=avatar.fishing;
   if(f==null)return true;
@@ -133,6 +122,12 @@ export function newFishingLine(foot,time,heading,random=Math.random){
     held=false;pose.reel=false;
     if(pose.phase==="windup"){if(cancel)ready(t);else cast(t);}
   }
+  function retrieve(t){
+    if(!canRetrieve(pose.phase))return;
+    if(pose.phase==="windup"){ready(t);return;}
+    end("retrieve","retrieved",t);
+    fish=null;pose.size=0;pose.tension=0;pose.pull=0;
+  }
   function twitch(t,direction=0){
     if(pose.phase!=="wait"||t-pose.twitch<430)return;
     pose.twitch=t;side=clamp(side+(direction||runSide)*.40,-1.8,1.8);runSide*=-1;
@@ -178,7 +173,7 @@ export function newFishingLine(foot,time,heading,random=Math.random){
       if(pose.tension>=1)end("miss","snapped",t);
       else if(slack>3.1)end("miss","escaped",t);
       else if(radius<=nearEdge+.28)end("caught","caught",t);
-    }else if(age>(pose.phase==="caught"?2200:900))ready(t);
+    }else if(age>(pose.phase==="caught"?2200:pose.phase==="retrieve"?650:900))ready(t);
   }
-  return {pose,press,release,twitch,aim,tick,get outcome(){return outcome;},get fish(){return fish;}};
+  return {pose,press,release,retrieve,twitch,aim,tick,get outcome(){return outcome;},get fish(){return fish;}};
 }

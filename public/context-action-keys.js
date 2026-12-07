@@ -3,7 +3,7 @@ const boarding=new Set([
   "gyeongju-boardBus","gyeongju-train","coast-bus","coast-cityBus","coast-exitBus","coast-train",
   "coast-embark","coast-disembark","coast-scooter","coast-parkScooter","coast-board","coast-surf","coast-paraglider"
 ]);
-const receiving=new Set(["take-item","coast-wine","coast-cheese","coast-cafeCoffee","bungeo-accept"]);
+const receiving=new Set(["take-item","rod-rental","coast-wine","coast-cheese","coast-cafeCoffee","bungeo-accept"]);
 
 // The source buttons already enforce range, availability and multiplayer permissions.
 // Keep occupied hands on every page, even while using an item temporarily disables its button.

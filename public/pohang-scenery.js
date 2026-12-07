@@ -12,6 +12,7 @@ import {buildTavernFront} from "./coast-tavern-model.js";
 import {tavernBlockIndex,tavernEdge,tavernPoint} from "./coast-tavern-layout.js";
 import {buildYeongildae} from "./pohang-pavilion-model.js";
 import {buildFestivalBooth} from "./pohang-festival-site-model.js";
+import {rodKiosk} from "./coast-rod-rental.js";
 import {roundPropDetail} from "./pohang-prop-lod.js";
 
 import {hill,hillFloor,parkRoad} from "./space-walk-layout.js";
@@ -33,6 +34,47 @@ function sign(parent,text,x,y,z,w,h,background="#184748",angle=0){
  const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;
  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tx}));m.position.set(x,y,z);m.rotation.y=angle;parent.add(m);
  const rear=m.clone();rear.rotation.y+=Math.PI;rear.translateZ(.013);parent.add(rear);return m;
+}
+function buildRodKiosk(root){
+ const shop=new T.Group();shop.name="영일대 낚싯대 대여소";
+ shop.position.set(rodKiosk.x,1.89,rodKiosk.z);root.add(shop);
+ const navy=0x284754,blue=0x3988a6,cream=0xf1dbac,wood=0xc18e5d,coral=0xee7652;
+ // Front faces the promenade; the rod display is visible from the surfboard rack as well.
+ box(shop,0xacaaa0,0,.055,0,2.18,.11,4.18);
+ box(shop,cream,1.01,1.20,0,.13,2.27,4.12);
+ for(const along of [-1.98,1.98]){
+  for(const across of [-.99,.99])box(shop,navy,across,1.32,along,.085,2.52,.085);
+  box(shop,blue,.07,.49,along,1.95,.76,.10);
+ }
+ box(shop,blue,-.80,.56,-.09,.57,.90,3.84);
+ box(shop,wood,-.79,1.055,-.09,.66,.105,3.98);
+ for(let i=0;i<13;i++)box(shop,navy,-1.095,.52,-1.82+i*.28,.014,.66,.025);
+ // Put the sign on the fascia and keep the rental rods underneath in plain sight.
+ for(let i=0;i<9;i++){
+  const color=i%2?0xece4cd:0x67b5c6,along=(i-4)*.49;
+  box(shop,color,-.02,2.63,along,2.44,.11,.49).rotation.z=.075;
+  box(shop,color,-1.22,2.45,along,.08,.21,.49);
+ }
+ box(shop,navy,-1.25,2.26,0,.075,.44,2.75);
+ sign(shop,"낚싯대 대여소",-1.294,2.26,0,2.64,.39,"#245463",-Math.PI/2);
+ // Angling rods with contrasting cork handles, reel spools and coloured tips.
+ box(shop,wood,-.68,1.17,-.91,.29,.15,1.66);
+ box(shop,navy,-.50,1.59,-.86,.11,.065,1.68);
+ for(let i=0;i<5;i++){
+  const p=-1.67+i*.31,tip=p+.28+i*.07;
+  rod(shop,[-.69,1.24,p],[-.59,1.58,p+.09],.036,0xd9a65f);
+  rod(shop,[-.59,1.58,p+.09],[-.30,2.23,tip],.023,i%2?navy:blue);
+  rod(shop,[-.30,2.23,tip],[-.23,2.40,tip+.08],.014,coral);
+  const spool=post(shop,navy,-.68,1.49,p+.03,.075,.12,.075);spool.rotation.z=Math.PI/2;
+  const hub=post(shop,cream,-.75,1.49,p+.03,.038,.035,.038);hub.rotation.z=Math.PI/2;
+ }
+ // Float and tackle display on the clear half of the back wall.
+ for(let i=0;i<3;i++){
+  const p=.26+i*.46;
+  rod(shop,[.87,2.05,p],[.87,1.63,p],.012,navy);
+  oval(shop,cream,.87,1.57,p,.051,.105,.051);
+  oval(shop,coral,.87,1.65,p,.047,.067,.047);
+ }
 }
 function ribbon(parent,a,b,color){
  const v=[],ix=[];for(let i=0;i<a.length;i++){v.push(...a[i],...b[i]);if(i){const n=2*i;ix.push(n-2,n-1,n,n-1,n+1,n);}}
@@ -148,6 +190,7 @@ export function buildCoast(scene){
  for(let x=promenade(dock.z)+2;x<=dock.x;x+=5)for(const z of [dock.z-1.8,dock.z+1.8])post(root,0x64594b,x,.52,z,.15,2.7,.15);
  for(let i=0;i<5;i++){const s=surfboard(i);s.position.set(boardRack.x+i*.56,3.04,boardRack.z);s.rotation.x=1.36;root.add(s);}
  buildTavernFront(root,architecture);
+ buildRodKiosk(root);
  const chairCount=beachParasols.reduce((n,p)=>n+p.chairs.length,0);
  const seatPads=new T.InstancedMesh(boxGeo,mat(0xe2c99b),chairCount);
  const seatBacks=new T.InstancedMesh(boxGeo,mat(0xc6ad81),chairCount);

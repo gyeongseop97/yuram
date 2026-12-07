@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import {fishingDock,newFishingLine,validFishingPose,nearFishingWater} from "../public/sea-fishing.js";
+import {fishingDock,newFishingLine,validFishingPose} from "../public/sea-fishing.js";
 import {inWater,shore,station} from "../public/pohang-layout.js";
 import {pavilionPoint,pavilionYaw} from "../public/pohang-pavilion-layout.js";
 import {coastPoint} from "../public/region-coordinates.js";
+import {rodRental,rodKiosk} from "../public/coast-rod-rental.js";
 import {BAG_SIZE,inventoryAction,validSavedHand,belongings} from "../public/walk-inventory.js";
 const rod={kind:"fishingRod",remaining:1,started:0};
 
@@ -25,7 +26,7 @@ function session(foot=fishingDock,heading=198){
     assert.equal(line.pose.phase,"cast");const distance=Math.hypot(line.pose.x-foot.x,line.pose.z-foot.z);
     until("wait");return distance;
   }
-  return {line,avatar,step,until,cast,press:()=>line.press(now),release:()=>line.release(now),cancel:()=>line.release(now,true)};
+  return {line,avatar,step,until,cast,press:()=>line.press(now),release:()=>line.release(now),cancel:()=>line.release(now,true),retrieve:()=>line.retrieve(now)};
 }
 const short=session(),long=session();
 assert(long.cast(1100)>short.cast(50)+10);const start=short.line.pose.x;
@@ -46,23 +47,36 @@ assert(!validFishingPose({...pilot.avatar,x:0}));assert(!validFishingPose({...pi
 assert(!validFishingPose({...pilot.avatar,coast:{mode:"swim"}}));
 for(const z of [-580,-315,-70,70,240]){
   const p={x:shore(z)-2,z};
-  assert(nearFishingWater(p));const drift=session(p,270);
+  const drift=session(p,270);
   drift.press();drift.release();assert.equal(drift.line.outcome,"dry");
   assert.equal(drift.line.pose.phase,"ready");drift.line.aim(540);assert.equal(drift.line.pose.bearing,90);
   drift.cast(670);drift.until("bite");drift.press();drift.step(100);
 }
 const pier=session(pavilionPoint(13,0),90-pavilionYaw*180/Math.PI);
-assert(nearFishingWater(pavilionPoint(13,0)));pier.cast(980);pier.until("bite");
+pier.cast(980);pier.until("bite");
 const quay=session({x:558,z:-71},270);quay.cast(700);quay.until("bite");
-assert(!nearFishingWater(station));
 const inland=session(station,90);inland.press();inland.release();assert.equal(inland.line.outcome,"dry");
-const coffee={kind:"coffee",remaining:2,started:0},owner={secondItem:coffee,bag:[]};
-const equip=action=>inventoryAction(owner,{kind:"fishingRod",action},1700000000000);
-assert(!equip("equipRod"));assert.deepEqual(owner.bag,[coffee]);assert.deepEqual(owner.secondItem,rod);
-assert(!equip("equipRod"));assert.equal(owner.bag.length,1);assert(validSavedHand(owner.secondItem,"secondItem"));
-assert(!validSavedHand(rod,"item"));assert.deepEqual(belongings({bag:[rod]}).bag,[]);
-assert(equip("give"));assert(!equip("stowRod"));assert.equal(owner.secondItem,null);
-owner.bag=Array(BAG_SIZE).fill(coffee);owner.secondItem=coffee;
-assert(equip("equipRod"));assert.deepEqual(owner.secondItem,coffee);
-owner.secondItem=null;assert(!equip("equipRod"));assert(!equip("stowRod"));assert.equal(owner.bag.length,BAG_SIZE);
-console.log("Right-hand gear, five beach sites, both piers, offshore quay, landward retries, fight, catch and recast passed.");
+for(const phase of ["windup","cast","wait","bite","fight"]){
+  const s=session();s.press();if(phase!=="windup"){s.step(900);s.release();}
+  if(phase==="fight"){s.until("bite");s.press();}else s.until(phase);
+  s.retrieve();s.release();
+  assert.equal(s.line.pose.phase,phase==="windup"?"ready":"retrieve");assert.equal(s.line.fish,null);
+  s.until("ready");s.cast(600);
+}
+const coffee={kind:"coffee",remaining:2,started:0},owner={...coastPoint(station),coast:{mode:"walk"},secondItem:coffee,bag:[]};
+const act=(action,index)=>inventoryAction(owner,{kind:"fishingRod",action,index},1700000000000);
+assert(act("equipRod"));assert(act("rentRod"));
+Object.assign(owner,coastPoint(rodKiosk));assert(act("rentRod"));
+Object.assign(owner,coastPoint(rodRental));assert(!act("rentRod"));assert(act("rentRod"));
+assert.deepEqual(owner.secondItem,coffee);assert.deepEqual(owner.bag,[rod]);assert(act("equipRod",2));
+assert(!act("equipRod",0));assert.deepEqual(owner.bag,[coffee]);assert.deepEqual(owner.secondItem,rod);
+assert(validSavedHand(owner.secondItem,"secondItem"));assert(!validSavedHand(rod,"item"));
+assert(act("give"));
+assert(!act("stowRod"));assert.equal(owner.secondItem,null);assert.deepEqual(belongings(owner).bag,[coffee,rod]);
+assert(!act("returnRod"));assert.deepEqual(owner.bag,[coffee]);assert(act("equipRod",0));
+owner.bag=Array(BAG_SIZE).fill(coffee);assert(act("rentRod"));
+owner.bag[2]=rod;owner.secondItem=coffee;assert(!act("equipRod",2));assert(act("stowRod"));
+assert(!act("returnRod"));assert.equal(owner.secondItem,null);
+// Hands equipped before rental shops existed can be packed and returned.
+owner.secondItem={...rod};owner.bag=[];assert(!act("stowRod"));assert(!act("returnRod"));
+console.log("Fishing, voluntary retrieval in five phases, counter-only rentals, bag-only equipping, full bags and legacy rods passed.");

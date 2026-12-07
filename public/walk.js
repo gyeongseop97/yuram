@@ -22,7 +22,7 @@ import {bindMapLabels} from "./map-labels.js";
 import {getGameSound} from "./sound.js";
 import {beachPiano} from "./beach-market-layout.js";
 import {createBeachPiano} from "./beach-piano.js";
-import {nearFishingWater} from "./sea-fishing.js";
+import {atRodRental} from "./coast-rod-rental.js";
 import {createSeaFishing} from "./sea-fishing-client.js";
 import {createBeachControls,inSwimmingDepth,playerWater} from "./california-beach-play.js";
 import {parkServiceNear,parkWashbasin} from "./gyeongju-world-layout.js";
@@ -99,7 +99,7 @@ import {arcadeTitles,bindArcade} from "./arcade-client.js";
 import {isClassic} from "./arcade-classics.js";
 import {arcadeSnapshot,visibleArcade} from "./arcade-presence.js";
 import {ITEM_SLOTS,handLabel,itemAnimating,freeItemSlot,handsFree} from "./held-items.js";
-import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,validPacked,validSavedHand,rodInHand} from "./walk-inventory.js";
+import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,portable,validPacked,validSavedHand,rodInHand} from "./walk-inventory.js";
 import {bindWalkBag} from "./walk-bag-client.js";
 import {bindExpressionWheel} from "./expression-wheel.js";
 import {BIKE_FALL_DURATION_MS,GESTURE_DURATIONS,SICK_DURATION_MS,alcoholGait,bikeFallChance,finishAlcoholSip,staggeredStep} from "./avatar-gestures.js";
@@ -184,7 +184,8 @@ function giftPeers(){
     !p.avatar.bus&&!isCycling(p.avatar)&&interiorAt(p.position.x,p.position.y)===interiorAt(me.x,me.y))
     .map(([id,p])=>[id,p.nickname]);
 }
-$("give-held").onclick=()=>walkBag.open(ITEM_SLOTS.find(s=>validPacked(me[s])));
+const canGiveHeld=slot=>validPacked(me[slot])&&portable(me[slot].kind);
+$("give-held").onclick=()=>walkBag.open(ITEM_SLOTS.find(canGiveHeld));
 let ownView=initialView(),trackedPersonId=null,world,worldLoading,worldFailed=false;
 let firstPerson=localStorage.getItem("jeongdong-first-person")==="true";
 let session=null,active=true,joining=false,lastPost=0,lastWishSynced=0,lastArcadePost="",dirty=true;
@@ -563,8 +564,18 @@ const seaFishing=createSeaFishing($("sea-fishing"),{
   game:$("game"),now:gameTime,splash:()=>sound.splash(),cue:(kind,load)=>sound.fishingCue(kind,load),
   publish:(pose,immediate)=>{
     me.fishing=pose;
-    if(pose){me.heading=pose.bearing;ownView.pan=pose.bearing;}
+    if(pose)me.heading=pose.bearing;
     dirty=true;if(immediate)wakeSync();
+  },
+  heading:()=>ownView.pan,
+  look:(yaw,pitch)=>{
+    ownView.pan=normalize(ownView.pan+yaw);
+    ownView.tilt=Math.max(firstPerson?-87:-20,Math.min(firstPerson?65:48,ownView.tilt+pitch));dirty=true;
+  },
+  putAway:()=>{
+    if(bagLocked())return false;
+    if((me.bag?.length??0)>=BAG_SIZE){toast("낚싯대를 넣을 가방 한 칸이 필요해요.");return false;}
+    bagRequest({action:"stowRod",kind:"fishingRod"});return true;
   },
   finish:()=>{if(beforeFishingView)Object.assign(ownView,beforeFishingView);beforeFishingView=null;resetInput();}
 });
@@ -630,7 +641,7 @@ function renderLocker(){
     b.disabled=busy||disabled;b.onclick=()=>{bagRequest(cmd);renderLocker();};rows.append(b);
   }
   for(const slot of ITEM_SLOTS){
-    const item=me[slot];if(!validPacked(item))continue;
+    const item=me[slot];if(!canGiveHeld(slot))continue;
     button(ITEMS[item.kind].name+" 맡기기", {action:"deposit",slot,kind:item.kind,remaining:item.remaining},locker.length>=PARK_LOCKER_SIZE);
   }
   locker.forEach((item,index)=>button((index+1)+"번 · "+ITEMS[item.kind].name+" 꺼내기",{action:"withdraw",index,kind:item.kind,remaining:item.remaining},!canHold));
@@ -652,21 +663,14 @@ function canStandAndFish(){
   return Boolean(onCoast&&session&&world&&me.coast?.mode==="walk"&&!riding&&!me.bus&&!isCycling(me)&&!bungeoMode&&!jumpInProgress(gameTime())&&
     me.seat==null&&!me.groundSit&&!photoMode.camera&&!myLink()?.active&&!studioMonitor?.active);
 }
-let lastShoreCheck=null;
-function waterNearby(){
-  const foot=seaPoint(me);
-  if(!lastShoreCheck||Math.hypot(foot.x-lastShoreCheck.x,foot.z-lastShoreCheck.z)>.75){
-    lastShoreCheck={...foot,near:nearFishingWater(foot)};
-  }
-  return lastShoreCheck.near;
-}
-$("sea-fishing-open").addEventListener("click",()=>{
-  if(canStandAndFish()&&waterNearby()&&!rodInHand(me))bagRequest({action:"equipRod",kind:"fishingRod"});
+function holdsRentalRod(){return rodInHand(me)||me.bag?.some(p=>p.kind==="fishingRod");}
+$("rod-rental").addEventListener("click",()=>{
+  if(canStandAndFish()&&atRodRental(seaPoint(me)))bagRequest({action:holdsRentalRod()?"returnRod":"rentRod",kind:"fishingRod"});
 });
 function startRodFishing(){
   if(seaFishing.active||!rodInHand(me)||!canStandAndFish())return;
   resetInput();closeActionMenus();setMap(false,{fold:true});focusGame();
-  beforeFishingView={tilt:ownView.tilt};ownView.tilt=10;
+  beforeFishingView={tilt:ownView.tilt};ownView.tilt=firstPerson?8:-5;
   Object.assign(me,{running:false,blocked:false,vx:0,vy:0});seaFishing.open(seaPoint(me),ownView.pan);
 }
 function nearBeachPiano(){
@@ -1444,6 +1448,8 @@ async function sync(){
       if(data.bagResult.error)toast(data.bagResult.error);
       else if(inventory.action==="equipRod")toast("오른손에 낚싯대를 들었어요. 물가에서 바다낚시를 눌러 보세요.");
       else if(inventory.action==="stowRod")toast("낚싯대를 보관했어요.");
+      else if(inventory.action==="rentRod")toast("낚싯대를 빌렸어요. 가방에서 오른손에 장착해 주세요.");
+      else if(inventory.action==="returnRod")toast("낚싯대를 반납했어요.");
       else if(inventory.action==="rentGlider")toast("패러글라이더를 등에 멨어요. 화살표를 따라 달려 끝에서 점프하세요.");
       else if(inventory.action==="returnGlider")toast("패러글라이더를 반납했어요.");
       else if(inventory.action==="prize")toast(ITEMS[inventory.kind].name+"을 가방에 담았어요.");
@@ -2420,6 +2426,7 @@ $("world").addEventListener("keydown",event=>{
 });
 const canTapToWalk=started=>thumbId===undefined&&!keys.size&&started>manualInputAt;
 const clearSceneTouch=bindSceneTouch($("game"),gameShell,{
+  acceptPointer:e=>!seaFishing.active||e.pointerType!=="mouse",
   allowHeldTap:()=>Boolean(photoMode.camera),
   canTap:started=>Boolean(session&&!amusement.active&&!seaFishing.active&&(photoMode.camera||canTapToWalk(started)||ktxBoardingAt(me.x,me.y))),
   onBegin:()=>{setEmotes(false);focusGame();},
@@ -2442,7 +2449,7 @@ const clearSceneTouch=bindSceneTouch($("game"),gameShell,{
     }
   },
   onDrag:(dx,dy,x,y)=>{
-    if(seaFishing.active){seaFishing.drag(dx);return;}
+    if(seaFishing.active){seaFishing.lookAround(dx,dy);return;}
     if(amusement.active){amusement.dragLook(dx,dy);return;}
     if(bungeoMode||arcade.kind==="pump"||arcade.kind==="mole")return;
     if(photoMode.camera){photoMode.drag(dx,dy);return;}
@@ -3986,8 +3993,8 @@ function updateActivities(time,guideNearby,coastMarkers){
   const eligible=world&&session&&!me.sport&&!me.bus&&me.coast?.mode!=="glide"&&!isCycling(me)&&!queuedBus&&!queuedBike;
   updateSocial(time,eligible);
   updateBungeoControls(time);
-  const offerRod=!rodInHand(me)&&canStandAndFish()&&waterNearby();
-  setActivity("sea-fishing-open",offerRod?"낚싯대 장착":null,offerRod&&bagLocked());
+  const atRodShop=canStandAndFish()&&atRodRental(seaPoint(me));
+  setActivity("rod-rental",atRodShop?(holdsRentalRod()?"낚싯대 반납":"낚싯대 빌리기"):null,atRodShop&&bagLocked());
   const amusementRide=nearbyAmusement();
   setActivity("amusement-ride",amusementRide?amusementRide.name+" 타기":null);
   setActivity("walk-ride-stairs",nearbyRideStairs()?.label);
@@ -4359,7 +4366,7 @@ function preferredNearbyAction(time){
   if(!$("sit").hidden&&!$("sit").disabled&&$("sit").dataset.footBath==="true")return "sit";
   if(!$("arcade-stairs").hidden)return "arcade-stairs";
   if(!venueDoorButton.hidden&&!venueDoorButton.disabled&&interiorAt(me.x,me.y))return venueDoorButton.id;
-  for(const id of ["bungeo-serve","bungeo-accept","bungeo-open","bungeo-gift","beach-piano-open","sea-fishing-open","amusement-ride","walk-ride-stairs","park-service","waterpark-action","waterpark-splash"]){
+  for(const id of ["bungeo-serve","bungeo-accept","bungeo-open","bungeo-gift","beach-piano-open","rod-rental","amusement-ride","walk-ride-stairs","park-service","waterpark-action","waterpark-splash"]){
     const action=$(id);
     if(!action.hidden&&!action.disabled)return id;
   }
@@ -4424,7 +4431,7 @@ function frame(now){
   if(seaFishing.active){
     if(!rodInHand(me)||!canStandAndFish()||leavingByKtx||document.querySelector("dialog[open]"))seaFishing.stop();
     else{
-      seaFishing.tick(time,thumb[0]);me.heading=ownView.pan=me.fishing.bearing;
+      seaFishing.tick(time,thumb[0]);me.heading=me.fishing.bearing;
     }
   }
   const stepping=studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
@@ -4484,7 +4491,7 @@ function frame(now){
     setText($("game-place"),$("location").textContent);
     if(mapIsOpen()&&(!touchControls.matches||$("map-panel").dataset.mode==="teleport"))refreshShortcuts();
     updateHandControls();
-    const heldGift=!me.bus&&!isCycling(me)&&ITEM_SLOTS.some(s=>validPacked(me[s]));
+    const heldGift=!me.bus&&!isCycling(me)&&ITEM_SLOTS.some(canGiveHeld);
     setActivity("give-held",heldGift&&giftPeers().length?"물건 건네기":null,bagLocked());
     sports.update();
     nearbyControls.refresh(preferredNearbyAction(time),nearbyActionScope(),nearbyKeyboardAvailable());

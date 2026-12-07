@@ -5,7 +5,7 @@ const surfaceControl="button,a,input,textarea,[contenteditable],#joystick,.emote
 const editable="input,textarea,[contenteditable]";
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 
-export function bindSceneTouch(scene,shell,{canTap,allowHeldTap,onBegin,onTap,onDrag,onPinch,onTwoFingerPan}){
+export function bindSceneTouch(scene,shell,{canTap,allowHeldTap,acceptPointer,onBegin,onTap,onDrag,onPinch,onTwoFingerPan}){
   const pointers=new Map(),buttons=new Map(),handledClicks=new WeakMap();
   let pinch=null,recentButtonTap=null;
 
@@ -16,7 +16,7 @@ export function bindSceneTouch(scene,shell,{canTap,allowHeldTap,onBegin,onTap,on
   }
 
   scene.addEventListener("pointerdown",event=>{
-    if((event.button!==0&&event.button!==2)||event.target.closest(surfaceControl))return;
+    if((event.button!==0&&event.button!==2)||event.target.closest(surfaceControl)||acceptPointer&&!acceptPointer(event))return;
     const touch=event.pointerType==="touch";
     if(pointers.size&&(!touch||pointers.size>=2||!pointers.values().next().value.touch))return;
     if(!pointers.size)onBegin();
