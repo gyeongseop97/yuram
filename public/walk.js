@@ -573,9 +573,9 @@ const seaFishing=createSeaFishing($("sea-fishing"),{
     ownView.tilt=Math.max(firstPerson?-87:-20,Math.min(firstPerson?65:48,ownView.tilt+pitch));dirty=true;
   },
   putAway:()=>{
-    if(bagLocked())return false;
-    if((me.bag?.length??0)>=BAG_SIZE){toast("낚싯대를 넣을 가방 한 칸이 필요해요.");return false;}
-    bagRequest({action:"stowRod",kind:"fishingRod"});return true;
+    if(bagLocked()||(me.bag?.length??0)>=BAG_SIZE){
+      toast("낚시를 마쳤어요. 낚싯대는 오른손에 들고 있어요.");
+    }else bagRequest({action:"stowRod",kind:"fishingRod"});
   },
   finish:()=>{if(beforeFishingView)Object.assign(ownView,beforeFishingView);beforeFishingView=null;resetInput();}
 });

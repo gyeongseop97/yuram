@@ -125,7 +125,8 @@ export function createSeaFishing(hud,{game,now,publish,splash,cue,finish,putAway
     if(!line||e.detail!==0)return;
     if(input==="accessible")release("accessible");else press("accessible");
   });
-  hud.querySelector("[data-stop]").onclick=()=>{if(line&&putAway())stop();};
+  function finishFishing(){if(line){putAway();stop();}}
+  hud.querySelector("[data-stop]").onclick=finishFishing;
   window.addEventListener("blur",neutral);
   return {
     get active(){return !!line;},stop,neutral,lookAround,
@@ -143,7 +144,7 @@ export function createSeaFishing(hud,{game,now,publish,splash,cue,finish,putAway
       if(e.target.closest("input,textarea,select,[contenteditable=true],dialog"))return false;
       if(e.code==="Escape"){if(locked())document.exitPointerLock();else stop();return true;}
       if(e.code==="KeyR"){if(!e.repeat)retrieve();return true;}
-      if(e.code==="KeyE"){if(!e.repeat&&putAway())stop();return true;}
+      if(e.code==="KeyE"){if(!e.repeat)finishFishing();return true;}
       if(e.target.closest("button,summary")&&(e.code==="Space"||e.code==="Enter")&&!action.contains(e.target))return false;
       if(e.code==="Space"){if(!e.repeat)press("keyboard");return true;}
       if(["KeyA","ArrowLeft","KeyD","ArrowRight"].includes(e.code)){steering.add(e.code);return true;}
