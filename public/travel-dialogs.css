@@ -1,0 +1,181 @@
+/* Shared surfaces for DOM dialogs, including ones built while playing.
+   Keep transparency on the layers so the text stays fully opaque. */
+:root{
+  --ui-panel:linear-gradient(155deg,rgba(32,59,86,.94),rgba(12,30,52,.95) 78%);
+  --ui-card:#c1e5ff12;
+  --ui-line:#c9e6ff38;
+  --ui-text:#f4faff;
+  --ui-muted:#bed8ee;
+  --ui-accent:#92e4ff;
+  --ui-active:#147bc4;
+  --ui-shadow:inset 0 1px 0 #fff2,0 16px 44px #05162d45,0 3px 8px #071a2b38;
+  --ui-action:linear-gradient(160deg,#117bb8,#1467bb);
+  --ui-focus:#b3efff;
+  --ui-shade:#06172890;
+}
+body dialog:is([id],.picnic-dialog):not(#expression-wheel,#studio-monitor){
+  color-scheme:dark;
+  --ink:var(--ui-text);--line:var(--ui-line);--muted:var(--ui-muted);
+  --yr-ink:var(--ui-text);--yr-muted:var(--ui-muted);--yr-deep:var(--ui-accent);
+  --yr-paper:#193148;--yr-white:#1e3955;--yr-mist:#28435c;--yr-line:var(--ui-line);--yr-strong-line:#b6d6ef61;
+  --travel-ink:var(--ui-text);
+  background:var(--ui-panel);color:var(--ui-text);border:1px solid #c9e6ff55;
+  box-shadow:var(--ui-shadow);border-radius:17px;outline:0;
+  font-family:var(--travel-type);font-synthesis:none;letter-spacing:-.015em;
+  max-height:calc(100dvh - 24px);overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:#abd6f572 transparent;
+}
+body dialog:not(#expression-wheel,#studio-monitor)::backdrop{background:var(--ui-shade)}
+body dialog:not(#expression-wheel,#studio-monitor) :is(h1,h2,h3,legend,strong){
+  color:var(--ui-text);font-family:inherit;font-weight:700;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere;
+}
+body dialog:not(#expression-wheel,#studio-monitor) h2{letter-spacing:-.035em;font-size:clamp(19px,2.3vw,23px)}
+body dialog:not(#expression-wheel,#studio-monitor) :is(p,small,dd,label){color:var(--ui-muted)}
+body dialog:not(#expression-wheel,#studio-monitor) :is(p,dd){line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+body dialog:not(#expression-wheel,#studio-monitor) :is(.tag,a,summary,dt){color:var(--ui-accent)}
+body dialog:not(#expression-wheel,#studio-monitor) :is(.dialog-top,.dialog-head){
+  gap:10px;align-items:center;border-color:var(--ui-line)
+}
+body dialog:not(#expression-wheel,#studio-monitor) .dialog-top h2{margin:0}
+body dialog:not(#expression-wheel,#studio-monitor) :is(input:not([type=range],[type=radio],[type=color],[type=checkbox]),select,textarea,code){
+  background:#091e35ac;color:var(--ui-text);border:1px solid #b6d6ef52;border-radius:10px;box-shadow:inset 0 2px 4px #07203c33;
+}
+body dialog option{background:#142b43;color:var(--ui-text)}
+body dialog :is(input,textarea)::placeholder{color:#a5bed4}
+body dialog :is(select,input,textarea){accent-color:var(--ui-accent)}
+body dialog:not(#expression-wheel,#studio-monitor) button:where(:not(.piano-keys *, .gj-night-sky *, [data-color], .swatch)){
+  background:var(--ui-card);color:var(--ui-text);border:1px solid var(--ui-line);
+  border-radius:10px;box-shadow:inset 0 1px 0 #ffffff0c;font-family:inherit;
+  font-weight:600;text-shadow:none;transition:background-color .14s,border-color .14s,box-shadow .14s;
+}
+body dialog:not(#expression-wheel,#studio-monitor) :is(button.primary,button[aria-pressed=true],button[aria-selected=true]):not(:disabled):where(:not(.gj-night-sky *, .piano-keys *, [data-color], .swatch)){
+  background:var(--ui-action);color:white;border-color:#7ddcffb8;
+  box-shadow:inset 0 1px #fff2,0 2px 7px #051b3e30;
+}
+body dialog:not(#expression-wheel,#studio-monitor) button.close:not(.sheet-dismiss){
+  flex:none;padding:0;min-width:38px;min-height:38px;width:38px;height:38px;
+  background:#b5dcff12;border:1px solid var(--ui-line);border-radius:50%;
+  color:var(--ui-text);font:400 24px/1 var(--travel-type);text-align:center;
+}
+body dialog:not(#expression-wheel,#studio-monitor) :focus-visible,
+body #entry-flow :focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px;box-shadow:0 0 0 2px #102940}
+@media(hover:hover){
+  body dialog:not(#expression-wheel,#studio-monitor) button:enabled:hover:where(:not(.gj-night-sky *, .piano-keys *)){
+    border-color:#98d8ffae;box-shadow:inset 0 0 0 60px #cfefff10
+  }
+}
+body dialog:not(#expression-wheel,#studio-monitor) button:disabled{opacity:.56;cursor:default}
+body dialog:not(#expression-wheel,#studio-monitor) button:enabled:active:where(:not(.gj-night-sky *, .piano-keys *)){
+  box-shadow:inset 0 0 0 60px #00183135
+}
+@media(prefers-reduced-motion:no-preference){
+  body dialog[open]:not(#expression-wheel,#studio-monitor){animation:travel-sheet-in .16s ease-out}
+  @keyframes travel-sheet-in{from{opacity:0}to{opacity:1}}
+}
+@media(prefers-reduced-transparency:reduce){
+  :root{--ui-panel:#142e48;--ui-shade:#03121fce;--ui-card:#29445e}
+}
+
+/* Entry and room selection keep the bright travel art and share the
+   same controls, including validation messages and restored profiles. */
+#entry-flow{
+  background:radial-gradient(ellipse at 25% 12%,#e2faff 0,transparent 57%),
+    radial-gradient(ellipse at 90% 95%,#bdd5ff 0,transparent 62%),#9edbf6;
+  --yr-action-weight:650;--yr-title-weight:700;
+}
+#entry-flow :is(.entry-profile,.entry-server){
+  color-scheme:dark;background:var(--ui-panel);border:1px solid #f1faff87;
+  box-shadow:var(--ui-shadow);border-radius:20px;color:var(--ui-text)
+}
+#entry-flow :is(h1,.entry-field,.entry-characters legend,.entry-server-option,.entry-character-options label){
+  color:var(--ui-text)
+}
+#entry-flow :is(.entry-field input,.entry-server-option,.entry-character-options label,.entry-actions .quiet,.entry-code-form),
+#entry-flow .entry-actions #profile-transfer-open{
+  background:var(--ui-card);color:var(--ui-text);border:1px solid var(--ui-line);border-radius:11px
+}
+#entry-flow .entry-field input:not(:where([aria-invalid=true])){background:#091d32a3;border-color:#a8ccee59}
+#entry-flow .entry-field input::placeholder{color:#a8bfd8}
+#entry-flow .entry-character-options input{accent-color:var(--ui-accent)}
+#entry-flow #profile-form .entry-character-options label:has(input:checked),
+#entry-flow .entry-server-option:is(.entry-server-open,[aria-expanded=true],:hover){
+  background:#248dd940;color:var(--ui-text);border-color:#84dfffaa
+}
+#entry-flow .entry-character-options label:has(input:focus-visible){outline-color:var(--ui-accent)}
+#entry-flow .entry-server-icon{color:var(--ui-accent);background:#94e8ff18;border-color:var(--ui-line)}
+#entry-flow :is(.entry-back,.entry-server-arrow){color:var(--ui-accent)}
+#entry-flow :is(.entry-server-text small,#server-profile){color:var(--ui-muted)}
+#entry-flow .entry-wordmark{filter:brightness(0) invert(1)}
+#entry-flow :is(.entry-actions,.entry-code-form) button.primary:not(:disabled){
+  background:var(--ui-action);border:1px solid #7ddcffb8;color:white;border-radius:11px;box-shadow:inset 0 1px #fff2
+}
+#entry-flow .entry-status:not(:empty),#continue-dialog #continue-status:not(:empty){
+  background:#91d9ff13;border-left:3px solid var(--ui-accent);border-radius:4px 9px 9px 4px;
+  color:var(--ui-text);padding:9px 12px;line-height:1.55;overflow-wrap:anywhere
+}
+#entry-flow input[aria-invalid=true],#continue-dialog input[aria-invalid=true]{border-color:#ffb9a9}
+
+/* Messages, confirmations and lists. */
+body :is(#controls-help,#leave-save-dialog,#invite-dialog,#roster-dialog,#hand-people,#environment-dialog,#credits-dialog,#character-dialog){
+  padding:clamp(16px,3vw,24px);overflow:auto;
+}
+body dialog#leave-save-dialog{max-width:min(476px,calc(100vw - 24px))}
+#leave-save-dialog #leave-save-description{margin:12px 0 20px;font-size:15px}
+#leave-save-dialog #leave-save-status:not(:empty),#environment-dialog #environment-status{
+  background:var(--ui-card);border-left:3px solid var(--ui-accent);border-radius:4px 10px 10px 4px;
+  padding:11px 14px;color:var(--ui-text);overflow-wrap:anywhere
+}
+#leave-save-dialog .leave-save-actions{gap:8px;grid-template-columns:1.25fr 1fr 1fr}
+#leave-save-dialog .leave-save-actions button{font-size:14px;min-height:46px;word-break:keep-all}
+#leave-save-dialog #leave-without-save,#invite-dialog #leave-room{color:#ffcdc1}
+#invite-dialog #invite-code{font:700 23px/1.5 var(--travel-type);color:var(--ui-accent);letter-spacing:.16em}
+#invite-dialog .invite-actions{gap:7px}
+#invite-dialog .invite-actions button{min-height:42px;flex:1 0 auto}
+#hand-people .hand-list button{border-left:4px solid var(--player-color,var(--ui-accent))}
+#roster-dialog :is(.roster-indicator,.roster-count){color:var(--ui-accent)}
+#roster-dialog .roster-person small{color:var(--ui-muted)}
+#roster-dialog .roster-self{background:#77d6ff1a;border:1px solid #94d8ff47;color:var(--ui-text)}
+#roster-dialog .roster-coat{border-color:#fff7}
+#controls-help dl>div{border-color:var(--ui-line);padding-block:11px}
+#controls-help dl dd{color:var(--ui-muted)}
+#controls-help dl kbd{color:var(--ui-text);background:#badfff17;border:1px solid #b0d7fa4a;border-bottom-width:2px;border-radius:6px;padding:2px 6px}
+#controls-help dd:has(kbd){line-height:1.8}
+#character-dialog .character-preview{background:#203b56;border-color:var(--ui-line)}
+@media(max-width:520px){
+  #character-dialog .character-options .character-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+  #character-dialog .character-options .character-tabs button{padding-inline:2px;white-space:normal;word-break:keep-all}
+}
+@media(max-height:500px){
+  #character-dialog .character-settings{grid-template-columns:minmax(90px,30%) minmax(0,1fr)}
+  #character-dialog .character-preview{height:auto}
+}
+#character-dialog .character-options .character-tabs{background:#071d345e;border-color:var(--ui-line);gap:4px}
+#character-dialog .character-options .character-tabs button:not([aria-pressed=true]){background:transparent;color:var(--ui-muted);border-color:transparent;box-shadow:none}
+#character-dialog .character-options legend{color:var(--ui-accent)}
+#character-dialog .character-options button[aria-pressed=true]{background:var(--ui-action);color:white;border-color:var(--ui-accent)}
+#character-dialog .character-options .options-row{gap:6px}
+#credits-dialog .credits{color:var(--ui-muted);overflow-wrap:anywhere}
+#credits-dialog :is(li,a){word-break:normal}
+#credits-dialog a{color:var(--ui-accent)}
+#visitor-guide-dialog .dialog-top{background:#1e3954;padding-block:6px}
+#visitor-guide-dialog .visitor-guide-list section{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-text)}
+#visitor-guide-dialog .visitor-guide-list h3{color:var(--ui-accent)}
+#visitor-guide-dialog h2{max-width:none}
+#landmark-guide-dialog .place-guide-heading::before{display:none}
+#landmark-guide-dialog .place-guide-heading::after{transform:none}
+#landmark-guide-dialog .travel-journal-label{color:var(--ui-accent);background:transparent;padding:0 8px 0 0;border:0;box-shadow:none}
+#landmark-guide-dialog :is(#landmark-guide-area,#landmark-guide-description,#landmark-guide-directions){color:var(--ui-muted)}
+#landmark-guide-dialog #landmark-guide-walk{background:var(--ui-card);border-color:var(--ui-line)}
+#landmark-guide-dialog :is(#landmark-guide-walk summary,#landmark-guide-source),#exhibit-dialog .exhibit-period{color:var(--ui-accent)}
+#landmark-guide-dialog .place-guide-footer{border-top:1px solid var(--ui-line)}
+#landmark-guide-dialog .place-guide-footer button.sheet-dismiss:not(:disabled){background:var(--ui-action);border:1px solid #92e4ff80;box-shadow:none;color:white}
+#exhibit-dialog #exhibit-image{background:#07192999}
+#gyeongju-star-chart .gj-night-sky{border:1px solid var(--ui-line);background:radial-gradient(ellipse at 58% 100%,#274672,#102440 75%)}
+#gyeongju-star-chart .gj-night-sky button[aria-pressed=true]{outline-color:var(--ui-accent);color:#fff;box-shadow:0 0 16px #9ae6ff75}
+@media(max-width:460px){
+  #leave-save-dialog .leave-save-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #leave-save-dialog #leave-save-confirm{grid-column:1/-1}
+  #invite-dialog .invite-actions button{padding-inline:8px;font-size:13px}
+}
+@media(max-width:350px){#environment-dialog .environment-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(pointer:coarse){body dialog:not(#expression-wheel,#studio-monitor) button.close:not(.sheet-dismiss){height:44px;width:44px}}

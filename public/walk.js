@@ -528,6 +528,31 @@ function toast(message){
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>{notice.hidden=true;},3200);
 }
+// Retain native required/pattern checks, but announce errors inside the
+// current panel, including the lazily created transfer-code dialog.
+const fieldHints=new Map([
+  ["nickname",["profile-status","닉네임은 1~16자로 입력해 주세요."]],
+  ["join-code",["lobby-status","초대코드에 적힌 영문과 숫자 8자리를 확인해 주세요."]],
+  ["continue-input",["continue-status","이어하기 코드를 입력해 주세요."]]
+]);
+document.addEventListener("invalid",event=>{
+  const input=event.target,hint=fieldHints.get(input.id);
+  if(!hint&&input!==chatInput)return;
+  event.preventDefault();
+  if(hint){
+    const [id,message]=hint;
+    input.setAttribute("aria-invalid","true");
+    input.setAttribute("aria-describedby",id);
+    $(id).textContent=message;
+  }else toast(input.validationMessage);
+  input.focus();
+},true);
+document.addEventListener("input",({target})=>{
+  const hint=fieldHints.get(target.id);
+  if(!hint||!target.hasAttribute("aria-invalid"))return;
+  target.removeAttribute("aria-invalid");
+  if($(hint[0]).textContent===hint[1])$(hint[0]).textContent="";
+});
 function setPresence(text,count=0){
   const label=count>0?`접속자 ${count}명`:text;
   $("presence").lastElementChild.textContent=label;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {cycleInput,bicyclePose} from "../public/bike-controls.js";
-import {ankleHeight,supportHeight} from "../public/foot-motion.js";
+import {ankleHeight,lateralBeat,supportHeight} from "../public/foot-motion.js";
 import {pavingContact} from "../public/paving-contact.js";
 
 const rad=Math.PI/180;
@@ -65,4 +65,16 @@ for(const [halfWidth,stance] of [[.089,.122],[.104,.103]]){
     assert(Math.abs(height(phase)-height(phase+1/120))<.0012);
   }
 }
+// Walking should leave a small, symmetric weight shift and fade into
+// the original running gait without affecting stride or foot placement.
+for(let i=0;i<=120;i++){
+  const phase=i/120;
+  const walk=lateralBeat(phase,1,0),run=lateralBeat(phase,1,1);
+  assert(Math.abs(walk+lateralBeat(phase+.5,1,0))<1e-10);
+  assert(Math.abs(walk)<=.35);
+  assert(Math.abs(lateralBeat(phase,0,0))<1e-10);
+  assert(Math.abs(run-Math.sin(2*Math.PI*phase))<1e-10);
+  assert(Math.abs(lateralBeat(phase,1,.5)-(walk+run)/2)<1e-10);
+}
+assert(lateralBeat(.25,1,0)>.25);
 console.log("Travel motion checks passed");

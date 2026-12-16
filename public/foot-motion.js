@@ -24,6 +24,12 @@ export function advanceGait(actor,dt,speed,sprint,moving,blocked) {
   actor.stride+=(goal-actor.stride)*(1-Math.exp(-(moving?13:16)*dt));
 }
 
+// The hip, shoulder and head all inherit the same lateral beat. Keep it
+// separate from stride so damping the upper body never shortens a step.
+export function lateralBeat(phase,stride,sprint){
+  return Math.sin(2*Math.PI*phase)*stride*(.32+.68*sprint);
+}
+
 // Contact is the lowest point of the rolled heel, sole or toe, including
 // the bevel of the trainer. Measurements are in the unscaled rig frame.
 export function ankleHeight(roll){

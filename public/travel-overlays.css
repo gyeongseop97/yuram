@@ -1,0 +1,225 @@
+/* Field menus and notices live outside the game's dialog stack. Keep the
+   HUD geometry and fade timing, including the keyboard and safe-area rules. */
+#game-shell :is(#mobile-settings-actions,#peer-actions,#gesture-menu,#emote-menu),
+#game-shell .game-sidebar #map-panel,
+#transit .transit-card {
+  color-scheme:dark;
+  color:var(--ui-text);
+  background:var(--ui-panel);
+  border:1px solid var(--ui-line);
+  border-radius:15px;
+  box-shadow:var(--ui-shadow);
+  scrollbar-color:#a6d9fd70 transparent;
+  scrollbar-width:thin;
+}
+
+/* Settings. The map key moves between the settings tray and the map. */
+#game-shell #mobile-settings[open] summary {
+  background:#9bdcff2e;
+  color:var(--ui-accent);
+}
+#game-shell #mobile-settings-actions {
+  padding:10px;
+  gap:6px;
+  min-width:0;
+  font:600 13px/1.4 var(--travel-type);
+}
+#game-shell #mobile-settings-actions :is(button,select),
+#game-shell #mobile-settings-actions #invite,
+#game-shell :is(#peer-actions,#gesture-menu,#emote-menu,#tracked-direction,.cat-run-tip,.hand-offer,#amusement-ride-panel) button,
+#game-shell #map-panel :is(#close-map,#map-route-clear,#quick-travel-go) {
+  background:var(--ui-card);
+  border:1px solid var(--ui-line);
+  border-radius:9px;
+  box-shadow:none;
+  color:var(--ui-text);
+  text-shadow:none;
+}
+#game-shell #mobile-settings-actions :is(.graphics-setting,legend,.sound-setting label) {color:var(--ui-text)}
+#game-shell #mobile-settings-actions :is(#graphics-detail,#photo-mode-open small,.map-key) {color:var(--ui-muted)}
+#game-shell #mobile-settings-actions #sound-volume {accent-color:var(--ui-accent)}
+#game-shell #mobile-settings-actions #sound-level {color:var(--ui-accent);font-variant-numeric:tabular-nums}
+#game-shell #mobile-settings-actions #desktop-map-settings {border-color:var(--ui-line)}
+#game-shell #mobile-settings-actions #model-credits {grid-column:1/-1}
+#game-shell #mobile-settings-actions #settings-leave {
+  color:#ffc2bc;
+  border:1px solid #ffb4ab54;
+  background:#ff907816;
+}
+#game-shell #mobile-settings-actions button {
+  min-width:0;
+  font:inherit;
+  text-align:center;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+#game-shell #mobile-settings-actions button:disabled {opacity:.58}
+#game-shell #mobile-settings-actions .quality-options {background:#05182d8c;gap:2px;border-radius:10px}
+#game-shell #mobile-settings-actions .quality-options span {color:var(--ui-muted);font-weight:600}
+#game-shell #mobile-settings-actions .quality-options input:checked+span,
+#game-shell #mobile-settings-actions button[aria-pressed=true],
+#game-shell :is(#peer-actions,#gesture-menu,#emote-menu,.hand-offer,#amusement-ride-panel) button:is(.primary,[aria-pressed=true]):enabled,
+#game-shell #amusement-ride-actions button[aria-pressed=true],
+#game-shell #map-panel :is(.map-modes button[aria-pressed=true],#shortcut-region button[aria-pressed=true],.map-submit:enabled,#quick-travel-go:enabled) {
+  background:var(--ui-active);
+  color:#fff;
+  border-color:#92e4ff80;
+  box-shadow:inset 0 1px 0 #ffffff29;
+  text-shadow:none;
+}
+
+/* Floating panels. Use opaque lettering over a tinted surface, never
+   opacity on the entire element. The toast also appears before login. */
+body #toast,
+#game-shell :is(#amusement-ride-panel,.self-chat,.hand-offer,.hand-status,.cat-run-tip,.cooking-hint,.context-cycle-hint) {
+  background:var(--ui-panel);
+  color:var(--ui-text);
+  border:1px solid var(--ui-line);
+  border-radius:11px;
+  box-shadow:var(--ui-shadow);
+  line-height:1.45;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+body #toast {
+  font:600 14px/1.55 var(--travel-type);
+  max-width:min(440px,calc(100% - 24px));
+  text-align:center;
+  pointer-events:none;
+}
+#game-shell :is(.hand-offer,.cat-run-tip) p {color:var(--ui-text)}
+#game-shell .cat-run-tip button {flex-shrink:0}
+#game-shell .hand-offer {padding:12px}
+#game-shell .hand-offer button {min-width:76px}
+#game-shell .scene-wrap :is(.hand-offer,.cat-run-tip) {max-height:calc(100% - 16px);overflow-y:auto}
+#game-shell :is(.cooking-hint small,#track-distance) {color:var(--ui-muted)}
+#game-shell #tracked-direction {
+  --guide-accent:var(--ui-accent);
+  --guide-text:var(--ui-muted);
+  color:var(--ui-text);
+}
+#game-shell #tracked-direction .guidance-arrow {color:#10263e}
+#game-shell .game-info .scene-status {line-height:1.45;word-break:keep-all}
+#game-shell .game-info .scene-status>:is(small,p) {margin:0;color:var(--ui-text);font-size:12px}
+#game-shell #bus-status :is(dt,p),#game-shell .game-info .walking-guide small {color:var(--ui-muted)}
+#game-shell #bus-status dd,#game-shell .game-info :is(.walking-guide>svg,#walking-guide-stop) {color:var(--ui-accent)}
+#game-shell #bus-status .bus-status-times>div {border-color:var(--ui-line)}
+#game-shell #chat-form:focus-within {border-color:var(--ui-accent)}
+#game-shell #chat-input:focus-visible {outline:0;box-shadow:none}
+#game-shell #chat-input {caret-color:var(--ui-accent)}
+#game-shell .self-chat {font-weight:550}
+#game-shell .context-cycle-hint kbd {color:var(--ui-accent);background:var(--ui-card);border-color:var(--ui-line)}
+#game-shell #peer-controls>button,
+#game-shell #amusement-ride-actions button {
+  color:var(--ui-text);
+  background:var(--glass);
+  border:var(--glass-rim);
+  border-radius:10px;
+  box-shadow:var(--glass-shadow);
+  text-shadow:0 1px 2px #132c49;
+}
+#game-shell #peer-controls>button[aria-expanded=true],
+#game-shell #amusement-ride-actions button:active {background:var(--ui-active)}
+#game-shell #amusement-ride-panel output {color:var(--ui-accent);font-weight:650}
+/* Keep the minimap usable below the ride timer. */
+#game-shell #amusement-ride-panel:not([hidden]) {
+  top:var(--travel-top);
+  right:max(10px,env(safe-area-inset-right));
+  padding:6px;
+}
+#game-shell #amusement-ride-panel button {font-size:13px;padding-inline:10px}
+#game-shell .scene-wrap:has(#amusement-ride-panel:not([hidden])) #map-toggle {
+  top:calc(var(--travel-top) + 64px);
+}
+#transit {background:#061424e8}
+#transit .transit-card {max-width:calc(100vw - 24px);text-align:center}
+#transit #transit-line {color:var(--ui-muted)}
+#transit .transit-track {background:#c2ebff21}
+#transit .transit-track i {background:var(--ui-accent)}
+
+/* Recolour the controls around the regional maps only. Leave the SVG,
+   all legends' marker colours, and the map ground tokens untouched. */
+#game-shell #map-panel > :not(#map-route-view),
+#game-shell #map-panel #map-route-view > :not(.map-wrap) {
+  --map-paper:#13283f;
+  --map-tile:var(--ui-card);
+  --map-ink:var(--ui-text);
+  --map-muted:var(--ui-muted);
+  --map-line:var(--ui-line);
+  --map-pine:var(--ui-active);
+}
+#game-shell #map-panel :is(#map-heading,#map-route-name) {color:var(--ui-text)}
+#game-shell #map-panel :is(#map-area,.map-key,.map-footer) {color:var(--ui-muted)}
+#game-shell #map-panel .map-modes {background:#04142666}
+#game-shell #map-panel .map-route span {background:#82d9ff1c;color:var(--ui-accent)}
+#game-shell #map-panel .map-submit:disabled {background:#223953;color:var(--ui-muted)}
+#game-shell #map-panel :is(#shortcut-place,select) {color:var(--ui-text);background:var(--ui-card);border:1px solid var(--ui-line);border-radius:8px}
+#game-shell #map-panel #shortcut-place {padding-inline:9px}
+#game-shell #map-panel select option {color:var(--ui-text);background:#122942}
+#game-shell #map-panel :is(#map-center,#overview-map,.map-north,.map-attribution),
+#game-shell #map-toggle :is(.mini-north,.mini-label) {
+  background:#0b2037db;
+  color:var(--ui-text);
+  border-color:var(--ui-line);
+  text-shadow:none;
+}
+#game-shell #map-panel #overview-map[aria-pressed=true] {background:var(--ui-active)}
+#game-shell #map-panel #quick-travel-go:disabled {opacity:.65}
+#game-shell #map-panel .map-wrap {outline:1px solid var(--ui-line)}
+#game-shell #map-panel .map-submit {text-shadow:none}
+#game-shell #map-panel #map-route-clear {min-width:34px}
+/* A full-screen map should not show a second copy of the HUD underneath. */
+@media (max-width:810px),(pointer:coarse) {
+  #game-shell .game-sidebar #map-panel.expanded {border:0;border-radius:0}
+  #game-shell:has(#map-panel.expanded) :is(.game-info,#map-toggle,#game-presence,.game-hud,.joystick,.peer-hud,.scene-controls,.location-guides) {visibility:hidden}
+  #game-shell .scene-wrap:has(#amusement-ride-panel:not([hidden])) #game-presence {
+    top:calc(var(--travel-top) + 70px + var(--minimap-width,clamp(99px,30vw,138px)));
+  }
+}
+@media (width > 810px) and (pointer:fine) {
+  #game-shell:has(#map-panel.expanded) .scene-controls {width:min(320px,55%)}
+}
+@media (width <= 500px) {
+  #game-shell #amusement-ride-panel:not([hidden]) {
+    display:grid;
+    grid-template-columns:auto auto;
+    gap:2px 4px;
+  }
+  #game-shell #amusement-ride-panel button {font-size:12px;padding-inline:8px}
+  #game-shell #amusement-ride-panel output {grid-column:1/-1;text-align:center;font-size:12px}
+  #game-shell .scene-wrap:has(#amusement-ride-panel:not([hidden])) .game-info .place-row {max-width:calc(100vw - 179px)}
+  #game-shell .scene-wrap:has(#amusement-ride-panel:not([hidden])) #map-toggle {top:calc(var(--travel-top) + 80px)}
+  #game-shell .scene-wrap:has(#amusement-ride-panel:not([hidden])) #game-presence {
+    top:calc(var(--travel-top) + 86px + clamp(99px,30vw,138px));
+  }
+}
+#game-shell :is(#mobile-settings-actions,#map-panel,#peer-controls,#amusement-ride-panel,#amusement-ride-actions,.hand-offer,.cat-run-tip) :is(button,summary,select,a):focus-visible,
+#game-shell #mobile-settings-actions .quality-options input:focus-visible+span {
+  outline:2px solid var(--ui-accent);
+  outline-offset:1px;
+}
+@media (hover:hover) {
+  #game-shell :is(#mobile-settings-actions,#map-panel,#peer-controls,#amusement-ride-panel,#amusement-ride-actions,.hand-offer,.cat-run-tip) button:enabled:hover {
+    border-color:#a4e4ff91;
+    box-shadow:inset 0 0 0 1px #b5eaff52;
+  }
+}
+@media (pointer:coarse) {
+  #game-shell #map-panel #map-quick-travel :is(select,button) {min-height:38px}
+}
+@media (max-height:480px) {
+  #game-shell .scene-wrap .hand-offer {max-height:calc(100% - 52px)}
+  #game-shell #amusement-ride-actions {max-width:calc(100% - 24px);flex-wrap:wrap;justify-content:flex-end}
+}
+@media (width < 360px) {
+  #game-shell:has(#amusement-ride-panel:not([hidden]))>.top {top:calc(var(--travel-top) + 76px)}
+}
+@media (810px < width <= 880px) {
+  #game-shell #amusement-ride-panel:not([hidden]) {gap:4px}
+  #game-shell #amusement-ride-panel button {padding-inline:7px}
+  #game-shell #amusement-ride-panel output {font-size:13px}
+}
+@media (prefers-reduced-transparency:reduce) {
+  #game-shell #map-panel :is(#map-center,#overview-map,.map-north,.map-attribution),
+  #game-shell #map-toggle :is(.mini-north,.mini-label) {background:#13283f}
+}

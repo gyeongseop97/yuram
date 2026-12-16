@@ -1,3 +1,11 @@
+// Extra fabric in the front panel only, eased into the side seams. The
+// same continuous curve is used for the jersey, outerwear and its trims.
+export function frontDrape(y,forward){
+  if(forward<=0)return 0;
+  const t=(y-.292)/.186;
+  return Math.max(0,1-t*t)**2*forward*forward;
+}
+
 // One uninterrupted surface per limb. The intermediate joint preserves the
 // round outer contour of a bent knee/elbow, even during a deep squat.
 export function makeLimbSkin(T) {
@@ -36,10 +44,12 @@ export function makeLimbSkin(T) {
         const a=i*Math.PI/16,c=Math.cos(a),s=Math.sin(a);
         const fold=.005*Math.cos(7*a+9*y)*Math.exp(-((y+.022)**2)/.009)
           +.003*Math.cos(a*11-y*6);
-        const drape=.009*Math.sin(3*a+.3)*Math.max(0,.4-y)-.012*Math.max(0,-c)*Math.max(0,.2-y)*3;
+        const front=woman?frontDrape(y,c):0;
+        const drape=.009*Math.sin(3*a+.3)*Math.max(0,.4-y)-.012*Math.max(0,-c)*Math.max(0,.2-y)*3
+          -.006*front+.003*front*Math.cos(5*a+11*y);
         const neck=j>=15?Math.max(0,c)**2*(j===15?.019:.023):0;
         const dye=j<2||j===16?.79:j===17?1.15:1;
-        row.push(point(s*(rx+fold),y+drape-neck,c*(rz+fold),s<0?13:14,
+        row.push(point(s*(rx+fold),y+drape-neck,c*(rz+fold)+.043*front,s<0?13:14,
           Math.max(0,Math.abs(s)-.63)*(j>=10&&j<=14?.56:0),.5+i/32,(y+.146)/.634,dye));
       }
       if(j)for(let i=0;i<32;i++){

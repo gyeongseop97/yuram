@@ -941,11 +941,16 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     canvas.width=Math.ceil(Math.min(maxWidth,Math.max(...lines.map(row=>ctx.measureText(row).width)))+padding*2);
     const boxHeight=lines.length*lineHeight+padding*2,mid=canvas.width/2;
     canvas.height=boxHeight+13;
-    ctx.fillStyle="#f7edda";ctx.strokeStyle="#294d59";ctx.lineWidth=3;
-    ctx.beginPath();ctx.roundRect(1.5,1.5,canvas.width-3,boxHeight-3,15);ctx.fill();ctx.stroke();
-    ctx.beginPath();ctx.moveTo(mid-10,boxHeight-2);ctx.lineTo(mid,boxHeight+9);ctx.lineTo(mid+10,boxHeight-2);ctx.fill();ctx.stroke();
-    ctx.fillRect(mid-8,boxHeight-4,16,4);
-    ctx.fillStyle="#254953";ctx.font=chatFont;ctx.textAlign="center";ctx.textBaseline="middle";
+    // A single outline keeps the translucent bubble and its tail seamless.
+    const panel=ctx.createLinearGradient(0,0,0,boxHeight);
+    panel.addColorStop(0,"#203b56ed");panel.addColorStop(1,"#0c1e34e6");
+    ctx.fillStyle=panel;ctx.strokeStyle="#c9e6ff91";ctx.lineWidth=2;
+    const right=canvas.width-1.5,bottom=boxHeight-1.5;
+    ctx.beginPath();ctx.moveTo(mid-9,bottom);ctx.arcTo(1.5,bottom,1.5,1.5,15);
+    ctx.arcTo(1.5,1.5,right,1.5,15);ctx.arcTo(right,1.5,right,bottom,15);
+    ctx.arcTo(right,bottom,mid+9,bottom,15);ctx.lineTo(mid+9,bottom);
+    ctx.lineTo(mid,boxHeight+9);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle="#f4faff";ctx.font=chatFont;ctx.textAlign="center";ctx.textBaseline="middle";
     lines.forEach((row,index)=>ctx.fillText(row,mid,padding+lineHeight*(index+.5),maxWidth));
     const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
     return map;
@@ -957,7 +962,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const {width,height}=canvas;
     if(!walkerPreview){
       const stage=new T.Scene(),camera=new T.PerspectiveCamera(33,width/height,.1,20);
-      stage.background=new T.Color(0x26392d);
+      stage.background=new T.Color(0x203b56);
       camera.position.set(.95,1.04,3.30);camera.lookAt(0,.70,0);
       const key=new T.DirectionalLight(0xffe1ba,1.45);
       key.position.set(4,7,5);

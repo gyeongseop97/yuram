@@ -1,0 +1,212 @@
+/* Activity windows share the travel HUD's palette. Keep the actual game
+   surfaces (keys, drawing paper, photos and camera feed) independently lit. */
+#game-shell :is(#photo-controls, .tutorial-card, .arcade-summary, .arcade-help,
+  .fishing-readout p, .fishing-readout label, .fishing-tools ul),
+#game-shell .scene-wrap:not(.arcade-machine-active,.arcade-avatar-active) #arcade-panel,
+#studio-monitor .studio-status {
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-line);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-text);
+  border-radius: 12px;
+}
+#game-shell :is(.tutorial-card, #photo-controls) { padding: 12px; line-height: 1.45; }
+#game-shell :is(.tutorial-card p, #photo-controls p, #arcade-panel p, #arcade-help-text) {
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+#game-shell :is(.tutorial-card strong, #photo-countdown, #arcade-title, #sea-fishing kbd),
+dialog#studio-monitor :is(strong, output) { color: var(--ui-accent); }
+#game-shell .tutorial-highlight { outline-color: var(--ui-accent); }
+#game-shell :is(#arcade-charge, .fishing-readout meter) { accent-color: var(--ui-accent); }
+#game-shell #arcade-pump-track { border-color: var(--ui-line); }
+#game-shell .arcade-summary { padding: 4px 6px 4px 10px; }
+#game-shell .arcade-help { padding: 7px 9px; }
+#game-shell #arcade-status { font-variant-numeric: tabular-nums; }
+#game-shell #sea-fishing .fishing-tools ul { max-width: calc(100vw - 24px); }
+#game-shell #sea-fishing .fishing-tools kbd { color: var(--ui-muted); }
+
+/* These controls can float directly over bright snow or water. */
+#game-shell .scene-wrap :is(#photo-controls, .tutorial-card, #arcade-info, #arcade-panel,
+  .kite-controls, #sea-fishing) :is(button, summary):not(:disabled),
+#game-shell .free-play-action,
+dialog#studio-monitor :is(button,select) {
+  border: 1px solid var(--ui-line);
+  border-radius: 10px;
+  background: #132f4ce6;
+  color: var(--ui-text);
+  box-shadow: inset 0 1px #ffffff0f;
+  text-shadow: none;
+  font-weight: 600;
+}
+#game-shell .scene-wrap :is(#photo-controls, .tutorial-card, #arcade-info)
+  button.quiet:not(:disabled) { background: var(--ui-card); }
+#game-shell .scene-wrap :is(#photo-controls, .tutorial-card, #arcade-panel) button.primary:not(:disabled),
+#game-shell .scene-wrap #sea-fishing [data-line]:not(:disabled),
+#game-shell .scene-wrap .free-play-action.primary:not(:disabled),
+#game-shell .scene-wrap .kite-controls button[aria-pressed="true"]:not(:disabled) {
+  color: #fff;
+  background: var(--ui-action);
+  border-color: #bfedff8c;
+}
+#game-shell .scene-wrap #arcade-panel button[aria-pressed="true"]:not(:disabled),
+#game-shell .scene-wrap .free-play-action.primary[aria-pressed="true"]:not(:disabled),
+#game-shell .scene-wrap #sea-fishing [data-line].pressed:not(:disabled),
+#game-shell .scene-wrap #sea-fishing[data-phase="bite"] [data-line]:not(:disabled) {
+  color: #082c47;
+  background: var(--ui-accent);
+  border-color: #fff;
+}
+#game-shell .scene-wrap #sea-fishing [data-line] kbd { color: inherit; }
+#game-shell .free-play-action:disabled { color: var(--ui-muted); }
+#game-shell .free-play-action[data-game="tuho"] i { background: #051c36a6; }
+#game-shell .free-play-action[data-game="tuho"] i::before { background: #fff; }
+#game-shell .scene-wrap :is(#photo-controls, .tutorial-card, #arcade-info, #arcade-panel,
+  .kite-controls, #sea-fishing) :is(button,summary):not(:disabled):is(:hover,:focus-visible),
+#game-shell .free-play-action:not(:disabled):is(:hover,:focus-visible),
+dialog#studio-monitor :is(select,button):is(:hover,:focus-visible) { border-color: var(--ui-accent); }
+
+/* Leave the full viewport to the remote camera, including on short screens. */
+dialog#studio-monitor {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #0d2033;
+  color: var(--ui-text);
+  box-shadow: none;
+}
+#studio-monitor header {
+  background: linear-gradient(#081d36eb,transparent);
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+#studio-monitor header select { min-width: 0; max-width: 43%; }
+#studio-monitor .studio-controls { background: linear-gradient(transparent,#081d36d6); }
+#studio-monitor .studio-controls button:active { background: var(--ui-active); }
+#studio-monitor .studio-status { text-align: center; width: max-content; max-width: 85%; }
+@media (max-width: 380px) {
+  #studio-monitor header strong { display: none; }
+  #studio-monitor header :is(select,button) { padding-inline: 6px; }
+}
+
+/* Passport lists and the alternate printable sheet use the same hierarchy.
+   Keep ink stamp canvases on light paper so every ink colour stays legible. */
+#passport-mount .passport-dialog {
+  --paper: transparent;
+  --ink-stamp: var(--ui-text);
+  --stroke: var(--ui-line);
+  padding: 0;
+  color: var(--ui-text);
+}
+#passport-mount .passport-small { padding-bottom: 14px; }
+#passport-mount :is(.passport-heading,.passport-tabs,.passport-footer) {
+  background: transparent;
+  border-color: var(--ui-line);
+}
+#passport-mount .passport-heading h2,
+#passport-mount .passport-transfer-section label,
+#passport-mount .passport-region-heading h3 { color: var(--ui-text); }
+#passport-mount :is(.passport-heading p,.passport-description,.passport-site small,
+  .passport-reward small,.passport-cat small,.passport-paper-toolbar label) { color: var(--ui-muted); }
+#passport-mount :is(.passport-status,.passport-cat-badge,.passport-region-heading span) {
+  color: var(--ui-accent);
+  font-variant-numeric: tabular-nums;
+}
+#passport-mount :is(.passport-transfer-section,.passport-region) { border-color: var(--ui-line); }
+#passport-mount :is(.passport-site,.passport-reward,.passport-cat,.passport-paper),
+#photo-album [data-photo-gallery] figure,
+dialog.picnic-dialog .picnic-food li,
+dialog#guestbook-dialog .guestbook-entries li {
+  background: var(--ui-card);
+  border-color: var(--ui-line);
+  border-radius: 11px;
+  color: var(--ui-text);
+  box-shadow: none;
+}
+#passport-mount .passport-site.stamped {
+  background: #58b8ff16;
+  border-color: #83deff80;
+}
+#passport-mount .passport-mark { border-radius: 50%; background: #f1f8ff; }
+#passport-mount .passport-site:not(.stamped) .passport-mark { opacity: .46; }
+#passport-mount .passport-site button.passport-site-link {
+  background: transparent;
+  color: var(--ui-text);
+  border: 0;
+  padding: 4px 2px;
+  box-shadow: none;
+  text-decoration: none;
+  font-size: 12px;
+}
+#passport-mount .passport-site button.passport-site-link:is(:hover,:focus-visible) {
+  background: var(--ui-card);
+  color: var(--ui-accent);
+}
+#passport-mount .passport-stamp-toolbar { flex-wrap: wrap; }
+#passport-mount .passport-tabs button { padding-inline: 4px; overflow-wrap: anywhere; }
+#passport-mount .passport-paper-toolbar select,
+dialog.picnic-dialog .picnic-share select,
+dialog#guestbook-dialog textarea {
+  background: #081c32ac;
+  border-color: var(--ui-line);
+  color: var(--ui-text);
+  color-scheme: dark;
+}
+#photo-album [data-photo-gallery] img { background: #081c3280; border-radius: 7px; }
+#photo-album [data-photo-gallery] figcaption { color: var(--ui-text); }
+dialog.picnic-dialog .picnic-header p,
+dialog#guestbook-dialog :is(.guestbook-place,.guestbook-status) { color: var(--ui-accent); }
+dialog.picnic-dialog :is(.picnic-hint,.picnic-food small),
+dialog#guestbook-dialog :is(.guestbook-actions small,.guestbook-entries time) { color: var(--ui-muted); }
+dialog.picnic-dialog .picnic-status { color: var(--ui-accent); background: var(--ui-card); }
+dialog.picnic-dialog .picnic-food li > div { min-width: 0; overflow-wrap: anywhere; }
+dialog#guestbook-dialog .guestbook-entry-head { border-color: var(--ui-line); }
+dialog#guestbook-dialog .guestbook-actions small.guestbook-too-long { color: #ffc5ae; }
+@media(max-width: 385px) {
+  dialog.picnic-dialog .picnic-food li { align-items: stretch; flex-direction: column; }
+  dialog.picnic-dialog .picnic-food-actions button { flex: 1; }
+}
+
+/* The lantern's drawing surface retains the same warm tone as the in-world prop. */
+dialog#wish-drawing .wish-paper {
+  background: radial-gradient(ellipse at 49% 44%,#ffe8af 0,#f4c383 68%,#dd9a60 100%);
+}
+#wish-drawing .wish-sheet {
+  background: var(--ui-line);
+  box-shadow: 0 5px 14px #081c324d;
+}
+#wish-drawing .wish-face-tabs canvas { box-shadow: 0 0 0 1px var(--ui-line); }
+#wish-drawing :is(.wish-face-tabs button,button.wish-swatch) {
+  padding-inline: 0;
+  min-width: 0;
+  color: var(--ui-text);
+  background: var(--ui-card);
+  border-color: var(--ui-line);
+}
+#wish-drawing :is(.wish-face-tabs button[aria-selected="true"],button.wish-swatch[aria-pressed="true"],#wish-eraser[aria-pressed="true"]) {
+  background: #5eb8ff35;
+  color: var(--ui-text);
+  border-color: var(--ui-accent);
+}
+#wish-drawing .wish-swatch::after { border-color: #cdeaff99; }
+
+#beach-piano .piano-credit { color: var(--ui-muted); }
+#beach-piano .piano-credit a { color: var(--ui-accent); }
+#beach-piano .piano-keys { background: #091828; border-color: #091828; }
+#beach-piano .piano-keys button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 0 .35rem;
+  border-radius: 0 0 4px 4px;
+  border: 1px solid #10243e;
+  font-size: clamp(.5rem,1.8vw,.89rem);
+  box-shadow: none;
+  text-shadow: none;
+}
+#beach-piano .piano-keys button.piano-white { background: linear-gradient(#bdd4e8,#f8fcff 26%); color: #102945; }
+#beach-piano .piano-keys button.piano-black {
+  background: linear-gradient(#3a546d,#0e1d30 76%);
+  box-shadow: 0 3px 2px #10253f4f;
+  color: #f8fcff;
+}
+#beach-piano .piano-keys button.sounding { background: var(--ui-accent); color: #092337; }
