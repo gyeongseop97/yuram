@@ -459,38 +459,32 @@ function coatGeometry(T,cat,meshes){
   const bodyCoat=(x,y,z)=>paintCoat(cat,x,y,z,"body");
   const headCoat=(x,y,z)=>paintCoat(cat,x,y,z,"head");
   const tailCoat=(x,y,z)=>paintCoat(cat,x,y,z,"tail");
-  const body=batchParts(T,[
-    part(sphere,bodyCoat,[0,.315,-.015],[.144,.134,.257]),
-    part(sphere,bodyCoat,[0,.309,-.16],[.151,.144,.141]),
-    part(sphere,bodyCoat,[0,.335,.145],[.121,.147,.141]),
-    part(sphere,bodyCoat,[0,.392,.215],[.093,.109,.114])
-  ]);
-
-  const face=[part(sphere,headCoat,[0,0,0],[.122,.106,.109])],eyeParts=[];
+  const body=batchParts(T,[part(meshes.torso,bodyCoat,[0,.314,0],[1,1,1])]);
+  const face=[part(sphere,headCoat,[0,0,0],[.151,.126,.132])],eyeParts=[];
   const white=cat.pattern==="calico"||cat.pattern==="tuxedo"||cat.pattern==="white";
   const muzzle=white?cat.paw:cat.pattern==="tabby"?0xe0c6a3:cat.coat;
   const nose=cat.pattern==="solid"||cat.pattern==="tuxedo"?0x44303b:0xb97877;
   for(const [i,side] of [-1,1].entries()){
     const tilt=[-.09,0,-side*.27],earColor=cat.pattern==="calico"?(side<0?cat.mark:0x423b3c):cat.coat;
     face.push(
-      part(ear,earColor,[side*.081,.057,-.022],[.059,.131,.050],tilt),
-      part(ear,cat.pattern==="solid"?0xa47c83:0xd69897,[side*.084,.071,.015],[.041,.093,.014],tilt),
-      part(detail,muzzle,[side*.027,-.039,.092],[.044,.030,.037])
+      part(ear,earColor,[side*.087,.054,-.018],[.066,.138,.056],tilt),
+      part(ear,cat.pattern==="solid"?0xa47c83:0xec9896,[side*.094,.086,.012],[.041,.083,.027],tilt),
+      part(detail,muzzle,[side*.023,-.043,.115],[.048,.034,.027])
     );
     eyeParts.push(
-      part(detail,0x34272b,[side*.052,.010,.086],[.031,.027,.019],[0,side*.25,0]),
-      part(detail,cat.eyes[i],[side*.052,.011,.100],[.025,.021,.010],[0,side*.25,0]),
-      part(detail,0x27252a,[side*.052,.012,.108],[.007,.017,.004],[0,side*.25,0]),
-      part(detail,0xfff8ee,[side*.052-.006,.021,.109],[.005,.005,.003])
+      part(detail,0x34272b,[side*.063,.006,.114],[.031,.033,.013],[0,side*.32,0]),
+      part(detail,cat.eyes[i],[side*.064,.004,.121],[.027,.029,.011],[0,side*.32,0]),
+      part(detail,0x251d2a,[side*.062,.008,.128],[.020,.026,.008],[0,side*.32,0]),
+      part(detail,0xfff8ee,[side*.062-.008,.019,.136],[.007,.007,.004])
     );
     if(cat.pattern==="white"){
       face.push(part(detail,0xf5efe4,[side*.104,-.025,-.008],[.045,.041,.059],[0,0,side*.45]));
     }
     for(let line=0;line<2;line++){
-      face.push(part(detail,0xe5dccc,[side*.079,-.037+line*.013,.105],[.041,.0018,.002],[0,-side*.18,side*(.07+line*.17)]));
+      face.push(part(detail,0xe5dccc,[side*.109,-.047+line*.016,.116],[.069,.0018,.002],[0,-side*.18,side*(.07+line*.17)]));
     }
   }
-  face.push(part(detail,nose,[0,-.023,.122],[.022,.015,.013]));
+  face.push(part(detail,nose,[0,-.025,.14],[.018,.012,.010]));
   const tail=batchParts(T,[
     part(cat.pattern==="white"?fluffyTail:tailShape,tailCoat,[0,0,0],[1,1,1])
   ]);
@@ -510,7 +504,7 @@ function catModel(T,scene,cat,coat,meshes){
   tail.add(new T.Mesh(skin.tail,fur));
   tail.position.set(0,.312,-.240);
 
-  const paws=new T.InstancedMesh(detail,plain,8),tint=new T.Color();
+  const paws=new T.InstancedMesh(meshes.paw,plain,8),tint=new T.Color();
   paws.frustumCulled=false;
   paws.instanceMatrix.setUsage(T.DynamicDrawUsage);
   for(let i=0;i<8;i++)paws.setColorAt(i,tint.setHex(i%2===0?cat.coat:cat.paw));
@@ -523,15 +517,20 @@ function catModel(T,scene,cat,coat,meshes){
 }
 
 function sharedCatMeshes(T){
-  const ear=new T.BufferGeometry();
-  ear.setAttribute("position",new T.Float32BufferAttribute([
-    -1,0,.64, 1,0,.64, 0,1,0,
-    1,0,.64, 0,0,-.70, 0,1,0,
-    0,0,-.70, -1,0,.64, 0,1,0
-  ],3));
-  ear.computeVertexNormals();
+  const lathe=(p,slices)=>new T.LatheGeometry(p.map(([r,y])=>new T.Vector2(r,y)),slices);
+  const ear=lathe([[1,0],[.93,.20],[.55,.69],[.22,.955],[0,1]],10).toNonIndexed();
+  // Continuous rump, waist, shoulder and breast. Lift the neckline at the front.
+  const torso=lathe([[0,-.303],[.073,-.285],[.129,-.241],[.153,-.18],[.154,-.129],
+    [.141,-.057],[.138,.03],[.148,.128],[.139,.184],[.116,.240],[.081,.265],[0,.278]],16);
+  torso.rotateX(Math.PI/2);
+  const profile=torso.attributes.position;
+  for(let i=0;i<profile.count;i++){
+    const z=profile.getZ(i);
+    profile.setY(i,profile.getY(i)*.95+.102*Math.max(0,z/.28)**3);
+  }
+  torso.computeVertexNormals();
   function makeTail(fluffy){
-    const segments=14,sides=7,curve=new T.CatmullRomCurve3([
+    const segments=17,sides=9,curve=new T.CatmullRomCurve3([
       new T.Vector3(0,0,0),new T.Vector3(.012,.075,-.124),
       new T.Vector3(.028,.20,-.234),new T.Vector3(.054,.344,-.256),
       new T.Vector3(.085,.420,-.192)
@@ -540,7 +539,7 @@ function sharedCatMeshes(T){
     const positions=geometry.attributes.position;
     for(let i=0;i<=segments;i++){
       const fraction=i/segments,center=curve.getPointAt(fraction);
-      const taper=fluffy ? (.70+.43*Math.sin(fraction*Math.PI))*(1-.97*fraction**7) : 1-.97*fraction**2.2;
+      const taper=fluffy ? (.70+.43*Math.sin(fraction*Math.PI))*(1-.97*fraction**7) : (1-.16*fraction)*(1-.98*fraction**22);
       for(let j=0;j<=sides;j++){
         const k=i*(sides+1)+j;
         positions.setXYZ(k,center.x+(positions.getX(k)-center.x)*taper,
@@ -551,8 +550,9 @@ function sharedCatMeshes(T){
     return geometry.toNonIndexed();
   }
   return {
-    sphere:new T.SphereGeometry(1,13,9).toNonIndexed(),
+    torso:torso.toNonIndexed(),sphere:new T.SphereGeometry(1,20,14).toNonIndexed(),
     detail:new T.SphereGeometry(1,8,6).toNonIndexed(),
+    paw:lathe([[0,-1],[.70,-.92],[.87,-.71],[.99,.14],[1.08,.65],[.96,1.10],[.55,1.31],[0,1.36]],10),
     ear,tailShape:makeTail(false),fluffyTail:makeTail(true),coats:new Map(),
     fur:new T.MeshStandardMaterial({vertexColors:true,roughness:.94}),
     plain:new T.MeshStandardMaterial({roughness:.95}),
@@ -901,7 +901,8 @@ export function addParkLife(T,scene,kit){
         eating*(.29+.12*Math.sin(time*.018))+greeting*.19-swat*.11+crouch*.06-scan*.38-familiarLift*.25;
       cat.head.rotation.y=-wiggle*.18+(cat.recognition?.gaze??0);
       cat.head.rotation.z=petting*.16+nuzzle*(cat.social?.side??0)*.22+familiarLean*.22;
-      cat.eyes.scale.y=1-Math.max(petting*.89,loaf*.58,eating*.64,greeting*.55,Math.abs(familiarLean)*.56);
+      const blink=Math.max(0,1-Math.abs(((time+cat.offset*1000)%4240)-4000)/87);
+      cat.eyes.scale.y=1-Math.max(blink*.95,petting*.89,loaf*.58,eating*.64,greeting*.55,Math.abs(familiarLean)*.56);
       const wag=Math.sin(time*.005+cat.offset)*(.25+petting*.12-loaf*.17);
       const lift=-.06+Math.cos(time*.004)*.08+petting*.14-loaf*.99;
       cat.tail.position.set(loaf*.08,.312,-.240+loaf*.08);
@@ -920,7 +921,7 @@ export function addParkLife(T,scene,kit){
         const extension=front?pounce*.16:-pounce*.10;
         leg.rotation.set(-swing*2+tuck*.47+claw*.49+extension*3,0,0);
         leg.position.set(x,.164+lift*.46-tuck*.035+claw*.23+stroke*.52-crouch*.067,z+swing*.47+claw*.07+extension);
-        leg.scale.set(.048,.116-tuck*.062+claw*.052-crouch*.052,.055);
+        leg.scale.set(.051,.122-tuck*.062+claw*.052-crouch*.052,.055);
         leg.updateMatrix();cat.paws.setMatrixAt(i*2,leg.matrix);
         leg.rotation.x=tuck*.47+claw*1.08;
         leg.position.set(x,.048+lift+tuck*.095+claw*.47+stroke,z+swing+.025+claw*.15+extension*1.46);

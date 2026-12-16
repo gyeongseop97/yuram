@@ -1,4 +1,5 @@
 import {addObstacle} from "./layout.js";
+import {edgeProfile} from "./sculpted-surfaces.js";
 import {BUS_COUNT, BUS_FLOOR, BUS_LENGTH, BUS_SEATS, BUS_WIDTH, busAt, busLocalPose, busSeatOffset, busStops} from "./sejong-bus.js";
 
 export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelterHeight=height,route=null){
@@ -236,7 +237,8 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
     piece(0xf2e9cb,0,.836,-front-.021,.405,.107,.039);
 
     for(const [material,items] of parts){
-      const batch=new T.InstancedMesh(unit,material,items.length);
+      const shell=material===matte(seatBlue)||material===matte(cushion)?edgeProfile(T,.126):unit;
+      const batch=new T.InstancedMesh(shell,material,items.length);
       items.forEach(({x,y,z,w,h,d,rx,ry,rz},i)=>{
         transform.position.set(x,y,z);transform.rotation.set(rx,ry,rz);transform.scale.set(w,h,d);
         transform.updateMatrix();batch.setMatrixAt(i,transform.matrix);

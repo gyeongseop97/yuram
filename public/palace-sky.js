@@ -19,41 +19,6 @@ function gradientTexture(T,size,draw){
   return texture;
 }
 
-function cloudTexture(T){
-  return gradientTexture(T,192,ctx=>{
-    const lobes=[[29,112,25,14,.38],[55,107,34,22,.73],[83,113,43,23,.78],[117,110,43,21,.64],
-      [149,113,29,14,.49],[169,116,20,11,.30],[57,94,23,18,.58],[81,88,29,23,.78],
-      [103,91,27,24,.78],[122,90,29,19,.62],[146,100,23,16,.52],[93,69,22,24,.63]];
-    for(const [x,y,w,h,alpha] of lobes){
-      ctx.save();ctx.translate(x,y);ctx.scale(w,h);
-      const glow=ctx.createRadialGradient(0,-.18,.04,0,0,1);
-      glow.addColorStop(0,`rgba(255,253,242,${alpha})`);
-      glow.addColorStop(.55,`rgba(249,251,247,${alpha*.74})`);
-      glow.addColorStop(.84,`rgba(224,235,243,${alpha*.26})`);
-      glow.addColorStop(1,"rgba(220,235,246,0)");
-      ctx.fillStyle=glow;ctx.fillRect(-1,-1,2,2);ctx.restore();
-    }
-  });
-}
-
-function cloudLayer(T,parent){
-  const groups=[
-    [11,605,153,173,113,.08],[41,563,186,174,105,-.05],[79,612,147,159,103,.06],
-    [102,570,210,177,109,-.05],[136,620,166,174,104,.04],[169,550,188,194,110,.02],
-    [202,629,138,160,90,.05],[230,566,181,188,118,-.03],[260,606,146,173,98,.05],
-    [289,566,186,181,103,-.07],[312,620,165,149,89,.08],[339,542,210,175,108,-.04]
-  ];
-  const material=new T.MeshBasicMaterial({map:cloudTexture(T),transparent:true,depthWrite:false,fog:false,toneMapped:false});
-  const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),material,groups.length),pose=new T.Object3D();
-  groups.forEach(([bearing,distance,y,width,height,tilt],i)=>{
-    const {x,z}=polar(bearing,distance);
-    pose.position.set(x,y,z);pose.scale.set(width,height,1);
-    pose.lookAt(centre.x,y*.68,centre.z);pose.rotateZ(tilt);
-    pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
-  });
-  mesh.name="Distant daytime clouds";mesh.computeBoundingSphere();parent.add(mesh);
-  return mesh;
-}
 
 function sunDisk(T,parent,direction){
   const map=gradientTexture(T,128,ctx=>{
@@ -156,10 +121,10 @@ function cityBackdrop(T,parent,sky,{origin,exclusions}={}){
 export function addPalaceSky(T,scene,{sunDirection,landscape,cityOrigin,cityExclusions}={}){
   const sky=new T.Group();sky.name="Deoksugung sky and distant Seoul";scene.add(sky);
   const hills=ridges.map(ridge=>ridgeMesh(T,sky,ridge)),city=cityBackdrop(T,landscape??sky,sky,{origin:cityOrigin,exclusions:cityExclusions});
-  const clouds=cloudLayer(T,sky),sun=sunDisk(T,sky,sunDirection);
+  const sun=sunDisk(T,sky,sunDirection);
   const cityDay=[new T.Color(0xffffff),new T.Color(0xd5dde2),new T.Color(0x8c999d)];
   const cityNight=[new T.Color(0x596a7c),new T.Color(0x536479),new T.Color(0x566673)];
-  const cloudDay=new T.Color(0xffffff),cloudNight=new T.Color(0x6b7f99),cloudWarm=new T.Color(0xffc795);
+  const cloudDay=new T.Color(0xffffff),cloudWarm=new T.Color(0xffc795);
   return function update(now,night,{cloud=.13,fog=0,twilight=0,direction,haze}={}){
     for(const {material,day,night:dark} of hills){
       material.color.copy(day).lerp(dark,night);
@@ -178,9 +143,5 @@ export function addPalaceSky(T,scene,{sunDirection,landscape,cityOrigin,cityExcl
     sun.material.opacity=light*(1-cloud)**1.65*(1-fog*.92);
     sun.material.color.copy(cloudDay).lerp(cloudWarm,twilight*.76);
     sun.visible=sun.material.opacity>.025&&sun.position.y>0;
-    clouds.material.color.copy(cloudDay).lerp(cloudWarm,twilight*.58).lerp(cloudNight,night);
-    clouds.material.opacity=(.52+cloud*.48)*(1-night*(.99-cloud*.36))*(1-fog*.45);
-    clouds.visible=clouds.material.opacity>.05;
-    clouds.position.x=Math.sin(now*.000048)*13;clouds.position.z=Math.sin(now*.000021)*6;
   };
 }

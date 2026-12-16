@@ -53,11 +53,13 @@ import {launchDeckFloor} from "./coast-paragliding.js";
 import {createParagliderScenery,poseParaglider} from "./coast-paraglider-model.js";
 import {createFishingModels} from "./coast-fishing-model.js";
 import {createGlideWind} from "./coast-glide-wind.js";
+import {shoreTracks} from "./shore-tracks.js";
 
 export function createCoastScene(root,play,walkers,kit){
  const updateScooters=buildCoastScooters(root);
  const lights=buildCoast(root),water=ocean(root),sky=skyDome(root),show=fireworks(root,water);
  const updateWake=createWake(root);
+ let footprints;
  const updateGulls=coastalGulls(root);
  const updateSurfBuoys=buildSurfBuoys(root);
  const updateSurfSpray=buildSurfSpray(root,waterline);
@@ -156,7 +158,7 @@ export function createCoastScene(root,play,walkers,kit){
   if(inWater(local))return waterAt(local.x,local.z,t)+(s?.mode==="surf"?.14:-1.035);
   return ground(local);
  }
- function update(state,night,camera,height,reducedDetail=false,locals=[]){
+ function update(state,night,camera,height,reducedDetail=false,locals=[],quality="high"){
   const viewer=state.monitorFocus??state.me,t=lastClock/1000%14400,b=play.ship,p=seaPoint(viewer);
   updateWindsock(lastClock,p);
   updateGlideWind(lastClock,p,viewer.coast?.mode==="glide");
@@ -174,6 +176,10 @@ export function createCoastScene(root,play,walkers,kit){
   sky.uniforms.storm.value=water.storm.value=studioStorm(p);sky.uniforms.clock.value=t;
   lights(night,players,lastClock,camera);parkLights(night);water.night.value=night;water.uTime.value=t;
   water.reducedDetail.value=reducedDetail;
+  water.skyReflection.value=quality==="high";
+  if(!footprints&&quality==="high"&&Math.abs(p.x-shore(p.z))<100)footprints=shoreTracks(root);
+  footprints?.(p,viewer===state.me&&viewer.stepping&&!viewer.jump&&viewer.coast?.mode==="walk",
+    viewer.running,night,quality==="high");
   water.updateVisibility(camera);
   updateSurfBuoys(t,p);
   updateSurfSpray(players.concat(locals),p,t,night,height);

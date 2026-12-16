@@ -107,9 +107,16 @@ export function drawLiveMotion(person,clock,seconds,projectionLimit){
   const renderAt=live.playAt==null||elapsed>500||elapsed<0?desired:
     live.playAt+Math.max(elapsed*.88,Math.min(elapsed*1.12,desired-live.playAt));
   live.playAt=renderAt;live.clock=clock;
+  // If the last movement update was lost, a newer room snapshot
+  // still gives us an exact stop. Interpolate to it on the same playback clock.
+  const stop=person.sample;
+  const stopping=stop.at>last.at&&renderAt>=last.at&&
+    (avatar.blocked||!avatar.vx&&!avatar.vy)&&(!last.glide||avatar.coast?.mode!=="glide");
   let a=frames[0],b=a;
   for(const frame of frames){b=frame;if(frame.at>=renderAt)break;a=frame;}
-  const t=b.at>a.at?Math.max(0,Math.min(1,(renderAt-a.at)/(b.at-a.at))):0;
+  if(stopping){a=last;b=avatar;}
+  const end=stopping?stop.at:b.at;
+  const t=end>a.at?Math.max(0,Math.min(1,(renderAt-a.at)/(end-a.at))):0;
   if(a.glide&&b.glide&&avatar.coast?.mode==="glide"){
     const blend=(key,base=0)=>{
       const start=a.glide[key]??base;
@@ -122,7 +129,7 @@ export function drawLiveMotion(person,clock,seconds,projectionLimit){
   const ahead=Math.max(0,renderAt-last.at)/1000;
   const horizon=Math.max(.20,Math.min(.46,spacing*.00125));
   let lead=0;
-  if(last===a&&!last.blocked&&ahead>0&&(last.vx||last.vy)){
+  if(!stopping&&last===a&&!last.blocked&&ahead>0&&(last.vx||last.vy)){
     lead=Math.min(ahead,horizon)+.12*(1-Math.exp(-Math.max(0,ahead-horizon)/.12));
     // Check the unconfirmed part of the path once per packet, including the approach to walls.
     if(projectionLimit){
@@ -148,7 +155,7 @@ export function drawLiveMotion(person,clock,seconds,projectionLimit){
   }
   const turn=(from,to)=>(to-from+540)%360-180;
   position.heading=(position.heading+turn(position.heading,a.heading+turn(a.heading,b.heading)*t)*easing+360)%360;
-  person.stepping=Boolean(ahead<horizon+.28&&(a.blocked||Math.hypot(a.vx,a.vy)>.04));
+  person.stepping=stopping&&t===1?!!avatar.blocked:Boolean(ahead<horizon+.28&&(a.blocked||Math.hypot(a.vx,a.vy)>.04));
   person.running=person.stepping&&a.running;
   person.error.x=person.error.y=0;
   person.velocity.x=seconds>0&&!snap?(position.x-oldX)/seconds:0;

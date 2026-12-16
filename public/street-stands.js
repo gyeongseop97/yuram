@@ -195,7 +195,7 @@ export function addStands(T,scene,{wx,wz,box,cylinder}){
 }
 
 export function makeItemProps(T,{box,cylinder,shape}){
-  const smallBall=new T.IcosahedronGeometry(1,1),mugHandle=new T.TorusGeometry(.079,.022,5,11);
+  const smallBall=new T.IcosahedronGeometry(1,1),mugHandle=new T.TorusGeometry(.073,.016,8,22);
   const crepeModel=makeCrepeModel(T);
   const warm=new T.MeshBasicMaterial({color:0xffc04f,toneMapped:false});
   const glowCanvas=document.createElement("canvas");glowCanvas.width=glowCanvas.height=32;
@@ -226,24 +226,52 @@ export function makeItemProps(T,{box,cylinder,shape}){
   function sphere(group,color,x,y,z,a,b,c){
     const object=shape(smallBall,color,x,y,z,group);object.scale.set(a,b,c);return object;
   }
+  // One lathed, vertex-coloured surface per cup. The lip, sleeve and base
+  // share the same draw call and the same geometry across all visitors.
+  const cups=new T.MeshStandardMaterial({vertexColors:true,roughness:.46});
+  function vessel(rows){
+    const g=new T.LatheGeometry(rows.map(([r,h])=>new T.Vector2(r,h)),28);
+    const colors=[],p=g.attributes.position;
+    const palette=rows.map(row=>new T.Color(row[2]));
+    for(let i=0;i<p.count;i++){
+      const index=i%rows.length,c=palette[index],angle=i/rows.length*Math.PI*2/28;
+      const shine=rows[index][3]?1+.10*Math.cos(angle*12):1;
+      colors.push(c.r*shine,c.g*shine,c.b*shine);
+    }
+    g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+    return new T.Mesh(g,cups);
+  }
+  const porcelain=0xfff2d9,teal=0x216269,brass=0xf4b561,charcoal=0x392f32;
+  const paperCup=vessel([[0,-.080,porcelain],[.068,-.080,porcelain],[.072,-.076,porcelain],[.076,-.028,porcelain],
+    [.080,-.026,teal],[.081,-.021,brass],[.081,-.018,brass],[.082,-.016,teal],[.090,.077,teal],
+    [.091,.080,brass],[.091,.083,brass],[.091,.087,teal],[.087,.089,porcelain],[.092,.139,porcelain],
+    [.100,.140,charcoal],[.101,.152,charcoal],[.099,.155,0x5b4b43],[.094,.156,charcoal],
+    [.091,.172,charcoal],[.087,.175,0x605044],[.076,.175,charcoal],[.070,.163,charcoal],[0,.163,charcoal]]);
+  const bean=new T.SphereGeometry(1,14,8);
   function coffee(group){
-    cylinder(0xf2e0c4,0,.036,0,.074,.233,12,group,1.24);
-    cylinder(0xb47d4c,0,.037,0,.082,.116,12,group,1.10);
-    cylinder(0xe3b776,0,.037,0,.087,.025,12,group);
-    cylinder(0xeae4d4,0,.155,0,.100,.040,12,group,.96);
-    box(0x58483a,0,.179,.049,.035,.01,.024,group);
+    group.add(paperCup.clone());
+    for(const side of [-1,1]){
+      const half=shape(bean,brass,.008*side,.035,.086,group);
+      half.scale.set(.009,.026,.004);half.rotation.z=-.57;
+    }
+    shape(bean,0x160f13,0,.175,.080,group).scale.set(.019,.002,.007);
   }
   function crepe(group){
     group.add(crepeModel.clone());
   }
+  const foam=0xfff1cb,amber=0xe28a1d;
+  const stein=vessel([[0,-.099,0xc69152],[.086,-.099,0xdaae70],[.096,-.093,0xffdfa0],
+    [.097,-.076,0xfff3ba],[.092,-.069,0xad631d],[.092,-.061,0xb26812,1],[.102,.057,amber,1],
+    [.103,.084,0xffba35,1],[.103,.091,foam],[.105,.118,foam],[.099,.132,0xfff7df],
+    [.075,.140,foam],[0,.142,0xfff8ed]]);
   function beer(group){
-    cylinder(0xdbae6d,0,-.082,0,.091,.035,13,group,1.04);
-    cylinder(0xc28c38,0,.020,0,.087,.181,13,group,1.16);
-    cylinder(0xf2d589,0,.079,0,.097,.042,13,group,1.045);
-    cylinder(0xf0ddbc,0,.117,0,.106,.052,13,group,.96);
-    sphere(group,0xf5e8cf,.009,.144,-.006,.087,.033,.085);
-    box(0xf0c784,-.041,.023,.088,.016,.151,.011,group);
-    const handle=shape(mugHandle,0xe4bf80,.111,.013,0,group);handle.scale.x=.81;
+    group.add(stein.clone());
+    const head=shape(bean,0xfff6dd,.018,.137,.008,group);
+    head.scale.set(.068,.018,.062);
+    for(const [x,y,z,r] of [[-.041,.130,.051,.037],[.026,.122,.078,.025],[.072,.123,-.022,.031]]){
+      shape(smallBall,foam,x,y,z,group).scale.setScalar(r);
+    }
+    shape(mugHandle,0xeebc70,.112,.013,0,group).scale.x=.81;
   }
   function churu(group){
     const sleeve=new T.Group();group.add(sleeve);

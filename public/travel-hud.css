@@ -1,0 +1,120 @@
+/* The travel HUD sits over both bright water and dark interiors. Keep type
+   opaque and blend the surfaces, so text contrast is independent of the sky. */
+#game-shell{
+  --glass:linear-gradient(165deg,rgba(28,51,72,.68),rgba(11,26,45,.72));
+  --glass-rim:1px solid #dfedff61;
+  --glass-shadow:0 2px 7px #08192b30,inset 0 1px #fff1;
+  --slot-width:clamp(390px,44vw,540px);
+}
+#game-shell .top .game-identity{background:none;box-shadow:none;padding:4px 5px}
+#game-shell .top .brand img{filter:brightness(0) invert(1) drop-shadow(0 1px 3px #112b4c88)}
+#game-shell .top .top-game-actions{
+  background:var(--glass);border:var(--glass-rim);border-radius:12px;
+  padding:2px;gap:1px;box-shadow:var(--glass-shadow);
+}
+#game-shell .top :is(#bag-open,#presence,.mobile-settings summary,#controls-help-open){
+  color:#f7fcff;background:none;border:0;box-shadow:none;text-shadow:0 1px 3px #15243599;
+  border-radius:9px;font-weight:600;
+}
+#game-shell .top .mobile-settings summary svg,#game-shell .top #presence svg{color:#d5efff}
+#game-shell .top #bag-open::before{display:none}
+#game-shell .top #bag-open svg{display:block;stroke:#d5f2ff;fill:none}
+#game-shell .top #controls-help-open span{border-color:#cbe3f8aa;color:#f1fbff;width:21px;height:21px;font-size:14px}
+#game-shell .top :is(#bag-open,#presence,.mobile-settings summary,#controls-help-open):is(:hover,:focus-visible){background:#b9dfff29}
+#game-shell .game-info #perspective svg,#game-shell #map-toggle,#game-shell #nearby-controls .play-secondary :is(#travel-expression,#jump),
+#game-shell .chat-composer,#game-shell .game-info :is(.scene-status,.walking-guide),
+#game-shell :is(.peer-hud .quiet,.scene-wrap .game-presence,.tracked-direction){
+  background:var(--glass);border:var(--glass-rim);box-shadow:var(--glass-shadow);color:#fff;border-radius:11px;
+}
+#game-shell .game-info #perspective svg{stroke:#eff9ff;color:#eff9ff}
+#game-shell #map-toggle{opacity:.92;overflow:hidden}
+#game-shell .travel-location{
+  padding:5px 13px 5px 11px;min-height:39px;border-radius:5px 10px 10px 5px;
+  background:linear-gradient(100deg,#0c2038ba,#122a4388);border-left:3px solid #aeeaff;
+  box-shadow:0 2px 8px #10284015;
+}
+#game-shell .travel-location::before,#game-shell .travel-location::after{display:none}
+#game-shell .travel-location #header-region{color:#bceaff;font-size:10px;letter-spacing:.09em}
+#game-shell .travel-location .game-place{color:#fff;font-weight:650;font-size:15px;text-shadow:0 1px 2px #001a2e52}
+#game-shell .place-row{gap:6px}
+#game-shell .game-info :is(.walking-guide,.scene-status){color:#fff!important;text-shadow:0 1px 2px #132c49}
+#game-shell .chat-composer{padding:2px 5px 2px 10px}
+#game-shell .chat-composer::before{display:none}
+#game-shell #chat-input{font-size:14px}
+#game-shell #chat-input::placeholder{color:#e0eff8e6}
+#game-shell #chat-send,#game-shell #chat-send:disabled{
+  background:#bfeaff1c;box-shadow:none;border:0;color:#dcf7ff;border-radius:7px;font-weight:600;
+}
+#game-shell #chat-send:not(:disabled){background:#a9e1fa;color:#10283d}
+#game-shell .joystick{border:1px solid #fffa;background:#12213136;box-shadow:inset 0 0 0 6px #fff1,0 2px 6px #081c2836}
+#game-shell .joystick span{background:#ddebf69e;border:1px solid #fffb;box-shadow:0 2px 10px #0b142d40}
+#game-shell .joystick span::after{display:none}
+#game-shell #nearby-controls .play-secondary :is(#travel-expression,#jump){border-radius:50%}
+#game-shell #travel-expression::before,#game-shell #jump::before{background:none;color:#fff;inset:0;display:grid;place-items:center}
+#game-shell #travel-expression::before{content:"☺";font:32px/1 sans-serif}
+#game-shell #jump::before{content:"↑";font:600 27px/1 sans-serif;bottom:14px}
+#game-shell #nearby-controls .play-secondary #jump{color:#fff;padding-top:30px}
+#game-shell #nearby-controls #nearby-grid .context-choice:not([hidden]){
+  background:var(--glass);color:white;border:var(--glass-rim);box-shadow:var(--glass-shadow);
+  border-radius:10px;text-shadow:0 1px 3px #112435;
+}
+#game-shell #nearby-controls #nearby-grid .context-choice:is([data-current-action=primary],[data-key-primary]){
+  border-color:#bcecffab;box-shadow:inset 0 2px #9de8ff,0 3px 9px #17233030;
+}
+#game-shell #nearby-controls #nearby-grid .context-choice span{color:white;background:none;border:0;box-shadow:none}
+#game-shell #nearby-controls #nearby-grid .context-choice small{color:#bdeaff}
+#game-shell #nearby-controls #nearby-grid[data-single] .context-choice::after{opacity:.87}
+#game-shell #nearby-controls #nearby-grid .context-choice:active{background:#205e87dc}
+#game-shell #nearby-controls #nearby-grid .context-choice:disabled{opacity:.62}
+#game-shell .chat-key,#game-shell .top #bag-open::after,#game-shell #map-toggle::after,
+#game-shell #nearby-grid .context-choice[data-interaction-key]::before,#game-shell #travel-expression span{
+  background:#192b3f88;color:#f4fbff;border:1px solid #eaf6ff75;border-radius:4px;box-shadow:none;
+}
+#game-shell #quick-slots{
+  position:absolute;z-index:4;bottom:14px;left:50%;transform:translateX(-50%);
+  width:var(--slot-width);display:grid;grid-template-columns:repeat(10,minmax(0,1fr));
+  gap:4px;pointer-events:auto;touch-action:pan-x;user-select:none;isolation:isolate;
+}
+#game-shell #quick-slots[hidden],#game-shell:has(#map-panel.expanded) #quick-slots,
+body:has(dialog[open]) #game-shell #quick-slots,#game-shell:has(#chat-input:focus) #quick-slots{display:none}
+#quick-slots button{
+  position:relative;display:grid;place-items:center;aspect-ratio:1;min-width:0;min-height:0;
+  padding:0;margin:0;overflow:visible;border-radius:8px;touch-action:pan-x;
+  border:1px solid #eef7ff80;background:linear-gradient(145deg,#24354abf,#0f1b28cc);
+  box-shadow:inset 0 2px #fff2,0 2px 6px #08141f38;
+  color:#fff;transition:transform .14s,background-color .14s;
+}
+#quick-slots button.empty{background:#101f3080;border-color:#f3f9ff57;box-shadow:inset 0 1px 4px #0001}
+#quick-slots button.in-hand{border-color:#abedff;box-shadow:inset 0 3px #82dcff,0 0 9px #65d6f655}
+#quick-slots kbd,#quick-slots small{position:absolute;line-height:1;color:#fff;text-shadow:0 1px 2px #000;font:600 11px/1 var(--travel-type)}
+#quick-slots kbd{top:3px;left:4px;padding:0;background:none;border:none;box-shadow:none}
+#quick-slots small{bottom:3px;right:4px}
+#quick-slots i{font:normal clamp(20px,2.2vw,27px)/1 sans-serif;filter:drop-shadow(0 2px 2px #09121e70)}
+#quick-slots i svg{display:block;width:1.1em;height:1.1em}
+#quick-slots .empty i{font-size:18px;color:#fff8;filter:none}
+#quick-slots button:is(:focus-visible,:active){outline:2px solid #9be8ff;outline-offset:1px}
+@media(hover:hover){#quick-slots button:hover{transform:translateY(-4px);background-color:#24496f;border-color:#eafaff}}
+#bag-pins{margin:10px 0 0;font-size:12px;color:#2a5472}
+#bag-pins>div{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;margin-top:6px}
+#walk-bag #bag-pins button{border:1px solid #a0bfda;box-shadow:none;border-radius:6px;color:#24486b;background:#fff;padding:0;min-width:0;min-height:34px}
+#walk-bag #bag-pins button[aria-pressed=true]{color:white;background:#1768c2;border-color:#1768c2}
+@media(width>810px) and (pointer:fine){
+  #game-shell .scene-controls{width:min(334px,calc((100% - var(--slot-width)) / 2 - 30px))}
+  #game-shell .scene-wrap:has(#nearby-grid:not([hidden])) .game-hud{max-width:calc((100% - var(--slot-width)) / 2 - 25px)}
+}
+@media(max-width:810px),(pointer:coarse){
+  #game-shell{--slot-width:min(492px,calc(100% - 18px))}
+  #game-shell .top .brand img{filter:drop-shadow(0 2px 3px #11284466)}
+  #game-shell #quick-slots{gap:3px;bottom:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none;grid-template-columns:repeat(10,minmax(34px,1fr))}
+  #game-shell .scene-wrap:has(#quick-slots:not([hidden])) :is(#joystick,.game-hud,.peer-hud){bottom:65px}
+  #game-shell #chat-input{font-size:16px}
+  #quick-slots kbd{font-size:9px;top:2px;left:3px}
+  #quick-slots i{font-size:20px}
+  #bag-pins>div{grid-template-columns:repeat(5,1fr)}
+}
+@media(orientation:landscape) and (max-height:520px){
+  #game-shell #quick-slots{width:min(424px,calc(100% - 310px));bottom:4px}
+  #game-shell .scene-wrap:has(#quick-slots:not([hidden])) :is(#joystick,.game-hud,.peer-hud){bottom:var(--play-bottom,10px)}
+}
+@media(prefers-reduced-transparency:reduce){#game-shell{--glass:#142a41}#quick-slots button.empty{background:#25364a}}
+@media(prefers-reduced-motion:reduce){#quick-slots button{transition:none}}

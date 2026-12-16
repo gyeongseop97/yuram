@@ -1,4 +1,8 @@
 import * as T from "three";
+import {cloudMap,cloudShader} from "./travel-sky.js";
+import {levels as profiles,farGeometry} from "./render-quality.js";
+import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
+import {travelLight} from "./travel-light.js";
 import {pickBoardingStair} from "./park-boarding.js";
 import {createSportVenue,createIceMarks,poseSport} from "./outdoor-sports-scene.js";
 import {onRink,rink,sportFloor,hillFinish} from "./outdoor-sports.js";
@@ -108,7 +112,6 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   const handheld=matchMedia("(pointer:coarse)").matches;
   // Frame-rate governor: the render scale and shadows step down on a slow device and recover later.
-  const profiles={high:{min:1.5,max:2.25},medium:{min:1,max:1.5},low:{min:.72,max:1}};
   const quality={mode:graphics,max:0,min:0,ratio:0,shadows:true,
     pinned:new URLSearchParams(location.search).get("quality")==="max",frame:16.7,checkAt:0,calm:0};
   renderer.shadowMap.enabled=true;
@@ -136,6 +139,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   }
   resize();
   const skyUniforms={
+    cloudMap:{value:cloudMap()},drift:{value:0},cloudLight:{value:1},
     horizon:{value:new T.Color(0xcce4f0)},zenith:{value:new T.Color(0x367ec5)},
     solar:{value:new T.Vector3(-.6,.66,.34)},twilight:{value:0},twilightTint:{value:new T.Color(0xffa978)}
   };
@@ -152,11 +156,14 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       varying vec3 skyDirection;
       uniform vec3 horizon,zenith,solar,twilightTint;
       uniform float twilight;
+      uniform float drift,cloudLight;
+      ${cloudShader}
       void main(){
         vec3 direction=normalize(skyDirection);
         vec3 color=mix(horizon,zenith,smoothstep(-.06,.54,direction.y));
         float glow=(1.-smoothstep(.03,.46,abs(direction.y)))*pow(max(0.,dot(direction,solar)),2.5);
-        gl_FragColor=vec4(mix(color,twilightTint,twilight*glow*.74),1.);
+        color=mix(color,twilightTint,twilight*glow*.74);
+        gl_FragColor=vec4(cloudscape(color,direction,drift,cloudLight,twilight*(.38+.62*glow)),1.);
         #include <colorspace_fragment>
       }
     `
@@ -165,7 +172,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const outdoors=new T.Group(),heavens=new T.Group();
   let arcadeBowGeometry,sportVenue,iceMarks;
   outdoors.matrixAutoUpdate=false;
-  sky.renderOrder=-3;heavens.add(sky);outdoors.add(heavens);scene.add(outdoors);
+  sky.renderOrder=90;heavens.add(sky);outdoors.add(heavens);scene.add(outdoors);
   scene.fog=new T.FogExp2(0xc6dbe3,.0039);
   const hemi=new T.HemisphereLight(0xe8f0ff,0x86765a,1.42);
   const sun=new T.DirectionalLight(0xffe7bd,3.05);
@@ -205,6 +212,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const randomFrom=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const rand=randomFrom(220621);
   const mat=new Map(),cylinders=new Map(),unit=new T.BoxGeometry(1,1,1);
+  const rounded=edgeProfile(T);
   function matte(color){
     if(!mat.has(color))mat.set(color,new T.MeshStandardMaterial({color,roughness:.88}));
     return mat.get(color);
@@ -214,7 +222,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     object.position.set(x,y,z);parent.add(object);return object;
   }
   function box(color,x,y,z,w,h,d,parent=scene){
-    const object=shape(unit,color,x,y,z,parent);object.scale.set(w,h,d);return object;
+    const object=shape(furnishing(w,h,d)?rounded:unit,color,x,y,z,parent);object.scale.set(w,h,d);return object;
   }
   function cylinder(color,x,y,z,r,h,sides=12,parent=scene,top=1){
     const key=sides+"/"+top;
@@ -252,6 +260,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const seaside=coast?.create(outdoors,coast.play,walkerModels,{...kit,chatTexture});
   const regionalPrograms=new WeakMap(),preparingScenery=new WeakSet();
   function prepareScenery(mesh){
+    const kind=mesh.material?.userData?.seasonFoliage;
+    if(kind)foliage.register(mesh.material,kind);
     if(!mesh.isMesh||preparingScenery.has(mesh)||!renderer.extensions?.has("KHR_parallel_shader_compile"))return;
     const material=mesh.material,layout=(mesh.isInstancedMesh?4:0)+(mesh.instanceColor?1:0)+
       (mesh.geometry.attributes.color?.itemSize??0)*8;
@@ -344,13 +354,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const palacePeople=addPalacePeople(T,outdoors,kit,outdoorWalkers,{floorHeight:point=>floorHeight(point),labelSprite:(...args)=>labelSprite(...args),handheld});
   const streetPeople=addStreetPeople(T,outdoors,kit,outdoorWalkers,{floorHeight,labelSprite,handheld});
   const nightSky=addNightSky(T,heavens,randomFrom(173408));
-  const dayHorizon=new T.Color(0xcce4f0),nightHorizon=new T.Color(0x23384f);
-  const dayZenith=new T.Color(0x367ec5),nightZenith=new T.Color(0x080e21);
+  const dayHorizon=new T.Color(0xc7eaff),nightHorizon=new T.Color(0x23384f);
+  const dayZenith=new T.Color(0x247ad0),nightZenith=new T.Color(0x080e21);
   const dayFog=new T.Color(0xc6dbe3),nightFog=new T.Color(0x1b2b40);
-  const ambientDay=new T.Color(0xe8f0ff),ambientNight=new T.Color(0xa7c1ff);
+  const ambientDay=new T.Color(0xe1efff),ambientNight=new T.Color(0xa7c1ff);
   const cloudHorizon=new T.Color(0xc8d0d5),cloudZenith=new T.Color(0x879bab),cloudNight=new T.Color(0x18283c);
   const warmHorizon=new T.Color(0xedb49a),warmZenith=new T.Color(0x63718d);
-  const sunlightDay=new T.Color(0xffe7bd),sunlightWarm=new T.Color(0xffa568);
+  const sunlightDay=new T.Color(0xffedcf),sunlightWarm=new T.Color(0xffa568);
   const winterGround=new T.Color(0xa1a7a3),ordinaryGround=new T.Color(0x86765a);
   const overcastAmbient=new T.Color(0xc7d4df),fogHorizon=new T.Color(0xd1d9db);
   const atmosphere={cloud:.13,rain:0,snow:0,windX:0,windZ:0,fog:0,twilight:0};
@@ -1148,12 +1158,19 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     quality.sparse=sparse;birds.setSparse(sparse);parkLife.setSparse(sparse);
     cullAt=0;
   }
+  let lightingPass;
   function setQuality(mode){
     const profile=profiles[mode];
     if(!profile)return;
     quality.mode=mode;
-    quality.max=Math.min(devicePixelRatio,profile.max);
-    quality.min=Math.min(quality.max,coast&&!quality.pinned?(mode==="low"?.60:.75):profile.min);
+    quality.max=Math.min(devicePixelRatio,profile.max,handheld?1.5:2);
+    if(mode!=="high"&&lightingPass){lightingPass.dispose();lightingPass=undefined;}
+    quality.min=Math.min(quality.max,profile.min);
+    const size=handheld?Math.min(1024,profile.shadow):profile.shadow;
+    if(size&&sun.shadow.mapSize.x!==size){
+      sun.shadow.map?.dispose();sun.shadow.map=null;
+      sun.shadow.mapSize.setScalar(size);
+    }
     quality.ratio=quality.max;
     quality.shadows=mode!=="low";
     quality.frame=16.7;quality.calm=0;quality.raiseAfter=0;quality.checkAt=performance.now()+2500;
@@ -1164,7 +1181,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   function govern(now){
     const elapsed=now-(governedAt||now);
     governedAt=now;
-    if(quality.pinned||(coast&&quality.mode==="high")||document.hidden||elapsed<=0||elapsed>(coast?2000:250))return;
+    if(quality.pinned||document.hidden||elapsed<=0||elapsed>250)return;
     quality.frame+=(Math.min(elapsed,160)-quality.frame)*.06;
     if(now<quality.checkAt)return;
     quality.checkAt=now+1300;
@@ -1199,7 +1216,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const active=movingCaster(anchor)||peers.some(peer=>(peer.x-anchor.x)**2+(peer.y-anchor.y)**2<shadowReach**2&&movingCaster(peer));
     // An idle camera keeps the same high-resolution shadow map between refreshes.
     // Characters and vehicles keep the usual update rate while they are moving.
-    const interval=active?(quality.pinned?0:handheld?80:48):165;
+    const interval=active?(quality.pinned?0:Math.max(handheld?80:0,profiles[quality.mode].shadowMs)):165;
     const recentered=(anchor.x-shadowX)**2+(anchor.y-shadowY)**2>12**2;
     const changedSun=shadowDirection.distanceToSquared(sunDirection)>.003**2;
     const frame=renderer.info.render.frame;
@@ -1253,8 +1270,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     const {cloud,fog,twilight}=atmosphere;
     const season=weather?.season??"autumn";
-    foliage.update(season,atmosphere.snow);
+    foliage.update(season,atmosphere.snow,clock,atmosphere.windX,atmosphere.windZ,
+      quality.mode==="high"&&!quality.sparse&&!reducedMotion.matches);
     skyUniforms.twilight.value=twilight*(1-cloud*.77)*(1-fog);
+    skyUniforms.drift.value=(clock%14400000)/14400000;
+    skyUniforms.cloudLight.value=(1-night)*(1-fog)*(1-cloud*.66);
     skyUniforms.horizon.value.copy(dayHorizon).lerp(warmHorizon,twilight*.57).lerp(cloudHorizon,cloud*.85)
       .lerp(fogHorizon,fog).lerp(nightHorizon,night);
     skyUniforms.zenith.value.copy(dayZenith).lerp(warmZenith,twilight*.65).lerp(cloudZenith,cloud*.87)
@@ -1276,15 +1296,21 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const streamTravel=(anchor.x-streamX)**2+(anchor.y-streamY)**2;
     if(!cullAt||streamTravel>22**2||streamInterior!==insideId||now>=cullAt&&(streamTravel>0||now>=streamReleaseAt)){
       cullAt=now+180;streamX=anchor.x;streamY=anchor.y;streamInterior=insideId;streamReleaseAt=Infinity;
-      const cx=wx(anchor.x),cz=wz(anchor.y),reach=quality.sparse?300:handheld&&!quality.pinned?415:540;
-      const detailReach=quality.pinned?reach:quality.sparse?100:handheld?145:200;
+      const profile=profiles[quality.sparse?"low":quality.mode];
+      const cx=wx(anchor.x),cz=wz(anchor.y),reach=Math.min(profile.reach,handheld&&!quality.pinned?415:540);
+      const detailReach=quality.pinned?reach:Math.min(profile.detail,handheld?145:205);
       let releaseBudget=12;
       placeLights(anchor);
       function cull(chunks,active){
         for(const chunk of chunks){
           const {x,z,radius,object,parent,detail,ownsGeometry}=chunk;
           const range=(detail?detailReach:reach)+(object.parent?18:0)+radius;
-          if(active&&(x-cx)**2+(z-cz)**2<range**2){
+          const distance2=(x-cx)**2+(z-cz)**2;
+          if(active&&distance2<range**2){
+            if(chunk.far){
+              const cutoff=radius+profile.lod*(object.geometry===chunk.far?.88:1);
+              object.geometry=distance2>cutoff*cutoff?chunk.far:chunk.near;
+            }
             if(!object.parent){parent.add(object);if(object.castShadow)shadowDirty=true;}
             chunk.releaseAt=0;
           }else{
@@ -1446,7 +1472,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     visibleWalkers.forEach((player,index)=>{
       let model=models.get(player.id);
       const onRide=parkRiders.has(player.id);
-      const visible=sameStation(interiorAt(player.x,player.y),insideId)&&(Math.hypot(player.x-anchor.x,player.y-anchor.y)<135||onRide&&historicCity);
+      const reach=index<roster.length?135:profiles[quality.mode].actors;
+      const visible=sameStation(interiorAt(player.x,player.y),insideId)&&((player.x-anchor.x)**2+(player.y-anchor.y)**2<reach*reach||onRide&&historicCity);
       if(!visible){if(model){model.group.visible=false;model.group.removeFromParent();walkerModels.clearChat(model);seaside?.hideBoard(player.id);}drawRipples(player.id,now);
         updateTableTray(player,null,clock);return;}
       if(!model){model=walkerModels.create(player.coat??0xab5947,player.nickname,labelSprite,player.nickname??player.id);models.set(player.id,model);}
@@ -1473,6 +1500,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         model.lastResidentFrame=now;
       }
       walkerModels.update(model,onRide?{...player,rideHands:player===me?state.amusementRide?.raised:raisedRiders.has(player.id)}:diningPose(player),{now,clock,delta:animationDelta,seat:tableSeat,floor,jump:renderedJumpLift(player,clock,floor),emojiTexture,chatTexture,
+        detailHands:player===me&&quality.mode==="high"&&!quality.sparse,
         turnEase:player===me?1-Math.exp(-delta*22):1,steeringGrips:player===pilot?rowing?.hands:null});
       if(player.sport||model.sportKind)poseSport(model,player,clock,floor);
       seaside?.pose(player,model);
@@ -1564,6 +1592,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const cameraPoint=(outsideBus||outsideRaft)&&bus?bus:seat??anchor;
     const watchLift=seaside?.watchLift()??0;
     anchorPoint.set(wx(cameraPoint.x),eyeHeight+watchLift,wz(cameraPoint.y));
+    if(!reducedMotion.matches&&!seat&&!bus&&!state.photoCamera&&!state.amusementRide)
+      anchorPoint.y-=(anchorModel?.compression??0)*(firstPerson?.53:.28);
     if(fishingOrbit){
       const shoulder=camera.aspect<.85?.40:.65;
       const x=shoulder*Math.cos(angle),z=shoulder*Math.sin(angle);
@@ -1834,8 +1864,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       walkerX:wx(shelter?.x??anchor.x),walkerZ:wz(shelter?.y??anchor.y),walkerFloor,clock,atmosphere,
       sheltered:Boolean(shelter||anchor.umbrella),sharedShelter:Boolean(shelter),inside:indoors||Boolean(bus&&firstPerson&&!firstPersonRaft),
       sparse:quality.sparse,pixelRatio:quality.pinned?quality.max:quality.ratio,night});
-    seaside?.update(state,night,camera,renderer.domElement.height,quality.sparse||quality.ratio<.9,locals);
-    const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models)??0;
+    const effects=quality.sparse?"low":quality.mode;
+    seaside?.update(state,night,camera,renderer.domElement.height,effects==="low"||quality.ratio<.8,locals,effects);
+    const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models,season,fog,effects)??0;
     const downhill=me.sport==="sled"||me.sport==="luge";
     const windSpeed=reducedMotion.matches||state.photoCapture||state.photoCamera||state.monitorFocus?0:
       state.amusementRide?seatSpeed:gliding?glideWindSpeed(anchor.vx,anchor.vy):downhill?Math.hypot(me.vx??0,me.vy??0):0;
@@ -1852,7 +1883,17 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       if(item.root.parent===outdoors&&item.lod.update(camera))shadowDirty=true;
     }
     updateSunShadow(anchor,peers,clock,now);
+    if(heavens.visible)sky.position.copy(camera.position).sub(heavens.position);
+    const enhance=effects==="high"&&quality.shadows&&quality.ratio>=.9&&
+      renderer.domElement.width*renderer.domElement.height<=3300000;
+    if(enhance&&lightingPass===undefined)lightingPass=travelLight(renderer);
+    else if(!enhance&&lightingPass){lightingPass.dispose();lightingPass=undefined;}
+    if(enhance&&lightingPass){
+      camera.updateWorldMatrix(true,false);
+      lightingPass.begin(camera,night,!indoors,skyUniforms.solar.value,atmosphere,clock);
+    }
     renderer.render(scene,camera);
+    if(enhance)lightingPass?.end();
     if(firstPerson&&!state.bungeoMode&&!bodyView){
       firstPersonView??=makeFirstPersonView(T,createItemProp);
       const mole=state.arcade?.kind==="mole"?state.arcade:null;
@@ -1943,6 +1984,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
 // vertex-coloured mesh. Cells outside the view are culled as a whole.
 function* consolidate(scene,fallbackGroups,registerSeason,cell=48){
   scene.updateMatrixWorld(true);
+  const white=new T.Color(0xffffff);
   const plainMaterials=new Map(),instanceGroups=new Map(),mergeGroups=new Map(),made=[];
   const local=new T.Matrix4(),inverse=new T.Matrix4(),normalMatrix=new T.Matrix3(),centre=new T.Vector3(),vertex=new T.Vector3();
   const bounds=new T.Box3(),inverses=new Map(),looks=new Map();
@@ -1994,7 +2036,9 @@ function* consolidate(scene,fallbackGroups,registerSeason,cell=48){
     bounds.copy(geometry.boundingBox).applyMatrix4(mesh.matrixWorld).getCenter(centre);
     const place=owner===scene?Math.floor(centre.x/cell)+"/"+Math.floor(centre.z/cell):"local";
     if(!looks.has(material)){
-      const plain=!material.vertexColors&&!material.stencilWrite&&material.blending===T.NormalBlending&&
+      // Tree vertex colours are relative light, so many autumn tints can still
+      // be instanced together. Other coloured materials keep their original pass.
+      const plain=(!material.vertexColors||material.userData.treeTint)&&!material.stencilWrite&&material.blending===T.NormalBlending&&
         material.emissive.getHex()===0&&!Object.values(material).some(value=>value?.isTexture);
       if(!plain&&material.userData.seasonFoliage)registerSeason?.(material,material.userData.seasonFoliage);
       looks.set(material,{plain,look:plain?plainKey(material):"m"+material.id});
@@ -2016,7 +2060,7 @@ function* consolidate(scene,fallbackGroups,registerSeason,cell=48){
   for(const [key,entries] of instanceGroups){
     const {mesh:first,owner,plain,look,castShadow,detail}=entries[0];
     if(entries.length>=14){
-      const material=plain?plainMaterial(look,first.material,false):first.material;
+      const material=plain?plainMaterial(look,first.material,first.material.vertexColors):first.material;
       const batch=new T.InstancedMesh(first.geometry,material,entries.length);
       inverse.copy(ownerInverse(owner));
       entries.forEach(({mesh},i)=>{
@@ -2053,7 +2097,8 @@ function* consolidate(scene,fallbackGroups,registerSeason,cell=48){
       const {position,normal,uv,color}=mesh.geometry.attributes,index=mesh.geometry.index;
       local.multiplyMatrices(inverse,mesh.matrixWorld);
       normalMatrix.getNormalMatrix(local);
-      const flipped=local.determinant()<0,tint=mesh.material.color,count=position.count;
+      const flipped=local.determinant()<0,tint=plain?mesh.material.color:white,count=position.count;
+      const shade=mesh.material.vertexColors&&color;
       for(let i=0;i<count;i++){
         vertex.fromBufferAttribute(position,i).applyMatrix4(local);
         positions[(v+i)*3]=vertex.x;positions[(v+i)*3+1]=vertex.y;positions[(v+i)*3+2]=vertex.z;
@@ -2061,10 +2106,9 @@ function* consolidate(scene,fallbackGroups,registerSeason,cell=48){
         normals[(v+i)*3]=vertex.x;normals[(v+i)*3+1]=vertex.y;normals[(v+i)*3+2]=vertex.z;
         if(uvs){uvs[(v+i)*2]=uv.getX(i);uvs[(v+i)*2+1]=uv.getY(i);}
         if(colors){
-          const shade=!plain&&color;
-          colors[(v+i)*3]=plain?tint.r:shade?color.getX(i):1;
-          colors[(v+i)*3+1]=plain?tint.g:shade?color.getY(i):1;
-          colors[(v+i)*3+2]=plain?tint.b:shade?color.getZ(i):1;
+          colors[(v+i)*3]=tint.r*(shade?color.getX(i):1);
+          colors[(v+i)*3+1]=tint.g*(shade?color.getY(i):1);
+          colors[(v+i)*3+2]=tint.b*(shade?color.getZ(i):1);
         }
       }
       const total=index?index.count:count;
@@ -2092,7 +2136,8 @@ function* consolidate(scene,fallbackGroups,registerSeason,cell=48){
   // World-space bounds of every combined piece, used to skip far-away map cells.
   return made.map(([object,sphere,ownsGeometry,detail])=>{
     const centre=sphere.center.clone().applyMatrix4(object.matrixWorld);
-    return {object,parent:object.parent,x:centre.x,z:centre.z,radius:sphere.radius*object.matrixWorld.getMaxScaleOnAxis(),
+    const near=object.geometry,far=object.isInstancedMesh&&!near.attributes.color?farGeometry(near):null;
+    return {object,parent:object.parent,x:centre.x,z:centre.z,radius:sphere.radius*object.matrixWorld.getMaxScaleOnAxis(),near,far,
       ownsGeometry,detail,releaseAt:0};
   });
 }

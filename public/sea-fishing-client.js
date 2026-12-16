@@ -135,13 +135,13 @@ export function createSeaFishing(hud,{game,now,publish,splash,cue,finish,putAway
       records();hud.hidden=false;hud.closest(".scene-wrap").classList.add("fishing-active");refresh(now(),true);lockMouse();
     },
     key(e,down){
-      if(!line||e.ctrlKey||e.metaKey||e.altKey)return false;
+      if(!line)return false;
       if(!down){
         if(e.code==="Space")release("keyboard");
         steering.delete(e.code);
         return false;
       }
-      if(e.target.closest("input,textarea,select,[contenteditable=true],dialog"))return false;
+      if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest("input,textarea,select,[contenteditable=true],dialog"))return false;
       if(e.code==="Escape"){if(locked())document.exitPointerLock();else stop();return true;}
       if(e.code==="KeyR"){if(!e.repeat)retrieve();return true;}
       if(e.code==="KeyE"){if(!e.repeat)finishFishing();return true;}

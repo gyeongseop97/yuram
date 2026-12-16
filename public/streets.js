@@ -472,12 +472,28 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
 
   function bench(x,z,angle=0){
     const group=new T.Group();group.position.set(x,0,z);group.rotation.y=angle;target.add(group);
-    for(let i=0;i<4;i++)box(0x85593b,0,.47,(i-1.5)*.114,2.18,.075,.105,group);
-    for(let i=0;i<3;i++)box(0x976648,0,.62+i*.116,-.24,2.18,.083,.077,group);
+    // Round the long edges at the mill, then reuse the same slat on every seat.
+    if(!bench.plank){
+      const s=new T.Shape();
+      s.moveTo(-.036,-.033);s.lineTo(.036,-.033);s.quadraticCurveTo(.050,-.033,.050,-.019);
+      s.lineTo(.050,.019);s.quadraticCurveTo(.05,.033,.036,.033);s.lineTo(-.036,.033);
+      s.quadraticCurveTo(-.05,.033,-.05,.019);s.lineTo(-.05,-.019);s.quadraticCurveTo(-.05,-.033,-.036,-.033);
+      bench.plank=new T.ExtrudeGeometry(s,{depth:2.18,curveSegments:2,bevelEnabled:false});
+      bench.plank.translate(0,0,-1.09).rotateY(Math.PI/2);
+      const rail=new T.CatmullRomCurve3([[0,.46,.147],[0,.646,.142],[0,.675,.093],
+        [0,.675,-.159],[0,.655,-.228]].map(p=>new T.Vector3(...p)));
+      bench.rail=new T.TubeGeometry(rail,10,.027,7,false);
+    }
+    const wood=[0x935537,0xa76239,0xb47145],iron=0x27454b;
+    for(let i=0;i<4;i++)shape(bench.plank,wood[i%3],0,.474,(i-1.5)*.115,group);
+    for(let i=0;i<3;i++)shape(bench.plank,wood[2-i],0,.598+i*.119,-.239-i*.015,group).rotation.x=1.445;
     for(const side of [-1,1]){
-      box(0x384747,side*.83,.23,0,.088,.48,.58,group);
-      box(0x43504b,side*.83,.66,-.25,.077,.71,.092,group);
-      box(0x44514d,side*1.06,.66,.021,.071,.075,.44,group);
+      const post=side*.91;
+      box(iron,post,.425,0,.068,.054,.47,group);
+      box(iron,post,.645,-.25,.061,.53,.054,group).rotation.x=-.123;
+      for(const dir of [-1,1])box(iron,post,.208,dir*.151,.068,.431,.072,group).rotation.x=-dir*.19;
+      shape(bench.rail,iron,post,0,0,group);
+      box(wood[1],post,.700,-.025,.085,.034,.28,group);
     }
     // Seat and backrest collide separately so a jump can land on the seat.
     block(x,z,2.21,.61,angle,.52);

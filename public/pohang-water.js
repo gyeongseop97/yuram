@@ -2,10 +2,52 @@ import * as T from "three";
 import {spectrum,swellScale} from "./pohang-layout.js";
 import {createOceanGrid} from "./pohang-ocean-grid.js";
 import {surfVertexShader} from "./pohang-surf-waves.js";
+import {cloudMap,cloudShader} from "./travel-sky.js";
 let grid;
 // Use the same triangles for swimmers, surfboards and the visible surface.
 export function oceanSurface(x,z,t){
  grid??=createOceanGrid();return grid.height(x,z,t);
+}
+
+// One tileable texture for the colour and depth passes. RG carries the
+// slope of a wind ripple, B its height, A unfiltered random foam seeds.
+function rippleTexture(){
+ const size=256,mask=size-1,texels=size*size;
+ const data=new Uint8Array(texels*4),height=new Float32Array(texels);
+ let seed=10937;
+ for(let i=0;i<texels;i++){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  data[i*4+3]=seed>>>24;
+ }
+ const index=(x,y)=>(y&mask)*size+(x&mask);
+ const noise=(x,y)=>data[index(x,y)*4+3]/255;
+ const ease=t=>t*t*(3-2*t);
+ const mix=(a,b,t)=>a+(b-a)*t;
+ for(const [step,weight] of [[16,.38],[8,.36],[4,.20],[2,.06]]){
+  const blend=Array.from({length:step},(_,i)=>ease(i/step));
+  let i=0;
+  for(let y=0;y<size;y++){
+   const b=y-y%step,v=blend[y%step];
+   let left=mix(noise(0,b),noise(0,b+step),v);
+   for(let x=step;x<=size;x+=step){
+    const right=mix(noise(x,b),noise(x,b+step),v);
+    for(let dx=0;dx<step;dx++)height[i++]+=weight*mix(left,right,blend[dx]);
+    left=right;
+   }
+  }
+ }
+ const pack=slope=>Math.round(255*Math.max(0,Math.min(1,.5+slope*2.3)));
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=index(x,y);
+  data[i*4]=pack(height[index(x-1,y)]-height[index(x+1,y)]);
+  data[i*4+1]=pack(height[index(x,y-1)]-height[index(x,y+1)]);
+  data[i*4+2]=Math.round(height[i]*255);
+ }
+ const map=new T.DataTexture(data,size,size,T.RGBAFormat);
+ map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;
+ map.magFilter=T.LinearFilter;map.needsUpdate=true;
+ return map;
 }
 export function ocean(scene){
  grid??=createOceanGrid();
@@ -14,64 +56,76 @@ export function ocean(scene){
  const scaleAttribute=new Float32Array(grid.positions.length/3);
  for(let i=0;i<scaleAttribute.length;i++)scaleAttribute[i]=swellScale(grid.positions[i*3],grid.positions[i*3+2]);
  g.setAttribute("swellScale",new T.BufferAttribute(scaleAttribute,1));
- // All ripple layers sample the same periodic noise field with hardware interpolation.
- const size=256,noise=new Uint8Array(size*size);
- for(let z=0;z<size;z++)for(let x=0;x<size;x++){
-  const hash=Math.sin(x*127.1+z*311.7)*43758.5453;
-  noise[z*size+x]=Math.round((hash-Math.floor(hash))*255);
- }
- const noiseMap=new T.DataTexture(noise,size,size,T.RedFormat);
- noiseMap.wrapS=noiseMap.wrapT=T.RepeatWrapping;
- noiseMap.magFilter=noiseMap.minFilter=T.LinearFilter;noiseMap.needsUpdate=true;
- const uniforms={noiseMap:{value:noiseMap},reducedDetail:{value:false},storm:{value:0},uTime:{value:0},night:{value:0},glow:{value:0},
+ const noiseMap=rippleTexture();
+ const uniforms={cloudMap:{value:cloudMap()},skyReflection:{value:true},noiseMap:{value:noiseMap},reducedDetail:{value:false},storm:{value:0},uTime:{value:0},night:{value:0},glow:{value:0},
   burst:{value:Array.from({length:3},()=>new T.Color(0))},
   lightSite:{value:Array.from({length:3},()=>new T.Vector2())},
   wake:{value:new T.Vector3()},speed:{value:0},turn:{value:0}};
- const swell=spectrum.map(([a,kx,kz,s,p])=>"q=sin(dot(w.xz,vec2("+kx+","+kz+"))+uTime*"+s+"+"+p+");wave+="+a+"*(q+.17*(2.*q*q-1.));").join("\n");
- const normals=spectrum.map(([a,kx,kz,s,p])=>"phase=dot(w.xz,vec2("+kx+","+kz+"))+uTime*"+s+"+"+p+";slope+=vec2("+kx+","+kz+")*"+a+"*cos(phase)*(1.+.68*sin(phase));").join("\n");
+ // Compute large-scale slopes alongside displacement once per vertex.
+ const swell=spectrum.map(([a,kx,kz,s,p])=>`
+   phase=dot(w.xz,vec2(${kx},${kz}))+uTime*${s}+${p};
+   q=sin(phase);
+   wave+=${a}*(q+.17*(2.*q*q-1.));
+   slope+=vec2(${kx},${kz})*${a}*cos(phase)*(1.+.68*q);
+ `).join("\n");
  const vertexShader=`
  invariant gl_Position;
- varying vec3 w,breaker; varying float depth,seaScale; uniform float uTime; attribute vec4 surfField; attribute float swellScale;
- void main(){w=position;depth=uv.x;seaScale=swellScale;
- float wave=0.,q=0.;
+ varying vec3 w,breaker; varying float depth; uniform float uTime; attribute vec4 surfField; attribute float swellScale;
+ void main(){w=position;depth=uv.x;
+ float wave=0.,q=0.,phase;vec2 slope=vec2(0.);
  ${swell}
- w.y=wave*seaScale*smoothstep(-5.,10.,depth);breaker=vec3(0.);
+ float amplitude=swellScale*smoothstep(-5.,10.,depth);
+ w.y=wave*amplitude;breaker=vec3(0.);
  ${surfVertexShader}
+ breaker.xy+=slope*amplitude;
  gl_Position=projectionMatrix*modelViewMatrix*vec4(w,1.);}
  `;
  const waterNoise=`
  uniform sampler2D noiseMap; uniform bool reducedDetail;
- float noise2(vec2 p){vec2 f=fract(p);return texture2D(noiseMap,(floor(p)+f*f*(3.-2.*f)+.5)/256.).r;}
- float rip(vec2 p){
- if(reducedDetail)return .70*noise2(p*.68+vec2(uTime*.34,0.))+.30*noise2(p*.19-vec2(0.,uTime*.19));
- float limit=1.-smoothstep(38.,320.,length(cameraPosition.xz-w.xz));
- vec2 warp=vec2(noise2(p*.069+uTime*.045),noise2(p*.087-uTime*.036))*2.3;
- float ripple=.63*noise2(p*.65+warp+vec2(uTime*.38,0.))+.24*noise2(p*1.82-warp+vec2(0.,uTime*.55));
- if(limit>0.)ripple+=limit*.13*noise2(p*4.1+warp*2.);
- return ripple;}
- float shoreline(vec2 p,float r){return depth+2.9*sin(uTime*.89+p.y*.038+2.*noise2(p*.026))+.82*r;}
+ float noise2(vec2 p){
+  vec2 f=fract(p);
+  return textureLod(noiseMap,(floor(p)+f*f*(3.-2.*f)+.5)/256.,0.).a;
+ }
+ float shoreline(vec2 p){
+  float tide=sin(uTime*.89+p.y*.038+2.*noise2(p*.026));
+  return depth+2.55*tide+1.36*(noise2(p*.47+vec2(uTime*.24,0.))-.5);
+ }
  `;
  const material=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,depthFunc:T.EqualDepth,side:T.DoubleSide,forceSinglePass:true,vertexShader,fragmentShader:`
- varying vec3 w,breaker; varying float depth,seaScale; uniform float uTime,night,glow,speed,turn,storm;
+ varying vec3 w,breaker; varying float depth; uniform float uTime,night,glow,speed,turn,storm;
  uniform vec3 burst[3],wake; uniform vec2 lightSite[3];
+ uniform bool skyReflection;
+ ${cloudShader}
  ${waterNoise}
 
  void main(){
- vec2 p=w.xz;float fine=rip(p);float r=(fine-.5)*5.;
- vec2 slope=vec2(0.);float phase;
- ${normals}
- slope=slope*seaScale+breaker.xy;
- vec3 geometric=normalize(vec3(-slope.x,1.,-slope.y));
- // Recover the ripple gradient in sea coordinates from neighbouring raster samples.
- vec2 dx=dFdx(p),dy=dFdy(p),df=vec2(dFdx(fine),dFdy(fine));
- float area=dx.x*dy.y-dx.y*dy.x;
- vec2 slopes=abs(area)>.000001?clamp(.22*vec2(df.x*dy.y-df.y*dx.y,dx.x*df.y-dy.x*df.x)/area,-.35,.35):vec2(0.);
- vec3 normal=normalize(geometric+vec3(slopes.x*.51,0.,slopes.y*.51));
- vec3 eye=normalize(cameraPosition-w);float fres=pow(1.-max(dot(eye,normal),0.),3.);
- float sand=depth<21.?noise2(p*.45+vec2(r*1.3,.2))*.12:0.;
- vec3 base=mix(vec3(.16+sand,.36+sand,.30+sand),mix(vec3(.016,.185,.214),vec3(.012,.095,.165),smoothstep(16.,150.,depth)),smoothstep(0.,21.,depth));
- vec3 reflected=reflect(-eye,normal);vec3 skyColor=mix(vec3(.52,.67,.76),vec3(.14,.38,.56),clamp(reflected.y*1.6,0.,1.));
- base=mix(base,skyColor,.12+fres*.84);
+ vec2 p=w.xz;
+ float distanceToEye=length(cameraPosition-w);
+ vec3 eye=(cameraPosition-w)/max(.0001,distanceToEye);
+ // Cross two directions of wind, with the second train refracted by the
+ // first. Mip filtering prevents fine highlights flickering at the horizon.
+ vec3 ripple=texture2D(noiseMap,p*vec2(.011,.006)+uTime*vec2(.0042,-.001)).rgb-.5;
+ if(!reducedDetail){
+  mat2 turnWave=mat2(.80,.60,-.60,.80);
+  vec3 small=texture2D(noiseMap,turnWave*p*vec2(.031,.014)+ripple.rg*.009+uTime*vec2(.009,.003)).rgb-.5;
+  ripple.rg+=.57*(small.rg*turnWave);
+  ripple.b+=.40*small.b;
+ }
+ float r=ripple.b*6.;
+ vec2 slope=breaker.xy-ripple.rg*vec2(.32,.21)*(1.+storm*.48);
+ vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
+ float grazing=clamp(1.-dot(eye,normal),0.,1.);
+ float fres=grazing*grazing*grazing;
+ float sandbar=smoothstep(-3.,27.,depth+.46*r);
+ vec3 base=mix(vec3(.090,.55,.494),vec3(.008,.29,.372),sandbar);
+ base=mix(base,vec3(.006,.086,.20),smoothstep(17.,128.,depth));
+ base*=clamp(1.+.10*r+.20*w.y,.59,1.51);
+ vec3 reflected=reflect(-eye,normal);
+ vec3 skyColor=mix(vec3(.39,.68,.86),vec3(.09,.32,.61),clamp(reflected.y*1.8,0.,1.));
+ if(skyReflection){
+  skyColor=cloudscape(skyColor,reflected,uTime/14400.,(1.-night)*(1.-storm)*.81,0.);
+ }
+ base=mix(base,skyColor,.045+fres*.49);
  vec2 dp=p-wake.xy;
  float wakeLine=0.;
  // Beyond 50 m the hull shadow, displaced reflection and foam all have zero influence.
@@ -94,18 +148,23 @@ export function ocean(scene){
   }
  }
  base=mix(base,mix(vec3(.003,.016,.027),vec3(.023,.05,.085),fres),night);
- float align=max(dot(reflect(-normalize(vec3(.56,.32,-.6)),normal),eye),0.);
- float spec=pow(align,180.)*1.8+pow(align,22.)*.13;
- base+=mix(vec3(1.,.85,.51),vec3(.48,.70,.89),night)*spec;
+ float align=clamp(dot(reflected,normalize(vec3(.56,.32,-.6))),0.,1.);
+ float spec=pow(align,245.)*1.9+pow(align,22.)*.23;
+ base+=mix(vec3(1.,.89,.63),vec3(.32,.52,.75),night)*spec;
  float foam=0.,lace=0.;
  if(depth<13. || w.y>.59 || breaker.z>.005){
-  lace=noise2(p*1.42+vec2(uTime*.6,-uTime*.25))*.6+noise2(p*.46+r*.3)*.4;
+  lace=noise2(p*3.1+vec2(uTime*.7,-uTime*.33))*.38+noise2(p*.92+r*.27)*.62;
   if(depth<13.){
-   float front=shoreline(p,r);
-   foam=(1.-smoothstep(.15,3.6,abs(front-.35)))*smoothstep(.23,.58,lace);
-   foam+=.38*(1.-smoothstep(.2,1.25,abs(front-4.-r)))*smoothstep(.32,.62,lace);
+   float front=shoreline(p)+2.;
+   float ridge=front+.24*r;
+   float lip=1.-smoothstep(.04,.42,abs(ridge-.39));
+   float threads=1.-smoothstep(.008,.10,abs(lace-.5));
+   float wash=(1.-smoothstep(.30,3.45,ridge))*smoothstep(.31,.77,lace);
+   foam=.88*lip+wash*(.65+.55*threads);
+   foam+=.53*(1.-smoothstep(.08,1.30,abs(front-4.8-r)))*smoothstep(.28,.65,lace);
+   base+=vec3(.10,.14,.09)*threads*(1.-smoothstep(6.,13.,depth))*(1.-night)*.63;
   }
-  foam+=.14*smoothstep(.59,.82,w.y)*smoothstep(.62,.73,lace);
+  foam+=.32*smoothstep(.59,.87,w.y)*smoothstep(.54,.74,lace)*(1.-smoothstep(82.,325.,distanceToEye));
  }
  // A bright spilling lip throws off streaky foam down the shore-facing slope.
  if(breaker.z>.005){
@@ -126,8 +185,9 @@ export function ocean(scene){
  }
  base=mix(base,mix(vec3(.85,.97,.94),vec3(.39,.57,.65),night),clamp(foam+wakeLine,0.,.9));
  base=mix(base,base*vec3(.44,.56,.63)+vec3(.025,.033,.04),storm*.9);
- float offshore=smoothstep(1.,100.,depth);
- float transmission=mix(.25,.73,offshore)+.20*fres;
+ float offshore=smoothstep(-2.,57.,depth);
+ float transmission=mix(.35,.86,offshore)+.12*fres;
+ base=mix(base,mix(vec3(.39,.67,.84),vec3(.022,.038,.064),night),smoothstep(220.,1500.,distanceToEye)*.53*(1.-storm));
  float alpha=mix(transmission,.94,clamp(foam+wakeLine,0.,1.));
  gl_FragColor=vec4(base,alpha);
  #include <colorspace_fragment>
@@ -139,7 +199,7 @@ export function ocean(scene){
  const beachDepth=new T.ShaderMaterial({...depthOptions,fragmentShader:`
    varying vec3 w; varying float depth; uniform float uTime;
    ${waterNoise}
-   void main(){if(depth<5. && shoreline(w.xz,(rip(w.xz)-.5)*5.)< -2.)discard;gl_FragColor=vec4(0.);}
+   void main(){if(depth<5. && shoreline(w.xz)< -2.)discard;gl_FragColor=vec4(0.);}
   `});
  const patches=[];
  // At maximum storm strength the swell is below 3.53 m; the breaking surf adds
@@ -171,16 +231,18 @@ export function ocean(scene){
  return {...uniforms,updateVisibility};
 }
 export function skyDome(scene){
- const uniforms={night:{value:0},storm:{value:0},clock:{value:0}};
+ const uniforms={night:{value:0},storm:{value:0},clock:{value:0},cloudMap:{value:cloudMap()}};
  const mat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms,vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`varying vec3 dir;uniform float night,storm,clock;
+ ${cloudShader}
  void main(){vec3 d=normalize(dir);float h=max(d.y,0.);
- vec3 day=mix(vec3(.78,.88,.93),vec3(.12,.46,.80),pow(h,.55));
+ vec3 day=mix(vec3(.71,.9,1.),vec3(.026,.27,.78),smoothstep(-.11,.59,h));
  vec3 dark=mix(vec3(.026,.039,.067),vec3(.0018,.0045,.018),pow(h,.46));
  float sun=dot(d,normalize(vec3(.56,.32,-.60)));vec3 c=mix(day,dark,night);
  c+=mix(vec3(1.,.78,.39),vec3(.64,.76,.87),night)*(smoothstep(.9996,.99995,sun)+.17*pow(max(sun,0.),130.));
  vec2 st=floor(d.xz/(h+.08)*280.);float star=fract(sin(dot(st,vec2(12.9898,78.233)))*43758.5453);
  c+=night*step(.997,star)*smoothstep(.03,.32,h)*.45;
+ c=cloudscape(c,d,clock/14400.,(1.-night)*(1.-storm),0.);
  if(storm>.001){
   vec2 p=d.xz/(.22+h);float cloud=.5+.25*sin(p.x*3.1+p.y*1.7+clock*.09)+.20*sin(p.y*5.3+sin(p.x*4.)-clock*.12);
   vec3 overcast=mix(vec3(.083,.108,.15),vec3(.31,.36,.40),clamp(cloud*.64+(1.-h)*.28,0.,1.));
@@ -188,5 +250,5 @@ export function skyDome(scene){
  }gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
  }`});
- const sky=new T.Mesh(new T.SphereGeometry(3000,40,24),mat);sky.renderOrder=-20;scene.add(sky);return {sky,uniforms};
+ const sky=new T.Mesh(new T.SphereGeometry(3000,40,24),mat);sky.renderOrder=90;scene.add(sky);return {sky,uniforms};
 }

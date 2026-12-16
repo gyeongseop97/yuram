@@ -1,0 +1,144 @@
+import * as T from "three";
+
+function lightNoise(){
+  const data=new Uint8Array(128*128);
+  let seed=431;
+  for(let i=0;i<data.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed>>>24;
+  }
+  const map=new T.DataTexture(data,128,128,T.RedFormat);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=map.needsUpdate=true;return map;
+}
+
+// Use the main pass depth and HDR colour. No second traversal of the city,
+// light probes or normal buffer. The effect is only allocated in High.
+export function travelLight(renderer){
+  if(!renderer.extensions?.has("EXT_color_buffer_float"))return null;
+  const gl=renderer.getContext();
+  const aa=renderer.domElement.width*renderer.domElement.height<1800000&&
+    !matchMedia("(pointer:coarse)").matches&&
+    gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)?.includes(4);
+  const target=new T.WebGLRenderTarget(1,1,{
+    samples:aa?4:0,
+    type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
+    minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false
+  });
+  const surface=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1);
+  const uniforms={
+    grain:{value:lightNoise()},eye:{value:new T.Vector3()},rays:{value:new T.Matrix3()},
+    solar:{value:new T.Vector3()},weather:{value:new T.Vector4()},
+    colorMap:{value:target.texture},depthMap:{value:target.depthTexture},
+    pixel:{value:new T.Vector2()},clip:{value:new T.Vector2()},focal:{value:1},sun:{value:1}
+  };
+  const material=new T.ShaderMaterial({
+    depthWrite:false,depthTest:false,uniforms,
+    vertexShader:`varying vec2 st;
+      void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`
+      uniform sampler2D colorMap,depthMap,grain;
+      uniform mat3 rays;
+      uniform vec3 eye,solar;
+      uniform vec4 weather;
+      uniform vec2 pixel,clip;
+      uniform float focal,sun;
+      varying vec2 st;
+      float depthAt(vec2 p){
+        float depth=texture2D(depthMap,p).r;
+        return clip.x/(clip.y-depth);
+      }
+      float travelLuma(vec3 c){return dot(c,vec3(.24,.66,.10));}
+      // Compare opposite depths: a continuous sloping surface cancels out.
+      // Reject distant foreground silhouettes to avoid dark halos around people.
+      float shade(vec2 v,float z,float radius){
+        vec2 d=z-vec2(depthAt(st+v),depthAt(st-v));
+        vec2 weight=1.-smoothstep(vec2(radius),vec2(radius*3.5),abs(d));
+        return max(0.,dot(clamp(d/radius-.035,-1.,1.),weight));
+      }
+      void main(){
+        vec3 center=texture2D(colorMap,st).rgb;
+        vec3 a=texture2D(colorMap,st+pixel*vec2(-.65,.65)).rgb;
+        vec3 b=texture2D(colorMap,st+pixel*vec2(.65,.65)).rgb;
+        vec3 c=texture2D(colorMap,st+pixel*vec2(-.65,-.65)).rgb;
+        vec3 d=texture2D(colorMap,st+pixel*vec2(.65,-.65)).rgb;
+        vec2 edge=vec2(travelLuma(a+b-c-d),travelLuma(a+c-b-d));
+        float contrast=length(edge);
+        vec3 color=center;
+        if(contrast>.12){
+          vec2 v=pixel*edge/max(contrast,.001)*.72;
+          vec3 along=.5*(texture2D(colorMap,st-v).rgb+texture2D(colorMap,st+v).rgb);
+          color=mix(center,along,.65*smoothstep(.12,.46,contrast));
+        }
+        float z=depthAt(st);
+        vec3 ray=rays*vec3((st-.5)/(pixel*focal),-1.);
+        vec3 world=eye+ray*z;
+        vec3 n=cross(dFdx(world),dFdy(world));
+        n*=inversesqrt(max(dot(n,n),1.e-12));
+        vec3 view=normalize(ray);
+        float dist=length(ray)*z;
+        float facing=max(dot(solar,view),0.);
+        float outdoors=weather.x;
+        float direct=sun*outdoors*(1.-weather.y*.88);
+        // Project two scales of cloud cover along the light. The pattern stays
+        // fixed to the ground during camera turns, with only a slow wind drift.
+        vec2 field=(world.xz-solar.xz*world.y/max(solar.y,.23))*.00054;
+        vec2 drift=vec2(weather.z,0.);
+        float shadeMap=texture2D(grain,field+drift).r*.74+texture2D(grain,field*3.1+drift*2.).r*.26;
+        float penumbra=smoothstep(.32,.74,shadeMap);
+        vec3 tint=mix(vec3(.70,.81,.98),vec3(1.26,1.13,1.015),penumbra);
+        color*=mix(vec3(1.),tint,direct*(1.-smoothstep(98.,270.,dist)));
+        // Fine ground variation fades into the mip chain along the horizon.
+        float grainValue=texture2D(grain,world.xz*.095).r-.5;
+        float ground=smoothstep(.76,.97,n.y)*outdoors*(1.-smoothstep(10.,36.,dist));
+        color*=1.+grainValue*.22*ground;
+        float glint=pow(max(0.,dot(reflect(view,n),solar)),22.);
+        color+=ground*weather.w*vec3(.20,.29,.42)*(glint+.22);
+        color+=vec3(1.,.79,.51)*direct*(.073*pow(facing,9.)+.18*pow(facing,64.))*smoothstep(2.,48.,dist);
+        if(z<52.){
+          float radius=clamp(z*.031,.095,.48);
+          vec2 s=pixel*clamp(focal*radius/z,1.5,20.);
+          float occ=shade(s*vec2(.34,.08),z,radius*.38)+shade(s*vec2(-.12,.48),z,radius*.50)
+             +shade(s*vec2(.59,-.45),z,radius*.76)+shade(s*vec2(.61,.79),z,radius);
+          color*=1.-min(.42,occ*.132)*(1.-smoothstep(25.,52.,z));
+        }
+        vec3 halo=texture2D(colorMap,st+pixel*vec2(2.,3.)).rgb+
+          texture2D(colorMap,st+pixel*vec2(-3.,2.)).rgb+
+          texture2D(colorMap,st+pixel*vec2(-2.,-3.)).rgb+
+          texture2D(colorMap,st+pixel*vec2(3.,-2.)).rgb;
+        color+=min(vec3(.09),max(halo*.25-.79,0.)*.097);
+        float edgeFalloff=dot(st-.5,st-.5);
+        color*=1.04-.42*edgeFalloff;
+        float lum=travelLuma(color);
+        color=mix(vec3(lum),color,1.075);
+        color+=vec3(.015,.010,.002)*smoothstep(.42,1.,lum)*sun;
+        gl_FragColor=vec4(max(color,vec3(0.)),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),material);
+  quad.frustumCulled=false;surface.add(quad);
+  return {
+    begin(camera,night,outside,sky,weather,clock){
+      const {width,height}=renderer.domElement;
+      target.setSize(width,height);
+      uniforms.pixel.value.set(1/width,1/height);
+      uniforms.clip.value.set(camera.near*camera.far/(camera.far-camera.near),camera.far/(camera.far-camera.near));
+      uniforms.focal.value=height*.5*camera.projectionMatrix.elements[5];
+      uniforms.sun.value=1-night;
+      uniforms.rays.value.setFromMatrix4(camera.matrixWorld);
+      uniforms.eye.value.copy(camera.position);
+      uniforms.solar.value.copy(sky);
+      uniforms.weather.value.set(+outside,weather.cloud,(clock%3600000)/3600000,weather.rain);
+      renderer.setRenderTarget(target);
+    },
+    end(){
+      renderer.setRenderTarget(null);
+      const reset=renderer.info.autoReset;
+      renderer.info.autoReset=false;
+      try{renderer.render(surface,screen);}finally{renderer.info.autoReset=reset;}
+    },
+    dispose(){target.dispose();uniforms.grain.value.dispose();material.dispose();quad.geometry.dispose();}
+  };
+}

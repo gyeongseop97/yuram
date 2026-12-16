@@ -1,4 +1,5 @@
 import * as T from "three";
+import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {bridge,cruiseHullStations,cruiseStairs,exitGate,helmStation,loungePorch,loungeRails,mainDeckRail,
  mainFloor,midFloor,salonBowDoor,salonPortDoor,salonSideHalfWidth,salonTaperStart,cruiseScale} from "./coast-vessel-layout.js";
 import {cruiseSeats,cruiseTables} from "./coast-vessel-seats.js";
@@ -18,7 +19,7 @@ export function makeCruise(){
  }
  function piece(geo,c,x,y,z,w,h,d,rx=0,ry=0,rz=0){
   const obj=new T.Object3D();obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.set(rx,ry,rz);obj.updateMatrix();
-  addPart(geo,c,obj.matrix);
+  addPart(geo===box&&furnishing(w,h,d)?edgeProfile(T):geo,c,obj.matrix);
  }
  function beam(a,b,r,c){const v=new T.Vector3(...a),q=new T.Vector3(...b),length=v.distanceTo(q),o=new T.Object3D();
   o.position.copy(v.clone().lerp(q,.5));o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),q.sub(v).normalize());o.scale.set(r,length,r);o.updateMatrix();

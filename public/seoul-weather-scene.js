@@ -107,6 +107,7 @@ export function addSeoulPrecipitation(T, parent) {
 }
 
 export function makeSeasonFoliage(T) {
+  const breeze={value:new T.Vector3()};
   const frost = new T.Color(0xd7e5ed);
   const leafTint = { value: new T.Color() }, leafMix = { value: 0 };
   const groundTint = { value: new T.Color() }, groundMix = { value: 0 };
@@ -118,6 +119,24 @@ export function makeSeasonFoliage(T) {
     const [tint, blend] = kind === "leaf" ? [leafTint, leafMix] :
       kind === "evergreen" ? [evergreenTint, evergreenMix] : [groundTint, groundMix];
     material.onBeforeCompile = shader => {
+      shader.uniforms.breeze=breeze;
+      if(kind==="leaf"||kind==="evergreen"){
+        shader.vertexShader="uniform vec3 breeze;\n"+shader.vertexShader.replace("#include <project_vertex>",`
+          #include <project_vertex>
+          if(dot(breeze.xy,breeze.xy)>.000001){
+            vec4 crown=vec4(transformed,1.);
+            #ifdef USE_INSTANCING
+              crown=instanceMatrix*crown;
+            #endif
+            crown=modelMatrix*crown;
+            float phase=dot(crown.xz,vec2(.36,.22))+breeze.z;
+            float gust=sin(phase)*.73+sin(phase*2.3+crown.y*.58)*.27;
+            vec2 bend=breeze.xy*gust*smoothstep(.35,5.,crown.y);
+            mvPosition.xyz+=mat3(viewMatrix)*vec3(bend.x,0.,bend.y);
+            gl_Position=projectionMatrix*mvPosition;
+          }
+        `);
+      }
       shader.uniforms.seasonTint = tint;
       shader.uniforms.seasonBlend = blend;
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>",
@@ -126,9 +145,11 @@ export function makeSeasonFoliage(T) {
           float foliageLight = .58 + dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)) * .86;
           diffuseColor.rgb = mix(diffuseColor.rgb, seasonTint * foliageLight, seasonBlend);`);
     };
-    material.customProgramCacheKey = () => "seoul-season-foliage";
+    material.customProgramCacheKey = () => "season-"+kind;
   }
-  function update(season, snow) {
+  function update(season, snow, clock=0, windX=0, windZ=0, animate=false) {
+    breeze.value.set(animate?.046+Math.min(.11,Math.max(-.11,windX*.014)):0,
+      animate?.019+Math.min(.11,Math.max(-.11,windZ*.014)):0,(clock%100000)/100000*Math.PI*40);
     const winter = season === "winter";
     // These low-poly crowns also supply the silhouette above the short trunk.
     leafTint.value.setHex(winter ? 0x989b88 : season === "spring" ? 0x9bc75f : 0x5eab52);

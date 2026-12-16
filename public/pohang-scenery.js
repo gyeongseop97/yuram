@@ -1,4 +1,5 @@
 import * as T from "three";
+import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {surfboard} from "./pohang-surfboard.js";
 export {surfboard};
 import {beachParasols} from "./coast-beach-seats.js";
@@ -21,6 +22,7 @@ import {geo,shore,promenade,beachStop,boardRack,pier,pavilion,dock,mooring,segme
 const boxGeo=new T.BoxGeometry(),ovalGeo=new T.SphereGeometry(1,14,9),tubeGeo=new T.CylinderGeometry(1,1,1,12),coneGeo=new T.ConeGeometry(1,1,12),mats=new Map();
 function mat(color){if(!mats.has(color))mats.set(color,new T.MeshStandardMaterial({color,roughness:.76}));return mats.get(color);}
 export function part(parent,g,color,x,y,z,w,h,d){
+ if(g===boxGeo&&furnishing(w,h,d))g=edgeProfile(T);
  const mesh=new T.Mesh(g,typeof color==="object"?color:mat(color));mesh.position.set(x,y,z);mesh.scale.set(w,h,d);parent.add(mesh);return mesh;
 }
 const box=(...a)=>part(a[0],boxGeo,...a.slice(1)),oval=(...a)=>part(a[0],ovalGeo,...a.slice(1)),post=(...a)=>part(a[0],tubeGeo,...a.slice(1));

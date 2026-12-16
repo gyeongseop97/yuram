@@ -63,4 +63,22 @@ const warped={...friend,x:friend.x+30};
 receivePeople(people,[{id:"friend",view,updated:epoch+1700,avatar:warped}],"observer",epoch+1700);
 smoothPeople(people,1/60,epoch+1700);
 assert.equal(peer.position.x,warped.x,"teleport must use the new room position");
+
+// Lose the final fast-channel packet while the full stop still arrives.
+const group=new Map(),runner=avatar(starts);
+receivePeople(group,[{id:"runner",view,updated:epoch,avatar:runner}],"observer",epoch);
+const moving=group.get("runner");
+moving.live={frames:[{...runner,at:epoch}],interval:220,delay:180};
+const stopped={...runner,x:runner.x+.54,heading:180,vx:0,running:false};
+for(let frame=1;frame<=78;frame++){
+  const time=epoch+Math.round(frame*1000/60);
+  if(frame===13)receivePeople(group,[{id:"runner",view,updated:epoch+100,avatar:stopped}],"observer",time);
+  smoothPeople(group,1/60,time,240);
+  assert(moving.position.x<=stopped.x+.015,"lost stop sent the runner beyond their final position");
+  if(frame>=36){
+    assert(Math.abs(moving.position.x-stopped.x)<.015);
+    assert(Math.abs(moving.position.heading-stopped.heading)<1);
+    assert(!moving.stepping);
+  }
+}
 console.log("Remote walking, jitter, packet loss, stopping, stale snapshots and teleport passed.");

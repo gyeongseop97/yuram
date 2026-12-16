@@ -26,6 +26,8 @@ function inspect(from,to){
  return route;
 }
 const [station,,rack,pier,headland,tavern,pavilion]=destinations;
+const rental=destinations.find(d=>d.label==="영일대 낚싯대 대여소");
+inspect(rack,rental);inspect(rental,pier);inspect(pier,rack);inspect(rack,pier);
 assert.equal(coastDryStep(pier,headland),false,"the straight line across the bay is blocked");
 for(const [from,to] of [[pier,headland],[headland,pier],[pier,pavilion],[pavilion,rack],[station,pier],[pier,tavern]])inspect(from,to);
 inspect(pier,coastPoint({x:1245,z:-1182})); // A map tap on open park grass, over 100 m from a road.

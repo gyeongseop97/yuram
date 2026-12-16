@@ -1,4 +1,5 @@
 import {ITEMS} from "./activities.js";
+import {drawItemIcon} from "./travel-icons.js";
 import {BAG_SIZE,portable,wearSlots,packedBoard,canPackBoard,rodInHand} from "./walk-inventory.js";
 import {ITEM_SLOTS,handLabel} from "./held-items.js";
 const icons={bear:"🧸",rabbit:"🐰",cat:"🐱",duck:"🐤",panda:"🐼",star:"⭐",frog:"🐸",penguin:"🐧",
@@ -7,7 +8,11 @@ const icons={bear:"🧸",rabbit:"🐰",cat:"🐱",duck:"🐤",panda:"🐼",star:
   coffee:"☕",cannedBeer:"🍺",cupNoodles:"🍜",cheese:"🧀",beer:"🍺",wine:"🍷",fruitWine:"🍷",highball:"🥃",makgeolli:"🍶",crepe:"🥞",cake:"🍰",
   triangleRice:"🍙",fruitMochi:"🍓",stationBurger:"🍔",churu:"🐾",riceCake:"🍡",sparkler:"🎇",yakgwa:"🌼",bingsu:"🍧"};
 
-export function bindWalkBag({avatar,peers,busy,command,openGame}){
+export function itemIcon(kind){
+  return kind==="paraglider"?"🪂":kind==="surfboard"?"🏄":icons[ITEMS[kind]?.type??kind]??(kind.startsWith("bungeo")?"🐟":kind.startsWith("hotteok")?"🥞":"🍽️");
+}
+export const itemName=kind=>kind==="paraglider"?"패러글라이더":kind==="surfboard"?"서핑보드":ITEMS[kind]?.name??"물건";
+export function bindWalkBag({avatar,peers,busy,command,openGame,slots}){
   const el=id=>document.getElementById(id),dialog=el("walk-bag");
   let selected=null,signature="",friend="";
   el("bag-open").onclick=()=>{openGame();dialog.showModal();render(true);};
@@ -25,11 +30,10 @@ export function bindWalkBag({avatar,peers,busy,command,openGame}){
     function cell(root,key,p,label){
       const b=document.createElement("button");b.className="bag-cell";b.type="button";b.disabled=!p;
       b.setAttribute("aria-pressed",String(key===selected&&!!p));
-      b.textContent=p?.kind==="paraglider"?"패러글라이더":p?.kind==="surfboard"?"서핑보드":p?ITEMS[p.kind]?.name??"물건":label||"";
+      b.textContent=p?itemName(p.kind):label||"";
       if(p){
         const icon=document.createElement("i");icon.setAttribute("aria-hidden","true");
-        icon.dataset.item=p.kind;
-        icon.textContent=p.kind==="paraglider"?"🪂":p.kind==="surfboard"?"🏄":icons[ITEMS[p.kind]?.type??p.kind]??(p.kind.startsWith("bungeo")?"🐟":p.kind.startsWith("hotteok")?"🥞":"🍽️");
+        drawItemIcon(icon,p.kind,itemIcon(p.kind));
         b.prepend(icon);
       }
       if(label&&p){const s=document.createElement("span");s.textContent=label;b.prepend(s);}
@@ -43,6 +47,7 @@ export function bindWalkBag({avatar,peers,busy,command,openGame}){
     const packed=Number.isInteger(selected),worn=wearSlots.includes(selected);
     const p=packed?bag[selected]:selected==="surfboard"?board:worn&&avatar[selected]?{kind:avatar[selected]}:avatar[selected];
     const spec=ITEMS[p?.kind];
+    slots?.picker(p?.kind);
     el("bag-detail").textContent=spec?spec.name+(spec.plush?"":(" · 남은 횟수 "+p.remaining)):"옮기거나 건넬 물건을 선택하세요.";
     function action(text,fields,disabled=false){
       const b=document.createElement("button");b.type="button";b.textContent=text;b.disabled=busy()||disabled;
@@ -84,5 +89,5 @@ export function bindWalkBag({avatar,peers,busy,command,openGame}){
       }else el("bag-detail").textContent+=" · 친구 곁에서 건넬 수 있어요.";
     }else el("bag-detail").textContent+=" · 식탁에서 먹는 트레이예요.";
   }
-  return {render,open:slot=>{if(slot)selected=slot;el("bag-open").click();},close:()=>{dialog.close();selected=null;signature="";}};
+  return {render,open:slot=>{if(slot!=null)selected=slot;el("bag-open").click();},close:()=>{dialog.close();selected=null;signature="";}};
 }

@@ -67,9 +67,19 @@ export function createOceanGrid() {
         maxX:Math.max(...edge)+ranges[endCol],minZ:startZ+row*dz,maxZ:startZ+endRow*dz});
     }
   }
+  // Hull corners, wakes, swimmer heads and board rails often hit the same
+  // triangle in one frame. A small fixed table avoids allocations each tick.
+  const ids = new Int32Array(256).fill(-1);
+  const times = new Float64Array(256), samples = new Float64Array(256);
   function vertexHeight(id, seconds) {
-    return wave(positions[id*3], positions[id*3+2], seconds) * scales[id]
+    const slot = id & 255;
+    if (ids[slot] === id && times[slot] === seconds) return samples[slot];
+    const value = wave(positions[id*3], positions[id*3+2], seconds) * scales[id]
       + (fields[id*4] ? surfHeight(fields[id*4], fields[id*4+1], fields[id*4+2], seconds) : 0);
+    ids[slot] = id;
+    times[slot] = seconds;
+    samples[slot] = value;
+    return value;
   }
   function height(x,z,seconds) {
     const row = clamp((z-startZ)/dz, 0, nz-1e-8), j = Math.floor(row), v = row-j;

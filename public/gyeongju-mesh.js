@@ -1,4 +1,5 @@
 import * as T from "three";
+import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {timberMaterial} from "./timber-material.js";
 
 // Each spatial batch keeps its instance transforms, colours, material and bounds.
@@ -8,19 +9,19 @@ export function registerDistrictLod(near,far,range){
  const levels={near,far,range};
  geometryLevels.set(near,levels);geometryLevels.set(far,levels);
 }
-export function updateDistrictBatches(root,camera,zoomScale){
+export function updateDistrictBatches(root,camera,zoomScale,detail=1){
  const eye=camera.position;
  for(const mesh of root.children){
   const range=mesh.userData.viewRange;
   if(!Number.isFinite(range))continue;
   const sphere=mesh.boundingSphere??mesh.geometry.boundingSphere;
   const dx=sphere.center.x-eye.x,dz=sphere.center.z-eye.z;
-  mesh.visible=dx*dx+dz*dz<(sphere.radius+range)**2;
+  mesh.visible=dx*dx+dz*dz<(sphere.radius+range*detail)**2;
   if(!mesh.visible)continue;
   const levels=geometryLevels.get(mesh.geometry);
   if(!levels)continue;
   // The whole cell must be distant, including the nearest crown or roof edge.
-  const limit=sphere.radius+levels.range*zoomScale*(mesh.geometry===levels.far ? .86 : 1);
+  const limit=sphere.radius+levels.range*zoomScale*detail*(mesh.geometry===levels.far ? .86 : 1);
   const far=dx*dx+dz*dz+(sphere.center.y-eye.y)**2>limit*limit;
   mesh.geometry=far?levels.far:levels.near;
  }
@@ -41,6 +42,8 @@ export function districtMeshes(root,{lod=false,streaming=false}={}){
  const published=streaming?new Map():null;
  const tint=new T.Color(),beamDirection=new T.Vector3(),beamRotation=new T.Quaternion();
  const materials=new Map(),labels=new Map(),box=new T.BoxGeometry(),post=new T.CylinderGeometry(.5,.5,1,10);
+ const rounded=edgeProfile(T);
+ if(lod)registerDistrictLod(rounded,box,70);
  const oval=new T.IcosahedronGeometry(1,1),plane=new T.PlaneGeometry(),rough=new T.MeshStandardMaterial({roughness:.86,side:T.DoubleSide});
  if(lod){
   registerDistrictLod(post,new T.CylinderGeometry(.5,.5,1,6),110);
@@ -61,7 +64,7 @@ export function districtMeshes(root,{lod=false,streaming=false}={}){
   o.updateMatrix();o.matrix.toArray(b.matrices,b.matrices.length);
   tint.set(color).toArray(b.colors,b.colors.length);
  }
- const piece=(x,y,z,w,h,d,color,yaw=0,pitch=0,roll=0)=>add(box,rough,color,x,y,z,w,h,d,yaw,pitch,roll);
+ const piece=(x,y,z,w,h,d,color,yaw=0,pitch=0,roll=0)=>add(furnishing(w,h,d)?rounded:box,rough,color,x,y,z,w,h,d,yaw,pitch,roll);
  const column=(x,y,z,w,h,d,color)=>add(post,rough,color,x,y,z,w,h,d);
  const crown=(x,y,z,w,h,d,color,yaw=0)=>add(oval,rough,color,x,y,z,w,h,d,yaw);
  const geo=(geometry,x,y,z,w,h,d,color,yaw=0,mat=rough)=>add(geometry,mat,color,x,y,z,w,h,d,yaw);
@@ -114,7 +117,9 @@ export function districtMeshes(root,{lod=false,streaming=false}={}){
    for(let i=0;i<700;i++){const x=rng()*128,y=rng()*128;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+1.6,y-2.2);ctx.stroke();}
   }
   const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;
-  const mat=new T.MeshStandardMaterial({vertexColors:true,map:tex,roughness:1,side:T.DoubleSide});materials.set(kind,mat);return mat;
+  const mat=new T.MeshStandardMaterial({vertexColors:true,map:tex,roughness:1,side:T.DoubleSide});
+  if(kind==="grass")mat.userData.seasonFoliage="ground";
+  materials.set(kind,mat);return mat;
  }
  const plain=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.90});
  function face(vertices,indices,color,kind,uv){
@@ -197,7 +202,7 @@ export function districtMeshes(root,{lod=false,streaming=false}={}){
    mesh=new T.InstancedMesh(geo,mat,count);
    mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(count*3),3);
    mesh.matrixAutoUpdate=false;mesh.castShadow=geo!==plane&&!mat.transparent;mesh.receiveShadow=true;
-   mesh.userData.viewRange=geo===box||geo===post||geo===plane?245:530;
+   mesh.userData.viewRange=geo===box||geo===rounded||geo===post||geo===plane?245:530;
   }else if(count>mesh.instanceMatrix.count){
    // Three.js buffer attributes cannot grow after upload. Release only this object's
    // instance buffers and retain its shared geometry, materials and scene position.

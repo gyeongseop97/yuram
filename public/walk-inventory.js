@@ -134,8 +134,16 @@ export function inventoryAction(a,cmd,now,recipient){
   const next=bag.slice();
   if(cmd.action==="hold"){
     if(rentalGear(selected.kind))return "등에 메는 장비예요.";
-    if(!validItemSlot(slot)||diningTray(a,now)||a[slot]?.remaining||itemAnimating(a[slot],now))return "선택한 손을 비워 주세요.";
-    a[slot]=pack(selected);next.splice(i,1);
+    if(!validItemSlot(slot)||diningTray(a,now)||itemAnimating(a[slot],now))return "선택한 손을 비워 주세요.";
+    const held=a[slot];
+    if(held?.remaining){
+      // Only exchange the exact portable item seen by the player. A gift or
+      // concurrent change cannot get packed by an old quick-slot request.
+      if(!validPacked(held)||!portable(held.kind)||cmd.replaceKind!==held.kind||
+        cmd.replaceRemaining!==held.remaining)return "선택한 손을 비워 주세요.";
+      next[i]=pack(held);
+    }else next.splice(i,1);
+    a[slot]=pack(selected);
   }else if(cmd.action==="wear"&&wearSlots.includes(wear)&&(ITEMS[selected.kind]?.plush||selected.kind==="paraglider"&&wear==="plushBack")){
     if(a[wear])next[i]={kind:a[wear],remaining:1,started:0};else next.splice(i,1);
     a[wear]=selected.kind;

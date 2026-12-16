@@ -1,0 +1,220 @@
+// One uninterrupted surface per limb. The intermediate joint preserves the
+// round outer contour of a bent knee/elbow, even during a deep squat.
+export function makeLimbSkin(T) {
+  const cache = new Map();
+  const identity = new T.Matrix4();
+  const sides = 14;
+  // A shirt is cut from one continuous surface. Leave two armholes in the
+  // bodice and use those exact boundary vertices as the first sleeve loops.
+  function summerTop(){
+    const p=[],uv=[],bones=[],weights=[],color=[],indices=[],rows=[];
+    const stitch=(a,b,c,d,reverse=false)=>reverse?
+      indices.push(a,c,b,a,d,c):indices.push(a,b,c,a,c,d);
+    function point(x,y,z,arm,w,u,v,shade=1){
+      const i=p.length/3;
+      p.push(x,y,z);uv.push(u,v);bones.push(12,arm,0,0);
+      weights.push(1-w,w,0,0);color.push(shade,shade,shade);return i;
+    }
+    const body=[
+      [-.118,.251,.183],[-.109,.253,.185],[-.094,.249,.181],[-.081,.245,.176],
+      [-.055,.238,.174],[.005,.221,.161],[.048,.202,.147],[.090,.196,.136],
+      [.146,.192,.131],[.214,.197,.136],[.268,.207,.141],[.319,.210,.146],
+      [.373,.201,.144],[.421,.196,.136],[.465,.180,.121],[.468,.125,.100],
+      [.484,.108,.102],[.491,.098,.095],[.495,.085,.084],[.487,.065,.064]
+    ];
+    for(const [j,[y,rx,rz]] of body.entries()){
+      const row=[];
+      for(let i=-16;i<16;i++){
+        const a=i*Math.PI/16,c=Math.cos(a),s=Math.sin(a);
+        const fold=.009*Math.cos(7*a+9*y)*Math.exp(-((y+.022)**2)/.009)
+          +.003*Math.cos(a*11-y*6);
+        const drape=.011*Math.sin(3*a+.3)*Math.max(0,.4-y);
+        const neck=j>=15?Math.max(0,c)**2*(j===15?.019:.023):0;
+        const dye=j<2||j===16?.79:j===17?1.15:1;
+        row.push(point(s*(rx+fold),y+drape-neck,c*(rz+fold),s<0?13:14,
+          Math.max(0,Math.abs(s)-.63)*(j>=10&&j<=14?.56:0),.5+i/32,(y+.146)/.634,dye));
+      }
+      if(j)for(let i=0;i<32;i++){
+        if(j>10&&j<=14&&(i>=4&&i<12||i>=20&&i<28))continue;
+        const n=(i+1)%32;
+        stitch(rows[j-1][i],rows[j-1][n],row[n],row[i]);
+      }
+      rows.push(row);
+    }
+    for(const side of [-1,1]){
+      const at=(y,a)=>rows[y][16+side*a];
+      let loop=[];
+      for(let y=10;y<14;y++)loop.push(at(y,4));
+      for(let i=4;i<12;i++)loop.push(at(14,i));
+      for(let y=14;y>10;y--)loop.push(at(y,12));
+      for(let i=12;i>4;i--)loop.push(at(10,i));
+      for(const [j,[y,width,bank,bend]] of [[.343,.073,.095,.38],[.315,.082,.066,.66],
+        [.277,.084,.032,.89],[.235,.086,.011,1],[.227,.088,.010,1],[.212,.089,.01,1],
+        [.211,.076,.010,1],[.218,.061,.010,1]].entries()){
+        const next=loop.map((start,k)=>{
+          const a=(k-6)*Math.PI/12,rad=width*(1+.021*Math.cos(a*5+j*.43));
+          const x=side*(.193+rad*Math.cos(a)),z=-rad*1.09*Math.sin(a);
+          const py=y+bank*Math.cos(a);
+          const u=side<0?.195:.805;
+          return point(x,py,z,side<0?13:14,bend,u+.036*Math.sin(a),(py+.146)/.634,j===4?.66:j===5?1.12:j>5?.63:1);
+        });
+        loop.forEach((a,k)=>{
+          const l=(k+1)%loop.length;
+          stitch(a,loop[l],next[l],next[k],side>0);
+        });
+        loop=next;
+      }
+    }
+    // Relax the joined armholes along the surface. Work from the control
+    // cage once, never on a posed arm. Keep hems and neck binding crisp.
+    const neighbourhood=Array.from({length:p.length/3},()=>new Set());
+    for(let i=0;i<indices.length;i+=3)for(let k=0;k<3;k++){
+      const a=indices[i+k],b=indices[i+(k+1)%3];
+      neighbourhood[a].add(b);neighbourhood[b].add(a);
+    }
+    for(let pass=0;pass<4;pass++){
+      const src=p.slice();
+      neighbourhood.forEach((links,i)=>{
+        const x=Math.abs(src[3*i]),y=src[3*i+1];
+        if(x<.094||y<.265||!links.size)return;
+        const factor=Math.min(.59,(y-.265)*10,(x-.094)*9);
+        for(let k=0;k<3;k++){
+          let total=0;
+          for(const j of links)total+=src[j*3+k];
+          p[i*3+k]+=factor*(total/links.size-src[i*3+k]);
+        }
+      });
+    }
+    const g=new T.BufferGeometry();
+    for(const [attr,buffer,size] of [["position",p,3],["uv",uv,2],["color",color,3],["skinWeight",weights,4]])
+      g.setAttribute(attr,new T.Float32BufferAttribute(buffer,size));
+    g.setAttribute("skinIndex",new T.Uint16BufferAttribute(bones,4));
+    g.setIndex(indices);g.computeVertexNormals();return g;
+  }
+  const jersey=summerTop();
+  function shirt(chest,rig,material){
+    const top=new T.SkinnedMesh(jersey,material);
+    top.name="Sewn jersey";chest.add(top);top.bind(rig,identity);
+    top.boundingSphere=new T.Sphere(new T.Vector3(0,.2,0),.66);
+    top.visible=false;return top;
+  }
+  class Fold extends T.Bone {
+    updateMatrixWorld(force) {
+      this.quaternion.identity().slerp(this.driver.quaternion,.5);
+      super.updateMatrixWorld(force);
+    }
+  }
+
+  function chain(parent,x,y,lengths,index) {
+    const upper=new T.Bone(), lower=new T.Bone(), fold=new Fold(), end=new T.Group();
+    parent.add(upper);upper.add(lower,fold);lower.add(end);
+    upper.position.set(x,y,0);lower.position.y=fold.position.y=-lengths[0];
+    end.position.y=-lengths[1]; fold.driver=lower;
+    return {upper,lower,fold,end,lengths,index,target:new T.Vector3()};
+  }
+
+  function surface({lengths:[a,b],index,upper},r1,r2,style,shinOnly) {
+    const key=[index,r1,r2,style,shinOnly].join("/");
+    if(cache.has(key))return cache.get(key);
+    const sleeve=index>=2, padded=style==="padded", short=style==="short",shorts=style==="shorts",skin=short||shorts||style==="skin"||style==="forearm";
+    const knee=r1*.41+r2*.59;
+    // Normalised distance from shoulder/hip, then radius. The centre row
+    // belongs to both halves and has a single set of smooth normals.
+    const rings=[
+      [-.32,.012*r1],[-.27,.46*r1],[-.16,.78*r1],[0,r1*.96],
+      [.22,r1*(skin&&sleeve?.94:1.04)],[.40,r1*(padded?.89:1)],[.59,r1*(padded?1.05:.96)],
+      [.76,knee*(padded?.92:1.018)],[.89,knee*(sleeve?.96:.92)],[1,knee*(sleeve?.99:.91)],
+      [1.11,knee*(sleeve?.96:.92)],[1.24,r2*(padded?1.11:1.025)],[1.39,r2*(padded?.94:1.045)],
+      [1.58,r2*(padded?1.08:1)],[1.78,r2*(skin?.81:sleeve?.93:.85)],
+      [1.91,r2*(skin?.72:sleeve?.92:.76)],[1.99,r2*(skin?.71:sleeve?.86:.67)],
+      [2.02,r2*.71],[2.032,r2*.01]
+    ];
+    // An actual turned hem is sewn into the sleeve at the split.
+    if(short)rings.splice(5,2,[.426,r1*1.04],[.465,r1*1.09],[.50,r1*1.08],
+      [.51,r1*.77],[.525,r1*.761],[.59,r1*.741]);
+    if(shorts)rings.splice(0,8,[-.19,.102],[-.155,.103],[.04,.111],[.17,.113],[.26,.114],
+      [.315,.113],[.395,.112],[.52,r1*.99],[.618,r1*1.05],
+      [.635,r1*1.028],[.685,r1*1.038],[.694,r1*.76],[.712,r1*.70],[.79,r1*.70]);
+    if(skin&&sleeve)rings.splice(-4,4,[1.88,.039],[1.965,.036],[2.012,.034],[2.066,.026],[2.09,.002]);
+    const p=[],joints=[],weights=[],triangles=[],uv=[];
+    let split=0;
+    for(const [t,r] of rings) {
+      const start=p.length/3, base=index*3;
+      if(t===(short?.51:shorts?.694:1))split=triangles.length;
+      const f=Math.min(1,Math.abs(t-1)/.32), ease=f*f*(3-2*f);
+      const y=t<=1?-t*a:-a-(t-1)*b;
+      const offset=sleeve ? Math.max(0,.17-t)*r1*.59*(index===2?1:-1) : shorts?(index===0?-1:1)*.011*Math.max(0,1-t):0;
+      for(let i=0;i<sides;i++){
+        const theta=i*Math.PI*2/sides;
+        let x=Math.sin(theta)*r+offset,z=Math.cos(theta)*r*(sleeve?1:1.04),py=y,seat=0;
+        // Cut each half of the shorts from the same waist contour. Both
+        // centre seams and the saddle share the pelvis transform, so the
+        // two leg openings can move independently without opening a gap.
+        const side=index===0?-1:1,k=(sides+2+side*i)%sides;
+        if(shorts&&t<.52){
+          const seam=k===0||k>=11,inside=k>11,angle=k*Math.PI/11;
+          const fullness=Math.min(1,.82+(t+.19)*.62);
+          const blend=Math.min(1,Math.max(0,(t-.17)/.35));
+          const free=seam?Math.max(0,(t-.315)/.205):blend;
+          const front=inside?(k===12?-.34:.34):Math.cos(angle);
+          const taper=seam?Math.max(0,(t-.17)/.145):0;
+          const cross=seam?0:.205*fullness*Math.sin(angle);
+          x+=(side*cross-upper.position.x-x)*(1-free);
+          z+=(front*r*(1.15-.52*taper)-z)*(1-free);
+          if(inside)py-=.021*(1-free);
+          seat=seam?1-free:Math.min(1,Math.max(0,1-(t+.06)/.46));
+        }
+        p.push(x,py,z);
+        uv.push(i/sides,1-t*.5);
+        joints.push(base+(t>1?2:0),base+1,seat?15+index:0,0);weights.push(ease-seat,1-ease,seat,0);
+        if(start&&!(shorts&&t<=.315&&(index===0?k===0||k>11:k>=11))) {
+          const m=start+i,n=start+(i+1)%sides;
+          triangles.push(m-sides,m,n,n,n-sides,m-sides);
+        }
+      }
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute(p,3));
+    g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+    g.setAttribute("skinIndex",new T.Uint16BufferAttribute(joints,4));
+    g.setAttribute("skinWeight",new T.Float32BufferAttribute(weights,4));
+    g.setIndex(triangles);g.computeVertexNormals();
+    g.addGroup(0,split,0);g.addGroup(split,triangles.length-split,1);
+    if(style==="forearm")g.setDrawRange(5*sides*6,triangles.length-5*sides*6);
+    if(shinOnly)g.setDrawRange(split,triangles.length-split);
+    cache.set(key,g);return g;
+  }
+
+  function bind(limbs,material) {
+    const bones=[],inverse=[];
+    for(const {upper,fold,lower,lengths:[a]} of limbs){
+      bones.push(upper,fold,lower);
+      inverse.push(identity,new T.Matrix4().makeTranslation(0,a,0),new T.Matrix4().makeTranslation(0,a,0));
+    }
+    // All four meshes use the same palette and therefore one GPU upload.
+    bones.push(limbs[2].upper.parent,limbs[2].upper,limbs[3].upper);
+    inverse.push(identity,new T.Matrix4().makeTranslation(.189,-.397,0),
+      new T.Matrix4().makeTranslation(-.189,-.397,0));
+    for(const {upper} of limbs.slice(0,2)){
+      bones.push(upper.parent);
+      inverse.push(new T.Matrix4().makeTranslation(upper.position.x,upper.position.y,0));
+    }
+    const rig=new T.Skeleton(bones,inverse);
+    for(const limb of limbs){
+      const mesh=new T.SkinnedMesh(surface(limb,.09,.08,"plain",false),material);
+      mesh.name=limb.index<2?"Trousers":"Sleeve";
+      limb.upper.add(mesh);mesh.bind(rig,identity);
+      // Avoid recalculating a skinned bounding sphere from all vertices.
+      mesh.boundingSphere=new T.Sphere(new T.Vector3(),.75);
+      limb.bottom=mesh;
+    }
+    return rig;
+  }
+  function fit(limb,r1,r2,material,lower=material,style="plain",shinOnly=false) {
+    const mesh=limb.bottom;
+    mesh.geometry=surface(limb,r1,r2,style,shinOnly);
+    mesh.material=material===lower?material:[material,lower];
+    mesh.visible=!shinOnly;
+  }
+  return {chain,bind,fit,shirt};
+}

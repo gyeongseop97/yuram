@@ -56,6 +56,7 @@ import {approachingTraffic,clearingLane,sidewalkRefuge} from "./crossing-traffic
 import {bikeDocks,bikeMountReach,bikeParkDuration,bikePassengerBoardSpeed,bikePassengerOffset,bikePassengerPose,
   isBikeDriver,isBikePassenger,isCycling,nearBikeDock} from "./sejong-bike.js";
 import {canRideBikeSegment} from "./bike-movement.js";
+import {integrateStride} from "./foot-motion.js";
 import {gbWallOutline,clipGbGround} from "./gyeongbok-perimeter.js";
 import {outsideGroundOffset} from "./gyeongbok-terrain.js";
 import {mmcaCourtyards,mmcaBuildings,mmcaLawns} from "./mmca-layout.js";
@@ -101,6 +102,7 @@ import {arcadeSnapshot,visibleArcade} from "./arcade-presence.js";
 import {ITEM_SLOTS,handLabel,itemAnimating,freeItemSlot,handsFree} from "./held-items.js";
 import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,portable,validPacked,validSavedHand,rodInHand} from "./walk-inventory.js";
 import {bindWalkBag} from "./walk-bag-client.js";
+import {bindSlots,slotKey} from "./quick-slots.js";
 import {bindExpressionWheel} from "./expression-wheel.js";
 import {BIKE_FALL_DURATION_MS,GESTURE_DURATIONS,SICK_DURATION_MS,alcoholGait,bikeFallChance,finishAlcoholSip,staggeredStep} from "./avatar-gestures.js";
 
@@ -176,7 +178,20 @@ function bagRequest(cmd){
   if(!session||bagLocked()&&cmd.action!=="prize"||bagCommand)return;
   bagCommand={...cmd,id:token()};dirty=true;wakeSync();walkBag.render();
 }
-const walkBag=bindWalkBag({avatar:me,busy:bagLocked,command:bagRequest,
+let quickUseId=null;
+function canQuickUse(){
+  return session&&active&&!riding&&!awaitingMapFrame&&!leavingByKtx&&!seaFishing.active&&
+    !photoMode.camera&&!bungeoMode&&!amusement.active&&!arcade.kind&&!minigames.active()&&
+    !sports.active&&!me.bus&&!isCycling(me)&&!["glide","scooter","surf","swim","bus"].includes(me.coast?.mode);
+}
+const quickSlots=bindSlots({avatar:me,owner:()=>session?.nickname,ready:canQuickUse,
+  busy:bagLocked,time:()=>gameTime(),notice:message=>toast(message),
+  request:cmd=>{
+    bagRequest(cmd);
+    if(cmd.action==="hold"&&bagCommand)quickUseId=bagCommand.id;
+    focusGame();
+  },use:slot=>{focusGame();useHeldItem(slot);},open:()=>walkBag.open()});
+const walkBag=bindWalkBag({avatar:me,busy:bagLocked,command:bagRequest,slots:quickSlots,
   openGame:()=>{resetInput();closeActionMenus();mobileSettings.open=false;},
   peers:giftPeers});
 function giftPeers(){
@@ -219,6 +234,11 @@ let clockOffset=null,roundTrip=65;
 let runToggled=sessionStorage.getItem("palace-run-mode")==="run",sentHeading=0;
 const keys=new Set();
 const vectors={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]};
+function movementKey(event){
+  // A Korean IME can change event.key between keydown and keyup.
+  if(/^Key[WASD]$/.test(event.code))return event.code[3].toLowerCase();
+  return event.key.length===1?event.key.toLowerCase():event.key;
+}
 const fragments=new URLSearchParams(location.hash.slice(1));
 const suppliedCode=(fragments.get("code")||"").toUpperCase();
 const entryFlow=$("entry-flow"),profileStep=$("profile-step"),serverStep=$("server-step"),gameShell=$("game-shell");
@@ -376,12 +396,23 @@ const mobileHeader=matchMedia("(max-width:810px), (pointer:coarse)");
 $("header-region").textContent=inGyeongju?"경주":onCoast?"포항":"서울";
 bindPlayViewport(gameShell,chatInput,mobileHeader);
 const fullscreenToggle=$("fullscreen-toggle");
-const graphicsSelect=$("graphics-quality");
+const graphicsOptions=$("graphics-quality");
 const savedQuality=localStorage.getItem("palace-graphics-quality");
-graphicsSelect.value=["high","medium","low"].includes(savedQuality)?savedQuality:"high";
-graphicsSelect.addEventListener("change",()=>{
-  localStorage.setItem("palace-graphics-quality",graphicsSelect.value);
-  world?.setQuality(graphicsSelect.value);
+const qualityNotes={
+  high:"먼 풍경과 그림자, 물결과 발자국까지 자세히",
+  medium:"가까운 풍경과 움직임을 선명하게",
+  low:"그림자와 입자 효과를 줄여 가볍게"
+};
+let graphicsMode=Object.hasOwn(qualityNotes,savedQuality)?savedQuality:
+  matchMedia("(pointer:coarse)").matches?"medium":"high";
+graphicsOptions.querySelector('[value="'+graphicsMode+'"]').checked=true;
+$("graphics-detail").textContent=qualityNotes[graphicsMode];
+graphicsOptions.addEventListener("change",event=>{
+  if(!Object.hasOwn(qualityNotes,event.target.value))return;
+  graphicsMode=event.target.value;
+  $("graphics-detail").textContent=qualityNotes[graphicsMode];
+  localStorage.setItem("palace-graphics-quality",graphicsMode);
+  world?.setQuality(graphicsMode);
 });
 let fullscreenFallback=false;
 function placeViewControls(){
@@ -1445,7 +1476,12 @@ async function sync(){
     }
     if(inventory&&bagCommand===inventory&&data.bagResult?.id===inventory.id&&!data.bagResult.retry){
       bagCommand=null;
+      const quick=quickUseId===inventory.id;
+      quickUseId=null;
       if(data.bagResult.error)toast(data.bagResult.error);
+      else if(quick&&inventory.action==="hold"&&me[inventory.slot]?.kind===inventory.kind&&
+        confirmed?.bagClaim===inventory.id&&canQuickUse()&&!document.querySelector("dialog[open]")&&
+        document.activeElement!==chatInput)useHeldItem(inventory.slot);
       else if(inventory.action==="equipRod")toast("오른손에 낚싯대를 들었어요. 물가에서 바다낚시를 눌러 보세요.");
       else if(inventory.action==="stowRod")toast("낚싯대를 보관했어요.");
       else if(inventory.action==="rentRod")toast("낚싯대를 빌렸어요. 가방에서 오른손에 장착해 주세요.");
@@ -1456,7 +1492,7 @@ async function sync(){
       else if(inventory.action==="give")toast("친구에게 건넸어요.");
       else if(inventory.action==="collect")toast(ITEMS[inventory.kind].name+"을 가방에 담았어요.");
     }
-    walkBag.render();renderLocker();saveBag();
+    walkBag.render();quickSlots.update(true);renderLocker();saveBag();
     if(feed&&queuedFeed===feed){
       queuedFeed=null;
       if(confirmed?.feed?.claim!==feed.claim)toast("고양이에게 가까이 다가가 다시 간식을 주세요.");
@@ -1585,7 +1621,7 @@ function returnToLobby(message=""){
   seaFishing.stop();
   awaitingMapFrame=false;inviteAfterArrival=false;leavingByKtx=false;delete document.documentElement.dataset.ktxTransfer;
   studioMonitor?.close();
-  saveBag();bagCommand=null;walkBag.close();
+  saveBag();bagCommand=null;quickUseId=null;walkBag.close();
   const old=session;
   rememberWalkPosition();
   if(sports.active)sports.stop();
@@ -1880,6 +1916,13 @@ window.addEventListener("pageshow",event=>{
   if(session){const {code,mode}=session;returnToLobby();enterRoom(mode==="open"?"open":"join",code);}
 });
 
+let pendingHopUntil=0;
+function bufferableJump(time){
+  if(!world||!me.jump||!Number.isFinite(me.jumpOriginY)||me.coast&&me.coast.mode!=="walk"||
+    time-me.jump<jumpDuration(me)/2||inGyeongju&&playerWater(me,time))return false;
+  const feet=worldJumpFeet(me,time+130);
+  return feet!=null&&feet<=world.floorHeight(me)+.005;
+}
 function canJump(time){
   if(seaFishing.active)return false;
   if(sports.active)return me.sport==="skate";
@@ -1891,7 +1934,11 @@ function canJump(time){
 }
 function jump(){
   const time=gameTime();
-  if(!canJump(time))return;
+  if(!canJump(time)){
+    if(bufferableJump(time))pendingHopUntil=time+150;
+    return;
+  }
+  pendingHopUntil=0;
   if(sports.active){sports.trick("hop");return;}
   if(pendingSeat)course=[];
   pendingSeat=seatClaim=null;stand();
@@ -2214,7 +2261,8 @@ function releaseThumb(){
 const finishThumb=event=>{if(event.pointerId===thumbId)releaseThumb();};
 for(const type of ["pointerup","pointercancel"])window.addEventListener(type,finishThumb,true);
 joystick.addEventListener("lostpointercapture",finishThumb);
-function clearManualInput(){keys.clear();releaseThumb();clearSceneTouch();if(setRaftAxes(0,0,gameTime()))wakeSync();}
+const strideMotion={vx:0,vy:0,x:0,y:0};
+function clearManualInput(){pendingHopUntil=0;strideMotion.vx=strideMotion.vy=0;keys.clear();releaseThumb();clearSceneTouch();if(setRaftAxes(0,0,gameTime()))wakeSync();}
 function resetInput(){coastalWalkRequest++;backgroundTrip=null;clearManualInput();course=[];pendingSeat=seatClaim=null;}
 function movementInput(){
   let [x,y]=thumb;
@@ -2311,6 +2359,11 @@ function pcPlayShortcut(event){
 }
 window.addEventListener("keydown",event=>{
   if(seaFishing.key(event,true)){event.preventDefault();return;}
+  const slotIndex=slotKey(event);
+  if(slotIndex>=0&&canQuickUse()&&!mobileSettings.open&&!document.querySelector("dialog[open]")&&
+    !((mobileHeader.matches||gameShell.classList.contains("game-fullscreen"))&&mapIsOpen())){
+    event.preventDefault();quickSlots.activate(slotIndex);return;
+  }
   if(event.key==="Enter"&&!event.defaultPrevented&&!event.repeat&&!event.isComposing&&event.keyCode!==229&&
      !event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&nearbyKeyboardAvailable()&&
      !event.target.closest("button,a,summary,input,textarea,select,[contenteditable]:not([contenteditable=false]),#map-panel,[role=button]")){
@@ -2376,7 +2429,7 @@ window.addEventListener("keydown",event=>{
   if(event.code==="Space"&&!photoMode.camera&&!event.target.closest("button,a")&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
     event.preventDefault();if(!event.repeat)jump();return;
   }
-  const key=event.key.length===1?event.key.toLowerCase():event.key;
+  const key=movementKey(event);
   if(event.key==="Shift"){
     if(event.repeat||event.altKey||event.ctrlKey||event.metaKey||event.isComposing||
        event.target.closest("button,a,summary")||photoMode.camera||arcade.kind||(!world&&!worldFailed)||
@@ -2394,7 +2447,7 @@ window.addEventListener("keydown",event=>{
 window.addEventListener("keyup",event=>{
   seaFishing.key(event,false);
   arcade.keyUp(event);
-  keys.delete(event.key.length===1?event.key.toLowerCase():event.key);
+  keys.delete(movementKey(event));
 });
 function walkFromMap(event,source=event.target){
   if(inGyeongju&&browsedMapBox===region.cityMapBox){
@@ -2491,6 +2544,9 @@ function landJump(time){
     if(time-me.jump<jumpDuration(me)/2||worldJumpFeet(me,time)>world.floorHeight(me)+.005)return;
   }
   me.jump=0;me.jumpOriginY=me.vaultBase=null;dirty=true;wakeSync();
+  const hop=pendingHopUntil>=time;
+  pendingHopUntil=0;
+  if(hop&&!document.hidden&&!photoMode.camera&&!document.querySelector("dialog[open]")&&canJump(time))jump();
 }
 let lastCrossingNotice=-Infinity,trafficCheck=0;
 function crossingNotice(now,message){
@@ -4025,7 +4081,7 @@ function updateActivities(time,guideNearby,coastMarkers){
   const landmark=eligible&&nearbyLandmarkGuide();
   setActivity("landmark-guide",landmark?"설명 읽기":null);
   if(landmark)attr($("landmark-guide"),"aria-label",landmark.title+" 설명 읽기");
-  $("jump").disabled=!canJump(time);
+  $("jump").disabled=!canJump(time)&&!bufferableJump(time);
   $("jump").hidden=Boolean(me.bus||isCycling(me)||onCoast&&!coastPlay?.canJumpHere());
   const atFountain=nearWishFountain();
   if($("wish").hidden===Boolean(atFountain))$("wish").hidden=$("wish").disabled=!atFountain;
@@ -4103,7 +4159,7 @@ function faceFirstPersonView(time){
   if(link?.active&&!pairFits(me,{...me,heading},link.side))return;
   me.heading=heading;dirty=true;wakeSync();
 }
-function moveWithInput(dx,dy,speed,link,cameraRelative,gait){
+function moveWithInput(dx,dy,speed,link,cameraRelative,gait,slide=false){
   if(me.bus||isBikePassenger(me)||queuedBus||queuedBike)return false;
   [dx,dy]=mapDirection(dx,dy,cameraRelative);
   if(!speed||(!dx&&!dy))return false;
@@ -4112,6 +4168,12 @@ function moveWithInput(dx,dy,speed,link,cameraRelative,gait){
   if(staggeredStep(me,me.x+dx*scale,me.y+dy*scale,gait,move))return false;
   if(me.parkStair&&slideAlongBoardingRail(me,dx*scale,dy*scale,move))return false;
   if(coastPlay?.slideAlongRail(dx*scale,dy*scale,move))return false;
+  // Keep the tangent component on a glancing hit. Each attempt uses the
+  // normal collision checks, including gates, railings and step height.
+  if(slide&&Math.abs(dx)>.001&&Math.abs(dy)>.001){
+    const alongX=()=>move(me.x+dx*scale,me.y),alongY=()=>move(me.x,me.y+dy*scale);
+    if(Math.abs(dx)>Math.abs(dy)?alongX()||alongY():alongY()||alongX())return false;
+  }
   const heading=freeLookHeading(gameTime())??normalize(Math.atan2(dx,-dy)*180/Math.PI);
   if(me.heading!==heading&&(!link?.active||pairFits(me,{...me,heading},link.side))){
     me.heading=heading;dirty=true;
@@ -4188,6 +4250,10 @@ function motion(now,elapsed){
   const gait=alcoholGait(me,gameTime(now)-elapsed*500,pace);
   const waterSpeed=water?.kind==="river"?2.15+input.runBlend*.65:inSwimmingDepth(water)?1.65+input.runBlend*.8:1.9+input.runBlend*.8;
   const speed=elapsed*(water?waterSpeed:travelSpeed(canRun?input.runBlend:0,gait));
+  const onFoot=!leader&&!water&&!link?.active&&!isCycling(me)&&!me.parkStair&&
+    (!me.coast||me.coast.mode==="walk")&&!me.bus&&!queuedBus&&!queuedBike&&!arcade.kind;
+  const airborne=onFoot&&worldJumpFeet(me,gameTime(now))!=null;
+  if(!onFoot||course.length||!airborne&&!keys.size&&thumbId===undefined)strideMotion.vx=strideMotion.vy=0;
   let blocked=false;
   if(leader){
     const next=pairedPose(link,leader.position,me,now);
@@ -4207,6 +4273,13 @@ function motion(now,elapsed){
         if(course.length){dx=course[0].x-me.x;dy=course[0].y-me.y;}
       }
       blocked=coastPlay.rideBoard(elapsed,dx,dy,move);
+    }else if(onFoot&&(manual||airborne&&!course.length&&(strideMotion.vx||strideMotion.vy))){
+      const [x,y]=mapDirection(input.x,input.y,relative);
+      const pace=speed/(elapsed*Math.max(1,Math.hypot(x,y)));
+      integrateStride(strideMotion,x*pace,y*pace,elapsed,airborne);
+      blocked=moveWithInput(strideMotion.x,strideMotion.y,1,link,false,gait,true);
+      if(me.x===oldX)strideMotion.vx=0;
+      if(me.y===oldY)strideMotion.vy=0;
     }else if(manual){
       blocked=moveWithInput(input.x,input.y,speed,link,relative,gait);
     }else walkCourse(speed,gait);
@@ -4474,7 +4547,6 @@ function frame(now){
     const seatLabel=me.seat!=null?(eating?"식사 중":"일어나기"):seatClaim?"자리 확인 중":pendingSeat?
       (pendingSeat.footBath?"물가로 이동 중":diningById[interiorAt(me.x,me.y)]?"식탁으로 이동 중":"벤치로 이동 중"):
       bench?.choice?"앉기":bench?.nearby?"빈자리 없음":null;
-    if(inGyeongju)attr($("sit"),"data-action-target",me.seat!=null?"stand":"sit");
     setActivity("sit",seatEnabled?seatLabel:null,eating||me.seat==null&&!bench?.choice);
     if(coastMarkers&&bench?.choice&&!eating){
       const point=bench.choice.approach;
@@ -4490,6 +4562,7 @@ function frame(now){
     attr($("sit"),"aria-pressed",me.seat!=null);
     setText($("game-place"),$("location").textContent);
     if(mapIsOpen()&&(!touchControls.matches||$("map-panel").dataset.mode==="teleport"))refreshShortcuts();
+    quickSlots.update();
     updateHandControls();
     const heldGift=!me.bus&&!isCycling(me)&&ITEM_SLOTS.some(canGiveHeld);
     setActivity("give-held",heldGift&&giftPeers().length?"물건 건네기":null,bagLocked());
@@ -4627,7 +4700,7 @@ function drawIndoorMap(base,venue,galleries,mini){
   for(const [point,name] of points)if(point)drawMapPoint(layer,{...point,name},"activity",mini,true);
 }
 let overviewOpen=false,overviewLayer;
-let mapViewport=null;
+let mapViewport=null,mapWidth=0,mapHeight=0;
 let browsedMapBox=null;
 const districtPins=[];
 const overviewButton=$("overview-map");
@@ -4932,7 +5005,7 @@ function setMapView(view){
   const y=Math.min(Math.max(limits.y+limits.h*.96,centerY),Math.max(Math.min(limits.y-limits.h*.66,centerY),view.y));
   mapViewport.view={...view,x,y};
   attr(mapSurface,"viewBox",[x,y,view.w,view.h].join(" "));
-  const units=Math.max(view.w/Math.max(1,mapSurface.clientWidth),view.h/Math.max(1,mapSurface.clientHeight));
+  const units=Math.max(view.w/Math.max(1,mapWidth),view.h/Math.max(1,mapHeight));
   if(mapViewport.units!==units){
     mapViewport.units=units;
     mapSurface.style.setProperty("--map-place-radius",mapFormat.placeDot*units+"px");
@@ -4947,7 +5020,7 @@ function setMapView(view){
   if(inGyeongju&&browsedMapBox===region.cityMapBox){
     for(const {pin,point} of districtPins)attr(pin,"transform",`translate(${point.x} ${point.y}) scale(${units})`);
   }
-  mapLabels.setView(base,mapViewport.view,overviewOpen);
+  mapLabels.setView(base,mapViewport.view,overviewOpen,mapWidth,mapHeight);
 }
 const clearMapGestures=bindMapGestures(mapSurface,{getView:()=>mapViewport,setView:setMapView,onTap:walkFromMap});
 // Give manual browsing priority. Moving again resumes tracking after the gesture ends.
@@ -4967,7 +5040,8 @@ function followOnMap(self){
   if(Math.abs(x-view.x)+Math.abs(y-view.y)>.02)setMapView({...view,x,y});
 }
 function fitMapRegion(box){
-  return fitMapBounds(box,me,mapSurface.clientWidth,mapSurface.clientHeight);
+  mapWidth=mapSurface.clientWidth;mapHeight=mapSurface.clientHeight;
+  return fitMapBounds(box,me,mapWidth,mapHeight);
 }
 function showMapRegion(box){
   if(mapViewport?.key===box)return;
@@ -4997,8 +5071,9 @@ mapSurface.addEventListener("keydown",event=>{
   markMapActivity();
 });
 if(typeof ResizeObserver!=="undefined")new ResizeObserver(()=>{
-  if(!mapViewport||!mapSurface.clientWidth||!mapSurface.clientHeight)return;
+  if(!mapViewport)return;
   const {key,base,view}=mapViewport,fitted=fitMapRegion(key);
+  if(!mapWidth||!mapHeight)return;
   if(base.w===fitted.w&&base.h===fitted.h){setMapView(view);return;}
   clearMapGestures();
   const zoom=view.w/base.w,w=fitted.w*zoom,h=fitted.h*zoom;
@@ -5341,7 +5416,7 @@ function loadWorld(){
     });
     if(inGyeongju&&!gyeongjuActivities)gyeongjuActivities=gyeongjuModule.createGyeongjuActivities({me,now:gameTime,environment:()=>currentEnvironment,takeItem:takeCoastFood,notice:toast,movePlayer:movePlayerTo,
       say:text=>{if(queuedChat||chatInput.value.trim())return false;chatInput.value=text;$("chat-form").requestSubmit();return true;}});
-    world=makeWorld($("game"),{onCatFlee,catSeed:session?.room,graphics:graphicsSelect.value,residentStreets:stage.residentStreets??stage.default,
+    world=makeWorld($("game"),{onCatFlee,catSeed:session?.room,graphics:graphicsMode,residentStreets:stage.residentStreets??stage.default,
       coast:onCoast?{origin:coastOrigin,create:stage.createCoastScene,visitors:stage.coastVisitors,residentActivity:stage.residentActivity,play:coastPlay,stations:region.counters}:null,
       gyeongju:inGyeongju?{origin:region.gyeongjuOrigin,create:stage.createGyeongjuScene,stations:region.counters??[]}:null});worldFailed=false;
     if(!regional)drawDestinations(world);$("loading-game").hidden=!inGyeongju;

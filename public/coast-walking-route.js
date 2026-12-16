@@ -4,14 +4,20 @@ import {parkRoad} from "./space-walk-layout.js";
 import {stationWalkLine} from "./pohang-station-layout.js";
 import {pavilionEntry,pavilionPoint,bridgeStart} from "./pohang-pavilion-layout.js";
 import {cafePoint} from "./pohang-cafe-site.js";
+import {rodKiosk,rodRental,crossesRodKiosk} from "./coast-rod-rental.js";
 
 // The road centres also cover the narrow corridors between the beach and the station.
 // Add both sides of the seawall, its real openings, and the mouths of both piers.
 function walkingLines(){
+ const {x,z,halfDepth,halfWidth}=rodKiosk,clearance=halfWidth+1;
  const rows=[...new Set([...profileRows.filter(z=>z>=-937&&z<=300),-937,300,dock.z,pavilionEntry.z])].sort((a,b)=>a-b);
  return [route,parkRoad,stationWalkLine,...geo.coastRoads.map(line=>line.map(([x,z])=>({x,z}))),
   ...[...sideStreets,...transitRoads].map(({a,b})=>[a,b]),
   rows.map(z=>({x:promenade(z)+.9,z})),
+  // Both sides of the rental counter reconnect to the seafront walk.
+  ...[rodRental.x,x+halfDepth+1].map(side=>[
+   {x:side,z:z-clearance},{x:side,z},{x:side,z:z+clearance}
+  ]),
   rows.map(z=>({x:(sandEdge(z)+shore(z))/2,z})),
   rows.map(z=>({x:shore(z)-1,z})),
   ...beachAccess.map(({z,run})=>[{x:promenade(z),z},{x:sandEdge(z)+run+.7,z}]),
@@ -24,6 +30,7 @@ function walkingLines(){
 // Sample the full segment, including endpoints, against the same walls and ground as a footstep.
 export function makeCoastPaths(walkable,canStep){
  const clear=(a,b,level)=>{
+  if(crossesRodKiosk(a,b))return false;
   const steps=Math.max(1,Math.ceil(distance(a,b)/.65));
   let previous=a;
   for(let i=1;i<=steps;i++){

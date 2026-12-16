@@ -28,6 +28,7 @@ import {inBulguksa,templeOrigin,templeAxis,templeHeight,templeCameraBlocked} fro
 import {worshipHalls} from "./bulguksa-hall-layout.js";
 import {buildBulguksa,createBulguksaPagodas} from "./bulguksa-model.js";
 import {nearbyConstruction} from "./gyeongju-construction.js";
+import {mountainHorizon,observatoryGarden} from "./gyeongju-landscape.js";
 import {createBeachBathers} from "./california-beach-bathers.js";
 import {beachAppearance,inSwimmingDepth,playerWater} from "./california-beach-play.js";
 import {makeDiningStaff} from "./dining-staff.js";
@@ -242,6 +243,9 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,bulb,waterMaterials,bridg
    k.piece(x,.21,z,2.1,.40,1.55,0xb5b0a4,angle);
   }
  }else{
+  add(places.cheomseongdae,function*(){
+   root.userData.flowers=yield* observatoryGarden(root,places.cheomseongdae,nearest);
+  });
   for(const [p,yaw,label] of [[places.townBus,transferShelterYaw.townBus,"천마총후문 · 황리단길"],[places.townReturnBus,transferShelterYaw.townReturnBus,"경주역 방면"]]){
    add(p,()=>busShelter(k,p,yaw,label));
   }
@@ -272,7 +276,7 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,bulb,waterMaterials,bridg
   if(i%128===127)yield;
  }
  function* landscape(){
-  if(isStation)hills(k,-6530,4150,545,658);else hills(k,240,150,1620,821);
+  if(isStation)hills(k,-6530,4150,545,658);
   yield;
   if(!isStation)for(const p of parks){
    if(relevant(p.points[0].x)&&p.kind==="water"){waterMaterials.push(waterFeature(root,p,rng));yield;}
@@ -309,6 +313,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
  const poseBeach=createBeachBathers(T,kit);
  const marker=buildCoastActionMarker(outdoors,outdoors,()=>.01);
  const updateRaft=createRaftScene(town);
+ const updateHorizon=mountainHorizon(town);
  let raftLift=0;
  // Keeping the same light count across transfers lets existing materials reuse their GPU programs.
  const glow=new T.PointLight(0xffc576,0,28,1.3);glow.position.set(places.cheomseongdae.x+2,3.2,places.cheomseongdae.z+5);
@@ -327,7 +332,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
  }
  const builders=new Map(),buildEye=new T.Vector3(),lastEye=new T.Vector3(Infinity,0,0),waterMaterials=[],templeWaters=[];
  const defaultFocalLength=1/Math.tan(57*Math.PI/360);
- let lastZoom=0,updateObservatory;
+ let lastZoom=0,lastQuality,updateObservatory;
  function* buildTemple(){
   const k=districtMeshes(temple,{lod:true,streaming:true});
   terrain(k,templeOrigin.x,templeOrigin.z+130,860,820);
@@ -385,7 +390,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
    const p=local;
    if(marketCameraBlocked(p,y))return true;
    return y<4.2&&insideSolid(p);
-  },update(state,night,camera,raft,rowing,models){
+  },update(state,night,camera,raft,rowing,models,season,fog=0,quality="high"){
    parkClock=state.clock??Date.now();
    const player={x:state.me.x-origin.x,z:state.me.y-origin.y};
    amusement.visible=inAmusementPark(player);
@@ -420,6 +425,9 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
     staff.update(state.clock??Date.now(),state.diningService??[]);
    }
    if(!isStation&&!isTemple){
+    updateHorizon(camera.position,night,fog);
+    const flowers=town.userData.flowers;
+    if(flowers)flowers.visible=season!=="winter"&&flowers.geometry.boundingSphere.center.distanceToSquared(camera.position)<(quality==="low"?46:quality==="medium"?76:110)**2;
     const clock=state.clock??Date.now();
     raftLift=raftHeave(clock);updateRaft(clock,camera.position,raft,rowing);
     tickWater(waterMaterials,(clock/1000)%14400,night);
@@ -429,10 +437,11 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
     updateObservatory??=createCheomseongdae(town,kit);
     updateObservatory(camera,zoomScale);
    }
-   if(changed||lastEye.distanceToSquared(camera.position)>64||Math.abs(zoomScale-lastZoom)>.025*zoomScale){
+   if(changed||lastQuality!==quality||lastEye.distanceToSquared(camera.position)>64||Math.abs(zoomScale-lastZoom)>.025*zoomScale){
+    lastQuality=quality;
     lastEye.copy(camera.position);
     lastZoom=zoomScale;
-    updateDistrictBatches(isTemple?temple:isStation?station:town,camera,zoomScale);
+    updateDistrictBatches(isTemple?temple:isStation?station:town,camera,zoomScale,quality==="low"?.56:quality==="medium"?.78:1);
    }
    lampMaterial.emissiveIntensity=night*1.25;
    bridgeRoof.emissiveIntensity=night*.16;

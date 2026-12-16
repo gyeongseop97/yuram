@@ -6,6 +6,7 @@ import {coastPoint} from "../public/region-coordinates.js";
 import {boardingSpot,deckToSea,mainFloor} from "../public/coast-vessel-layout.js";
 import {cruiseSeats} from "../public/coast-vessel-seats.js";
 import {festivalBooth} from "../public/pohang-festival-site.js";
+import {scooterHubs} from "../public/coast-scooters.js";
 
 const visitor={id:"guest",room:"harbor",key:"key"};
 const me={...coastPoint(dock),heading:90,coast:{mode:"walk",board:false}};
@@ -55,8 +56,13 @@ move(platformDoor);markerNear("train",platformDoor,3);
 move(boardRack);markerNear("board",boardRack,5);play.trigger("board");
 move({x:mooring.x+90,z:mooring.z});await poll();
 assert.equal(action("board"),undefined);assert(action("surf"));assert(!action("surf").marker);
+move(scooterHubs.find(hub=>hub.id==="beach"));
+play.tick(.016,[0,0]); // The movement tick resolves swimming -> walking on land.
+assert(action("scooter"),"a scooter can be rented at the beach hub");
+harbor.scooter={dock:"beach",parked:null};
+play.trigger("scooter");await poll();
+assert.equal(me.coast.mode,"scooter");
 move(boardRack);
-harbor.scooter={dock:"beach",parked:null};await poll();
 assert(action("parkScooter"));assert(!action("parkScooter").marker);
 play.stop();
 console.log("Verified shore and deck markers, occupied seats, tours and location-independent actions.");

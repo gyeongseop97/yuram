@@ -12,38 +12,70 @@ export const treePalettes={
 };
 export const treeStyles=["cloud","branchy","cone","ball","round","column"];
 
-function noise(x,y,z,seed){
-  const value=Math.sin(x*12.9898+y*78.233+z*37.719+seed*19.19)*43758.5453;
-  return value-Math.floor(value);
+// Share vertices along the rings. Flat shading keeps crisp facets, while the
+// interpolated colour carries the cool undersides and warm outer growth.
+function treeGeometry(T,type,positions,colors,indices){
+  const geometry=new T.BufferGeometry();
+  geometry.type=type;
+  geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  return geometry;
+}
+
+function canopy(T,sides,rows){
+  const positions=[0,-.98,0],colors=[.44,.55,.65],indices=[];
+  for(let row=0;row<rows;row++){
+    const latitude=Math.PI*((row+1)/(rows+1)-.5),height=Math.sin(latitude);
+    const start=1+row*sides;
+    for(let i=0;i<sides;i++){
+      const angle=(i+row*.47)*Math.PI*2/sides;
+      const lobe=Math.cos(3*angle+height*1.3)*.10+Math.sin(5*angle-height*2)*.058;
+      const radius=Math.cos(latitude)*(1.055+lobe-height*.055);
+      const y=height+.075*Math.sin(4*angle+row);
+      positions.push(Math.cos(angle)*radius+.07*y,y,Math.sin(angle)*radius);
+      const light=.91+.31*y+lobe*.67;
+      colors.push(light+.09*y,light,light-.13*y);
+      const a=start+i,b=start+(i+1)%sides;
+      if(row===0)indices.push(0,a,b);
+      else indices.push(a-sides,a,b-sides,b-sides,a,b);
+      if(row===rows-1)indices.push(1+rows*sides,b,a);
+    }
+  }
+  positions.push(.08,1.02,0);colors.push(1.37,1.27,1.06);
+  return treeGeometry(T,"TreeCrownGeometry",positions,colors,indices);
+}
+
+function taperedWood(T){
+  const positions=[],colors=[],indices=[];
+  for(let i=0;i<6;i++){
+    const x=Math.sin(i*Math.PI/3),z=Math.cos(i*Math.PI/3);
+    const light=i%2?.92:1.05;
+    positions.push(x,-.5,z,x*.62,.5,z*.62);
+    colors.push(.74*light,.71*light,.69*light,1.13*light,1.08*light,light);
+    const a=i*2,b=(a+2)%12;
+    indices.push(a,b,a+1,b,b+1,a+1);
+    if(i>0&&i<5)indices.push(0,b,a,1,a+1,b+1);
+  }
+  return treeGeometry(T,"TreeLimbGeometry",positions,colors,indices);
 }
 
 export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPart,registerCrownLod}){
-  // Shared vertices move together, so the facets stay watertight.
-  function lumpy(detail,seed,amount,withLod=true){
-    const geometry=new T.IcosahedronGeometry(1,detail),points=geometry.attributes.position;
-    for(let i=0;i<points.count;i++){
-      const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
-      const key=[Math.round(x*1e3),Math.round(y*1e3),Math.round(z*1e3)];
-      const scale=1+(noise(key[0],key[1],key[2],seed)-.5)*2*amount;
-      points.setXYZ(i,x*scale,y*scale,z*scale);
-    }
-    geometry.computeVertexNormals();geometry.computeBoundingBox();
-    if(withLod&&registerCrownLod&&detail>0){
-      const distant=lumpy(detail-1,seed,amount,false);
-      registerCrownLod(geometry,distant,detail===1?125:150);
-    }
-    return geometry;
+  const small=canopy(T,5,2),medium=canopy(T,8,4),large=canopy(T,12,5);
+  const wood=taperedWood(T);
+  if(registerCrownLod){
+    // Each near/far pair owns both keys in the district LOD lookup.
+    registerCrownLod(medium,canopy(T,5,2),125);
+    registerCrownLod(large,canopy(T,8,4),150);
   }
-  const small=[lumpy(0,1,.13),lumpy(0,2,.17),lumpy(0,3,.11)];
-  const medium=[lumpy(1,4,.13),lumpy(1,5,.16),lumpy(1,6,.10)];
-  const large=[lumpy(2,7,.09),lumpy(2,8,.11)];
-  const wood=new T.CylinderGeometry(.62,1,1,6);
-  wood.computeBoundingBox();
   const materials=new Map();
   function facet(color,kind=""){
     const key=`${color}/${kind}`;
     if(!materials.has(key)){
-      const material=new T.MeshStandardMaterial({color,roughness:.86,flatShading:true});
+      const material=new T.MeshStandardMaterial({color,roughness:.86,flatShading:true,vertexColors:true});
+      material.userData.treeTint=true;
       if(kind)material.userData.seasonFoliage=kind;
       materials.set(key,material);
     }
@@ -77,11 +109,12 @@ export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPa
     if(!clearance.meshFits(mesh))return null;
     parts.push(mesh);return mesh;
   }
-  function blob(parts,state,set,palette,x,y,z,rx,ry=rx,rz=rx,tone=rand()){
+  function blob(parts,state,geometry,palette,x,y,z,rx,ry=rx,rz=rx,tone=rand()){
     if(!fits(x,y,z,Math.max(rx,rz)))return null;
     const shade=Math.min(palette.leaf.length-1,Math.max(0,Math.floor(tone*palette.leaf.length)));
-    const mesh=part(pick(set),facet(palette.leaf[shade],palette===treePalettes.pine?"evergreen":"leaf"));
-    mesh.position.set(x,y,z);mesh.scale.set(rx,ry,rz);
+    const width=.92+.16*rand();
+    const mesh=part(geometry,facet(palette.leaf[shade],palette===treePalettes.pine?"evergreen":"leaf"));
+    mesh.position.set(x,y,z);mesh.scale.set(rx*width,ry,rz*(2-width));
     mesh.rotation.set(rand()*.5,rand()*6.283,rand()*.5);
     mesh.name="Tree crown";
     if(!clearance.trim(mesh))return null;
@@ -217,8 +250,9 @@ export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPa
 
   function shrub(x,z,size,palette){
     const colors=typeof palette==="string"?treePalettes[palette]:palette;
-    const mesh=new T.Mesh(pick(medium),facet(pick(colors.leaf),"evergreen"));
-    mesh.position.set(x,size*.36,z);mesh.scale.set(size,size*.64,size*.86);mesh.rotation.y=rand()*6.283;
+    const width=.90+.20*rand();
+    const mesh=new T.Mesh(medium,facet(pick(colors.leaf),"evergreen"));
+    mesh.position.set(x,size*.36,z);mesh.scale.set(size*width,size*.64,size*.86*(2-width));mesh.rotation.y=rand()*6.283;
     mesh.name="Garden shrub";
     if(snapshotPart){
       if(!clearance.trim(mesh))return null;

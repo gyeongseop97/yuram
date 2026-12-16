@@ -214,7 +214,11 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
    grills=new Map(orders.filter(o=>o.cookingClams>0).map(o=>[o.spot,o.grillUntil-6500]));
   }catch{
    if(c&&now()-lastError>5000){notice("항구와 연결을 다시 시도하고 있어요.");lastError=now();}
-  }finally{nextPoll=now()+(pending.length?350:boat.helm?450:s.mode==="table"?1500:4500);}
+  }finally{
+   // A new helmsman can retract the ramp while a passenger is crossing it.
+   const boarding=s.mode==="deck"&&deck&&nearCruiseExit(deck);
+   nextPoll=now()+(pending.length?350:boat.helm?450:boarding?850:s.mode==="table"||s.mode==="deck"?1500:4500);
+  }
  }
  function stepAboard(spot){
   deck=spot;

@@ -485,8 +485,7 @@ function releaseTransportHands(db,room,id,key){
   `).bind(room,id,id,room,id,key);
 }
 
-function transportAvatar(row,now,yields,raftPose){
-  const avatar=JSON.parse(row.avatar);
+function transportAvatar(avatar,now,yields,raftPose){
   if(busIndex(avatar.bus?.index)&&busSeat(avatar.bus.index,avatar.bus.seat)){
     const {index,seat}=avatar.bus;
     avatar.bus={index,seat};
@@ -758,16 +757,17 @@ export async function api(request,env){
   const ownRow=rows.find(row=>row.id===id&&row.player_key===key&&row.updated>=active);
   if(!ownRow)return json({error:"산책방에 다시 입장해 주세요."},409);
   const bagResult=inventory?await applyInventory(db,{room,id,key,now,cmd:inventory,rows}):undefined;
+  const avatars=new Map(rows.map(row=>[row.id,JSON.parse(row.avatar)]));
+  const onlineRows=new Set(rows.filter(row=>row.updated>=online).map(row=>row.id));
   const busYields=await roomYields(db,room,now,results[yieldsSelection].results,
-    rows.filter(row=>row.updated>=online).map(row=>JSON.parse(row.avatar)));
+    Array.from(onlineRows,player=>avatars.get(player)));
   const yields=new Map(busYields);
   const rawRaft=results.at(-3).results[0].raftState;
   const raftFeedback=raft?await applyRaftCommand(db,{room,id,key,now,active,cmd:raft,raw:rawRaft,
-    seated:JSON.parse(ownRow.avatar).bus?.index===RAFT_INDEX,refresh:avatar===undefined}):null;
+    seated:avatars.get(id).bus?.index===RAFT_INDEX,refresh:avatar===undefined}):null;
   const raftState=raftFeedback?raftFeedback.raft:await settleRaft(db,room,rawRaft,now);
   const raftPose=raftState?raftPoseAt(raftState,now):null;
-  const avatars=new Map(rows.map(row=>[row.id,transportAvatar(row,now,yields,raftPose)]));
-  const onlineRows=new Set(rows.filter(row=>row.updated>=online).map(row=>row.id));
+  for(const player of avatars.values())transportAvatar(player,now,yields,raftPose);
   for(const [passenger,avatar] of avatars){
     const driverId=avatar.bikeRide?.driver;
     if(!driverId)continue;
