@@ -1,3 +1,6 @@
+import {profile} from "./model-profiles.js";
+import {galleryForm} from "./gallery-craft.js";
+import {mountForm} from "./gallery-details.js";
 import {mmcaAt,mmcaFrame,mmcaCourtyards,mmcaLawns,mmcaBuildings,mmcaTrees,mmcaPlanters,mmcaLamps,mmcaBenches,
   mmcaSign,mmcaGround,mmcaEducationCore,mmcaEducationColumns} from "./mmca-layout.js";
 import {addObstacle} from "./layout.js";
@@ -139,6 +142,8 @@ export function* buildMmca(T,root,kit,tiledRoof,naturalGround){
     for(const y of [bottom,bottom+h*.41,bottom+h]){
       block(metal,0,y,inset,length,.055,.15,group);
     }
+    block(0x8a928e,0,bottom-.052,inset,length+.125,.082,.318,group);
+    block(0x545a57,0,bottom+h+.036,inset,length+.130,.105,.217,group);
     const bays=Math.ceil(length/spacing);
     for(let n=0;n<=bays;n++)block(metal,length*(n/bays-.5),bottom+h/2,inset,.060,h,.16,group);
   }
@@ -191,7 +196,7 @@ export function* buildMmca(T,root,kit,tiledRoof,naturalGround){
         foot(0x88827a,west-.97,doorZ,2.3,.09,6.1);
         block(0x716960,west-.65,ground(west,doorZ)+3.09,doorZ,1.37,.13,6.04);
         foot(stone,west-1,south-6,2.3,.20,7.4);
-        sign(west-.21,ground(west,doorZ)+3.76,doorZ,-Math.PI/2,"국립현대미술관 서울","MMCA SEOUL", "#6c4035");
+        sign(west-.21,doorZ,ground(west,doorZ)+3.85,3.07,-Math.PI/2,"국립현대미술관 서울","MMCA SEOUL", "#6c4035");
       }
     }else if(id==="gyeonggeundang"||id==="okcheopdang"){
       const w=east-west,d=south-north,x=(east+west)/2,z=(south+north)/2,group=new T.Group();
@@ -236,7 +241,7 @@ export function* buildMmca(T,root,kit,tiledRoof,naturalGround){
         polygon(vertices,plinth,(x,z)=>ground(x,z)+3.91);
         for(const [x,z] of mmcaEducationColumns){
           const low=below(x,z)-ground(x,z),post=mmcaAt(x,z);
-          cylinderAt(0xa29d8d,x,z,low,.31,3.94-low,10);
+          cylinderAt(0xa29d8d,x,z,low,.31,3.94-low,10).geometry=galleryForm(T,'column');
           addObstacle(post.x,post.y,.62,.62,mmcaFrame.angle);
         }
         windows([core.west+.18,core.south+.05],[core.east-.18,core.south+.05],.17,3.48,{spacing:1.25});
@@ -258,15 +263,19 @@ export function* buildMmca(T,root,kit,tiledRoof,naturalGround){
     }
     yield;
   }
+  const plant=profile(T,[[-.12,.053],[-.059,.171],[.023,.23],[.096,.196],[.157,.126],[.194,.057]],{
+    sides:14,key:"museum-shrub",shape:(x,z,y,a)=>[x*(1+.14*Math.sin(6*a)),z*(1+.11*Math.cos(7*a)),y+.02*Math.cos(3*a)]});
+  const flower=profile(T,[[0,.024],[.051,.054],[.088,.092],[.094,.102],[.073,.059],[.062,.03]],{
+    sides:20,key:"museum-bloom",shape:(x,z,y,a)=>[x,z,y+.018*Math.cos(5*a)]});
   for(const [x,z,w,d] of mmcaPlanters){
-    foot(0x706c5f,x,z,w,.34,d);
+    foot(0x706c5f,x,z,w,.34,d).geometry=mountForm(T);
     foot(0x616e45,x,z,w-.19,.16,d-.19,.32);
     for(let i=0;i<5;i++){
       const px=x+(i-2)*w*.16;
-      const foliage=mesh(new T.IcosahedronGeometry(.31,1),matte(i%2?0x667647:0x77844b));
+      const foliage=mesh(plant,matte(i%2?0x667647:0x77844b));
       foliage.position.set(px,ground(px,z)+.55,z+.05);
-      const petals=mesh(new T.IcosahedronGeometry(.09,0),matte([0xc38072,0xe0bc75,0xac819d][i%3]),campus,false);
-      petals.position.set(px+.05,ground(px,z)+.80,z-.06);
+      const petals=mesh(flower,matte([0xc38072,0xe0bc75,0xac819d][i%3]),campus,false);
+      petals.position.set(px+.05,ground(px,z)+.696,z-.06);
     }
   }
   const crownShape=new T.IcosahedronGeometry(1,1);
@@ -282,15 +291,23 @@ export function* buildMmca(T,root,kit,tiledRoof,naturalGround){
       crown.scale.set(h*.235,h*.18,h*.23);
     }
   }
+  const standard=profile(T,[[-.5,1.83],[-.48,1.97],[-.451,1.81],[-.429,1.13],[-.40,1.02],
+    [.386,.83],[.456,.91],[.488,1.88],[.5,2.28]],{sides:12,key:"mmca-standard"});
   for(const [x,z] of mmcaLamps){
-    cylinderAt(metal,x,z,0,.062,3.82,9,.83);
-    cylinderAt(0xbcb7a4,x,z,3.765,.30,.09,12,.67);
-    cylinderAt(0x374242,x,z,3.845,.27,.09,12,.72);
+    cylinderAt(metal,x,z,0,.062,3.82,9,.83).geometry=standard;
+    cylinderAt(0xe6dccc,x,z,3.695,.278,.166,12,.67).geometry=galleryForm(T,'lamp');
+    cylinderAt(0x374242,x,z,3.83,.302,.094,12,.72).geometry=galleryForm(T,'collar');
   }
   for(const [x,z] of mmcaBenches){
-    foot(stone,x-1.1,z,.26,.44,.44);
-    foot(stone,x+1.1,z,.26,.44,.44);
-    foot(wood,x,z,2.75,.10,.55,.43);
+    const y=ground(x,z);
+    for(const side of [-1,1]){
+      block(stone,x+side*1.1,y+.222,z,.26,.444,.44).geometry=mountForm(T);
+      block(metal,x,y+.387,z+side*.18,2.17,.055,.063);
+    }
+    for(let i=-2;i<=2;i++){
+      const slat=block(i%2?wood:0x936e51,x,y+.479,z+i*.112,2.75,.091,.102);
+      slat.geometry=mountForm(T,"top");
+    }
   }
   const [x,z]=mmcaSign;
   foot(0x2e3535,x,z,.69,2.45,2.8);

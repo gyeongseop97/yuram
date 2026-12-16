@@ -1,3 +1,4 @@
+import {shadeCrown} from "./foliage-pattern.js";
 import * as T from "three";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {timberMaterial} from "./timber-material.js";
@@ -84,6 +85,7 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   const material=mesh.material,key=material.userData.seasonFoliage??"trunk";
   if(!treeMaterials.has(key)){
    const shared=material.clone();shared.color.set(0xffffff);treeMaterials.set(key,shared);
+   if(key!=="trunk")shadeCrown(T,shared);
   }
   const {position:p,scale:s}=mesh;
   add(mesh.geometry,treeMaterials.get(key),material.color,p.x,p.y,p.z,s.x,s.y,s.z,0,0,0,mesh.quaternion);

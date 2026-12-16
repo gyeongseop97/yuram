@@ -1,3 +1,4 @@
+import {profile} from "./model-profiles.js";
 import * as T from "three";
 import {hill,parkRoad,hillFloor,tracks,loop,landings,stairHalfWidth} from "./space-walk-layout.js";
 export function buildSpaceWalk(scene){
@@ -9,12 +10,20 @@ export function buildSpaceWalk(scene){
  }
  geom.computeVertexNormals();const mound=new T.Mesh(geom,new T.MeshStandardMaterial({color:0x839157,roughness:1}));g.add(mound);
  const batches=new Map(),obj=new T.Object3D(),up=new T.Vector3(0,1,0),box=new T.BoxGeometry(),tube=new T.CylinderGeometry(1,1,1,9);
+ // The bearing collars flare into the foot of each angled support. Keep one
+ // repeated low-resolution tube on short rail runs and use a thin folded
+ // steel profile only on the vertical risers under the walkway.
+ const brace=profile(T,[[-.5,1.39],[-.491,1.39],[-.485,1.11],[-.474,1.046],
+   [.439,.914],[.474,.908],[.485,1.264],[.5,1.264]],{key:"space-bearing",sides:10});
+ const saddle=profile(T,[[-.5,1.639,.964],[-.39,1.606,.953],[-.332,1.286,.657],
+   [.321,1.315,.681],[.409,1.476,.934],[.5,1.446,.981]],
+   {key:"space-saddle",sides:8,power:.59});
  const steel=new T.MeshStandardMaterial({color:0xc3c9c6,roughness:.37,metalness:.32}),step=new T.MeshStandardMaterial({color:0xa7afac,roughness:.56,metalness:.23});
  const led=new T.MeshStandardMaterial({color:0xffebc4,emissive:0xffd69a,emissiveIntensity:.16});
  function add(geometry,material){const id=geometry.uuid+material.uuid;if(!batches.has(id))batches.set(id,{geometry,material,matrices:[]});obj.updateMatrix();batches.get(id).matrices.push(obj.matrix.clone());}
  function rod(a,b,r,mat=steel){
   const p=new T.Vector3(...a),q=new T.Vector3(...b),d=q.clone().sub(p);
-  obj.position.copy(p).lerp(q,.5);obj.quaternion.setFromUnitVectors(up,d.clone().normalize());obj.scale.set(r,d.length(),r);add(tube,mat);
+  obj.position.copy(p).lerp(q,.5);obj.quaternion.setFromUnitVectors(up,d.clone().normalize());obj.scale.set(r,d.length(),r);add(r>.2?brace:r>.12?saddle:tube,mat);
  }
  // Sample both edges and the centreline so the path follows the cross-slope of the hill.
  const pathPoints=[],indices=[];
@@ -35,6 +44,10 @@ export function buildSpaceWalk(scene){
  g.add(new T.Mesh(pathGeometry,new T.MeshStandardMaterial({color:0xc6b79c,roughness:1,side:T.DoubleSide})));
  const railOffset=stairHalfWidth+.04;
  for(const d of landings){
+  for(const sign of [-1,1])for(const side of [-1,1]){
+   const x=d.x+sign*(d.halfX-.186),z=d.z+side*(d.halfZ-.168),y=hillFloor({x,z});
+   if(d.h>y+2)rod([x,y-.245,z],[x,d.h-.165,z],.21);
+  }
   obj.position.set(d.x,d.h-.09,d.z);obj.rotation.set(0,0,0);obj.scale.set(d.halfX*2,.18,d.halfZ*2);add(box,step);
   for(const side of ["west","east","north","south"]){
    const alongZ=side==="west"||side==="east",span=alongZ?d.halfZ:d.halfX;
@@ -76,7 +89,15 @@ export function buildSpaceWalk(scene){
     }
     rod([prev.x,prev.h-.23,prev.z],[b.x,b.h-.23,b.z],.15);
    }
-   if(!closed&&i%29===0&&b.h>hillFloor(b)+2)rod([b.x+.9,hillFloor(b)-.2,b.z+.8],[b.x,b.h-.22,b.z],.23);
+   if(!closed&&i%29===0&&b.h>hillFloor(b)+2){
+    const base=[b.x+.9,hillFloor({x:b.x+.9,z:b.z+.8})-.2,b.z+.8];
+    rod(base,[b.x,b.h-.22,b.z],.23);
+    const t=Math.min(.44,2.44/(b.h-base[1]));
+    const fork=[b.x+.9*t,b.h-.22-(b.h-.22-base[1])*t,b.z+.8*t];
+    for(const j of [Math.max(i-5,0),Math.min(i+5,line.length-1)]){
+     const p=line[j];rod(fork,[p.x,p.h-.236,p.z],.106);
+    }
+   }
   }
  }
  for(const {geometry,material,matrices} of batches.values()){

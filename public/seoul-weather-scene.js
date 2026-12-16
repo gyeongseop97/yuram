@@ -1,3 +1,4 @@
+import {leafDetail} from "./foliage-pattern.js";
 const FALL_SHADER = `
   attribute vec4 particle;
   uniform vec2 anchor, wind;
@@ -145,6 +146,10 @@ export function makeSeasonFoliage(T) {
           float foliageLight = .58 + dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)) * .86;
           diffuseColor.rgb = mix(diffuseColor.rgb, seasonTint * foliageLight, seasonBlend);`);
     };
+    if(kind==="leaf"||kind==="evergreen"){
+      const seasonal=material.onBeforeCompile;
+      material.onBeforeCompile=shader=>{seasonal(shader);leafDetail(T,shader);};
+    }
     material.customProgramCacheKey = () => "season-"+kind;
   }
   function update(season, snow, clock=0, windX=0, windZ=0, animate=false) {

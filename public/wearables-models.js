@@ -1,3 +1,4 @@
+import {profile} from "./model-profiles.js";
 import {hanbokRental} from "./passport-data.js";
 import {standBatcher,standSign} from "./regional-stands.js";
 
@@ -42,11 +43,13 @@ export function makeWearables(T){
   }
 
   const circlet=new T.Group();
+  const plume=profile(T,[[-.94,.31,.36],[-.48,.55,.54],[.047,.939,.43],[.37,1,.5],[.799,.41,.39],[1,.1,.17]],
+    {key:"headdress-plume",sides:12,shape:(x,z,y)=>[x,z+.21*x*x,y]});
   const goldRing=new T.TorusGeometry(.289,.018,7,34);goldRing.rotateX(Math.PI/2);
   mesh(T,circlet,goldRing,gold,0,.285).scale.z=.82;
   for(let i=-3;i<=3;i++){
     const angle=i*.29,x=Math.sin(angle)*.26,z=Math.cos(angle)*.25;
-    const flower=mesh(T,circlet,bead,gold,x,.316+(.069-Math.abs(i)*.013),z);
+    const flower=mesh(T,circlet,plume,gold,x,.316+(.069-Math.abs(i)*.013),z);
     flower.scale.set(.034,.070-Math.abs(i)*.009,.027);flower.rotation.z=-angle*.42;
     const jewel=mesh(T,circlet,bead,i%2?jade:red,x,.350-Math.abs(i)*.004,z+.021);
     jewel.scale.set(.019,.024,.012);
@@ -69,6 +72,12 @@ export function makeWearables(T){
   }
   for(let i=20;i>=0;i--){const theta=-1.1+i*.11;sector.lineTo(Math.sin(theta)*.088,Math.cos(theta)*.088);}
   const fanPaper=new T.ExtrudeGeometry(sector,{depth:.008,bevelEnabled:false});
+  const paper=fanPaper.attributes.position;
+  for(let i=0;i<paper.count;i++){
+    const angle=Math.atan2(paper.getX(i),paper.getY(i));
+    paper.setZ(i,paper.getZ(i)+.006*Math.cos(Math.PI*angle/.11));
+  }
+  fanPaper.computeVertexNormals();
   mesh(T,fan,fanPaper,mat(0x3c8f87,{side:T.DoubleSide}));
   const ribs=new T.BoxGeometry(.008,.238,.014);
   for(let i=-5;i<=5;i++){
@@ -89,8 +98,9 @@ export function makeUmbrella(T){
     const first=i*Math.PI/4,last=(i+1)*Math.PI/4;
     const points=[],faces=[];
     for(let j=0;j<=5;j++)for(let k=0;k<=5;k++){
-      const t=j/5,angle=first+(last-first)*k/5,r=t*.74;
-      points.push(Math.sin(angle)*r,canopy(t),Math.cos(angle)*r);
+      const t=j/5,angle=first+(last-first)*k/5,fold=Math.sin(k*Math.PI/5);
+      const r=t*(.74-.045*t*t*fold);
+      points.push(Math.sin(angle)*r,canopy(t)+.043*fold*t*t,Math.cos(angle)*r);
       if(j<5&&k<5){const a=j*6+k;faces.push(a,a+6,a+1,a+1,a+6,a+7);}
     }
     const geometry=new T.BufferGeometry();geometry.setAttribute("position",new T.Float32BufferAttribute(points,3));
@@ -129,11 +139,20 @@ export function addHanbokRental(T,root,{wx,wz,box,cylinder}){
   }
   box(0x424942,0,3.60,0,7.98,.17,.30,group);
   standSign(T,group,"기와 한복 대여소","HANBOK",3.85,0,2.57,2.11,"#3d584e","#fae5bb",.63);
+  const pleated=profile(T,[[-.5,.98],[-.47,1],[-.31,.92],[-.07,.81],[.21,.68],[.41,.492],[.48,.484],[.5,.43]],
+    {key:"rental-skirt",sides:56,shape:(x,z,y,a)=>{
+      const r=1+(.048-.04*y)*Math.cos(14*a);
+      return [x*r,z*r*.8,y+.007*Math.sin(7*a)];
+    }});
+  const coat=profile(T,[[-.5,.88,.7],[-.39,.98,.78],[.23,1,.74],[.36,.91,.63],[.5,.46,.451]],{key:"rental-jacket"});
+  const sleeve=profile(T,[[-.5,.47,.45],[-.33,.5,.46],[.19,.49,.50],[.487,.46,.451]],{key:"rental-sleeve",axis:"x",power:.59});
   for(const [x,top,skirt] of [[-1.73,0xe2bc9d,0xb65e69],[1.68,0x97af9e,0x655663]]){
     const display=new T.Group();display.position.set(x,1.38,-.20);group.add(display);
-    cylinder(skirt,0,.255,0,.33,.50,16,display,.47);
-    cylinder(top,0,.61,0,.179,.29,14,display,.97);
-    for(const side of [-1,1])box(top,side*.21,.62,0,.22,.14,.16,display).rotation.z=-side*.25;
+    cylinder(skirt,0,.255,0,.33,.50,16,display,.47).geometry=pleated;
+    cylinder(top,0,.61,0,.179,.29,14,display,.97).geometry=coat;
+    for(const side of [-1,1]){
+      const arm=box(top,side*.21,.62,0,.22,.14,.16,display);arm.geometry=sleeve;arm.rotation.z=-side*.25;
+    }
     box(0xf4ead0,0,.678,.15,.074,.166,.024,display).rotation.z=.38;
     box(0xe8c17c,.06,.586,.171,.15,.035,.026,display).rotation.z=-.20;
   }

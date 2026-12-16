@@ -90,6 +90,7 @@ function portrait(ctx,w,h){
   ctx.fillStyle="#1c1c1f";ctx.fillRect(w*.34,h*.2,w*.32,h*.1);ctx.fillRect(w*.4,h*.1,w*.2,h*.12);
 }
 
+import {galleryForm,drapery,pendantArm} from "./gallery-craft.js";
 import {cushion,turned} from "./model-profiles.js";
 export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}){
   const {box,cylinder}=kit,gold=0xc9a64a,lacquer=0x8c2f24,wood=0x5a3a26,paper=0xe2dac4;
@@ -100,10 +101,16 @@ export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}
     mesh.position.set(x,floor+y,z);mesh.rotation.y=turn;group.add(mesh);return mesh;
   };
   const flame=(x,y,z,size=.05)=>{
-    const mesh=new T.Mesh(new T.SphereGeometry(1,8,6),glow);
-    mesh.position.set(x,floor+y,z);mesh.scale.set(size,size*1.6,size);group.add(mesh);
+    const mesh=new T.Mesh(galleryForm(T,size>=.1?'lamp':'flame'),glow);
+    mesh.position.set(x,floor+y,z);mesh.scale.set(size,size>=.1?size*2.7:size*1.6,size);group.add(mesh);
   };
-  const candle=(x,z)=>{post(0x4b4a40,x,.02,z,.14,.04);post(0x4b4a40,x,.45,z,.025,.86);post(0xf0e6cf,x,.95,z,.03,.14);flame(x,1.06,z);};
+  const vessel=(kind,color,x,y,z,r,h)=>{
+    const m=post(color,x,y,z,r,h);m.geometry=galleryForm(T,kind);return m;
+  };
+  const candle=(x,z)=>{
+    vessel("candlestick",0x6d5842,x,.44,z,.14,.88);
+    post(0xf0e6cf,x,.95,z,.03,.14);flame(x,1.064,z);
+  };
   const back=-d/2;
 
   function throne(scale){
@@ -116,9 +123,14 @@ export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}
       put(0x7a2a21,0,tall/2,front,2.2*s,tall,.34);solid(0,front,2.2*s,.34,tall);
     }
     // Throne chair before the screen.
-    put(0x9a2a22,0,top+.3*s,z-.2*s,1.5*s,.6*s,1*s);put(0x9a2a22,0,top+1.05*s,z-.68*s,1.7*s,1.5*s,.12);
+    put(0x9a2a22,0,top+.3*s,z-.2*s,1.5*s,.6*s,1*s);put(0x9a2a22,0,top+1.05*s,z-.68*s,1.7*s,1.5*s,.12).geometry=cushion(T,"back");
+    put(0xa33825,0,top+.644*s,z-.158*s,1.49*s,.147*s,.913*s).geometry=cushion(T);
+    for(const dir of [-1,1]){
+      put(gold,dir*.724*s,top+1.17*s,z-.619*s,.026*s,1.179*s,.026*s);
+      put(gold,0,top+(1.158+dir*.543)*s,z-.619*s,1.476*s,.029*s,.024*s);
+    }
     for(const side of [-1,1]){
-      put(0x7a2a21,side*.8*s,top+.75*s,z-.2*s,.1,.3*s,1*s);
+      put(0x7a2a21,side*.8*s,top+.75*s,z-.2*s,.1,.3*s,1*s).geometry=cushion(T,'pad');
       put(gold,side*.85*s,top+1.84*s,z-.68*s,.14,.14,.14);
     }
     put(gold,0,top+1.82*s,z-.68*s,1.74*s,.06,.14);
@@ -131,7 +143,7 @@ export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}
     put(0x356c56,0,roof+.26,z-.3*s,5.2*s,.1,2.9*s);
     for(const sx of [-1,1])for(const sz of [-1,1])post(lacquer,sx*2.6*s,(top+roof)/2,z-.3*s+sz*1.5*s,.09,roof-top,8);
     for(const side of [-1,1]){
-      post(0x4b4a40,side*4.2*s,.45,z+1.2*s,.3,.5,12,1.25);post(0x4b4a40,side*4.2*s,.1,z+1.2*s,.2,.2,8);
+      vessel('censer',0x4b4a40,side*4.2*s,.45,z+1.2*s,.342,.5);post(0x4b4a40,side*4.2*s,.1,z+1.2*s,.2,.2,8);
       solid(side*4.2*s,z+1.2*s,.7,.7,.9);
       for(const depth of [-.2,.22]){
         post(0x8f4936,side*w*.3,height/2,depth*d,.3,height,12);put(0xb7ab95,side*w*.3,.1,depth*d,.8,.2,.8);
@@ -161,9 +173,16 @@ export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}
   function chest(x,z,turn,tiers=3,tone=0x6a3f2a){
     const wide=turn?.56:1.15,deep=turn?1.15:.56;
     put(tone,x,tiers*.28,z,wide,tiers*.56,deep);
+    put(0x532a1d,x,tiers*.56,z,wide+.085,.063,deep+.082).geometry=cushion(T,'pad');
     for(let tier=0;tier<tiers;tier++){
       put(0x4a2a1c,x,tier*.56+.03,z,wide+.03,.05,deep+.03);
-      put(gold,x+(turn?turn*.29:0),tier*.56+.3,z+(turn?0:.29),turn?.02:.14,.14,turn?.14:.02);
+      const y=tier*.56+.3;
+      for(const dir of [-1,1]){
+        const dx=x+(turn?turn*.301:dir*.258),dz=z+(turn?dir*.258:.301);
+        put(tier%2?0x7a442c:0x854e33,dx,y,dz,turn?.04:.478,.414,turn?.478:.04);
+        put(gold,dx+(turn?turn*.03:0),y,dz+(turn?0:.03),turn?.027:.113,.085,turn?.113:.027);
+      }
+      vessel("lamp",gold,x+(turn?turn*.321:0),y,z+(turn?0:.321),.047,.14);
     }
     solid(x,z,wide,deep);
   }
@@ -183,12 +202,14 @@ export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}
     candle(-1.7,back+2.6);candle(1.7,back+2.6);
     const left=-(wall+third/2),right=wall+third/2;
     chest(left-third*.25,back+.5,0);chest(left+third*.25,back+.5,0,2,0x7a4a30);
-    put(0xc8452f,left,.16,back+2.2,1.5,.12,1.9);put(0x2f4f9a,left,.27,back+2.2,1.5,.1,1.9);put(0xf0e6cf,left,.38,back+1.5,1.2,.16,.42);
+    put(0xc8452f,left,.102,back+2.2,1.5,.154,1.9).geometry=cushion(T,"pad");
+    put(0x2f4f9a,left,.226,back+2.2,1.5,.125,1.9).geometry=cushion(T,"pad");
+    put(0xf0e6cf,left,.352,back+1.54,1.2,.20,.42).geometry=cushion(T);
     post(0xd9d0b6,left+third*.3,.32,d*.2,.16,.5,6);flame(left+third*.3,.34,d*.2,.07);
     put(wood,right,.2,back+.42,Math.min(2.4,third*.7),.4,.42);solid(right,back+.42,Math.min(2.4,third*.7),.42,.45);
-    put(0xf0e6cf,right-.5,.46,back+.42,.3,.12,.24);post(0x6b8fa3,right+.5,.55,back+.42,.11,.3,10,.6);
+    put(0xf0e6cf,right-.5,.46,back+.42,.3,.12,.24);vessel('urn',0x6b8fa3,right+.5,.55,back+.42,.122,.3);
     put(0xb7a26a,right,.05,.6,1.6,.06,1.2);put(wood,right,.3,.6,.8,.05,.5);
-    post(0x4b4a40,right-third*.3,.22,d*.22,.26,.36,10,1.2);flame(right-third*.3,.44,d*.22,.08);
+    vessel('censer',0x4b4a40,right-third*.3,.22,d*.22,.26,.36);flame(right-third*.3,.44,d*.22,.08);
     solid(right-third*.3,d*.22,.6,.6,.5);
   }
   function library(){
@@ -203,10 +224,11 @@ export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}
       }
     }
     put(wood,0,.72,-.4,Math.min(3.4,w*.3),.08,1.3);
-    for(const sx of [-1,1])for(const sz of [-1,1])put(wood,sx*Math.min(1.5,w*.13),.36,-.4+sz*.5,.1,.72,.1);
+    for(const sx of [-1,1])for(const sz of [-1,1])put(wood,sx*Math.min(1.5,w*.13),.36,-.4+sz*.5,.1,.72,.1).geometry=turned(T,'post');
     solid(0,-.4,Math.min(3.4,w*.3),1.3,.8);
-    put(0xf0e6cf,-.5,.78,-.4,.5,.05,.36);put(0x8fa2b3,.4,.8,-.3,.3,.08,.4);post(0x6b8fa3,.9,.9,-.6,.07,.24,8);
-    for(const side of [-1,1]){put(0x7a4a30,side*.9,.24,.75,.42,.48,.42);solid(side*.9,.75,.42,.42,.5);}
+    put(0xf0e6cf,-.5,.78,-.4,.5,.05,.36);put(0x8fa2b3,.4,.8,-.3,.3,.08,.4);vessel('urn',0x6b8fa3,.9,.88,-.6,.088,.24);
+    for(const side of [-1,1]){put(0x7a4a30,side*.9,.224,.75,.418,.449,.418).geometry=turned(T,'foot');
+      put(0x95352f,side*.9,.454,.75,.446,.084,.446).geometry=cushion(T);solid(side*.9,.75,.42,.42,.5);}
     // The full-moon window in the north wall, and a portrait of the emperor beside it.
     const moon=new T.Mesh(new T.CircleGeometry(1.05,32),glow);
     moon.position.set(0,floor+Math.min(1.9,height*.5),back+.03);group.add(moon);
@@ -223,23 +245,34 @@ export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}
     post(gold,0,hang-.5,0,.03,1.0,6);post(gold,0,hang-1.0,0,.34,.1,16);post(gold,0,hang-1.25,0,.12,.4,10,.4);
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4;
-      put(gold,Math.cos(a)*.42,hang-1.0,Math.sin(a)*.42,.5,.03,.03).rotation.y=-a;
+      const arm=put(gold,Math.cos(a)*.42,hang-1.0,Math.sin(a)*.42,.56,.56,.56);
+      arm.geometry=pendantArm(T);arm.rotation.y=-a;
       flame(Math.cos(a)*.7,hang-.92,Math.sin(a)*.7,.1);
     }
-    post(0x5a3a26,0,.4,0,.9,.06,20);post(0x5a3a26,0,.2,0,.12,.4,8);post(0x5a3a26,0,.03,0,.42,.06,12);
+    put(0x5a3a26,0,.4,0,1.8,.06,1.8).geometry=turned(T,"table");
+    put(0x5a3a26,0,.2,0,.31,.4,.31).geometry=turned(T,"post");post(0x5a3a26,0,.03,0,.42,.06,12);
     solid(0,0,1.7,1.7,.85);
-    post(0x6b8fa3,0,.56,0,.12,.26,10,.5);
+    vessel('urn',0x6b8fa3,0,.56,0,.12,.26);
     for(let i=0;i<6;i++){
       const a=i*Math.PI/3+.3,x=Math.cos(a)*1.55,z=Math.sin(a)*1.55;
-      put(0x7a1f24,x,.24,z,.5,.48,.5);put(0x5a3a26,x+Math.cos(a)*.26,.62,z+Math.sin(a)*.26,.5,.76,.08).rotation.y=-a+Math.PI/2;
+      const seat=put(0x862934,x,.412,z,.534,.127,.521);
+      seat.geometry=cushion(T);seat.rotation.y=-a+Math.PI/2;
+      const backrest=put(0x5a3a26,x+Math.cos(a)*.24,.717,z+Math.sin(a)*.24,.514,.679,.093);
+      backrest.geometry=cushion(T,"back");backrest.rotation.y=-a-Math.PI/2;
+      const velvet=put(0x862934,x+Math.cos(a)*.188,.785,z+Math.sin(a)*.188,.449,.473,.084);
+      velvet.geometry=cushion(T,"back");velvet.rotation.y=backrest.rotation.y;
+      for(const dx of [-1,1])for(const dz of [-1,1]){
+        const phi=a+Math.atan2(dx,dz);
+        put(wood,x+.256*Math.cos(phi),.193,z+.256*Math.sin(phi),.072,.386,.072).geometry=turned(T,'foot');
+      }
       solid(x,z,.5,.5,.5);
     }
     for(const side of [-1,1])for(const part of [-.28,.28]){
-      put(0x6e1f2a,side*(w/2-.12),height*.5,part*d,.14,height*.86,1.5);put(gold,side*(w/2-.14),height-.3,part*d,.2,.1,1.7);
+      put(0x6e1f2a,side*(w/2-.12),height*.5,part*d,.14,height*.86,1.5).geometry=drapery(T);put(gold,side*(w/2-.14),height-.3,part*d,.2,.1,1.7);
     }
     for(const side of [-1,1]){
       put(0x4a2f20,side*w*.3,.4,back+.4,1.5,.8,.5);solid(side*w*.3,back+.4,1.5,.5,.85);
-      post(0x6b8fa3,side*w*.3,.98,back+.4,.14,.36,10,.5);
+      vessel('urn',0x6b8fa3,side*w*.3,.98,back+.4,.14,.36);
     }
     put(gold,0,height*.6,back+.04,Math.min(3,w*.3),Math.min(1.8,height*.4),.04);
     put(0x24476b,0,height*.6,back+.07,Math.min(2.7,w*.27),Math.min(1.5,height*.33),.03);
@@ -250,8 +283,8 @@ export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}
       for(let i=0;i<7;i++)ctx.fillRect(cw*.3+(i%2)*cw*.2,ch*(.12+i*.11),cw*.2,ch*.07);}));
     put(wood,0,.26,back+2.3,1.5,.06,.8);for(const sx of [-1,1])put(wood,sx*.65,.13,back+2.3,.08,.26,.7);
     solid(0,back+2.3,1.5,.8,.3);
-    for(const [x,z,color] of [[-1.3,back+2.3,0xa8322a],[1.3,back+2.3,0x2f4f9a],[0,back+3.5,0xb7a26a]])put(color,x,.06,z,.7,.1,.7);
-    post(0x8fa2b3,.3,.39,back+2.3,.09,.2,10,.6);
+    for(const [x,z,color] of [[-1.3,back+2.3,0xa8322a],[1.3,back+2.3,0x2f4f9a],[0,back+3.5,0xb7a26a]])put(color,x,.06,z,.7,.1,.7).geometry=cushion(T);
+    vessel('urn',0x8fa2b3,.3,.39,back+2.3,.09,.2);
     candle(-w*.3,back+1.2);candle(w*.3,back+1.2);
     chest(-w/2+.5,0,-1,2,0x7a5a3c);chest(w/2-.5,0,1,3,0x7a5a3c);
   }

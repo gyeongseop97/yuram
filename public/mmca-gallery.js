@@ -1,3 +1,4 @@
+import {trackLights,mountForm} from "./gallery-details.js";
 import {mmcaExhibits,mmcaGalleryRooms,mmcaVenue,mmcaWalls} from "./mmca-gallery-layout.js";
 import {addHirstWork} from "./mmca-hirst.js";
 import {buildMueckSculpture} from "./mmca-mueck.js";
@@ -117,16 +118,22 @@ export function* buildMmcaGallery(T,root,{wx,wz}){
   const guestbook=mmcaVenue.guestbookPoint;
   const deskY=guestbook.y+1.5;
   const desk=group(wx(guestbook.x),0,wz(deskY));
-  box(0x495862,0,.50,0,2.28,1.0,.95,desk);
-  box(0x989089,0,1.05,0,2.4,.12,1.05,desk);
+  box(0x495862,0,.50,0,2.28,1.0,.95,desk).geometry=mountForm(T);
+  box(0x989089,0,1.05,0,2.4,.12,1.05,desk).geometry=mountForm(T,'top');
   box(0xab754c,0,1.14,-.19,.80,.06,.53,desk);
-  for(const direction of [-1,1])box(0xf3e5cb,direction*.18,1.177,-.19,.355,.025,.48,desk).rotation.z=direction*.055;
-  box(0x516870,.15,1.195,-.16,.025,.03,.33,desk).rotation.y=.31;
+  for(const direction of [-1,1]){
+    const page=box(0xf3e5cb,direction*.18,1.182,-.19,.355,.021,.48,desk);
+    page.geometry=mountForm(T,"page");page.rotation.z=direction*.041;
+  }
+  const pen=round(0x516870,.15,1.222,-.16,.012,.297,desk);
+  pen.rotation.set(Math.PI/2,.31,0,"YXZ");
+  const nib=round(0xc8ae78,.20,1.222,-.004,.008,.032,desk);
+  nib.rotation.copy(pen.rotation);
   label(["방명록","오늘의 감상을 남겨 주세요"],guestbook.x,1.66,deskY-.54,2.35,.55,Math.PI);
   yield;
 
   const byId=new Map(mmcaExhibits.map(exhibit=>[exhibit.id,exhibit]));
-  const roomModels=new Map();
+  const roomModels=new Map(),spots=[];
   for(const [x1,y1,x2,y2] of mmcaWalls){
     wall((x1+x2)/2,(y1+y2)/2,Math.max(.28,Math.abs(x2-x1)),Math.max(.28,Math.abs(y2-y1)));
   }
@@ -151,7 +158,8 @@ export function* buildMmcaGallery(T,root,{wx,wz}){
     block(0xcdd0cc,roomX,ceilingHeight-.22,(front+back)/2,right-left-.66,.14,back-front-.62);
     for(const y of [front+2.2,back-2.2]){
       block(finish.metal,roomX,ceilingHeight-.43,y,right-left-5,.104,.18);
-      block(0xf7f3e3,roomX,ceilingHeight-.50,y,right-left-5.1,.041,.105);
+      block(0xf7f3e3,roomX,ceilingHeight-.50,y,right-left-5.1,.041,.105).geometry=mountForm(T,"top");
+      for(let x=left+3.5;x<right-2.6;x+=3.9)spots.push([wx(x),ceilingHeight-.50,wz(y),y<(back+front)/2?.46:-.46,.12]);
     }
     const roomWorks=mmcaExhibits.filter(work=>work.gallery===room.id);
     const wallCopy=[room.name,`${roomWorks.length}점 · ${exhibit.credit.split(" · ")[0]}`];
@@ -159,6 +167,7 @@ export function* buildMmcaGallery(T,root,{wx,wz}){
       west?Math.PI/2:-Math.PI/2,stripe);
   }
 
+  trackLights(T,gallery,spots);
   const key=new T.DirectionalLight(0xffedda,2.5);key.position.set(-9,14,6);gallery.add(key);
   const fill=new T.DirectionalLight(0xcae4ff,1.35);fill.position.set(9,12,-8);gallery.add(fill);
   const hirstCaseLabels={skull:1.28,shark:2.57,"hirst-cow-head":.94};
@@ -175,7 +184,7 @@ export function* buildMmcaGallery(T,root,{wx,wz}){
     const art=group(wx(exhibit.x),0,wz(exhibit.y),artRoom);art.name=exhibit.title;
     if(exhibit.series!==undefined){
       const accent=exhibitColors[exhibit.gallery]??(exhibit.gallery==="hirst"?0x72a5a5:0xc19682);
-      box(0x303b42,0,.12,0,3.28,.24,2.78,art,true);
+      box(0x303b42,0,.12,0,3.28,.24,2.78,art,true).geometry=mountForm(T);
       box(accent,0,.247,0,3.22,.032,2.70,art,true);
       box(0xe2dfd7,0,.282,0,3.17,.059,2.66,art,true);
       const animate=addMmcaSculpture(T,art,exhibit);
@@ -195,7 +204,7 @@ export function* buildMmcaGallery(T,root,{wx,wz}){
       label([exhibit.title],exhibit.x,.36,exhibit.y+1.40,2.6,.34,0,"#9b7464",true,artRoom);
     }else{
       const {x,z}=art.position;
-      box(0x303b42,x,.115,z,5.75,.23,5.52,artRoom,true);
+      box(0x303b42,x,.115,z,5.75,.23,5.52,artRoom,true).geometry=mountForm(T);
       box(exhibitColors[exhibit.id]??exhibitColors[exhibit.gallery]??0xb4a08d,x,.235,z,5.61,.028,5.38,artRoom,true);
       box(0xdedbd2,x,.276,z,5.49,.087,5.27,artRoom,true);
     }

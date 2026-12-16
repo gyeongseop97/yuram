@@ -1,6 +1,13 @@
+import * as T from "three";
+import {foundation} from "./heritage-objects.js";
 import {cheonma,cheonmaPoint} from "./daereungwon.js";
 import {BoxGeometry,CylinderGeometry,MeshStandardMaterial} from "three";
-const lightStrip=new BoxGeometry(),circlet=new CylinderGeometry(.5,.5,1,28,1,true);
+const lightStrip=new BoxGeometry(),circlet=new CylinderGeometry(.5,.5,1,40,1,true);
+const circletLip=new T.TorusGeometry(.5,.014,5,40).rotateX(Math.PI/2);
+const leaf=new T.CylinderGeometry(.014,.014,.003,10).rotateX(Math.PI/2);
+const pendant=new T.TubeGeometry(new T.CatmullRomCurve3([
+ [0,.036,0],[-.014,.031,0],[-.016,.017,0],[-.009,.006,0],[.006,.005,0],
+ [.017,-.012,0],[.01,-.035,0]].map(p=>new T.Vector3(...p))),12,.008,6);
 const glass=new MeshStandardMaterial({color:0xbdd4d2,opacity:.095,transparent:true,depthWrite:false,roughness:.25});
 
 export function drawCheonma(k,glow){
@@ -34,6 +41,7 @@ export function drawCheonma(k,glow){
  const gold=0xd9ad4f;
  const center=cheonmaPoint(0,12.8);
  k.geo(circlet,center.x,1.07,center.z,.53,.18,.43,gold,yaw);
+ for(const h of [.989,1.151])k.geo(circletLip,center.x,h,center.z,.537,.52,.437,0xf6d885,yaw);
  for(let i=0;i<18;i++){
   const a=i*Math.PI/9,p=cheonmaPoint(.27*Math.sin(a),12.8+.22*Math.cos(a));
   k.crown(p.x,1.065,p.z,.012,.012,.012,0xf4d787);
@@ -44,13 +52,17 @@ export function drawCheonma(k,glow){
   for(let j=0;j<3;j++)for(const s of [-1,1]){
    const y=1.20+j*.15,tip=a+s*(.097-j*.012);
    beam(a,y,b,tip,y+.064,b,.016,gold);beam(tip,y+.064,b,tip,y+.136,b,.015,gold);
+   const finial=cheonmaPoint(tip,b),charm=cheonmaPoint(tip,b+.018);
+   k.geo(leaf,finial.x,y+.142,finial.z,1.58,1.798,1,0xedc869,yaw);
+   k.geo(leaf,charm.x,y+.081,charm.z,.78,1.05,1,0xffe893,yaw);
+   if(j===0)k.geo(pendant,charm.x,y+.057,charm.z,.709,.744,1,0x72a194,yaw);
   }
  }
  for(const side of [-1,1]){
   beam(side*.15,1.08,12.90,side*.31,1.51,12.995,.018,gold);
   beam(side*.27,1.40,12.97,side*.39,1.50,12.94,.015,gold);
   beam(side*.22,1.1,12.9,side*.24,.87,12.91,.008,gold);
-  const p=cheonmaPoint(side*.24,12.91);k.crown(p.x,.87,p.z,.023,.04,.018,0x779980);
+  const p=cheonmaPoint(side*.24,12.91);k.geo(pendant,p.x,.856,p.z,1.36,1.24,1.24,0x779980,yaw);
  }
  for(const side of [-1,1]){
   const edge=cheonmaPoint(side*1.22,12.8),front=cheonmaPoint(0,12.8+side*.90);
@@ -69,7 +81,8 @@ export function drawMichu(k){
  for(const side of [-1,1]){
   stone(side*1.17,.24,30.15,.70,.47,.81,0x999386);
   const p=at(side*3.42,30.6);k.column(p.x,.37,p.z,.48,.74,.48,0xb3ab99);
-  k.crown(p.x,.78,p.z,.25,.15,.25,0xa39e90);
+  k.geo(foundation(T),p.x,.684,p.z,.583,.227,.583,0xa39e90,angle);
+  k.geo(foundation(T),p.x,0,p.z,.659,.187,.659,0x9f998e,angle);
  }
  stone(0,.53,30.15,3.28,.25,1.37,0xb8b1a0);
  stone(3.95,.10,32.45,1.02,.20,.74,0xaaa596);

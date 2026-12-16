@@ -1,3 +1,4 @@
+import {profile} from "./model-profiles.js";
 import {createPlush} from "./plush-model.js";
 import {ARCADE_BASKET,ARCADE_CLAW,ARCADE_MOLE,ARCADE_PADS,ARCADE_PUMP,ARCADE_SITE,ARCADE_STAIRS} from "./arcade-layout.js";
 import {BASKET_BALL,BASKET_HOOP,CLAW_CHUTE,CLAW_LIMITS,CLAW_PRIZES,basketTrajectory} from "./arcade-games.js";
@@ -272,25 +273,32 @@ export function* buildArcadeInterior(T,parent,kit){
   block(0x564560,0,1.37,-.57,2.10,1.24,.17,mole);
   panel(mole,"두더지 잡기","튀어나온 두더지를 눌러요",1.84,0,1.86,-.47,"#4d3d5b",.34);
   const moleMeter=screen(mole,.70,.36,0,1.34,-.455,"잡은 두더지");
+  const moleFur=profile(T,[[-.06,.059,.056],[-.031,.077,.067],[.019,.083,.082],
+    [.057,.092,.089],[.083,.089,.083],[.118,.076,.071],[.142,.056,.05],[.156,.029,.026],
+    [.159,.01,.011]],{sides:16,key:"mole-head",shape:(x,z,y)=>[x,z+Math.abs(x)*.139,y]});
+  const muzzle=profile(T,[[.054,.058,.047,0,-.076],[.078,.061,.046,0,-.068],
+    [.092,.054,.036,0,-.064],[.106,.035,.024,0,-.067],[.11,.011,.01,0,-.069]],
+    {sides:14,axis:"z",key:"mole-muzzle"});
   const wells=MOLE_HOLES.map(({x,z})=>{
     cylinder(0x241f2c,x,tableTop-.055,z,MOLE_HOLE_RADIUS+.012,.020,18,mole);
     const ring=shape(torus(MOLE_HOLE_RADIUS+.004,.015).rotateX(-Math.PI/2),0xe4b387,x,tableTop+.005,z,mole);
     const defaultMaterial=ring.material,litMaterial=meshMaterial(0xf5c762,{emissive:0x8c602c}),
       hitMaterial=meshMaterial(0x86e0ae,{emissive:0x367e55});
     const head=group(x,tableTop,z,mole);head.visible=false;
-    oval(0x916850,0,.060,0,.088,.104,.092,head);
-    oval(0xcda384,0,.079,.070,.062,.052,.034,head);
+    shape(moleFur,0x916850,0,0,0,head);
+    shape(muzzle,0xcda384,0,0,0,head);
     const eyes=group(0,0,0,head),crosses=group(0,0,0,head);
     crosses.visible=false;
     for(const side of [-1,1]){
       oval(0x5b3e36,side*.060,.132,-.013,.025,.035,.025,head);
-      oval(0x261f2b,side*.034,.095,.081,.010,.014,.008,eyes);
+      oval(0x261f2b,side*.034,.105,.081,.011,.014,.009,eyes);
+      oval(0xfffdf1,side*.034-.003,.111,.088,.0036,.0036,.0036,eyes);
       for(const turn of [-1,1]){
         const stroke=block(0x301f25,side*.034,.099,.089,.009,.034,.009,crosses);
         stroke.rotation.z=turn*Math.PI/4;
       }
     }
-    oval(0xd19087,0,.068,.104,.023,.017,.012,head);
+    oval(0xd19087,0,.069,.111,.023,.017,.012,head);
     dynamic(head);dynamic(ring);
     return {head,eyes,crosses,ring,defaultMaterial,litMaterial,hitMaterial};
   });

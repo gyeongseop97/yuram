@@ -1,3 +1,4 @@
+import {galleryForm} from "./gallery-craft.js";
 function masonry(T,brick){
   const canvas=document.createElement("canvas");
   canvas.width=256;canvas.height=128;
@@ -49,6 +50,10 @@ export function buildWestern(T,scene,kit,spec){
   }
   function cornice(y,height,projection,color=trim){
     block(color,0,y,center,bodyWidth+projection,height,bodyDepth+projection);
+    if(height>.12){
+      block(shadow,0,y-height*.49,center,bodyWidth+projection+.06,.042,bodyDepth+projection+.06);
+      block(color,0,y+height*.40,center,bodyWidth+projection+.14,.063,bodyDepth+projection+.14);
+    }
   }
   function hip(levels,color){
     const points=[],indices=[];
@@ -71,7 +76,8 @@ export function buildWestern(T,scene,kit,spec){
     contour.moveTo(-radius,0);contour.lineTo(radius,0);
     contour.lineTo(radius,height-radius);contour.absarc(0,height-radius,radius,0,Math.PI,false);
     contour.closePath();
-    return new T.ShapeGeometry(contour,10);
+    return new T.ExtrudeGeometry(contour,{depth:.014,bevelSize:.010,bevelThickness:.006,
+      bevelSegments:1,curveSegments:7}).translate(0,0,-.014);
   }
   const windowGeometries=new Map();
   function windowAt(x,y,z,rotation,width,height,arched){
@@ -86,21 +92,32 @@ export function buildWestern(T,scene,kit,spec){
         colors.get(color).push({x:x+offset*out[0],y:y+inset*.38,z:z+offset*out[1],rotation,width:1,height:1,depth:1});
       }
       piece(trim,0,height-.14,.095,.19,.26,.18);
+      // The fanlight stays in the existing colour batches, with its own
+      // radial muntins and springline on the front plane of the arch.
+      const r=width*.5-.144,y0=height-width*.5-.044;
+      piece(teal,0,y0,.087,2*r,.049,.03);
+      for(const incline of [-.93,-.475,.475,.93]){
+        const dx=Math.sin(incline)*r*.5;
+        piece(teal,dx,y0+Math.cos(incline)*r*.5,.089,.026,r,.034);
+        blocks.get(teal).at(-1).roll=-incline;
+      }
     }else{
       piece(shadow,0,height/2,.04,width+.22,height+.19,.16);
       piece(trim,0,height/2,.12,width+.14,height+.12,.14);
       piece(glass,0,height/2,.20,width-.16,height-.17,.06);
     }
     piece(trim,0,-.07,.09,width+.29,.13,.30);
-    piece(teal,0,height*.45,.25,.066,height*.86,.045);
-    piece(teal,0,height*.52,.25,width-.25,.068,.045);
-    if(brick)piece(teal,0,height*.28,.25,width-.25,.047,.045);
+    piece(shadow,0,-.149,.063,width+.127,.049,.218);
+    const offset=arched?.094:.25;
+    piece(teal,0,height*.45,offset,.066,height*.86,.045);
+    piece(teal,0,height*.52,offset,width-.25,.068,.045);
+    if(brick)piece(teal,0,height*.28,offset,width-.25,.047,.045);
   }
   function column(x,z,bottom,top,r){
     block(shadow,x,bottom+.13,z,r*2.85,.26,r*2.85);
-    cylinder(trim,x,(bottom+top)/2,z,r,top-bottom-.35,16,group,.82);
-    cylinder(trim,x,bottom+.31,z,r*1.23,.17,16,group);
-    cylinder(trim,x,top-.23,z,r*1.22,.18,16,group,1.14);
+    cylinder(trim,x,(bottom+top)/2,z,r,top-bottom-.35,16,group,.82).geometry=galleryForm(T,'column');
+    cylinder(trim,x,bottom+.31,z,r*1.23,.17,16,group).geometry=galleryForm(T,'collar');
+    cylinder(trim,x,top-.23,z,r*1.22,.18,16,group,1.14).geometry=galleryForm(T,'collar');
     block(trim,x,top-.065,z,r*2.95,.13,r*2.95);
   }
 
@@ -214,7 +231,7 @@ export function buildWestern(T,scene,kit,spec){
   function addInstances(geometry,color,parts,castShadow){
     const mesh=new T.InstancedMesh(geometry,matte(color),parts.length);
     parts.forEach((part,index)=>{
-      transform.position.set(part.x,part.y,part.z);transform.rotation.y=part.rotation;
+      transform.position.set(part.x,part.y,part.z);transform.rotation.set(0,part.rotation,part.roll??0,'YXZ');
       transform.scale.set(part.width,part.height,part.depth);transform.updateMatrix();
       mesh.setMatrixAt(index,transform.matrix);
     });

@@ -32,6 +32,16 @@ export function ankleHeight(roll){
     .119*.785*c+(s<0?-.158:.244)*.763*s);
 }
 
+// Height of the pelvis over the planted ankle. Account for the lateral
+// stance of each rig before reserving a small bend at full extension.
+export function supportHeight(legLength,hip,stance,phase,sway){
+  const reach=legLength-.00013;
+  const spread=stance-Math.abs(hip.x);
+  const high=ankleHeight(0)-hip.y+Math.sqrt(reach*reach-spread*spread);
+  const arc=Math.cos(2*Math.PI*phase);
+  return high-(.0011+.0219*arc*arc)*sway;
+}
+
 // Estimate impact from the last descending velocity, not from a frame count.
 // A critically damped spring absorbs the landing while the feet remain planted.
 export function absorbLanding(body,height,lift,dt,enabled){

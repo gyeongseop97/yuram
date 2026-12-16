@@ -37,7 +37,7 @@ function subdivide(T,points,faces) {
 }
 
 export function sculptHand(T,side,pose="rest",passes=1) {
-  const peace=pose==="peace",rail=pose==="rail",gripping=pose==="grip"||rail;
+  const peace=pose==="peace",bar=pose==="bar",gripping=pose==="grip"||pose==="rail"||bar;
   const points=[],faces=[],rows=[];
   const vertex=(x,y,z)=>points.push(new T.Vector3(x,y,z))-1;
   const bridge=(a,b)=>a.forEach((p,i)=>{
@@ -73,7 +73,7 @@ export function sculptHand(T,side,pose="rest",passes=1) {
     const extended=peace&&d>=2,closed=gripping||peace&&!extended;
     const length=[70,90,99,91][d],width=[14.7,16.8,17.4,16][d];
     let x=(d-1.5)*33.5,y=[74,83,86,82][d],z=[1,-2,-3,2][d];
-    const curve=extended?[0,.016,.015]:closed?[.57,1.75,2.88]:
+    const curve=extended?[0,.016,.015]:bar?[1.015,2.03,3.08]:closed?[.57,1.75,2.88]:
       pose==="open"?[0,.055,.11]:[.11,.36,.62].map(a=>a*(1.27-d*.23));
     const splay=extended?(d===2?-.24:.32):closed?0:(d-1.5)*(pose==="open"?.16:.043);
     let after=0;
@@ -90,7 +90,7 @@ export function sculptHand(T,side,pose="rest",passes=1) {
   // axis opposes the index as the hand closes round a handle.
   let base=[rows[2][1][4],rows[2][0][4],rows[3][0][4],rows[4][0][4],rows[4][1][4],rows[3][1][4]];
   const folded=gripping||peace;
-  const path=folded?[[68,41,26,23],[64,53,52,20],[46,67,75,19],[23,78,82,17],[13,81,80,9]]:
+  const path=bar?[[70,32,23,23],[63,31,49,20],[48,38,70,18],[32,50,78,16],[23,55,78,9]]:folded?[[68,41,26,23],[64,53,52,20],[46,67,75,19],[23,78,82,17],[13,81,80,9]]:
     [[70,46,18,24],[78,58,34,21],[82,73,44,19],[81,90,54,17],[78,101,58,9]];
   const axis=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3();
   const guide=new T.Vector3(0,1,0);
@@ -118,7 +118,9 @@ export function sculptHand(T,side,pose="rest",passes=1) {
     const t=Math.min(1,Math.max(0,(y+3)/46)),open=t*t*(3-2*t);
     const bore=41+Math.min(0,y)*.43;
     const section=open+(1-open)*Math.min(1.24,bore/Math.max(.01,Math.hypot(x,z)));
-    if(peace)pos.push(-side*x*.001*section,y*.001,z*.001*section);
+    // On the bar, the thumb points inward, fingers over the top.
+    if(bar)pos.push(-side*x*.001*section,-z*.001*section,y*.001);
+    else if(peace)pos.push(-side*x*.001*section,y*.001,z*.001*section);
     else pos.push(-side*(z*section-(gripping?36*open:0))*.001,-y*.001,x*.001*section);
   }
   for(const [a,b,c,d] of quads){

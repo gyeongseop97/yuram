@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {parts} from "./travel-parts.js";
 import * as T from "three";
 import {makeFishingRod} from "./fishing-rod-model.js";
 
@@ -7,43 +9,43 @@ const mix=T.MathUtils.lerp;
 let kit;
 
 function buildAssets(){
-  const cylinder=new T.CylinderGeometry(1,1,1,12);
-  const sphere=new T.SphereGeometry(1,12,8);
-  const finished=color=>new T.MeshStandardMaterial({color,roughness:.67});
   const fishSkin=new T.MeshStandardMaterial({vertexColors:true,roughness:.41,metalness:.12,side:T.DoubleSide});
-  function fishBody(){
-    // Cross sections run from the tailstock to the mouth. Paler flanks and a dark
-    // back keep the fish recognizable beneath the wave shading.
-    const heights=[.035,.090,.155,.163,.128,.072,.013],widths=[.021,.052,.092,.105,.096,.061,.012];
-    const depth=[-.40,-.25,-.05,.14,.31,.43,.50],xyz=[],colors=[],indexes=[];
-    const tint=new T.Color(),n=12;
-    for(let j=0;j<depth.length;j++)for(let i=0;i<n;i++){
-      const a=tau*i/n,y=Math.cos(a);
-      xyz.push(widths[j]*Math.sin(a),heights[j]*y,depth[j]);
-      tint.setHex(y>.60?0x27606b:y>.08?0x54a29c:y>-.4?0xa2cec0:0xe6e4c2);
-      colors.push(tint.r,tint.g,tint.b);
-      if(j===depth.length-1)continue;
-      const k=j*n+i,b=j*n+(i+1)%n;
-      indexes.push(k,k+n,b,b,k+n,b+n);
-    }
-    const geometry=new T.BufferGeometry();
-    geometry.setAttribute("position",new T.Float32BufferAttribute(xyz,3));
-    geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
-    geometry.setIndex(indexes);geometry.computeVertexNormals();return geometry;
+  const body=parts(T);
+  // The lateral line arcs over the gill cover. Separate the bright belly,
+  // barred flank and darker back along the same curved surface.
+  const scales=profile(T,[[-.406,.022,.033],[-.342,.033,.056],[-.273,.047,.083],
+    [-.214,.061,.103],[-.16,.073,.127],[-.112,.082,.148],[-.086,.087,.153],[-.03,.094,.159],
+    [.011,.097,.161],[.055,.101,.164],[.104,.104,.164],[.153,.107,.158],[.183,.106,.156],
+    [.227,.102,.148],[.271,.099,.138],[.292,.098,.129],[.306,.091,.125],[.322,.094,.12],
+    [.381,.08,.103],[.41,.067,.081],[.46,.046,.054],[.484,.034,.03],[.5,.021,.017]],
+    {axis:"z",sides:18,key:"silver-bream",shape:(x,v,z)=>[x*(v>0?.96:1),v+.012*Math.cos(z*7),z],
+      paint:(j,i,x,v,z)=>j===16&&v<.035?0x286270:j>20?0x8d7970:v<-.087?0x265565:
+       v<-.015?j%3===0&&z<.24?0x37717c:0x5da9a0:v<.013?0xbde5c4:v<.063?0x9dc7be:0xf0ebcf});
+  body.add(scales);
+  const eye=new T.SphereGeometry(1,10,7);
+  for(const side of [-1,1]){
+    body.add(eye,0xe6c766,side*.073,.043,.38,.014,.026,.026);
+    body.add(eye,0x142733,side*.083,.043,.38,.009,.019,.019);
+    body.add(eye,0xe7f5fc,side*.092,.048,.389,.003,.005,.005);
   }
-  function fin(vertices,indices){
-    const shape=new T.BufferGeometry();
-    shape.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
-    shape.setIndex(indices);shape.computeVertexNormals();return shape;
+  // Fins are tapered sections with narrow roots, sharing the fish's shading.
+  const fin=(rows,key)=>profile(T,rows,{axis:"z",sides:8,key,paint:j=>j%2?0x3c8892:0x346674});
+  body.add(fin([[-.19,.003,.006,0,-.106],[-.08,.012,.037,0,-.17],[.02,.009,.05,0,-.186],
+    [.06,.007,.041,0,-.194],[.118,.004,.045,0,-.193],[.2,.003,.012,0,-.146]],"bream-crest"));
+  body.add(fin([[-.20,.004,.006,0,.104],[-.114,.009,.034,0,.151],[.023,.005,.009,0,.135]],"bream-anal"));
+  for(const side of [-1,1]){
+    body.add(fin([[-.128,.002,.002,.057,.071],[-.045,.007,.022,.039,.049],[.044,.014,.035,.013,.029],[.09,.007,.018,0,.004]],
+      "bream-pectoral"),0xffffff,side*.087,-.021,.19,side,1,1);
   }
-  return {
-    cylinder,sphere,ring:new T.RingGeometry(.88,1,48).rotateX(-Math.PI/2),
-    fish:fishBody(),fishSkin,
-    tail:fin([0,.035,.04,0,.18,-.18,0,-.008,-.105,0,-.16,-.17,0,-.035,.04],[0,1,2,0,2,4,4,2,3]),
-    dorsal:fin([0,.11,-.13,0,.27,-.018,0,.145,.115],[0,1,2]),
-    fins:new T.MeshStandardMaterial({color:0x37757b,roughness:.65,side:T.DoubleSide}),
-    eye:finished(0x152e35),signal:new T.MeshBasicMaterial({color:0xff5734}),float:new T.MeshBasicMaterial({color:0xfff5bd})
-  };
+  const tail=profile(T,[[-.153,.002,.01,0,-.162],[-.132,.004,.019,0,-.141],[-.084,.005,.032,0,-.11],
+    [-.018,.009,.055,0,-.083],[.032,.009,.051,0,-.084],[.092,.006,.032,0,-.118],
+    [.149,.003,.019,0,-.164],[.171,.001,.003,0,-.19]],{sides:8,key:"bream-tail",shape:(x,z,y)=>[x,(z+.125)*1.86-.085,y],
+    paint:j=>j%2?0x31646e:0x4c9797});
+  const cork=profile(T,[[-.096,.014],[-.073,.043],[-.03,.07],[.025,.078],[.036,.077],[.066,.074],
+    [.076,.071],[.104,.049],[.131,.022],[.217,.015],[.239,.023],[.26,.032],[.28,.029],[.297,.009]],
+    {key:"fishing-cork",sides:14,paint:j=>j===3||j===6?0x1d433f:j===4||j===5||j>7&&j<11?0xff5939:0xfff5bd});
+  return {ring:new T.RingGeometry(.88,1,48).rotateX(-Math.PI/2),fish:body.finish(),fishSkin,tail,cork,
+    float:new T.MeshBasicMaterial({vertexColors:true})};
 }
 
 function mesh(parent,geometry,material,x,y,z,w=1,h=1,d=1){
@@ -61,17 +63,12 @@ function makeTackle(model){
   const lineMaterial=new T.LineBasicMaterial({color:0xe0efe6,transparent:true,opacity:.91,depthWrite:false});
   const line=new T.Line(lineGeometry,lineMaterial);line.frustumCulled=false;line.renderOrder=3;sea.add(line);
   const bob=new T.Group();bob.name="바다찌";sea.add(bob);
-  mesh(bob,a.sphere,a.float,0,.029,0,.078,.116,.078);
-  mesh(bob,a.cylinder,a.signal,0,.052,0,.077,.043,.077);
-  mesh(bob,a.cylinder,a.signal,0,.189,0,.024,.139,.024);
-  mesh(bob,a.sphere,a.float,0,.263,0,.036,.036,.036);
+  mesh(bob,a.cork,a.float,0,0,0);
   const rings=[0,1].map(()=>mesh(sea,a.ring,new T.MeshBasicMaterial({color:0xd8eee4,transparent:true,depthWrite:false}),0,0,0));
   for(const ring of rings)ring.renderOrder=3;
   const fish=new T.Group();fish.name="선착장 물고기";sea.add(fish);
   mesh(fish,a.fish,a.fishSkin,0,0,0);
-  const tail=mesh(fish,a.tail,a.fins,0,0,-.38);
-  mesh(fish,a.dorsal,a.fins,0,0,0);
-  for(const side of [-1,1])mesh(fish,a.sphere,a.eye,side*.072,.036,.375,.015,.018,.018);
+  const tail=mesh(fish,a.tail,a.fishSkin,0,0,-.377);
   function dispose(){
     rod.removeFromParent();sea.removeFromParent();
     shaft.geometry.dispose();lineGeometry.dispose();lineMaterial.dispose();

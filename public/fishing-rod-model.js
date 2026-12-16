@@ -1,3 +1,6 @@
+import {profile} from "./model-profiles.js";
+import {parts} from "./travel-parts.js";
+
 const tau=2*Math.PI, steps=12, sides=7, shaftLength=2.65;
 const rodAssets=new WeakMap();
 
@@ -44,8 +47,23 @@ function shared(T){
   if(!assets){
     const finished=color=>new T.MeshStandardMaterial({color,roughness:.67});
     const rest=flexibleBlank(T);rest.bend(.055);rest.geometry.computeBoundingSphere();
-    assets={cylinder:new T.CylinderGeometry(1,1,1,12),sphere:new T.SphereGeometry(1,12,8),
-      cork:finished(0xc49562),metal:finished(0xb8d0ce),spool:finished(0x274b54),
+    const hardware=parts(T);
+    const grip=profile(T,[[-.287,.033],[-.281,.044],[-.26,.048],[-.246,.046],[-.241,.044],[-.21,.043],[-.142,.037],
+      [-.069,.039],[.035,.043],[.054,.046],[.069,.043],[.08,.043],[.116,.047],[.143,.045],[.15,.038]],
+      {sides:14,key:"reel-seat",paint:(j,i)=>j===3||j===9||j===13?0xdfb166:j<=2||j>=10?0x203744:i%3===1?0xcc9963:0xad7544});
+    hardware.add(grip);
+    const spool=profile(T,[[-.014,.038],[-.003,.048],[.032,.061],[.043,.073],[.051,.072],[.057,.054],
+      [.092,.054],[.098,.069],[.106,.07],[.111,.057],[.12,.052],[.129,.037],[.136,.016]],
+      {sides:18,key:"fishing-spool",paint:j=>j===5||j===6?0x83c9c3:j===4||j===7||j===11?0xe4ac51:j<4||j===10?0x244552:0xb9cad1});
+    hardware.add(spool,0xffffff,-.01,-.011,.018,1,1,1,0,0,Math.PI/2);
+    hardware.tube(0x304857,.008,[[-.055,-.011,-.037],[-.081,.015,-.058],[-.12,.005,-.037]],6);
+    hardware.tube(0x304857,.008,[[-.055,-.011,.073],[-.081,.015,.093],[-.12,.005,.072]],6);
+    const crank=profile(T,[[-.015,.009,.012],[.005,.017,.014],[.033,.01,.008,.003],[.061,.014,.012,.014],[.072,.007,.006,.014]],
+      {sides:10,power:.58,key:"reel-crank"});
+    const knob=profile(T,[[-.04,.012],[-.035,.023],[-.026,.026],[-.01,.022],[.015,.021],[.032,.026],[.044,.02],[.047,.01]],
+      {sides:10,key:"reel-grip"});
+    assets={hardware:hardware.finish(),crank,knob,trim:new T.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.42}),
+      cork:finished(0xbf884a),metal:finished(0xb8d0ce),
       shaft:new T.MeshStandardMaterial({vertexColors:true,roughness:.48,metalness:.10}),rest};
     rodAssets.set(T,assets);
   }
@@ -62,15 +80,10 @@ export function makeFishingRod(T,flexible=false){
   const shaft=flexible?flexibleBlank(T):a.rest;
   const blank=mesh(rod,shaft.geometry,a.shaft,0,0,0,1,1,1);
   blank.frustumCulled=!flexible;
-  mesh(rod,a.cylinder,a.cork,0,-.09,0,.045,.39,.045);
-  mesh(rod,a.cylinder,a.metal,0,-.268,0,.048,.031,.048);
-  mesh(rod,a.cylinder,a.spool,0,.123,0,.046,.06,.046);
-  const hub=mesh(rod,a.cylinder,a.spool,-.07,-.011,.018,.064,.12,.064);
-  hub.rotation.z=Math.PI/2;
-  const spool=mesh(rod,a.cylinder,a.metal,-.134,-.011,.018,.066,.014,.066);
-  spool.rotation.z=Math.PI/2;
+  mesh(rod,a.hardware,a.trim,0,0,0,1,1,1);
   const crank=new T.Group();crank.position.set(-.15,-.011,.018);rod.add(crank);
-  mesh(crank,a.cylinder,a.metal,0,-.028,0,.012,.063,.012);
-  const knob=mesh(crank,a.sphere,a.cork,-.021,-.058,0,.040,.030,.031);
+  mesh(crank,a.crank,a.metal,0,0,0,1,1,1).rotation.z=Math.PI;
+  const knob=mesh(crank,a.knob,a.cork,-.025,-.058,0,1,1,1);
+  knob.rotation.z=Math.PI/2;
   return {rod,shaft,crank,knob};
 }

@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {foundation} from "./heritage-objects.js";
 import * as T from "three";
 import {districtMeshes,localFrame,randomSeed,registerDistrictLod} from "./gyeongju-mesh.js";
 import {nearbyConstruction} from "./gyeongju-construction.js";
@@ -42,7 +44,7 @@ function hall(k,b){
  for(const side of [-1,1])for(let i=0;i<=bays;i++){
   if(gate&&i!==0&&i!==bays&&Math.abs(i/bays-.5)<.26)continue;
   const p=at((i/bays-.5)*w*.87,side*d*.39);
-  k.column(p.x,h+.13,p.z,.46,.22,.46,stone);
+  k.geo(foundation(T),p.x,h+.024,p.z,.54,.261,.54,stone,yaw);
   k.column(p.x,h+eave*.48,p.z,.29,eave*.96,.29,timber);
   k.piece(p.x,h+eave-.18,p.z,1.0,.26,.86,green,yaw);
  }
@@ -142,14 +144,19 @@ function* stoneBridges(k){
   yield;
  }
  const pavilion=templeAxis(-24,21),h=templeHeight(templeAxis(-24,20));
+ const shoe=foundation(T);
  for(const side of [-1,1]){
   const foot=templeAxis(-24+side*2.15,24.3);
   for(let j=0;j<11;j++)block(-24+side*2.15,(j+.5)*h/11,24.3,j%2?1.15:1.52,h/11-.012,1.46,j);
-  k.column(foot.x,h+1.33,foot.z,.38,2.66,.38,timber);
+  k.geo(shoe,foot.x,h,foot.z,.632,.287,.632,stone,.15);
+  k.column(foot.x,h+1.46,foot.z,.38,2.40,.38,timber);
  }
  k.piece(pavilion.x,h+.07,pavilion.z,6.55,.29,7.35,0x876c50,.15);
  roof(k,pavilion.x,h+2.74,pavilion.z,7.05,2.22,7.85,.15,tile);
 }
+// The streamed survey model replaces this lightweight form once available.
+const crownMoulding=profile(T,[[0,.411],[.112,.495],[.276,.483],[.39,.38],
+ [.657,.334],[.764,.469],[.909,.475],[1,.409]],{sides:12,key:"pagoda-moulding"});
 function pagodaFallback(k,p,dabo){
  const h=templeHeight(p),part=(base,w,height,offset=0)=>k.piece(p.x,h+base+height/2,p.z,w,height,w,stone,.15+offset);
  part(0,5.4,.43);part(.43,4.75,.52);part(.95,4.3,.8);part(1.75,4.85,.25);
@@ -168,11 +175,11 @@ function pagodaFallback(k,p,dabo){
    part(y,w+1.04,.18);y+=.18;part(y,w+.35,.12);y+=.12;
   }
   for(const [width,height] of [[1.02,.38],[.63,.37],[.84,.31],[.47,.35],[.63,.26],[.31,.34],[.46,.19],[.18,.24]]){
-   k.column(p.x,h+y+height/2,p.z,width,height,width,stone);y+=height;
+   k.geo(crownMoulding,p.x,h+y,p.z,width,height,width,stone);y+=height;
   }
   const tip=10.75-y;k.column(p.x,h+y+tip/2,p.z,.11,tip,.11,stone);return;
  }
- for(const [base,width,height] of [[8.48,1.05,.49],[8.97,.7,.66],[9.63,.29,.66]])k.column(p.x,h+base+height/2,p.z,width,height,width,stone);
+ for(const [base,width,height] of [[8.48,1.05,.49],[8.97,.7,.66],[9.63,.29,.66]])k.geo(crownMoulding,p.x,h+base,p.z,width,height,width,stone);
 }
 export function* buildBulguksa(k,eye,drawPond){
  const rng=randomSeed(10763);

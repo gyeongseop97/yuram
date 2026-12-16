@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+
 const plushColors={
   bear:[0xc49357,0xb47756,0xe3bb7c],rabbit:[0xddafc9,0xb49cd7,0xe9d5ca],cat:[0xa9a7d4,0xd69262,0x8da9bf],
   duck:[0xf6ce68,0xeaa85f,0xffdc8b],panda:[0xe4ded4,0xd2cbd6,0xdadeda],star:[0xf9d783,0xefadad,0x90c9bc],
@@ -24,7 +26,23 @@ function buildFactory(T){
   }
   starchip.closePath();
   const star=new T.ExtrudeGeometry(starchip,{depth:.082,bevelEnabled:true,bevelThickness:.016,bevelSize:.014,bevelSegments:1});
-  const ear=new T.ConeGeometry(1,1,12);
+  // Rings run from the flat cloth base to the crown. The neckline narrows
+  // then broadens through the muzzle so there is no gap between the panels.
+  const pattern=(id,rows,sides=12,options={})=>profile(T,rows,{key:"plush-"+id,sides,...options});
+  const face=pattern("body",[[0,.061,.049],[.009,.083,.063],[.036,.1,.083],
+    [.082,.107,.095,0,.003],[.118,.100,.093,0,.003],[.157,.084,.078],
+    [.174,.085,.071,0,.003],[.183,.105,.087,0,.005],[.208,.122,.103,0,.006],
+    [.246,.124,.107,0,.001],[.273,.118,.099,0,-.003],[.302,.098,.081,0,-.008],
+    [.327,.060,.057,0,-.008],[.336,.028,.029,0,-.007]],20,{power:.83});
+  const ear=pattern("ear",[[-.48,.88,.8],[-.17,1,.88],[.17,.78,.52,0,-.03],[.44,.32,.27,0,-.16],[.51,.12,.14,0,-.21]]);
+  const flipper=pattern("arm",[[-.96,.31,.37,0,.47],[-.85,.62,.84,0,.41],[-.5,.85,1,0,.18],
+    [.15,1,.92],[.67,.85,.81,0,-.13],[.94,.42,.45,0,-.13]]);
+  const shoe=pattern("shoe",[[-.92,.72,.78],[-.76,.93,.91],[0,1,1],[.6,.91,.76,0,-.16],[.96,.42,.4,0,-.23]]);
+  const patch=pattern("patch",[[-.81,.29,.40],[-.51,.82,.78],[0,1,1],[.5,.86,.81],[.97,.39,.32]],14);
+  const bill=pattern("bill",[[0,.018,.008],[.014,.042,.018],[.03,.048,.014],[.044,.042,.01],[.049,.026,.007]],12,{axis:"z"});
+  const bow=pattern("bow",[[-.009,.016,.009,0,.001],[.005,.021,.013],[.025,.017,.010,0,-.003],[.042,.005,.005,0,-.004]]);
+  const smile=new T.TubeGeometry(new T.CatmullRomCurve3([[-.016,.003],[0,-.004],[.016,.003]]
+    .map(([x,y])=>new T.Vector3(x,y,-x*x*6))),8,.0023,4,false);
   function makePlushGeometry(type,variant){
     const parts=new T.Group();
     const color=plushColors[type][variant];
@@ -36,13 +54,24 @@ function buildFactory(T){
     const panda=type==="panda",duck=type==="duck";
     if(starFace)shape(star,color,0,.165,-.037,parts);
     else{
-      stuffed(color,0,.115,0,.109,.117,.098);
-      stuffed(panda||penguin?0xece4db:cream,0,.112,.082,.067,.078,.019);
-      stuffed(color,0,.241,-.003,frog?.131:.118,frog?.085:.103,.103);
+      shape(face,color,0,0,0,parts).scale.x=frog?1.07:1;
+      stuffed(panda||penguin?0xece4db:cream,0,.091,.08,.069,.073,.022);
+      if(!frog&&!duck&&!penguin){
+        stuffed(0xffe5c3,0,.214,.103,.044,.031,.012);
+        shape(smile,0x5e3831,0,.202,.116,parts);
+      }
+      if(frog)shape(smile,0x446650,0,.216,.111,parts).scale.x=2;
+      if(type==="rabbit"||type==="bear"||type==="cat"){
+        const scarf=type==="rabbit"?0x548c95:type==="cat"?0x6070ab:0xc05143;
+        for(const s of [-1,1])shape(bow,scarf,s*.013,.164,.09,parts).rotation.z=-s*1.29;
+        stuffed(scarf,0,.162,.097,.014,.016,.012);
+      }
       for(const s of [-1,1]){
         const feet=panda?0x525456:penguin||duck?0xe5a25c:color;
-        stuffed(feet,s*.081,.047,.061,.041,.049,.050);
-        stuffed(panda?0x56595f:color,s*.101,.126,.017,.043,.079,.044).rotation.z=s*.42;
+        shape(shoe,feet,s*.075,.043,.064,parts).scale.set(.043,.046,.051);
+        if(!duck&&!penguin)shape(patch,panda?0xc0b1ad:0xe4ada2,s*.075,.038,.112,parts).scale.set(.024,.019,.006);
+        const arm=shape(flipper,panda?0x56595f:color,s*.105,.119,.011,parts);
+        arm.scale.set(penguin||duck?.026:.036,.073,.043);arm.rotation.z=s*.32;
         if(!duck&&!penguin){
           if(type==="cat"){
             shape(ear,color,s*.071,.321,-.031,parts).scale.set(.038,.096,.035);
@@ -55,14 +84,14 @@ function buildFactory(T){
         }
         if(panda||penguin)stuffed(panda?0x55585b:0xeee3d5,s*.049,.242,.082,.042,.041,.029).rotation.z=s*.24;
       }
-      stuffed(duck||penguin?0xd88353:frog?0x6c966d:0x775750,0,.211,.103,duck?.055:penguin?.035:.023,.018,.030);
-      if(type==="bear"||type==="rabbit")stuffed(0xaa665b,-.083,.089,.091,.018,.025,.006).rotation.z=-.18;
+      if(duck||penguin)shape(bill,0xdf8b4a,0,.217,.097,parts).scale.x=duck?1:.71;
+      else if(!frog)stuffed(0x654641,0,.223,.114,.015,.010,.010);
     }
     for(const s of [-1,1]){
-      const eyeY=starFace?.175:frog?.265:.251,eyeZ=starFace?.055:panda||penguin?.110:.101;
+      const eyeY=starFace?.175:frog?.265:.251,eyeZ=starFace?.055:panda||penguin?.110:.102;
       stuffed(0x453d40,s*.051,eyeY,eyeZ,.013,.018,.011);
       stuffed(0xf6ece7,s*.051-.005,eyeY+.006,eyeZ+.010,.005,.005,.004);
-      stuffed(0xe69183,s*.070,eyeY-.033,eyeZ-.001,.018,.010,.009);
+      stuffed(0xe69183,s*.070,eyeY-.033,eyeZ-(starFace?.001:.007),.018,.010,.009);
     }
     const positions=[],normals=[],colors=[],indices=[];
     const point=new T.Vector3(),normal=new T.Vector3(),normalMatrix=new T.Matrix3();

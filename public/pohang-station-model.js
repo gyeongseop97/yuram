@@ -1,3 +1,5 @@
+import {ticketMachine} from "./travel-parts.js";
+import {cushion} from "./model-profiles.js";
 import {martFront} from "./coast-shops.js";
 import * as T from "three";
 import {buildKtx} from "./ktx-model.js";
@@ -148,8 +150,9 @@ export function buildPohangStation(root,{box,post,rod,sign,street}){
   for(const v of [7,29]){
    if((u<0&&v===7)||u===-15&&v===29)continue;
    for(let j=0;j<3;j++){
-    const x=u+j*.9;box(st,dark,x,hallHeight+.46,v,.82,.12,.75);
-    box(st,0x7c9aa1,x,hallHeight+.85,v+.29,.79,.69,.09);
+    const x=u+j*.9;box(st,dark,x,hallHeight+.46,v,.82,.12,.75).geometry=cushion(T);
+    const back=box(st,0x7c9aa1,x,hallHeight+.85,v+.29,.79,.69,.09);
+    back.geometry=cushion(T,"back");back.rotation.y=Math.PI;
     for(const dv of [-.19,.19])box(st,steel,x,hallHeight+.21,v+dv,.12,.42,.16);
    }
   }
@@ -162,8 +165,7 @@ export function buildPohangStation(root,{box,post,rod,sign,street}){
  sign(shop,"포항역 편의점",0,hallHeight+2.58,-.15,4.9,.64,"#426957");
  for(let j=0;j<9;j++)box(shop,[0xb77658,0xcdb36b,0x857f97][j%3],(j-4)*.43,hallHeight+1.28,-.21,.31,.35,.2);
  for(const u of [-34,-31.8,-29.6]){
-  box(st,0x476878,u,hallHeight+.82,36,1.1,1.64,.66);
-  box(st,0xaac5c5,u,hallHeight+1.18,35.64,.81,.43,.06);
+  ticketMachine(T,st,u,hallHeight,36,Math.PI);
  }
  // Two surveyed island platforms and the Donghae Line continue beneath the glazed bridge.
  for(const r of platformRings){

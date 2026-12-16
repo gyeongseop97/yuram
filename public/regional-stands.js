@@ -1,3 +1,4 @@
+import {contour} from "./shop-craft.js";
 import {addLandmarks,addObstacle} from "./layout.js";
 import {at as palaceAt,gbSite} from "./gyeongbok-layout.js";
 import {plazaAt,plazaShopPlots} from "./plaza-layout.js";
@@ -109,7 +110,7 @@ export function addConvenienceStore(T,group,{box},{name,width:w,depth:d,height:h
       for(let i=0;i<8;i++){
         const color=[0xf5c359,0x76bfc0,0xf3927b,0xf6ecce,0x82a66c,0xe99fc1][(i+row+side+1)%6];
         const height=.14+(i+row*2)%3*.055;
-        box(color,x+(i-3.5)*.267,y+.044+height/2,z-.13,.16,height,.12,group);
+        contour(T,(i+row)%3?'package':'packet',box(color,x+(i-3.5)*.267,y+.044+height/2,z-.13,.16,height,.12,group));
       }
     }
   }
@@ -233,12 +234,12 @@ export function addRegionalStands(T,root,kit,area){
   function sample(kind,parent,x,y,z,size=1){
     if(kind==="coffee"){
       cylinder(0xeee4c6,x,y-.096*size,z,.095*size,.026*size,14,parent);
-      cylinder(0xece0be,x,y,z,.070*size,.166*size,14,parent,1.22);
+      contour(T,"pot",cylinder(0xece0be,x,y,z,.070*size,.166*size,14,parent,1.22));
       cylinder(0x7a4b33,x,y+.086*size,z,.078*size,.011*size,14,parent);
       return;
     }
     if(kind==="churu"){
-      box(0xe68674,x,y,z,.085*size,.19*size,.035*size,parent);
+      contour(T,"packet",box(0xe68674,x,y,z,.085*size,.19*size,.035*size,parent));
       box(0xffd388,x,y+.053*size,z+.020*size,.074*size,.065*size,.008*size,parent);
       box(0xf9e3b7,x,y-.069*size,z+.020*size,.064*size,.023*size,.008*size,parent);
       return;
@@ -246,9 +247,8 @@ export function addRegionalStands(T,root,kit,area){
     const display=new T.Group();display.position.set(x,y,z);display.scale.setScalar(size);parent.add(display);props[kind](display);
   }
   function clayJar(parent,x,z,scale=1){
-    cylinder(0x8c644a,x,.23*scale,z,.31*scale,.46*scale,14,parent,1.23);
-    cylinder(0x956b50,x,.53*scale,z,.38*scale,.19*scale,14,parent,.70);
-    cylinder(0xb58c63,x,.64*scale,z,.27*scale,.045*scale,14,parent);
+    contour(T,"jar",cylinder(0x865739,x,.304*scale,z,.381*scale,.608*scale,16,parent));
+    contour(T,"lid",cylinder(0xad7650,x,.624*scale,z,.303*scale,.078*scale,16,parent));
   }
   function booth(shop,parent){
     const {w,d,paint}=shop,front=d/2,wood=0x6a4936,lightWood=0xab7f53;
@@ -268,7 +268,7 @@ export function addRegionalStands(T,root,kit,area){
     for(const side of [-1,1]){
       const x=side*(w/2-.27);
       for(const z of [-front+.25,front-.30]){
-        box(0x938373,x,.20,z,.36,.32,.35,parent);
+        contour(T,"case",box(0x938373,x,.20,z,.36,.32,.35,parent));
         box(wood,x,1.52,z,.21,2.69,.20,parent);
         box(paint,x,2.57,z,.31,.22,.30,parent);
       }
@@ -277,7 +277,7 @@ export function addRegionalStands(T,root,kit,area){
       for(let i=0;i<6;i++)box(lightWood,x-side*.07,.83,-1.90+i*.41,.036,1.19,.044,parent);
       box(wood,x,.38,-.82,.13,.065,2.56,parent);
       box(wood,x,1.40,-.82,.13,.070,2.56,parent);
-      cylinder(0xf0ce89,side*2.54,2.12,front-.15,.15,.30,8,parent,1.05);
+      contour(T,"lantern",cylinder(0xf0ce89,side*2.54,2.12,front-.15,.15,.30,8,parent,1.05));
       for(const y of [1.96,2.27])cylinder(wood,side*2.54,y,front-.15,.145,.048,8,parent);
       box(wood,side*2.54,2.40,front-.15,.029,.24,.028,parent);
     }
@@ -294,7 +294,7 @@ export function addRegionalStands(T,root,kit,area){
     standSign(T,parent,shop.name,shop.subtitle,3.24,0,2.355,front-.018,shop.sign,shop.ink,.63);
     const trayColor=shop.kind==="yakgwa"?0xb47d4d:0xc3a370;
     for(const x of [-1.36,0,1.36]){
-      box(trayColor,x,1.164,front-.50,.89,.035,.62,parent);
+      contour(T,"case",box(trayColor,x,1.164,front-.50,.89,.035,.62,parent));
       for(const dx of [-.24,.24])sample(shop.kind,parent,x+dx,1.26,front-.52,1.16);
     }
     if(shop.kind==="churu"){

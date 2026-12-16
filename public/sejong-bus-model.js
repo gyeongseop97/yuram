@@ -1,3 +1,4 @@
+import {stopFrame} from "./outdoor-fixtures.js";
 import {addObstacle} from "./layout.js";
 import {cushion as upholstery,profile} from "./model-profiles.js";
 import {BUS_COUNT, BUS_FLOOR, BUS_LENGTH, BUS_SEATS, BUS_WIDTH, busAt, busLocalPose, busSeatOffset, busStops} from "./sejong-bus.js";
@@ -27,26 +28,15 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
   }
 
   const shelterGlass=new T.MeshStandardMaterial({color:0x92b4bd,transparent:true,opacity:.27,roughness:.42,depthWrite:false});
-  const shade=0x5f686b,roofColor=0xb1b6b8,blue=0x305ca8;
+
   for(const stop of route?.stops??busStops){
     const shelter=new T.Group();shelter.name=stop.name;
     shelter.position.set(wx(stop.shelter.x),shelterHeight(stop.shelter),wz(stop.shelter.y));shelter.rotation.y=(180-stop.shelter.heading)*Math.PI/180;
     stopGroup.add(shelter);
     const part=(color,x,y,z,w,h,d)=>box(color,x,y,z,w,h,d,shelter);
-    part(shade,0,.12,-.49,5.36,.20,.16);
-    part(shade,0,2.31,-.49,5.36,.10,.10);
+    stopFrame(T,shelter);
     const pane=part(0xffffff,0,1.27,-.49,5.30,2.03,.055);pane.material=shelterGlass;
-    for(const x of [-2.61,0,2.61])part(shade,x,1.32,-.49,.08,2.57,.10);
-    for(const x of [-2.61,2.61]){
-      part(shade,x,1.31,.61,.08,2.57,.09);
-      part(shade,x,.34,.06,.073,.065,1.16);
-    }
-    part(roofColor,0,2.68,.08,5.64,.14,1.58);
-    part(shade,0,2.585,.06,5.72,.058,1.67);
-    part(0x826b53,-.58,.477,-.18,2.85,.085,.41);
-    for(const x of [-1.69,.52])part(shade,x,.239,-.18,.081,.46,.36);
-    part(blue,2.26,2.23,.03,.57,.56,.20);
-    const type=placard(stop.short??"버스",.49,.30,{background:stop.tint??"#305ca8",ink:"#fff9e7"});type.position.set(2.26,2.23,.136);shelter.add(type);
+    const type=placard(stop.short??"버스",.49,.30,{background:stop.tint??"#305ca8",ink:"#fff9e7"});type.position.set(2.26,2.39,.92);shelter.add(type);
     const name=placard(stop.name,4.24,.42,{sub:stop.direction});name.position.set(-.37,2.40,.925);shelter.add(name);
     const routes=placard(stop.routeName??route?.name??"세종대로 순환버스",1.33,.59,{sub:stop.lineLabel??route?.line??"서울역 · 시청 · 광화문 · 삼청동"});
     routes.position.set(1.35,1.53,-.45);shelter.add(routes);

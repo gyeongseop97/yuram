@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {parts} from "./travel-parts.js";
 // Former Seoul Station (1925), now Culture Station Seoul 284. Its massing follows the NGII
 // orthophoto: a two-storey brick range with gabled end pavilions, a deep entrance block with
 // the great lunette, the domed hall behind it and single-storey annexes at both ends.
@@ -12,6 +14,7 @@ function paint(T,width,height,draw){
 export function buildOldStation(T,kit,{groupAt,beam,ground}){
   const {box,cylinder,matte}=kit,g=groupAt(0,0);g.name="문화역서울284";g.position.y=ground({x:32,y:1323});
   const {y:cy}=oldStationCentre;
+  const fittings=parts(T);
   let seed=1925;const rnd=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
   const brick=new T.MeshStandardMaterial({roughness:.92,side:T.DoubleSide,map:paint(T,128,128,(ctx,n)=>{
     ctx.fillStyle="#b9a595";ctx.fillRect(0,0,n,n);
@@ -62,14 +65,28 @@ export function buildOldStation(T,kit,{groupAt,beam,ground}){
     box(0x596164,mid,top+.08,(y0+y1)/2,.3,.18,y1-y0-inset*2+.3,g);
   }
   // East-facing window with granite surround and green sashes. `arched` adds a round head.
+  // Carved sill profiles and wedge-shaped voussoirs follow the actual
+  // radius of each fanlight, with narrow mortar joints between stones.
+  const sillProfile=profile(T,[[-.5,.5,.15],[-.39,.5,.47],[-.23,.5,.5],[.13,.5,.28],[.5,.5,.19]],
+    {axis:"z",sides:10,power:.25,key:"station-sill"});
+  function archFrame(x,y,z,r,thick,depth,count){
+    const arc=Math.PI/count;
+    const ring=new T.Shape();
+    ring.absarc(0,0,r+thick,.007,arc-.007,false);
+    ring.absarc(0,0,r,arc-.007,.007,true);ring.closePath();
+    const block=new T.ExtrudeGeometry(ring,{depth,bevelEnabled:false,curveSegments:2});
+    for(let i=0;i<count;i++){
+      fittings.add(block,i===(count>>1)?0xe1dacf:stone,x,y,z,1,1,1,-i*arc,-Math.PI/2,0);
+    }
+  }
   function windowEast(x,y,sill,width,height,arched=false){
     box(stone,x+.05,sill+height/2,y,.2,height+.36,width+.36,g);box(pane,x+.12,sill+height/2,y,.1,height,width,g);
     box(frame,x+.19,sill+height/2,y,.06,height,.09,g);box(frame,x+.19,sill+height*.62,y,.06,.08,width,g);
     for(const side of [-1,1])box(frame,x+.19,sill+height/2,y+side*(width/2-.04),.06,height,.08,g);
-    box(stone,x+.14,sill-.12,y,.4,.2,width+.6,g);
+    box(stone,x+.14,sill-.12,y,.4,.2,width+.6,g).geometry=sillProfile;
     if(arched){
       const head=new T.Mesh(new T.CircleGeometry(width/2,18,0,Math.PI),matte(pane));head.rotation.y=Math.PI/2;head.position.set(x+.18,sill+height,y);g.add(head);
-      for(let i=0;i<=8;i++){const a=Math.PI*i/8;box(stone,x+.1,sill+height+Math.sin(a)*(width/2+.18),y+Math.cos(a)*(width/2+.18),.22,.3,.34,g).rotation.x=a-Math.PI/2;}
+      archFrame(x+.24,sill+height,y,width/2,.307,.23,9);
     }
   }
   // Two-storey bay rhythm along an east wall at `x` between y0 and y1.
@@ -131,10 +148,13 @@ export function buildOldStation(T,kit,{groupAt,beam,ground}){
     box(stone,front-1.4,13.0,y,3.6,.8,3.8,g);box(0xb9ad9c,front-1.4,14.2,y,2.5,1.6,2.5,g);box(stone,front-1.4,15.1,y,2.9,.24,2.9,g);
     for(const dz of [-1,1])box(pane,front-.13,14.2,y+dz*.55,.06,1,.5,g);
     const cap=new T.Mesh(new T.SphereGeometry(1.5,16,8,0,Math.PI*2,0,Math.PI/2),matte(copper));cap.position.set(front-1.4,15.2,y);cap.scale.y=1.05;g.add(cap);
-    cylinder(copperDark,front-1.4,16.95,y,.1,.7,8,g);
+    const pinnacle=profile(T,[[0,.15],[.096,.16],[.122,.069],[.193,.122],[.272,.053],[.701,.009]],{sides:9,key:"station-spire"});
+    fittings.add(pinnacle,copperDark,front-1.4,16.682,y);
   }
   // Clock in its granite aedicule at the foot of the lunette.
   box(stone,front+.34,8.4,cy,.5,2.5,2.4,g);box(stone,front+.44,9.75,cy,.7,.24,2.8,g);
+  fittings.add(new T.TorusGeometry(.914,.071,8,32),0x67553d,front+.608,8.45,cy,1,1,1,0,Math.PI/2);
+  fittings.add(new T.TorusGeometry(.849,.014,6,32),0xd6b573,front+.631,8.45,cy,1,1,1,0,Math.PI/2);
   const dial=new T.Mesh(new T.CircleGeometry(.86,32),matte(0xf6efe0));dial.rotation.y=Math.PI/2;dial.position.set(front+.6,8.45,cy);g.add(dial);
   for(let i=0;i<12;i++){const a=i*Math.PI/6;box(0x33302b,front+.62,8.45+Math.cos(a)*.7,cy+Math.sin(a)*.7,.02,.14,.05,g).rotation.x=-a;}
   box(0x33302b,front+.63,8.62,cy-.12,.02,.42,.05,g).rotation.x=.6;box(0x33302b,front+.63,8.56,cy+.2,.02,.6,.04,g).rotation.x=-1.05;
@@ -143,7 +163,15 @@ export function buildOldStation(T,kit,{groupAt,beam,ground}){
     box(0x2b2622,front-.06,2.1,cy+dz,.3,4.2,3,g);
     for(const side of [-1,1]){box(wood,front+.1,1.6,cy+dz+side*.72,.1,3.2,1.34,g);box(0x7f8b86,front+.16,2.1,cy+dz+side*.72,.04,1.5,.9,g);}
     const fan=new T.Mesh(new T.CircleGeometry(1.5,18,0,Math.PI),matte(0x3b4d50));fan.rotation.y=Math.PI/2;fan.position.set(front+.12,3.25,cy+dz);g.add(fan);
-    for(let i=0;i<=10;i++){const a=Math.PI*i/10;box(stone,front+.12,3.25+Math.sin(a)*1.68,cy+dz+Math.cos(a)*1.68,.3,.34,.56,g).rotation.x=a-Math.PI/2;}
+    archFrame(front+.27,3.25,cy+dz,1.5,.337,.32,11);
+    for(let i=1;i<=5;i++){
+      const a=i*Math.PI/6;
+      fittings.tube(frame,.026,[[front+.165,3.25,cy+dz],[front+.165,3.25+1.5*Math.sin(a),cy+dz+1.5*Math.cos(a)]],1,6);
+    }
+    for(const side of [-1,1]){
+      const z=cy+dz+side*.169;
+      fittings.tube(0xb59c5a,.024,[[front+.165,1.248,z],[front+.242,1.296,z],[front+.242,1.79,z],[front+.165,1.82,z]],6);
+    }
   }
   for(const dz of [-6.2,-2.03,2.03,6.2])box(stone,front+.2,2.55,cy+dz,.5,5.1,.9,g);
   const awning=new T.Mesh(new T.BoxGeometry(3.6,.08,15.4),new T.MeshStandardMaterial({color:0xa9c8c6,roughness:.2,transparent:true,opacity:.42,depthWrite:false}));
@@ -178,9 +206,14 @@ export function buildOldStation(T,kit,{groupAt,beam,ground}){
     const a=i*Math.PI/8;let last=null;
     for(let k=0;k<=8;k++){const p=Math.PI/2*k/8,point=[tx+Math.cos(a)*Math.cos(p)*7.2,19.8+Math.sin(p)*6.62,cy+Math.sin(a)*Math.cos(p)*7.2];if(last)beam(g,last,point,.13,copperDark);last=point;}
   }
-  cylinder(copperDark,tx,26.9,cy,1.25,1.1,16,g);cylinder(copper,tx,27.9,cy,1.05,1.3,12,g);
+  const lantern=profile(T,[[26.304,1.204],[26.401,1.313],[26.518,1.312],[26.62,1.179],
+    [27.239,1.182],[27.359,1.256],[27.424,1.227],[27.485,1.02],[28.318,1.021],[28.416,1.213],[28.529,1.182]],
+    {sides:24,paint:(j,i)=>j===7||j===8?i%3===0?copper:0x294842:j===1||j===5||j===9?copper:copperDark});
+  fittings.add(lantern,0xffffff,tx,0,cy);
   const cap=new T.Mesh(new T.SphereGeometry(1.2,16,8,0,Math.PI*2,0,Math.PI/2),matte(copper));cap.position.set(tx,28.5,cy);g.add(cap);
-  cylinder(copperDark,tx,30.4,cy,.07,1.6,8,g);
+  const finial=profile(T,[[0,.12],[.116,.122],[.165,.084],[.24,.138],[.31,.106],[.35,.051],[.89,.028],[1,.006]],
+    {sides:10});
+  fittings.add(finial,copperDark,tx,29.54,cy,1.64,1.67,1.64);
   // ---- single-storey annexes ----
   const north=[[-4.75,1241.9],[7.2,1241.7],[7.4,1254.2],[10.95,1254.3],[10.95,1266.1],[9.2,1266.1],[9.2,1287.6],[-4.75,1287.6]];
   const south=[[-3.4,1359.7],[10.5,1359.7],[10.5,1368],[18.2,1368],[18.2,1375],[10.5,1375],[10.5,1380.1],[-3.4,1380.1]];
@@ -198,5 +231,7 @@ export function buildOldStation(T,kit,{groupAt,beam,ground}){
   for(const dz of [-2.2,2.2])box(stone,18.3,2.8,1371.5+dz,.5,5.6,.8,g);
   box(0x2b2622,18.22,2,1371.5,.1,4,2.6,g);box(wood,18.3,1.6,1371.5,.08,3.2,2.2,g);box(stone,18.4,4.5,1371.5,.6,.5,4.6,g);
   box(0xbdb6a8,19.3,.08,1371.5,2,.16,5.4,g);
+  const carving=new T.Mesh(fittings.finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.72}));
+  carving.castShadow=carving.receiveShadow=true;g.add(carving);
   return g;
 }

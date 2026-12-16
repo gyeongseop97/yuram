@@ -1,3 +1,6 @@
+import {candleForms,foundation} from "./heritage-objects.js";
+import {profile,cushion} from "./model-profiles.js";
+
 // The two naves share a clear centre aisle. Their windows, roof and sanctuary
 // use different forms so they are recognisable from the entrance.
 export function* buildChapel(T,root,kit,venue){
@@ -47,12 +50,34 @@ export function* buildChapel(T,root,kit,venue){
   const face=new T.ShapeGeometry(gable);
   kit.shape(face,wall,0,eave,front,room);
   kit.shape(face,wall,0,eave,back,room).rotation.y=Math.PI;
+  // Carved ends in the side elevation of each pew. The front rolls
+  // into an armrest, while the rear follows the rake of the panel.
+  const end=new T.Shape();
+  end.moveTo(-.35,.025);end.lineTo(.34,.025);end.lineTo(.353,.13);
+  end.bezierCurveTo(.26,.21,.29,.34,.374,.46);end.lineTo(.407,1.003);
+  end.bezierCurveTo(.412,1.173,.20,1.135,.187,.97);
+  end.bezierCurveTo(.164,.744,-.112,.763,-.295,.793);
+  end.bezierCurveTo(-.446,.81,-.45,.644,-.346,.616);
+  end.bezierCurveTo(-.269,.489,-.28,.347,-.205,.254);
+  end.quadraticCurveTo(-.202,.144,-.35,.135);end.closePath();
+  const panelEnd=new T.ExtrudeGeometry(end,{depth:.112,bevelSize:.014,bevelThickness:.012,
+    bevelSegments:2,curveSegments:5}).translate(0,0,-.056).rotateY(-Math.PI/2);
+  const pew=profile(T,[[-.5,.34,.38],[-.492,.465,.471],[-.482,.496,.5],
+    [.482,.496,.5],[.492,.465,.471],[.5,.34,.38]],{axis:"x",key:"sanctuary-seat",power:.38,sides:12,
+    shape:(y,z,x)=>[y+.095-.45*z*z,z,x]});
+  const crest=profile(T,[[-.50,.405,.416],[-.49,.49,.478],[.49,.49,.478],[.50,.405,.416]],
+    {axis:"x",key:"sanctuary-crest",power:.52,sides:10});
   for(const p of pews){
-    box(wood,p.x,.48,p.z,p.w,.15,.72);
-    box(wood,p.x,.76,p.z+.31,p.w,.52,.13);
+    box(wood,p.x,.49,p.z,p.w-.17,.142,.72).geometry=pew;
+    box(wood,p.x,.76,p.z+.31,p.w-.14,.52,.105).rotation.x=.129;
+    box(trim,p.x,1.019,p.z+.341,p.w-.112,.084,.151).geometry=crest;
+    box(trim,p.x,.412,p.z-.29,p.w-.169,.083,.078).geometry=crest;
+    box(wood,p.x,.692,p.z+.431,p.w-.401,.065,.145).rotation.x=.092;
     for(const side of [-1,1]){
-      box(trim,p.x+side*(p.w/2-.18),.27,p.z,.15,.48,.59);
-      box(wood,p.x+side*(p.w/2-.075),.66,p.z,.15,.55,.78);
+      kit.shape(panelEnd,wood,p.x+side*(p.w/2-.075),0,p.z,room);
+      box(trim,p.x+side*(p.w/2-.075),.055,p.z,.172,.091,.745).geometry=cushion(T,"pad");
+      const boss=round(0xb98645,p.x+side*(p.w/2-.007),.693,p.z-.265,.034,.018);
+      boss.rotation.z=Math.PI/2;
     }
   }
   yield;
@@ -68,9 +93,10 @@ export function* buildChapel(T,root,kit,venue){
   }
   if(cathedral){
     for(const {x,z} of columns){
-      round(stone,x,.14,z,.51,.28);
+      kit.shape(foundation(T),stone,x,0,z,room).scale.set(1.02,.30,1.02);
       round(0xc1b09c,x,2.39,z,.32,4.25);
-      round(stone,x,4.56,z,.46,.23);
+      const capital=kit.shape(foundation(T),stone,x,4.69,z,room);
+      capital.scale.set(.94,.265,.94);capital.rotation.z=Math.PI;
     }
     for(const side of [-1,1]){
       const zs=columns.filter(col=>Math.sign(col.x)===side).map(col=>col.z);
@@ -107,12 +133,14 @@ export function* buildChapel(T,root,kit,venue){
   box(metal,0,3.85,front+.39,.21,2.55,.13);
   box(metal,0,4.29,front+.39,1.45,.20,.13);
   box(wood,0,.57,front+1.55,2.94,1.14,.86);
-  box(cathedral?0xeee6d5:wood,0,1.15,front+1.55,3.6,.14,1.10);
+  box(cathedral?0xeee6d5:wood,0,1.15,front+1.55,3.6,.14,1.10).geometry=cushion(T,"pad");
+  box(trim,0,.133,front+1.55,3.14,.19,1.004).geometry=cushion(T,"pad");
+  const {socket,wax,flame}=candleForms(T);
   if(cathedral)box(0xe8ddbe,0,.85,front+2.11,1.25,.69,.038);
   for(const side of [-1,1]){
-    round(0xb28a51,side*1.23,1.26,front+1.55,.13,.11);
-    round(0xffeaca,side*1.23,1.51,front+1.55,.055,.43);
-    round(0xf2af56,side*1.23,1.77,front+1.55,.035,.08);
+    for(const [geometry,tint] of [[socket,0xb28a51],[wax,0xffeaca],[flame,0xf2af56]])
+      kit.shape(geometry,tint,side*1.23,1.216,front+1.55,room);
+    box(trim,side*1.328,.62,front+2.003,.122,.875,.078);
   }
   for(const side of [-1,1]){
     box(wood,side*.54,1.24,back-.18,1.06,2.48,.12);

@@ -1,3 +1,4 @@
+import {contour} from "./shop-craft.js";
 import {makeDiningDishes} from "./dining-dishes.js";
 import {DINING_SERVICE_SPEED,diningCounter,diningRobotDock,diningServiceRoute,diningStaffStation} from "./dining-data.js";
 import {standSign} from "./regional-stands.js";
@@ -64,12 +65,12 @@ export function buildDiningKiosk(T,room,kit,venue){
   kiosk.position.set(kioskPoint.x-center.x,0,kioskPoint.y-center.y+1.70);
   kiosk.rotation.y=Math.PI;room.add(kiosk);
   const shape=(color,x,y,z,w,h,d)=>box(color,x,y,z,w,h,d,kiosk);
-  shape(0x485256,0,.064,0,.68,.128,.47);
-  shape(0x6e7d81,0,.72,0,.25,1.3,.24);
-  shape(0xd9dedd,0,1.45,0,.77,.90,.19);
-  shape(0x1c292e,0,1.51,.10,.67,.69,.021);
+  contour(T,"case",shape(0x485256,0,.064,0,.68,.128,.47));
+  contour(T,"case",shape(0x6e7d81,0,.72,0,.25,1.3,.24));
+  contour(T,"case",shape(0xd9dedd,0,1.45,0,.77,.90,.19));
+  contour(T,"case",shape(0x1c292e,0,1.51,.10,.67,.69,.021));
   standSign(T,kiosk,"키오스크","메뉴 고르기",.59,0,1.52,.116,"#1e4c50","#e5fff8",.57);
-  shape(0x4e6e72,0,1.067,.113,.21,.082,.065);
+  contour(T,"case",shape(0x4e6e72,0,1.067,.113,.21,.082,.065));
   cylinder(0x76b6ab,.29,1.05,.115,.026,.017,12,kiosk).rotation.x=Math.PI/2;
   return kiosk;
 }
@@ -78,7 +79,7 @@ export function addDiningBell(T,room,kit,x,z){
   const {cylinder,shape}=kit;
   cylinder(0x412f26,x,.849,z,.107,.026,16,room,1.03);
   cylinder(0xd8ad60,x,.870,z,.100,.023,20,room,.99);
-  shape(new T.SphereGeometry(.094,18,10,0,2*Math.PI,0,Math.PI/2),0xe4b76a,x,.883,z,room);
+  contour(T,"bell",cylinder(0xe4b76a,x,.927,z,.095,.097,18,room));
   cylinder(0x684932,x,.970,z,.017,.024,12,room);
   cylinder(0xe4be79,x,.989,z,.038,.021,16,room,.86);
 }
@@ -97,11 +98,11 @@ export function buildDiningKitchen(T,room,kit,venue){
     round(0x625e58,x,1.196,z+.37,.046,.022,11,.87);
   }
   const pot=modern?0x596268:0x85623d;
-  round(pot,burner.x,1.314,burner.z,.226,.244,20,1.10);
-  round(0xcec6b3,burner.x,1.446,burner.z,.240,.025,24,1.02);
-  for(const side of [-1,1])block(0x342e26,burner.x+side*.274,1.363,burner.z,.121,.036,.095);
+  contour(T,"pot",round(pot,burner.x,1.314,burner.z,.226,.244,20,1.10));
+  contour(T,"lid",round(0xcec6b3,burner.x,1.450,burner.z,.246,.035,24,1.02));
+  for(const side of [-1,1])contour(T,"case",block(0x342e26,burner.x+side*.274,1.363,burner.z,.121,.036,.095));
   round(0x4d4a41,burner.x,1.477,burner.z,.042,.052,12);
-  block(0xa68c70,1.55,1.146,.02,.60,.048,.45);
+  contour(T,"case",block(0xa68c70,1.55,1.146,.02,.60,.048,.45));
   block(0x736f65,1.56,1.194,.02,.42,.024,.088).rotation.y=-.27;
   block(0x514339,1.78,1.200,.08,.19,.028,.058).rotation.y=-.28;
   if(modern){
@@ -220,7 +221,7 @@ export function makeDiningHuman(T,room,kit,venue,walkerModels,staffIndex){
 function makeRobot(T,root,kit){
   const {box,cylinder,shape}=kit;
   const group=new T.Group();group.name="서빙 로봇";root.add(group);
-  const span=(color,x,y,z,w,h,d)=>box(color,x,y,z,w,h,d,group);
+  const span=(color,x,y,z,w,h,d)=>contour(T,'case',box(color,x,y,z,w,h,d,group));
   const body=new T.LatheGeometry([[0,.07],[.291,.07],[.363,.125],[.380,.225],[.348,.331],[0,.341]]
     .map(p=>new T.Vector2(...p)),24);
   shape(body,0xdeece8,0,0,0,group);

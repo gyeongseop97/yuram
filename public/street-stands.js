@@ -1,3 +1,4 @@
+import {contour} from "./shop-craft.js";
 import {addObstacle,route,stoneFountain} from "./layout.js";
 import {createPlush} from "./plush-model.js";
 import {plushItems} from "./plush-items.js";
@@ -87,10 +88,10 @@ export function addStands(T,scene,{wx,wz,box,cylinder}){
     box(shop.frame,x,y,z+.084,.058,height,.066,parent);
   }
   function planter(parent,x,z){
-    box(0x745648,x,.19,z,.91,.37,.62,parent);
+    contour(T,"potBase",box(0x745648,x,.19,z,.91,.37,.62,parent));
     box(0x946d57,x,.385,z,.99,.10,.71,parent);
     for(const [dx,h,r] of [[-.28,.40,.20],[0,.63,.25],[.28,.45,.19]]){
-      cylinder(0x648255,x+dx,.39+h*.35,z,r,h,6,parent,.30);
+      contour(T,"sprout",cylinder(0x648255,x+dx,.39+h*.35,z,r,h,6,parent,.30));
     }
   }
   function shopModel(shop,group){
@@ -120,7 +121,7 @@ export function addStands(T,scene,{wx,wz,box,cylinder}){
     for(let i=0;i<strips;i++){
       const x=(i+.5)*canopyWidth/strips-canopyWidth/2,color=i%2===0?shade:stripe;
       box(color,x,2.71,z+.61,canopyWidth/strips+.003,.09,1.16,group).rotation.x=.28;
-      box(color,x,2.47,z+1.15,canopyWidth/strips+.003,.18,.07,group);
+      contour(T,"valance",box(color,x,2.47,z+1.15,canopyWidth/strips+.003,.18,.07,group));
     }
     if(shop.kind==="coffee"){
       box(roof,0,h+.44,-d*.09,w*.88,.25,d*.67,group).rotation.x=.09;
@@ -182,7 +183,7 @@ export function addStands(T,scene,{wx,wz,box,cylinder}){
   standSign(T,stand,title,"SPARKLER",2.46,0,1.92,.735,"#415b44","#ffe6b0");
   for(let i=0;i<3;i++){
     const bundleX=(i-1)*.75;
-    cylinder(0x85654f,bundleX,1.17,0,.16,.23,8,stand,.85);
+    contour(T,"pot",cylinder(0x85654f,bundleX,1.17,0,.16,.23,8,stand,.85));
     for(let j=0;j<5;j++){
       const a=j*Math.PI*2/5;
       const stick=cylinder(0xb8a78c,bundleX+Math.cos(a)*.07,1.41,Math.sin(a)*.07,.018,.46,5,stand);
@@ -275,10 +276,9 @@ export function makeItemProps(T,{box,cylinder,shape}){
   }
   function churu(group){
     const sleeve=new T.Group();group.add(sleeve);
-    const tube=cylinder(0xf2836d,0,.03,0,.044,.220,10,sleeve,.84);
-    tube.scale.z=.018;
-    box(0xf4c86e,0,-.085,0,.087,.021,.028,sleeve);
-    box(0xffd38d,0,.143,0,.064,.018,.027,sleeve);
+    contour(T,"packet",box(0xf2836d,0,.03,0,.094,.220,.036,sleeve));
+    contour(T,"case",box(0xf4c86e,0,-.085,0,.087,.021,.028,sleeve));
+    contour(T,"case",box(0xffd38d,0,.143,0,.064,.018,.027,sleeve));
     for(const side of [-1,1]){
       const wrapper=new T.Mesh(churuLabelFace,churuMaterial);
       wrapper.position.set(0,.022,side*.0185);

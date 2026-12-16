@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {parts as boatParts} from "./travel-parts.js";
 import * as T from "three";
 import {districtMeshes} from "./gyeongju-mesh.js";
 import {RAFT_DECK_HEIGHT,RAFT_DOCK_WIDTH,RAFT_LENGTH,RAFT_SEAT_HEIGHT,RAFT_WIDTH,raftHeave,
@@ -70,18 +72,22 @@ export function drawRaftPiers(k){
 
 function buildLogRaft(parent){
  const hull=new T.Group(),parts=new T.Group();hull.name="남천 나룻뗏목";hull.add(parts);parent.add(hull);
- const k=districtMeshes(parts),count=9,spacing=RAFT_WIDTH/count,half=RAFT_LENGTH/2;
+ const timber=boatParts(T),k=districtMeshes(parts),count=9,spacing=RAFT_WIDTH/count,half=RAFT_LENGTH/2;
  // Exposed, uneven pine ends frame a narrow flush deck of sawn planks.
  for(let i=0;i<count;i++){
   const x=(i-(count-1)/2)*spacing,r=spacing*(.53+(i%3)*.012);
   const h=RAFT_DECK_HEIGHT-.10-r,front=half-((i*3)%5)*.036,back=-half+(i%4)*.035;
-  k.beam(p(x,h,back),p(x,h,front),r,bark[i%bark.length]);
-  for(const [z,direction] of [[back,-1],[front,1]]){
-   for(const [order,radius,color] of [[1,.9,0xc19766],[2,.62,0xae8052],[3,.43,0xc99e70],[4,.15,0x93683e]]){
-    const edge=z+direction*order*.0022;
-    k.beam(p(x,h,edge),p(x,h,edge+direction*.0021),r*radius,color);
-   }
-  }
+  // Each ring of bark runs the length of a log. Vary the radius along the
+  // grain and draw the end grain on the same mesh so no discs can overlap.
+  const log=profile(T,[[back-.002,.13],[back,.44],[back+.001,.52],[back+.002,.8],[back+.005,.923],
+    [back+.031,1],[back+.19,.992],[-.57,.977],[.46,.953],[front-.21,.944],[front-.025,.928],
+    [front-.006,.88],[front-.003,.74],[front-.001,.51],[front,.36],[front+.002,.119]],
+    {axis:"z",sides:14,shape:(u,v,d,angle,j)=>{
+      const wave=Math.sin(angle*3+i)*.038+Math.cos(angle*5-i*.7)*.021;
+      return [u*(1+wave),v*(1+wave*.78),d+Math.sin(angle*4+i)*.009*Math.hypot(u,v)];
+    },paint:(j,a)=>j<5||j>10?[0xa9794f,0xcb9e72,0x916238,0xe0b886,0xac7845][Math.min(j,15-j)]:
+      a%5===i%5?bark[(i+2)%bark.length]:bark[i%bark.length]});
+  timber.add(log,0xffffff,x,h,0,r,r,1);
  }
  for(const z of [-1.62,1.62]){
   k.beam(p(-1.13,.251,z),p(1.13,.251,z),.061,weathered);
@@ -96,7 +102,13 @@ function buildLogRaft(parent){
  const plankCount=9,deckLength=2.83,each=deckLength/plankCount;
  for(let i=0;i<plankCount;i++){
   const z=-deckLength/2+(i+.5)*each;
-  k.piece(0,RAFT_DECK_HEIGHT-.034,z,RAFT_WIDTH-.20,.068,each-.012,cedar[(i*7)%cedar.length]);
+  const plank=profile(T,[[-.5,.432,.419],[-.49,.497,.494],[.49,.497,.494],[.5,.432,.419]],
+    {axis:"x",sides:12,power:.17,key:"raft-plank"});
+  timber.add(plank,cedar[(i*7)%cedar.length],0,RAFT_DECK_HEIGHT-.034,z,RAFT_WIDTH-.20,.068,each-.012);
+  for(const side of [-1,1]){
+   const nail=profile(T,[[-.004,.014],[.002,.012],[.004,.01]],{sides:7,key:"deck-pin"});
+   timber.add(nail,0x493e35,side*(RAFT_WIDTH*.5-.185),RAFT_DECK_HEIGHT,z);
+  }
  }
  for(const {side:x,forward:z,headingOffset} of raftSeatOffsets){
   const h=RAFT_SEAT_HEIGHT,yaw=-headingOffset*Math.PI/180;
@@ -109,16 +121,14 @@ function buildLogRaft(parent){
  k.beam(p(.92,.31,-1.16),p(.92,.68,-1.16),.037,weathered);
  for(const u of [-1,1])k.beam(p(.92,.63,-1.16),p(.92+u*.085,.75,-1.16),.025,weathered);
  k.finish();
- const oar=new T.Group(),wood=new T.MeshStandardMaterial({color:0x9f784c,roughness:.86});
- oar.name="뱃사공의 노";hull.add(oar);
- const shaft=new T.Mesh(new T.CylinderGeometry(.029,.034,1.59,8),wood);
- shaft.position.y=.756;shaft.castShadow=true;oar.add(shaft);
- const bladeShape=new T.Shape();
- bladeShape.moveTo(-.025,1.49);bladeShape.lineTo(-.105,1.69);bladeShape.lineTo(-.091,1.98);
- bladeShape.quadraticCurveTo(0,2.065,.091,1.98);bladeShape.lineTo(.105,1.69);bladeShape.lineTo(.025,1.49);bladeShape.closePath();
- const blade=new T.Mesh(new T.ExtrudeGeometry(bladeShape,{depth:.025,bevelEnabled:true,bevelThickness:.008,bevelSize:.008,bevelSegments:1,curveSegments:3}),wood);
- blade.position.z=-.0125;blade.castShadow=true;oar.add(blade);
- const cap=new T.Mesh(new T.CylinderGeometry(.041,.039,.08,8),wood);oar.add(cap);
+ const wood=new T.MeshStandardMaterial({vertexColors:true,roughness:.84});
+ const hullMesh=new T.Mesh(timber.finish(),wood);hullMesh.castShadow=hullMesh.receiveShadow=true;hull.add(hullMesh);
+ const oar=new T.Group();oar.name="뱃사공의 노";hull.add(oar);
+ const sweep=profile(T,[[-.055,.022],[-.049,.039],[-.01,.042],[.028,.036],[.035,.031],[.31,.03],[.37,.033],
+   [.49,.03],[1.34,.029],[1.48,.031,.028],[1.57,.051,.023],[1.69,.096,.018],[1.85,.105,.014],
+   [1.974,.091,.012],[2.011,.058,.011],[2.02,.029,.009]],
+   {key:"namcheon-sweep",sides:14,paint:(j,i)=>j===2||j===6||j===10?0x4b443a:j>=14?0x633c2e:i%7===0?0xcaa078:0xa57546});
+ const paddle=new T.Mesh(sweep,wood);paddle.castShadow=true;oar.add(paddle);
  return {hull,oar};
 }
 

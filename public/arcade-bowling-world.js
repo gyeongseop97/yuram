@@ -1,3 +1,4 @@
+import {profile as contour,cushion} from "./model-profiles.js";
 import {BOWLING_BALL_RADIUS,BOWLING_FRAME_COUNT,BOWLING_LANE_X,BOWLING_ROLL_MS,BOWLING_START,
   bowlingAimAngle,bowlingFrame,bowlingOffset,bowlingScore,bowlingTurn,readyBowlingFrame} from "./arcade-bowling.js";
 
@@ -53,14 +54,18 @@ export function addBowlingLane(T,parent,{box,shape}){
   block(0x14232b,0,.446,-5.505,3.15,.882,.057);
 
   const returned=group("볼링공 거치대");
-  block(0x39474b,2.73,.279,4.44,.78,.56,1.53,returned);
-  block(trim,2.73,.581,4.44,.84,.098,1.60,returned);
+  const cover=contour(T,[[-.5,.38,.413],[-.421,.437,.439],[.104,.418,.469],
+    [.33,.46,.488],[.44,.499,.499],[.5,.48,.49]],{sides:16,power:.379,key:"ball-return"});
+  block(0x39474b,2.73,.279,4.44,.78,.56,1.53,returned).geometry=cover;
+  block(trim,2.73,.581,4.44,.84,.098,1.60,returned).geometry=cushion(T,"pad");
   for(const side of [-1,1]){
     block(teal,2.73+side*.26,.66,4.44,.056,.079,1.49,returned);
     block(0x191f23,2.73+side*.09,.627,4.44,.055,.056,1.43,returned);
   }
+  const gripHoles=[[-.031,.140,-.036],[.031,.140,-.036],[0,.128,.074]];
   for(const [index,color] of [0x236c79,0xd67a52,0x6f5989,0x766c48].entries()){
     shape(ballGeometry,color,2.73,.811,3.90+index*.34,returned);
+    for(const [x,y,z] of gripHoles)shape(holeGeometry,0x121d2a,2.73+x,.811+y,3.90+index*.34+z,returned).scale.y=.49;
   }
   const ball=group("굴러가는 볼링공");
   const ballMesh=dynamic(shape(ballGeometry,0x247e88,0,0,0,ball));
@@ -68,7 +73,7 @@ export function addBowlingLane(T,parent,{box,shape}){
     ballMesh.material=ballMesh.material.clone();
     ballMesh.material.roughness=.23;
   }
-  for(const [x,y,z] of [[-.031,.140,-.036],[.031,.140,-.036],[0,.128,.074]]){
+  for(const [x,y,z] of gripHoles){
     const hole=dynamic(shape(holeGeometry,0x121d2a,x,y,z,ball));
     hole.scale.y=.49;
   }

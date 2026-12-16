@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {foundation} from "./heritage-objects.js";
 import {makeTreeBuilder,treePalettes} from "./lowpoly-trees.js";
 import {extensionRibbon} from "./jeongdong-extension-layout.js";
 import {makeStreetSurfaceCut} from "./street-surface-cuts.js";
@@ -60,6 +62,11 @@ export function* assembleHwangudan(T,root,kit){
   }
   function round(parent,color,x,z,radius,height,base=0,sides=12,top=1){
     return cylinder(color,x,base+height/2,z,radius,height,sides,parent,top);
+  }
+  function setPiece(parent,geo,color,x,y,z){
+    const mesh=new T.Mesh(geo,matte(color));
+    mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);
+    return mesh;
   }
   function line(parent,color,a,b,radius,sides=6){
     axis.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
@@ -355,7 +362,7 @@ export function* assembleHwangudan(T,root,kit){
     for(let side=0;side<8;side++){
       const a=corners[side],b=corners[(side+1)%8];
       block(node,palette.stone,a[0],a[2],.4,.4,1.05,1.17);
-      round(node,palette.step,a[0],a[2],.32,.21,2.15,8,.75);
+      setPiece(node,foundation(T),palette.step,a[0],2.15,a[2]).scale.set(.658,.255,.658);
       if(side===1){
         for(let i=0;i<6;i++)block(node,palette.step,0,7.56-i*.245,2.1,.31,.23*(i+1),.069);
         continue;
@@ -398,10 +405,11 @@ export function* assembleHwangudan(T,root,kit){
         ridge(eave*.63,beams+.88,.025),ridge(eave*.38,beams+(crown-beams)*.66,.02),
         ridge(base>8?.48:eave*.12,crown,0)],tiles);
     }
-    round(node,0x9c7336,0,0,.36,.17,13.84,12,.7);
-    round(node,0xc59c4d,0,0,.26,.38,13.96,10,.26);
-    const finial=new T.Mesh(new T.SphereGeometry(.18,12,8),matte(0xbb8c42));
-    finial.position.y=14.38;node.add(finial);
+    const spire=profile(T,[[0,.359],[.081,.367],[.107,.304],[.166,.297],
+      [.198,.257],[.216,.286],[.277,.242],[.372,.16],[.429,.114],
+      [.491,.105],[.506,.139],[.524,.135],[.573,.082],[.629,.049],[.69,.017]],
+      {key:"hwangunggu-spire",sides:16});
+    setPiece(node,spire,0xbe8d3b,0,13.84,0);
     sign(node,"宇穹皇",0,4.05,5.18,1.86,.47,{color:"#e1c578",background:"#433025"});
   }
 
@@ -449,18 +457,19 @@ export function* assembleHwangudan(T,root,kit){
   }
 
   function artefacts(){
-    const drumBody=new T.SphereGeometry(.8,22,10),rim=new T.TorusGeometry(.656,.052,6,22);
+    const drumBody=profile(T,[[-.511,.652,.652],[-.487,.724,.724],[-.431,.774,.774],
+      [-.411,.768,.768],[-.375,.784,.784],[-.18,.804,.804],[.18,.804,.804],
+      [.375,.784,.784],[.411,.768,.768],[.431,.774,.774],[.487,.724,.724],[.511,.652,.652]],
+      {key:"hwangudan-drum",sides:28,axis:"z"});
+    const footing=profile(T,[[.065,.903,.708],[.142,.939,.744],[.223,.922,.728],
+      [.302,.836,.654],[.337,.854,.674],[.375,.862,.691]],{power:.352,sides:16,key:"stone-drum-dais"});
+    const rim=new T.TorusGeometry(.656,.052,6,28);
     const stud=new T.SphereGeometry(.043,6,5);
     for(const {x,y} of hwangudanDrums){
       const node=localGroup({x,y,angle:.414},"환구단 석고");
-      block(node,palette.stoneDark,0,0,1.88,1.5,.31,.065);
+      setPiece(node,footing,palette.stoneDark,0,0,0);
       block(node,palette.stone,0,0,1.49,1.14,.23,.375);
-      for(const z of [-.27,.27]){
-        const shaft=cylinder(palette.stone,0,1.36,z,.77,.44,20,node,.96);
-        shaft.rotation.x=Math.PI/2;
-      }
-      const body=new T.Mesh(drumBody,matte(palette.stone));
-      body.position.y=1.35;body.scale.z=.55;node.add(body);
+      setPiece(node,drumBody,palette.stone,0,1.36,0);
       for(const side of [-1,1]){
         const border=new T.Mesh(rim,matte(palette.stoneDark));
         border.position.set(0,1.36,.513*side);node.add(border);
@@ -482,7 +491,7 @@ export function* assembleHwangudan(T,root,kit){
       const node=localGroup({x,y,angle:-.24},"환구단 석조 부재");
       block(node,palette.stoneDark,0,0,.9,.88,.17,.067);
       block(node,palette.stone,0,0,.56,.64,.59,.23);
-      round(node,palette.step,0,0,.35,.18,.82,7,.77);
+      setPiece(node,foundation(T),palette.step,0,.805,0).scale.set(.751,.211,.751);
     }
   }
   woodenGate();
@@ -532,8 +541,10 @@ export function* assembleHwangudan(T,root,kit){
   }
   yield;
   const lamps=[[650.4,291.9],[667.5,302.5],[685.5,305.7],[699.9,320.9],[713.9,325],[727.9,324.9],[702.1,340.3],[723.8,339.2]];
+  const lampPost=profile(T,[[0,.137],[.058,.149],[.105,.135],[.15,.109],[.297,.097],
+    [.335,.123],[.368,.119],[.39,.148],[.417,.147]],{sides:10,key:"hwangudan-lamp"});
   for(const [x,y] of lamps){
-    round(group,0x564c38,wx(x),wz(y),.14,.42,.065,8);
+    setPiece(group,lampPost,0x564c38,wx(x),.065,wz(y));
     const lamp=round(group,0x564c38,wx(x),wz(y),.12,.13,.48,8);
     lamp.material=lightGold;
     round(group,0x5d5039,wx(x),wz(y),.16,.077,.6,8,.48);

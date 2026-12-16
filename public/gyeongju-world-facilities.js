@@ -1,3 +1,4 @@
+import {lathe,placed} from "./park-forms.js";
 import {cushion,turned} from "./model-profiles.js";
 import {standBatcher,standSign} from "./regional-stands.js";
 import {parkBoundary,parkWalkways,parkRides,parkEntrance} from "./gyeongju-world-layout.js";
@@ -48,6 +49,12 @@ function guideMap(T,group,w,x,y,z){
 
 export function buildParkFacilities(T,root,kit,services){
   const batch=standBatcher(T),sphere=new T.SphereGeometry(1,12,8),ring=new T.TorusGeometry(1,.13,6,16);
+  const lampShade=lathe(T,[[.193,-.024],[.238,-.024],[.237,.007],[.135,.082],
+    [.066,.105],[.056,.166],[0,.166]],12);
+  const mug=lathe(T,[[0,-.5],[.348,-.5],[.403,-.432],[.48,-.068],[.5,.456],
+    [.488,.50],[.421,.5],[.41,.40],[.356,-.236],[0,-.31]],12);
+  const ceramic=lathe(T,[[0,0],[.227,0],[.241,.031],[.293,.232],[.313,.476],
+    [.344,.502],[.342,.557],[.326,.574],[.266,.568],[.254,.498],[0,.498]],14);
   const triangle=new T.BufferGeometry();
   triangle.setAttribute("position",new T.Float32BufferAttribute([-.5,0,0,.5,0,0,0,1,0],3));triangle.computeVertexNormals();
   const lit=new T.MeshStandardMaterial({color:0xffe1a3,emissive:0xffb654,roughness:.65});
@@ -76,7 +83,7 @@ export function buildParkFacilities(T,root,kit,services){
       return p;
     }
     function lamp(x,y,z){
-      cyl(iron,x,y+.25,z,.025,.4);cyl(brass,x,y+.035,z,.235,.14,.25);
+      cyl(iron,x,y+.25,z,.025,.4);kit.shape(lampShade,brass,x,y,z,group);
       bulbs.push([x,y-.065,z,.105,.095,.105]);
     }
     function counter(x,z,width){
@@ -84,7 +91,7 @@ export function buildParkFacilities(T,root,kit,services){
       box(oak,x,.54,z+.328,width-.12,.78,.055);
       const panels=Math.max(2,Math.round(width/.8));
       for(let i=1;i<panels;i++)box(wood,x-width/2+i*width/panels,.54,z+.36,.035,.77,.026);
-      box(0xe7d7b7,x,1.09,z,width+.14,.13,.82);
+      box(0xe7d7b7,x,1.09,z,width+.14,.13,.82).geometry=cushion(T,"pad");
       const pos=x+width*.31;
       box(iron,pos,1.22,z,.29,.12,.22);box(iron,pos,1.38,z,.40,.27,.08).rotation.x=-.13;
       box(0x8bb8af,pos,1.40,z+.042,.31,.16,.019).rotation.x=-.13;
@@ -107,7 +114,7 @@ export function buildParkFacilities(T,root,kit,services){
       }
     }
     function planter(x,z){
-      cyl(0x975c43,x,.29,z,.32,.54,.82);cyl(0xca8861,x,.55,z,.34,.11);
+      kit.shape(ceramic,0x975c43,x,.02,z,group);cyl(0xca8861,x,.55,z,.348,.041);
       for(let i=0;i<7;i++){
         const ang=i*2.4,dx=Math.cos(ang)*.2,dz=Math.sin(ang)*.2;
         ell([0x647943,0x738a49,0x496b4b][i%3],x+dx,.7+i%2*.08,z+dz,.18,.24,.15);
@@ -210,7 +217,7 @@ export function buildParkFacilities(T,root,kit,services){
         back.geometry=cushion(T,"back");if(side>0)back.rotation.y=Math.PI;
       }
       if(cafe){
-        cyl(white,x+.13,.846,z,.091,.17,1.1);cyl(0x5a3f2a,x+.13,.932,z,.079,.013);
+        placed(kit.shape,mug,group,white,x+.13,.846,z,.198,.17,.198);cyl(0x5a3f2a,x+.13,.932,z,.079,.013);
         hoop(white,x+.23,.858,z,.053);
         cyl(0xbb7753,x-.23,.851,z+.16,.092,.18,1.10);
         ell(0x67894f,x-.23,1.0,z+.16,.11,.12,.10);
@@ -222,12 +229,15 @@ export function buildParkFacilities(T,root,kit,services){
     }
     function espresso(x,z){
       box(iron,x,1.23,z,.88,.13,.51);box(steel,x,1.40,z-.15,.88,.38,.17);
-      box(0xbfc5ba,x,1.62,z,.92,.19,.46);
+      box(0xbfc5ba,x,1.62,z,.92,.19,.46).geometry=cushion(T,"pad");
+      for(const dx of [-.417,.417])box(iron,x+dx,1.399,z,.036,.271,.344);
+      for(const dx of [-.32,-.22,-.12,.12,.22,.32])box(brass,x+dx,1.635,z+.221,.054,.031,.026);
       for(const dx of [-.23,.16]){
         cyl(iron,x+dx,1.49,z+.12,.065,.11);
-        cyl(white,x+dx,1.35,z+.11,.066,.115,1.12);
+        placed(kit.shape,mug,group,white,x+dx,1.35,z+.11,.141,.115,.141);
+        hoop(white,x+dx+.076,1.36,z+.11,.035);
       }
-      for(let i=0;i<4;i++)cyl(white,x+(i-1.5)*.14,1.75,z-.035,.063,.11,1.1);
+      for(let i=0;i<4;i++)placed(kit.shape,mug,group,white,x+(i-1.5)*.14,1.754,z-.035,.132,.11,.132);
     }
     function mealHall(){
       hall(3.8);roof(3.8,1.55,0x915746,0x724434);

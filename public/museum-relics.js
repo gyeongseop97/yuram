@@ -1,7 +1,9 @@
+import {profile as reliefProfile} from "./model-profiles.js";
 // Display enlargements based on the holding museums' views and catalogue descriptions.
 function sculpt(T,group){
   const spheres=[new T.SphereGeometry(1,8,5),new T.SphereGeometry(1,12,8),new T.SphereGeometry(1,18,12)];
   const box=new T.BoxGeometry(1,1,1);
+  let plinth;
   const colors=new Map();
   function finish(color,metalness=.42,roughness=.48,wear=.12){
     const key=[color,metalness,roughness,wear].join(":");
@@ -20,7 +22,12 @@ function sculpt(T,group){
     const object=mesh(geometry,material,x,y,z);object.scale.set(w,h,d);return object;
   }
   function slab(material,x,y,z,w,h,d){
-    const object=mesh(box,material,x,y,z);object.scale.set(w,h,d);return object;
+    // A slight ogee around the exhibition mounts catches the light.
+    // Use a per-relic mesh because the merger disposes its source geometry.
+    const support=w>.3&&d>.18&&y<.04&&h<.056;
+    if(support&&!plinth)plinth=reliefProfile(T,[[-.5,.481,.469],[-.39,.5,.5],[-.26,.5,.5],[-.16,.478,.474],
+      [.196,.468,.449],[.258,.475,.454],[.407,.488,.483],[.50,.477,.463]],{power:.16,sides:24});
+    const object=mesh(support?plinth:box,material,x,y,z);object.scale.set(w,h,d);return object;
   }
   function round(material,profile,x=0,y=0,z=0,sides=36){
     const line=new T.SplineCurve(profile.map(([r,h])=>new T.Vector2(r,h)));
@@ -430,11 +437,13 @@ function baekjeVessel(T,a){
     [.178,.353],[.190,.435],[.193,.457],[.196,.471],[.181,.471]],0,0,0,54);
   a.round(inside,[[.181,.471],[.177,.447],[.168,.353],[.158,.270],[.149,.178],[.134,.095],[.113,.053],[.065,.037],[0,.033]],0,0,0,54);
   for(const [y,r] of [[.089,.15],[.163,.161],[.245,.172],[.323,.181],[.409,.188]])for(const offset of [-.009,0,.009]){
-    const band=a.ring(trim,0,y+offset,0,r,.0026);band.rotation.x=Math.PI/2;
+    const band=a.mesh(new T.TorusGeometry(r+offset*.105,.0026,5,54),trim,0,y+offset,0);
+    band.rotation.x=Math.PI/2;
   }
   for(const side of [-1,1]){
-    a.path(clay,[[side*.158,.116,0],[side*.228,.157,0],[side*.264,.224,0],[side*.263,.308,0],
-      [side*.238,.364,0],[side*.191,.378,0],[side*.181,.365,0]],.010,32,10);
+    a.flesh(clay,[[side*.148,.116,0,.021,.028],[side*.19,.130,0,.017,.021],[side*.228,.157,0,.012,.017],
+      [side*.264,.224,0,.010,.016],[side*.263,.308,0,.010,.016],[side*.238,.364,0,.012,.018],
+      [side*.191,.378,0,.016,.022],[side*.174,.365,0,.021,.025]],12,28);
     a.path(trim,[[side*.169,.241,.001],[side*.223,.237,.003],[side*.265,.245,.003]],.009,10,9);
   }
 }

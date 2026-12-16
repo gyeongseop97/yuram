@@ -1,3 +1,5 @@
+import {parts} from "./travel-parts.js";
+import {profile,cushion} from "./model-profiles.js";
 import * as T from "three";
 import {rink,hillLength,hillLane,hillPoint,hillHeight,laneHalfWidth,crossScale,sportFloor,gates,gateHalfWidth,gateSide,iceEvent} from "./outdoor-sports.js";
 
@@ -97,40 +99,78 @@ export function createIceMarks(parent,origin,grade){
  };
 }
 
-const unitBox=new T.BoxGeometry(1,1,1),wheel=new T.CylinderGeometry(1,1,1,10);
-const matCache=new Map();
-function part(parent,color,x,y,z,w,h,d,round=false){
- if(!matCache.has(color))matCache.set(color,new T.MeshStandardMaterial({color,roughness:.55}));
- const mesh=new T.Mesh(round?wheel:unitBox,matCache.get(color));mesh.position.set(x,y,z);
- if(round){mesh.rotation.z=Math.PI/2;mesh.scale.set(w,h,d);}else mesh.scale.set(w,h,d);
- parent.add(mesh);return mesh;
+const composite=new T.MeshStandardMaterial({vertexColors:true,roughness:.46,metalness:.10});
+const equipmentCache=new Map();
+function makeGear(kind){
+ const {add,tube,finish}=parts(T);
+ if(kind==="skate"){
+  // Runner has toe rocker, heel flare and two separate boot mounts.
+  const runner=profile(T,[[-.102,.004,.006,0,.076],[-.09,.006,.013,0,.081],[-.04,.006,.014,0,.081],
+    [.11,.006,.014,0,.081],[.153,.006,.014,0,.078],[.184,.005,.012,0,.063],[.206,.004,.003,0,.048]],
+    {axis:"z",power:.43,sides:8,paint:(j,i,x,v)=>v>.086?0xc7e5ed:0x496474});
+  add(runner);
+  for(const z of [-.052,.115]){
+   const mount=profile(T,[[-.074,.01,.022],[-.06,.012,.027],[-.05,.031,.047],[-.035,.035,.053]],
+    {power:.56,sides:8,key:"skate-trestle"});
+   add(mount,0x346686,0,0,z);
+  }
+  return finish();
+ }
+ const sled=kind==="sled",shell=sled?0x16b9b0:0xf65b2f,trim=sled?0x124c51:0x28374a;
+ const keel=sled?[[-.49,.23,.014,0,-.148],[-.45,.295,.036,0,-.132],[-.34,.311,.044,0,-.12],
+   [.32,.308,.044,0,-.12],[.50,.294,.044,0,-.137],[.588,.27,.035,0,-.176],
+   [.669,.23,.026,0,-.248],[.693,.183,.009,0,-.264]]:
+   [[-.507,.16,.031,0,-.20],[-.45,.245,.064,0,-.169],[-.28,.287,.071,0,-.145],
+   [.015,.293,.068,0,-.131],[.247,.251,.06,0,-.122],[.415,.236,.076,0,-.146],
+   [.529,.214,.068,0,-.178],[.58,.137,.044,0,-.193],[.592,.082,.02,0,-.197]];
+ add(profile(T,keel,{axis:"z",power:.39,sides:16,paint:(j,i,x,v)=>v>-.094?trim:shell}));
+ const ridge=sled?[[-.455,.016,.049,.237,-.171],[-.33,.031,.085,.275,-.204],[-.2,.031,.091,.284,-.207],
+   [.11,.034,.091,.283,-.206],[.38,.029,.071,.278,-.19],[.562,.022,.058,.25,-.193],[.668,.017,.032,.208,-.248]]:
+   [[-.455,.034,.095,.19,-.266],[-.31,.053,.112,.23,-.255],[-.11,.049,.09,.259,-.212],
+   [.112,.041,.081,.238,-.188],[.27,.033,.067,.216,-.181],[.403,.043,.079,.189,-.215],[.541,.026,.037,.164,-.211]];
+ const foam=cushion(T,"seat");
+ add(foam,trim,0,sled?.175:.218,-.108,.413,sled?.05:.102,sled?.52:.44);
+ for(const side of [-1,1]){
+  const edge=profile(T,ridge.map(([z,w,h,x,y])=>[z,w,h,side*x,y]),{axis:"z",power:.6,sides:12,
+    paint:(j,i,x,v)=>i===5||i===6?0xffe3ae:shell});
+  add(edge);
+  if(sled){
+   const runner=profile(T,[[-.412,.011,.005,0,-.091],[-.338,.024,.026,0,-.062],
+     [.315,.024,.026,0,-.062],[.488,.02,.021,0,-.084],[.563,.009,.01,0,-.129]],{axis:"z",power:.46,sides:8,key:"sled-ski"});
+   add(runner,trim,side*.19);
+   tube(trim,.021,[[side*.281,.26,-.238],[side*.288,.326,-.185],[side*.289,.334,-.057],[side*.285,.326,.045],[side*.28,.26,.09]]);
+  }else{
+   const wheel=profile(T,[[-.055,.056],[-.051,.094],[-.04,.117],[-.024,.12],[.026,.12],[.042,.118],[.052,.1],[.056,.055]],
+     {sides:18,key:"luge-wheel",paint:j=>j===0||j===7?0x61798b:j===1||j===6?0x283141:0x1a2531});
+   const hub=profile(T,[[-.049,.082],[.049,.082],[.054,.068],[.057,.055],[.06,.027],[.069,.021]],
+    {sides:12,key:"luge-hub",paint:j=>j===2||j===3?0xf5823b:0xafc5c9});
+   for(const z of [-.31,.35]){
+    const w=z<0?.313:.276;
+    add(wheel,0xffffff,side*w,.122,z,1,1,1,0,0,-side*Math.PI/2);
+    add(hub,0xffffff,side*w,.122,z,1,1,1,0,0,-side*Math.PI/2);
+   }
+   tube(0x8596a4,.019,[[side*.17,.189,.255],[side*.165,.322,.318],[side*.145,.415,.384]]);
+   tube(trim,.03,[[side*.093,.416,.38],[side*.16,.416,.385],[side*.215,.411,.365]],4,10);
+  }
+ }
+ if(sled){
+  tube(0xfaf0cd,.009,[[-.16,.261,.674],[-.164,.246,.567],[0,.195,.357],[.164,.246,.567],[.16,.261,.674]],14);
+ }else{
+  add(cushion(T,"back"),shell,0,.354,-.357,.539,.337,.118);
+  add(cushion(T,"back"),trim,0,.341,-.308,.383,.256,.058);
+  tube(trim,.02,[[-.13,.416,.38],[0,.418,.39],[.13,.416,.38]],4);
+ }
+ return finish();
 }
 function equipment(model,kind){
  const group=new T.Group();
- if(kind==="skate"){
-  const blades=model.legs.map(leg=>part(leg.end,0x9abcc8,0,-.068,.05,.018,.055,.27));
-  group.userData.blades=blades;
- }else if(kind==="sled"){
-  const shell=0x00ada5;
-  part(group,shell,0,.12,.06,.62,.09,1.00);
-  const nose=part(group,shell,0,.19,.56,.60,.11,.27);nose.rotation.x=-.45;
-  part(group,0x286565,0,.18,-.08,.42,.05,.55);
-  for(const side of [-1,1]){
-   part(group,shell,side*.29,.21,0,.058,.16,.84);
-   part(group,0x184b51,side*.29,.305,-.06,.067,.045,.24);
-   part(group,0x256467,side*.19,.064,.06,.050,.038,.91);
-  }
- }else{
-  const color=0xf17648;
-  part(group,color,0,.135,.04,.60,.15,1.05);
-  part(group,0x394757,0,.22,-.12,.43,.11,.43);
-  part(group,color,0,.36,-.36,.54,.30,.1);
-  for(const side of [-1,1]){
-   part(group,color,side*.28,.23,.08,.065,.15,1);
-   for(const z of [-.32,.37])part(group,0x293944,side*.32,.12,z,.12,.095,.12,true);
-  }
-  part(group,0x293944,0,.43,.39,.38,.06,.07);
- }
+ if(!equipmentCache.has(kind))equipmentCache.set(kind,makeGear(kind));
+ const mount=parent=>{
+  const mesh=new T.Mesh(equipmentCache.get(kind),composite);
+  mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+ };
+ if(kind==="skate")group.userData.blades=model.legs.map(leg=>mount(leg.end));
+ else mount(group);
  model.group.add(group);return group;
 }
 export function poseSport(model,p,clock,floor){

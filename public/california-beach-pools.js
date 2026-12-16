@@ -1,3 +1,4 @@
+import {fabricPanel} from "./park-forms.js";
 import {districtMeshes,randomSeed} from "./gyeongju-mesh.js";
 import {jetWater,jetTube,tickWater,waterNoise} from "./water-shader.js";
 import {beachPools,beachRiver,beachRiverLength,beachSeconds,beachWaveHeight,beachWaveStart,beachWaveEnd,waveSection,kidsRim,riverOffset,waveSample,riverSample,kidsSample} from "./california-beach-water.js";
@@ -145,14 +146,13 @@ function garden(T,k){
       if(i%2===0)k.crown(px+.17,.85,pz,.13,.16,.12,i%4===0?0xcf775d:0xe6ad59);
     }
   }
+  const parasol=fabricPanel(T,12);
   function umbrella(x,z,r,h,color){
     k.column(x,h*.5,z,.12,h,.12,wood);k.column(x,.23,z,.60,.42,.60,0xb39d80);
-    const hub=[x,h+.49,z];
     for(let i=0;i<12;i++){
-      const a=tau*i/12,b=tau*(i+1)/12,at=(v,rr,y)=>[x+Math.sin(v)*rr,y,z+Math.cos(v)*rr];
-      const m=at((a+b)/2,r*.66,h+.27),l=at(a,r,h-.15),q=at(b,r,h-.15),tip=at((a+b)/2,r*1.025,h-.25),tone=i%2?color:ivory;
-      k.face([hub,m,l,q,tip],[0,2,1,0,1,3,2,4,1,1,4,3],tone);
-      k.beam(V(x,h-.38,z),V(l[0],l[1],l[2]),.024,wood);
+      const a=tau*i/12;
+      k.geo(parasol,x,h+.49,z,r,.781,r,i%2?color:ivory,a+tau/24);
+      k.beam(V(x,h-.38,z),V(x+Math.sin(a)*r,h-.15,z+Math.cos(a)*r),.024,wood);
     }
     k.crown(x,h+.50,z,.12,.13,.12,ivory);
   }

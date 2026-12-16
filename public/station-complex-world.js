@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {stationSections,parts} from "./travel-parts.js";
 import {boardingIslands,ktxIsland,hallSpan,roofBeds,escalatorSpeed,concourseParts,slabEdges,openAir,outdoorFlight,metroInsidePoint,hallOrigin,liftAt,liftBanks,floorName,partAt,railPoint,storeys} from "./station-levels.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {stationHall,railPlatform} from "./rail-station-layout.js";
@@ -16,6 +18,13 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
   const moving=new T.Group(),rails=0x677b82,metal=0xbac8c9,tiles=0xc6c4b9;
   const box=(c,x,h,z,w,d,l,p=hall)=>kit.box(c,x,h,z,w,d,l,p);
   const group=(x,h,z,p=hall)=>{const g=new T.Group();g.position.set(x,h,z);p.add(g);return g;};
+  const section=stationSections(T);
+  const planter=profile(T,[[-.5,.453,.417],[-.4,.466,.435],[.277,.494,.486],[.30,.50,.5],
+    [.49,.5,.5],[.5,.483,.457]],{power:.29,sides:14,key:"station-bed"});
+  const gateBody=profile(T,[[0,.123,.809],[.064,.123,.824],[.098,.145,.871],[.707,.145,.925],
+    [.844,.145,.916],[.938,.133,.848],[.989,.107,.724]],{power:.32,sides:14,key:"rail-validator",
+    paint:j=>j<2?0x334f57:j>4?0xb2ced0:0x718d97});
+  const devices=parts(T),keypad=new T.BoxGeometry();
   function sign(x,h,z,title,sub,angle=0,w=5){
     const g=group(x,h,z);g.rotation.y=angle;standSign(T,g,title,sub,w,0,0,0,"#26465a","#fff5d7",.84);
   }
@@ -111,7 +120,7 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
       if(headroom(p)>5){
         box(0xdadbd3,x,h+5.8,z,w,.22,d);
         for(let v=z0+2;v<z1;v+=5)box(0xffeed0,x,h+5.63,v,Math.min(5,w*.65),.065,.22);
-        for(const u of [x0+.25,x1-.25])for(const v of [z0+.4,z1-.4])box(metal,u,h+2.85,v,.28,5.7,.28);
+        for(const u of [x0+.25,x1-.25])for(const v of [z0+.4,z1-.4])box(metal,u,h+2.85,v,.28,5.7,.28).geometry=section.pier;
         if(style==="retail"||style==="arcade"){
           for(let u=x0+2;u<x1-1;u+=3.5){
             box(0x55717a,u,h+1.7,z0+.16,3.25,3.4,.2);box(0xd1aa76,u,h+3.68,z0+.27,3.32,.37,.43);
@@ -134,7 +143,7 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
           continue;
         }
         const posts=Math.max(1,Math.round(Math.hypot(lengthX,lengthZ)/1.6));
-        for(let i=0;i<=posts;i++)box(rails,run.x0+lengthX*i/posts,h+.55,run.z0+lengthZ*i/posts,.073,1.10,.073);
+        for(let i=0;i<=posts;i++)box(rails,run.x0+lengthX*i/posts,h+.55,run.z0+lengthZ*i/posts,.073,1.10,.073).geometry=section.post;
         box(metal,cx,h+1.09,cz,Math.max(.095,lengthX),.10,Math.max(.095,lengthZ));
       }
     }
@@ -152,7 +161,7 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
         hood.rotation.z=side*.052;
       }
       for(let v=z0+3;v<z1;v+=9){
-        box(rails,x,h+2.09,v,.18,4.18,.20);
+        box(rails,x,h+2.09,v,.18,4.18,.20).geometry=section.pier;
         for(const side of [-1,1])beam([x,h+3.23,v],[x+side*2.7,h+4.19,v],.12,metal);
       }
       sign(x,h+3.20,z0+6,tracks+"   서울","SEOUL",Math.PI,3.45);
@@ -175,7 +184,14 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
     }
     if(style==="gates"){
       sign(x,h+3.5,z0+2,"일반열차 개찰구","ALL STOP TRAIN",0,6);
-      for(let u=x0+3;u<x1-2;u+=2.4)box(0x719192,u,h+.49,z0+2.6,.29,.98,1.85);
+      for(let u=x0+3;u<x1-2;u+=2.4){
+        devices.add(gateBody,0xffffff,u,h,z0+2.6);
+        for(const side of [-1,1]){
+          devices.add(keypad,0x233f49,u,h+.979,z0+2.6+side*.653,.228,.041,.316,side*.212);
+          devices.add(keypad,0x64dcb3,u,h+1.006,z0+2.6+side*.642,.158,.013,.114,side*.212);
+          devices.add(keypad,0x93e4c0,u,h+.744,z0+2.6+side*.924,.155,.051,.013);
+        }
+      }
     }
     if(style==="arexPlatform"){
       const landing=liftBanks.find(b=>b.id==="airport").center.y-hallOrigin.y;
@@ -204,7 +220,7 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
       const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
       const trees=makeTreeBuilder(T,planting,{rand,clearance:{meshFits:()=>true,trim:()=>true}});
       for(const bed of roofBeds){
-        box(0x9b9e93,bed.x,h+.27,bed.z,bed.w,.54,2.25);
+        box(0x9b9e93,bed.x,h+.27,bed.z,bed.w,.54,2.25).geometry=planter;
         box(0x80916a,bed.x,h+.56,bed.z,bed.w-.20,.09,2.06);
         const count=Math.max(1,Math.floor(bed.w/4));
         for(let i=0;i<count;i++){
@@ -227,6 +243,8 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
   sign(-70,-7.5,-64.6,"←  공항철도        지하철 1 · 4호선  →","환승통로   TRANSFER",0,9);
   sign(-101,-7.7,-66.6,"15번 출구","서부광장",0,3.7);
   const cars=[];
+  const gateDevices=devices.finish();
+  if(gateDevices.attributes.position.count)hall.add(new T.Mesh(gateDevices,new T.MeshStandardMaterial({vertexColors:true,roughness:.44})));
   for(const bank of liftBanks){
     const cx=bank.center.x-hallOrigin.x,cz=bank.center.y-hallOrigin.y;
     const car=group(cx,0,cz,moving),shown=[car];

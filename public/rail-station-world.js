@@ -1,3 +1,5 @@
+import {ticketMachine} from "./travel-parts.js";
+import {cushion} from "./model-profiles.js";
 import {buildKtx} from "./ktx-model.js";
 import {stationHall,railPlatform,railShopPlots,seatRows,seatOffsets,waitingRows,extraWaitingRows,hallColumns,hallBays,hallDoors,ticketOffice,ticketMachines,infoDesk,departureBoard,ktxStairs,ktxBerths} from "./rail-station-layout.js";
 import {hallOrigin,hallSpan,concourseParts,boardingIslands,ktxIsland} from "./station-levels.js";
@@ -30,8 +32,8 @@ export function* buildRailRoom(T,root,kit,venue){
     for(const side of [-1,1])box(silver,side*width*.34,.16,0,.09,.32,.49,g);
     for(let i=0;i<count;i++){
       const u=(i-(count-1)/2)*width/count,w=width/count-.07;
-      box(color,u,.47,0,w,.14,.54,g);
-      const back=box(color,u,.76,.268,w,.51,.10,g);back.rotation.x=.09;
+      box(color,u,.47,0,w,.14,.54,g).geometry=cushion(T);
+      const back=box(color,u,.76,.268,w,.51,.10,g);back.geometry=cushion(T,'back');back.rotation.y=Math.PI;back.rotation.x=.09;
     }
   }
   const paintMap=(w,h,draw,repeat=true)=>{
@@ -197,8 +199,7 @@ export function* buildRailRoom(T,root,kit,venue){
     // Self-service ticket machines stand beside the counters.
     for(let i=0;i<ticketMachines.count;i++){
       const kiosk=group(ticketMachines.x+(i-(ticketMachines.count-1)/2)*ticketMachines.pitch,ticketMachines.z);
-      box(0xeef0ec,0,.86,0,.86,1.72,.62,kiosk);box(0x1f4f86,0,1.8,0,.9,.18,.66,kiosk);box(0x20303a,0,1.18,.32,.6,.46,.03,kiosk);
-      box(0x5fb3c8,0,1.18,.335,.52,.38,.01,kiosk);box(0xc9cfce,0,.74,.33,.5,.16,.04,kiosk);box(0xf2c54b,.24,.5,.32,.12,.06,.03,kiosk);
+      ticketMachine(T,kiosk);
     }
     sign(room,"자동발매기","Ticket Machines",3.4,ticketMachines.x,2.5,ticketMachines.z+.36,"#1f4f86","#ffffff",.56);
     // Round information desk inside the entrance.
@@ -431,9 +432,9 @@ export function* buildRailRoom(T,root,kit,venue){
       for(const side of [-1,1]){
         for(const u of seatOffsets){
           const x=u*side,seat=new T.Mesh(shell,fabric);seat.position.set(x,0,z);seat.castShadow=true;room.add(seat);
-          const cover=box(0xf2f0e9,x,1.21,z+.318,.42,.21,.022);cover.rotation.x=.23;
+          const cover=box(0xf2f0e9,x,1.21,z+.318,.42,.21,.022);cover.geometry=cushion(T,"pad");cover.rotation.x=.23;
           const back=box(0x4c535b,x,.87,z+.418,.47,.9,.03);back.rotation.x=.155;
-          const tray=box(0x737a82,x,.93,z+.447,.36,.25,.02);tray.rotation.x=.155;box(0x2b3035,x,.6,z+.4,.36,.15,.02);
+          const tray=box(0x737a82,x,.93,z+.447,.36,.25,.02);tray.geometry=cushion(T,"pad");tray.rotation.x=.155;box(0x2b3035,x,.6,z+.4,.36,.15,.02);
           box(0x9aa2a6,x,1.08,z+.47,.05,.03,.02);
         }
         for(const u of [seatOffsets[0]-.3,(seatOffsets[0]+seatOffsets[1])/2,seatOffsets[1]+.3]){

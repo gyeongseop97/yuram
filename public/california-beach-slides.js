@@ -1,3 +1,4 @@
+import {lathe} from "./park-forms.js";
 import {createSlideSpray} from "./beach-slide-spray.js";
 import {slideTracks,slideProgress,radius,hubHeight,coneZ,onCone,coneAngle,funnelEntry,outletIndex} from "./beach-slide-motion.js";
 import {slideTowers,slideTower,slideQueueRails} from "./california-beach-stairs.js";
@@ -10,7 +11,7 @@ const steel=0x7c9793,rail=0xc2d0c3,apricot=0xd89755,water=0x54cdd4;
 
 export function buildBeachSlides(T,root,kit,rides){
   const {shape,box,cylinder}=kit,groups=[],seats={};
-  const sphere=new T.SphereGeometry(1,14,10),tubeRing=new T.TorusGeometry(1,.25,12,40);
+  const sphere=new T.SphereGeometry(1,14,10);
   const narrowRing=new T.TorusGeometry(1,.022,6,48);
   const up=new T.Vector3(0,1,0),p=new T.Vector3(),d=new T.Vector3(),right=new T.Vector3(),normal=new T.Vector3();
   const scratch=new T.Vector3(),frame=new T.Matrix4(),back=new T.Vector3();
@@ -222,13 +223,45 @@ export function buildBeachSlides(T,root,kit,rides){
     seats[id].push({object,x:0,y:0,z:0,yaw:Math.PI,pose,camera:{eye:view[0],look:view[1],
       firstPerson:true,companion:{eye:companion[0],look:companion[1]}}});
   }
+  // Continuous vinyl chambers with scalloped side seams. The four places
+  // on the large raft stay aligned to the corresponding lobes.
+  function chamber(clover){
+    const ring=new T.TorusGeometry(1,.248,12,64),p=ring.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(y,x),distance=Math.hypot(x,y);
+      const join=Math.cos((clover?4:3)*a)**24;
+      const section=1-.037*join;
+      const inflated=(1+(clover?.074*Math.cos(4*a):0)+(distance-1)*section)/distance;
+      p.setXYZ(i,x*inflated,y*inflated,z*section);
+    }
+    ring.computeVertexNormals();
+    return ring;
+  }
+  const chambers=[chamber(false),chamber(true)];
+  const pads=lathe(T,[[0,-.012],[.85,-.012],[.997,.002],[.974,.013],[.79,.023],[0,.026]],12);
+  const handle=new T.TubeGeometry(new T.CatmullRomCurve3([
+    [-.14,0,0],[-.113,.068,0],[-.065,.083,0],[.065,.083,0],[.113,.068,0],[.14,0,0]]
+    .map(p=>new T.Vector3(...p))),12,.024,6);
   function inflatable(g,r,color,clover=false){
-    const e=shape(tubeRing,color,0,.25,0,g);e.rotation.x=half;e.scale.set(r,.99*r,.78*r);
-    const floor=cylinder(0x458e8a,0,.12,0,r*.86,.16,20,g);
-    if(clover)floor.scale.z*=.95;
+    const e=shape(chambers[+clover],color,0,.25,0,g);e.rotation.x=half;e.scale.set(r,r,.78*r);
+    const floor=cylinder(0x458e8a,0,.12,0,r*.87,.16,24,g);
+    if(clover)floor.scale.z*=.97;
+    const seams=clover?8:6;
+    const seam=(distance)=>{
+      const path=Array.from({length:12},(_,j)=>{
+        const b=j*turn/12,s=r*(distance+.239*Math.cos(b));
+        return new T.Vector3(0,.25+.186*r*Math.sin(b),s);
+      });
+      return new T.TubeGeometry(new T.CatmullRomCurve3(path,true),12,.009,4,true);
+    };
+    const weld=clover?[seam(1.074),seam(.926)]:[seam(1)];
+    for(let k=0;k<seams;k++)shape(weld[k%weld.length],0xffecb4,0,0,0,g).rotation.y=turn*k/seams;
     for(let k=0;k<(clover?8:2);k++){
       const a=clover?turn*(k+.5)/8:(k?1:-1)*half,dx=Math.sin(a),dz=Math.cos(a);
-      const m=shape(sphere,0x344e58,dx*r,.44,dz*r,g);m.scale.set(.18,.047,.055);m.rotation.y=a;
+      const h=.25+.19*r;
+      const pad=shape(pads,0x29434d,dx*r,h-.012,dz*r,g);
+      pad.rotation.y=a;pad.scale.set(.189,1,clover?.091:.072);
+      shape(handle,0x344e58,dx*r,h,dz*r,g).rotation.y=a;
     }
   }
   const triple=buildBase("beach-triple"),twist=buildBase("beach-twist"),funnel=buildBase("beach-x");

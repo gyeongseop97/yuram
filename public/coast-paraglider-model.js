@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {parts} from "./travel-parts.js";
 import * as T from "three";
 import {hillFloor} from "./space-walk-layout.js";
 import {paragliderSite} from "./coast-paragliding.js";
@@ -126,10 +128,13 @@ function rentalHut(root){
   booth.box(0,.915,.47,3.13,.13,.7,0xe1b683);
   booth.box(0,2.36,0,3.46,.16,1.93,blue);
   booth.box(0,2.05,.68,3.05,.70,.07,ink);
+  const stock=parts(T);
   for(let i=0;i<3;i++){
-    booth.box((i-1)*.69,1.15,-.13,.51,.44,.36,[blue,orange,sky][i]);
-    booth.box((i-1)*.69,1.21,.063,.45,.065,.045,cream);
+    const x=(i-1)*.69;
+    stock.add(harnessShell([blue,orange,sky][i]),0xffffff,x,1.062,-.419,1,1,1,0,Math.PI,0);
+    stock.tube(ink,.016,[[x-.092,1.411,-.145],[x-.06,1.508,-.134],[x+.076,1.508,-.134],[x+.092,1.411,-.145]]);
   }
+  hut.add(new T.Mesh(stock.finish(),shade));
   booth.finish();rentalSign(hut);
   const mast=new T.Group();mast.name="환호공원 바람자루";
   const mastX=start.x-4.2*lateral.x,mastZ=start.z-4.2*lateral.z;
@@ -167,18 +172,18 @@ function sailPoint(u,t,top){
 
 function buildWing(){
   const wing=fabricMesh();
-  const bands=[0,.085,.21,.53,.66,1];
-  for(let i=0;i<cells*2;i++){
-    const u=i/cells-1,v=(i+1)/cells-1,mid=Math.abs((u+v)*.5);
+  const bands=[0,.045,.085,.21,.53,.66,.89,1];
+  for(let i=0;i<cells*4;i++){
+    const u=i/(cells*2)-1,v=(i+1)/(cells*2)-1,mid=Math.abs((u+v)*.5);
     for(let j=1;j<bands.length;j++){
       const a=bands[j-1],b=bands[j];
-      const color=mid>.89?orange:mid>.76?cream:j===1?ink:j===2?sky:j===4?cream:j===5?blue:0x159fe0;
+      const color=mid>.89?orange:mid>.76?cream:j===1?ink:j<=3?sky:j===5?cream:j===6?blue:0x159fe0;
       wing.quad(sailPoint(u,a,true),sailPoint(u,b,true),sailPoint(v,b,true),sailPoint(v,a,true),color);
       wing.quad(sailPoint(v,a,false),sailPoint(v,b,false),sailPoint(u,b,false),sailPoint(u,a,false),
         color===0x159fe0?0x42b9e8:color);
     }
     for(const t of [0,1])wing.quad(sailPoint(u,t,false),sailPoint(u,t,true),sailPoint(v,t,true),sailPoint(v,t,false),t?blue:ink);
-    if(i%2===0){
+    if(i%4===0){
       const w=u+.013;
       const rib=[sailPoint(u,0,false),sailPoint(w,0,false),sailPoint(w,0,true),sailPoint(u,0,true)];
       for(const point of rib)point[2]+=.009;
@@ -215,24 +220,29 @@ function riserGeometry(){
 }
 
 const smooth=T.MathUtils.smoothstep,mix=T.MathUtils.lerp;
+// Match the shop stock to the wearable, with the outer pocket facing away
+// from the shoulder pads. The stitched pleat follows the top of the flap.
+function harnessShell(color){
+  const kit=parts(T);
+  const body=profile(T,[[-.117,.139,.074,0,-.214],[-.096,.187,.114,0,-.256],
+    [-.039,.221,.143,0,-.289],[.021,.231,.155,0,-.291],[.065,.237,.155,0,-.29],
+    [.223,.23,.153,0,-.286],[.266,.231,.149,0,-.288],[.304,.226,.139,0,-.286],
+    [.361,.2,.116,0,-.272],[.392,.141,.085,0,-.255]],{
+      sides:18,power:.56,paint:(j,i)=>j<3||i<6||i>12?ink:j===7?cream:color
+    });
+  kit.add(body);
+  const flap=profile(T,[[.011,.078,.009,0,-.441],[.026,.134,.02,0,-.448],
+    [.159,.147,.025,0,-.447],[.174,.142,.021,0,-.447],[.196,.128,.014,0,-.442]],
+    {sides:12,power:.48,paint:j=>j===3?ink:color});
+  kit.add(flap);
+  kit.tube(cream,.004,[[-.122,.151,-.471],[0,.145,-.475],[.122,.151,-.471]],5,5);
+  kit.tube(orange,.006,[[.093,.15,-.477],[.089,.127,-.482],[.097,.101,-.476]],4,5);
+  return kit.finish();
+}
 let bagShapes;
 function makePack(model){
   if(!bagShapes){
     const shell=fabricMesh(),roll=fabricMesh(),seat=fabricMesh();
-    // Horizontal gussets cut a flat-backed, tapered rucksack. The outer flap
-    // and pleated wing roll can close without hiding either shoulder strap.
-    const rows=[[-.12,.14,-.21,.077],[-.07,.21,-.284,.13],[.06,.242,-.294,.154],
-      [.28,.23,-.288,.148],[.36,.20,-.276,.115],[.39,.15,-.255,.09]];
-    function ring([y,x,z,d]){
-      return [[-x*.78,y,z-d],[x*.78,y,z-d],[x,y,z-d*.55],[x,y,z+d*.57],
-        [x*.73,y,z+d],[-x*.73,y,z+d],[-x,y,z+d*.57],[-x,y,z-d*.55]];
-    }
-    const rings=rows.map(ring);
-    for(let j=1;j<rings.length;j++)for(let i=0;i<8;i++){
-      const k=(i+1)%8,color=i===0&&j>1?(j===4?sky:blue):i===0?0x344e62:ink;
-      shell.quad(rings[j-1][i],rings[j][i],rings[j][k],rings[j-1][k],color);
-    }
-    for(const row of [rings[0],rings.at(-1)])for(let i=1;i<7;i++)shell.triangle(row[0],row[i],row[i+1],ink);
     function strap(side,track,width,color){
       for(let i=1;i<track.length;i++){
         const v=(row,edge)=>[side*row[0]+edge*width*.5,row[1],row[2]];
@@ -256,7 +266,9 @@ function makePack(model){
     roll.quad([-.18,.403,-.379],[.18,.403,-.379],[.155,.395,-.25],[-.155,.395,-.25],blue);
     seat.quad([-.205,-.065,-.24],[.205,-.065,-.24],[.18,-.16,.06],[-.18,-.16,.06],ink);
     for(const side of [-1,1])seat.triangle([side*.205,-.065,-.24],[side*.18,-.16,.06],[side*.21,.07,-.09],0x37566a);
-    bagShapes=[shell.geometry(),roll.geometry(),seat.geometry()];
+    const shellKit=parts(T);
+    shellKit.add(harnessShell(blue));shellKit.add(shell.geometry());
+    bagShapes=[shellKit.finish(),roll.geometry(),seat.geometry()];
   }
   const pack=new T.Group(),[shell,roll,seat]=bagShapes.map(geometry=>new T.Mesh(geometry,shade));
   pack.name="패러글라이딩 하네스 배낭";pack.add(shell,roll,seat);model.chest.add(pack);seat.visible=false;

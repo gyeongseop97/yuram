@@ -1,3 +1,4 @@
+import {profile} from "./model-profiles.js";
 import {at,gbInnerCompounds,gbSite,gbSites} from "./gyeongbok-layout.js";
 
 const rotateInCompound=(east,north,compound,turn=compound.turn??0)=>{
@@ -77,6 +78,8 @@ export function* buildGyeongbokCompounds(T,root,{wx,wz,box,cylinder},{wall,block
     }
   }
 
+  const gateBase=profile(T,[[-.50,.46,.416],[-.431,.497,.487],[-.321,.497,.487],
+    [.243,.411,.420],[.46,.38,.39],[.50,.35,.37]],{key:"gb-gate-base",power:.388,sides:8});
   function shell({name,sign="",east,north,w,d,h,bays=4,finish="natural",angle=0,gate=false,hip=false,raised=.48}){
     const {wood,lattice,plaster,bracket,fascia}=finishes[finish];
     const p=world(east,north),group=new T.Group();
@@ -85,7 +88,7 @@ export function* buildGyeongbokCompounds(T,root,{wx,wz,box,cylinder},{wall,block
     const spacing=w/bays;
     if(gate){
       for(const side of [-1,1]){
-        piece(granite,side*(w/2-.20),.13,0,.58,.26,d+.27);
+        piece(granite,side*(w/2-.20),.13,0,.58,.26,d+.27).geometry=gateBase;
         piece(wood,side*(w/2-.20),1.5,0,.28,2.60,d-.13);
         piece(wood,side*(w/2-.42),1.34,-.10,.51,2.26,.21);
         const x=p.x+side*(w/2-.20)*Math.cos(angle),z=p.z-side*(w/2-.20)*Math.sin(angle);
@@ -273,10 +276,14 @@ export function* buildGyeongbokCompounds(T,root,{wx,wz,box,cylinder},{wall,block
     }
   }
   const sun=cylinder(0xc6a378,.11,1.91,.647,.19,.043,14,relief);sun.rotation.x=Math.PI/2;
+  const ventCap=profile(T,[[-.51,.467,.458],[-.28,.497,.488],[.11,.464,.443],
+    [.36,.322,.408],[.435,.17,.396],[.479,.131,.365]],
+    {power:.334,sides:12,key:"gb-chimney",shape:(x,z,y)=>[x,z,y+.65*x*x]});
   for(let i=0;i<5;i++){
     const x=-2.88+i*1.44;
     carving(0x786e60,x,2.88,-.04,.49,.31,.66);
-    carving(0x494e49,x,3.09,-.04,.58,.11,.75);
+    carving(0x494e49,x,3.09,-.04,.665,.167,.773).geometry=ventCap;
+    carving(0x343a35,x,2.928,.295,.286,.105,.024);
   }
   solid(chimney.east,chimney.north-.63,7.7,1.25,0,3.2);
   yield;
@@ -287,12 +294,21 @@ export function* buildGyeongbokCompounds(T,root,{wx,wz,box,cylinder},{wall,block
   for(const edge of [[-99,605,-99,626],[-99,626,-67,626],[-67,610,-67,626],[-99,605,-78,605]]){
     const [a,b,c,d]=edge;wall(at(a,b),at(c,d),.78,false,false);
   }
+  const crock=profile(T,[[0,.388],[.056,.441],[.113,.438],[.242,.494],[.476,.592],
+    [.69,.645],[.832,.642],[.927,.612],[1.038,.539],[1.093,.434],[1.109,.392],
+    [1.174,.389],[1.194,.442],[1.23,.446],[1.246,.39]],{sides:16,key:"gb-onggi"});
+  const lid=profile(T,[[0,.464],[.014,.485],[.078,.469],[.122,.39],[.148,.254],
+    [.154,.157],[.147,.123],[.136,.107]],{sides:16,key:"gb-onggi-cap"});
+  const ridges=new T.TorusGeometry(.636,.011,4,16).rotateX(-Math.PI/2);
   function jar(east,north,size,tone){
     const p=world(east,north),color=[0x645043,0x5a4337,0x784d3a,0x6d5244][tone%4];
     cylinder(granite,p.x,.07,p.z,size*.60,.14,10);
-    cylinder(color,p.x,size*.41+.14,p.z,size*.50,size*.64,12,root,1.35);
-    cylinder(color,p.x,size*.97+.14,p.z,size*.68,size*.50,12,root,.62);
-    cylinder(0x4d433c,p.x,size*1.24+.14,p.z,size*.46,.10,12,root,.88);
+    function glaze(geometry,y,col){
+      const mesh=box(col,p.x,.14+size*y,p.z,size,size,size,root);
+      mesh.geometry=geometry;
+    }
+    glaze(crock,0,color);glaze(lid,1.192,0x4d3931);
+    glaze(ridges,.659,0x99745c);glaze(ridges,.847,0x89654c);
     solid(east,north,size*1.18,size*1.18,0,size*1.24+.2);
   }
   for(let row=0;row<5;row++)for(let col=0;col<9;col++){

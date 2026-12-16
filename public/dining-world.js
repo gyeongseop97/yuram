@@ -1,3 +1,5 @@
+import {contour} from "./shop-craft.js";
+import {cushion} from "./model-profiles.js";
 import {bukchonTerrain} from "./bukchon-layout.js";
 import {chairSize,diningFurniture,diningTables,diningVenue,diningWalls,tableSize} from "./dining-layout.js";
 import {addDiningBell,buildDiningKitchen,buildDiningKiosk,makeDiningStaff} from "./dining-staff.js";
@@ -120,7 +122,7 @@ export function* buildDiningFacade(T,root,kit,venue=diningVenue,groundHeight=poi
   }
   part(0x3b3e3a,0,4.44,0,w+.91,.14,.30);
   if(venue.cuisine==="chinese")for(const side of [-1,1]){
-    const lantern=cylinder(0xb73e30,side*2.12,2.69,z+.52,.24,.48,10,group,1.12);lantern.scale.z*=1.15;
+    const lantern=contour(T,"lantern",cylinder(0xb73e30,side*2.12,2.69,z+.52,.24,.48,10,group,1.12));lantern.scale.z*=1.15;
     for(const h of [2.92,2.44])cylinder(0xddad57,side*2.12,h,z+.52,.23,.039,10,group);
     part(0xe7be65,side*2.12,2.325,z+.52,.028,.19,.028);
   }
@@ -222,7 +224,7 @@ export function* buildDiningInterior(T,root,kit,venue,walkerModels){
     part(wood,x,1.04,z,w,2.10,d-.16);
     for(const y of [.74,1.23,1.79]){
       part(heartwood,x,y,cabinet.z+.37,1.61,.062,.17);
-      for(const offset of [-.44,0,.44])cylinder((y>1?cream:teal),x+offset,y+.085,cabinet.z+.373,.138,.16,11,room,1.08);
+      for(const offset of [-.44,0,.44])contour(T,"pot",cylinder((y>1?cream:teal),x+offset,y+.085,cabinet.z+.373,.138,.16,11,room,1.08));
     }
   }
   const sideboard=diningFurniture.sideboard;
@@ -230,8 +232,8 @@ export function* buildDiningInterior(T,root,kit,venue,walkerModels){
   part(heartwood,sideboard.x,1.17,sideboard.z,sideboard.w+.105,.078,sideboard.d+.18);
   for(let i=0;i<5;i++){
     const z=sideboard.z+1.8-i*.90,color=i%2?0x6f7557:cream;
-    cylinder(color,sideboard.x,1.37,z,.166,.40,13,room,1.34);
-    cylinder(color,sideboard.x,1.579,z,.215,.028,13,room,.84);
+    contour(T,"jar",cylinder(color,sideboard.x,1.37,z,.208,.40,13,room,1.34));
+    contour(T,"lid",cylinder(color,sideboard.x,1.579,z,.215,.028,13,room,.84));
     cylinder(heartwood,sideboard.x,1.602,z,.055,.027,11,room);
   }
 
@@ -256,14 +258,14 @@ export function* buildDiningInterior(T,root,kit,venue,walkerModels){
 
   const glow=new T.MeshBasicMaterial({color:modern?0xf5fff4:0xf9d8a1});
   const fixtures=new T.Group();room.add(fixtures);
-  const shade=new T.CylinderGeometry(.185,.37,.38,10,1,true);
+  const shade=new T.LatheGeometry([[.371,-.186],[.377,-.165],[.354,-.141],[.317,.002],[.231,.105],[.109,.161],[.073,.174],[.061,.203]].map(([r,y])=>new T.Vector2(r,y)),22);
   const shadeMaterial=new T.MeshStandardMaterial({color:0x926d4b,roughness:.83,side:T.DoubleSide});
   const bulb=new T.SphereGeometry(.077,10,6);
   for(const {x,z,chairs} of diningTables){
     const {w,d}=tableSize;
-    part(modern?0xc2ab8b:wood,x,.732,z,w,.145,d);
-    part(modern?0xd2bd9d:0xaf8058,x,.812,z,w+.055,.044,d+.052);
-    for(const a of [-1,1])for(const b of [-1,1])part(frame,x+a*.97,.36,z+b*.56,.108,.72,.108);
+    contour(T,"case",part(modern?0xc2ab8b:wood,x,.732,z,w,.145,d));
+    contour(T,"case",part(modern?0xd2bd9d:0xaf8058,x,.812,z,w+.055,.044,d+.052));
+    for(const a of [-1,1])for(const b of [-1,1])contour(T,"foot",part(frame,x+a*.97,.36,z+b*.56,.108,.72,.108));
     part(style.runner,x,.838,z,.48,.01,d-.15);
     if(!modern)addDiningBell(T,room,kit,x,z);
 
@@ -271,12 +273,12 @@ export function* buildDiningInterior(T,root,kit,venue,walkerModels){
       const chair=new T.Group();chair.position.set(chairX,0,chairZ);chair.rotation.y=side===1?-Math.PI/2:Math.PI/2;room.add(chair);
       staticGroups.push(chair);
       const {w:chairW,d:chairD}=chairSize;
-      part(frame,0,.421,0,chairW,.082,chairD,chair);
-      part(modern?style.runner:side<0?style.runner:red,0,.474,.017,chairW-.034,.044,chairD-.062,chair);
+      contour(T,"case",part(frame,0,.421,0,chairW,.082,chairD,chair));
+      part(modern?style.runner:side<0?style.runner:red,0,.474,.017,chairW-.034,.056,chairD-.062,chair).geometry=cushion(T);
       for(const i of [-1,1])for(const j of [-1,1]){
-        part(modern?frame:wood,i*.21,j<0?.44:.21,j*.263,.066,j<0?.88:.42,.064,chair);
+        contour(T,"foot",part(modern?frame:wood,i*.21,j<0?.44:.21,j*.263,.066,j<0?.88:.42,.064,chair));
       }
-      part(modern?style.runner:wood,0,.79,-.263,.51,modern?.27:.111,.075,chair);
+      part(modern?style.runner:wood,0,.79,-.263,.51,modern?.27:.111,.075,chair).geometry=cushion(T,'back');
       if(!modern)for(const i of [-1,0,1])part(wood,i*.126,.633,-.263,.04,.22,.053,chair);
     }
 

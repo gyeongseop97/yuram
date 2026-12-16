@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {cycleInput,bicyclePose} from "../public/bike-controls.js";
-import {ankleHeight} from "../public/foot-motion.js";
+import {ankleHeight,supportHeight} from "../public/foot-motion.js";
 import {pavingContact} from "../public/paving-contact.js";
 
 const rad=Math.PI/180;
@@ -47,6 +47,22 @@ for(let i=-65;i<=65;i++){
   const a=i/100;
   for(const [x,y] of [[-.126,.127],[.212,.127],[-.158,.119],[.244,.119]]){
     assert(ankleHeight(a)-y*.785*Math.cos(a)-x*.763*Math.sin(a)>.0019);
+  }
+}
+// The resting knee should stay soft without sinking into a crouch.
+for(const [halfWidth,stance] of [[.089,.122],[.104,.103]]){
+  const hip={x:-halfWidth,y:-.014};
+  const height=(phase,sway=1)=>supportHeight(.361+.343,hip,stance,phase,sway);
+  const rest=height(0,0);
+  const extension=Math.hypot(rest+hip.y-ankleHeight(0),stance-halfWidth);
+  const bend=Math.acos((extension**2-.361**2-.343**2)/(2*.361*.343))/rad;
+  assert(bend>1&&bend<3);
+  assert(rest-height(.25)<.002&&height(.25)>height(0));
+  for(let i=0;i<=120;i++){
+    const phase=i/120;
+    assert.equal(height(phase,0),rest);
+    assert(Math.abs(height(phase)-height(phase+.5))<1e-10);
+    assert(Math.abs(height(phase)-height(phase+1/120))<.0012);
   }
 }
 console.log("Travel motion checks passed");

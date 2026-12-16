@@ -1,3 +1,4 @@
+import {shadeCrown} from "./foliage-pattern.js";
 // Faceted low-poly trees in several silhouettes. Autumn and evergreen palettes are mixed
 // so a single view shows yellow ginkgo, red maple and still-green crowns side by side.
 export const treePalettes={
@@ -33,10 +34,10 @@ function canopy(T,sides,rows){
     for(let i=0;i<sides;i++){
       const angle=(i+row*.47)*Math.PI*2/sides;
       const lobe=Math.cos(3*angle+height*1.3)*.10+Math.sin(5*angle-height*2)*.058;
-      const radius=Math.cos(latitude)*(1.055+lobe-height*.055);
-      const y=height+.075*Math.sin(4*angle+row);
+      const radius=Math.cos(latitude)*(1.003+lobe*1.52-height*.12+.036*Math.sin(angle*7-row));
+      const y=height+.094*Math.sin(4*angle+row)+.044*Math.cos(angle*2);
       positions.push(Math.cos(angle)*radius+.07*y,y,Math.sin(angle)*radius);
-      const light=.91+.31*y+lobe*.67;
+      const light=.85+.405*y+lobe*.93+.06*Math.sin(7*angle+row);
       colors.push(light+.09*y,light,light-.13*y);
       const a=start+i,b=start+(i+1)%sides;
       if(row===0)indices.push(0,a,b);
@@ -45,19 +46,22 @@ function canopy(T,sides,rows){
     }
   }
   positions.push(.08,1.02,0);colors.push(1.37,1.27,1.06);
+
   return treeGeometry(T,"TreeCrownGeometry",positions,colors,indices);
 }
 
 function taperedWood(T){
   const positions=[],colors=[],indices=[];
-  for(let i=0;i<6;i++){
-    const x=Math.sin(i*Math.PI/3),z=Math.cos(i*Math.PI/3);
-    const light=i%2?.92:1.05;
-    positions.push(x,-.5,z,x*.62,.5,z*.62);
-    colors.push(.74*light,.71*light,.69*light,1.13*light,1.08*light,light);
-    const a=i*2,b=(a+2)%12;
-    indices.push(a,b,a+1,b,b+1,a+1);
-    if(i>0&&i<5)indices.push(0,b,a,1,a+1,b+1);
+  for(const [j,[h,r,shift]] of [[-.513,1.13,0],[-.31,.991,.063],[.216,.77,.134],[.518,.666,0]].entries()){
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3+j*.104,x=Math.sin(a),z=Math.cos(a);
+      const value=(i%2?.81:1.12)*(.89+.22*h);
+      positions.push(x*r+shift,h,z*r-shift*.58);
+      colors.push(value,value*.95,value*.88);
+      const m=6*j+i,n=6*j+(i+1)%6;
+      if(j)indices.push(m-6,n-6,m,m,n-6,n);
+      if(i>0&&i<5&&j===0)indices.push(0,n,m,18,m+18,n+18);
+    }
   }
   return treeGeometry(T,"TreeLimbGeometry",positions,colors,indices);
 }
@@ -74,9 +78,9 @@ export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPa
   function facet(color,kind=""){
     const key=`${color}/${kind}`;
     if(!materials.has(key)){
-      const material=new T.MeshStandardMaterial({color,roughness:.86,flatShading:true,vertexColors:true});
+      const material=new T.MeshStandardMaterial({color,roughness:.86,flatShading:false,vertexColors:true});
       material.userData.treeTint=true;
-      if(kind)material.userData.seasonFoliage=kind;
+      if(kind){material.userData.seasonFoliage=kind;shadeCrown(T,material);}
       materials.set(key,material);
     }
     return materials.get(key);

@@ -1,3 +1,4 @@
+import {framed,trackLights,mountForm} from "./gallery-details.js";
 import {semaExhibits} from "./sema-layout.js";
 import {museumArtUrl} from "./museum-catalog.js";
 import {standSign} from "./regional-stands.js";
@@ -21,12 +22,19 @@ export function* buildSemaGallery(T,root,{wx,wz,box},venue){
   const exit=new T.Group();exit.position.z=8.79;exit.rotation.y=Math.PI;room.add(exit);
   box(0x624f43,0,1.26,0,2.16,2.52,.10,exit);
   standSign(T,exit,"출구",null,1.26,0,2.88,.06,"#45574c","#f3ecd7",.36);
+  const spots=[];
+  for(const side of [-1,1]){
+    box(0x856149,side*.481,1.362,.067,.887,2.114,.042,exit).geometry=mountForm(T,"base");
+    box(0xcba866,side*.112,1.166,.104,.049,.382,.067,exit).geometry=mountForm(T,"top");
+    for(const z of [-7,-3.5,0,3.5,7])spots.push([side*5.9,4.51,z,0,side*.54]);
+  }
+  trackLights(T,room,spots);
   const loader=new T.TextureLoader();
   for(const work of semaExhibits){
     const frame=new T.Group();frame.position.set(work.x-venue.insideSpawn.x,2.10,work.y-511);frame.rotation.y=work.angle;room.add(frame);
     const h=2.06,w=h*work.ratio;
-    box(0x765837,0,0,0,w+.18,h+.18,.11,frame);
-    box(0xc3a176,0,0,.055,w+.075,h+.075,.038,frame);
+    framed(T,box(0x765837,0,0,0,w+.18,h+.18,.11,frame),w,h,.11,.09);
+    framed(T,box(0xc3a176,0,0,.055,w+.075,h+.075,.038,frame),w,h,.038,.0375);
     const map=loader.load(museumArtUrl(work.file));map.colorSpace=T.SRGBColorSpace;
     const painting=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
     painting.position.z=.079;frame.add(painting);

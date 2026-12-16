@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {parts} from "./travel-parts.js";
 // Seoul Station as it stands today: the crescent concourse over the tracks, the outlet block
 // it wraps, the glass rotunda above subway exit 1 and the stepped forecourt. Plan dimensions
 // come from station-approach-plan.js and station-survey.js. Heights are estimated from
@@ -97,7 +99,12 @@ export function buildStationFront(T,kit,{groupAt,beam,ground}){
   const {box,cylinder,matte}=kit,look=finishes(T),g=groupAt(0,0);g.name="서울역";
   const base=ground({x:0,y:1480});g.position.y=base;
   const deck=stationRise+.07,{inner,outer,from,to}=concourseArc,steel=0xdfe5e3,frame=0xb9c6c8;
-  const post=(x,z,low,high,r=.16,color=steel)=>cylinder(color,x,(low+high)/2,z,r,high-low,12,g);
+  const column=profile(T,[[-.5,1.12],[-.476,1.12],[-.46,.96],[.387,.95],[.463,1.17],[.5,1.19]],
+    {sides:10,key:"terminal-column"});
+  const post=(x,z,low,high,r=.16,color=steel)=>{
+    const support=cylinder(color,x,(low+high)/2,z,r,high-low,12,g);
+    support.geometry=column;return support;
+  };
   // ---- crescent concourse ----
   {
     const eave=6.6,rows=14,columns=72,xyz=[],uv=[],index=[];
@@ -276,9 +283,37 @@ export function buildStationFront(T,kit,{groupAt,beam,ground}){
     trees.grow(31.6,1429.6,{height:6.4,spread:4.2,style:"cloud",palette:"pine"});trees.grow(41.4,1483.6,{height:7,spread:4.6,style:"cloud",palette:"pine"});
     trees.grow(37.6,1486.8,{height:5.6,spread:3.6,style:"round",palette:"olive"});
     // Long timber bench on the terrace and the square's clock column.
-    for(const [x,z,w,d] of terraceBenches){box(0x8f8a80,x,deck+.19,z,w-.1,.38,d-.1,g);box(0x8a6a4b,x,deck+.41,z,w,.07,d,g);}
+    const planter=profile(T,[[-.5,.46,.425],[-.42,.471,.434],[.291,.484,.484],
+      [.351,.50,.5],[.462,.50,.5],[.5,.479,.479]],{power:.27,sides:14,key:"terrace-base"});
+    const slats=parts(T),wooden=profile(T,[[-.5,.391,.426],[-.497,.498,.492],[.497,.498,.492],[.5,.391,.426]],
+      {axis:"z",power:.36,sides:8});
+    for(const [x,z,w,d] of terraceBenches){
+      box(0x8f8a80,x,deck+.19,z,w-.1,.38,d-.1,g).geometry=planter;
+      const long=d>w,span=Math.min(d,w),n=Math.max(3,Math.ceil(span/.139));
+      for(let i=0;i<n;i++){
+        const offset=(i+.5)*span/n-span*.5;
+        slats.add(wooden,[0x93684a,0xab805c,0x845b3f][i%3],x+(long?offset:0),deck+.41,z+(long?0:offset),
+          span/n-.009,.07,Math.max(d,w),0,long?0:Math.PI/2);
+      }
+    }
+    const bench=new T.Mesh(slats.finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.81}));
+    bench.receiveShadow=true;g.add(bench);
     const clock=groupAt(clockTower.x,clockTower.y);
-    cylinder(0xe8ebe8,0,3.3,0,.42,6.6,20,clock);cylinder(0x2456a4,0,5.1,0,.56,1.3,20,clock);cylinder(0xdfe3e0,0,7.3,0,.9,1.5,24,clock);cylinder(0xbcc4c4,0,8.12,0,.98,.14,24,clock);
+    const timepiece=parts(T);
+    timepiece.add(profile(T,[[0,.59],[.12,.59],[.199,.522],[.26,.427],[4.38,.409],[4.41,.554],[4.49,.567],
+      [5.69,.567],[5.75,.55],[5.82,.424],[6.315,.449],[6.53,.817],[6.598,.902],
+      [8,.902],[8.044,.991],[8.14,.991],[8.19,.917]],{sides:24,
+      paint:j=>j<=2||j>=14||j===10?0x929fa3:j>=5&&j<=8?0x255b9c:0xdee7e5}));
+    const rim=new T.TorusGeometry(.562,.042,7,28),tick=new T.BoxGeometry();
+    for(let k=0;k<4;k++){
+      const yaw=k*Math.PI/2,cs=Math.cos(yaw),sn=Math.sin(yaw);
+      timepiece.add(rim,0x405973,sn*.903,7.3,cs*.903,1,1,1,0,yaw,0);
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6,l=.467*Math.sin(a),h=7.30+.467*Math.cos(a);
+        timepiece.add(tick,0x2b4051,l*cs+sn*.918,h,-l*sn+cs*.918,.025,i%3?.052:.109,.018,0,yaw,-a);
+      }
+    }
+    clock.add(new T.Mesh(timepiece.finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.47,metalness:.18})));
     for(let k=0;k<4;k++){
       const face=new T.Group();face.rotation.y=k*Math.PI/2;clock.add(face);
       const dial=new T.Mesh(new T.CircleGeometry(.58,28),matte(0xfbfaf4));dial.position.set(0,7.3,.905);face.add(dial);
@@ -286,15 +321,34 @@ export function buildStationFront(T,kit,{groupAt,beam,ground}){
     }
     // Square in front of the old station: memorial statue, light mast, exit pylon and beds.
     const statue=groupAt(plazaStatue.x,plazaStatue.y,Math.PI/2);
-    box(0xb9b3a6,0,.2,0,3,.4,3,statue);box(0xc6c0b3,0,1.5,0,2.1,2.2,2.1,statue);box(0xb9b3a6,0,2.7,0,2.4,.22,2.4,statue);
+    const plinth=profile(T,[[0,1.50],[.211,1.5],[.252,1.403],[.357,1.398],[.445,1.13],[.565,1.06],
+      [2.375,1.048],[2.484,1.109],[2.591,1.192],[2.721,1.2],[2.81,1.104]],{sides:20,power:.16});
+    statue.add(new T.Mesh(plinth,matte(0xc6c0b3)));
     box(0x3d362c,0,1.6,1.06,1.3,.8,.04,statue);
     const bronze=0x5b4a36;
-    cylinder(bronze,0,3.95,0,.42,2.3,12,statue,.72);cylinder(bronze,0,3.2,0,.56,.8,12,statue,.8);
-    const head=new T.Mesh(new T.SphereGeometry(.3,14,10),matte(bronze));head.position.set(0,5.42,.02);statue.add(head);
-    beam(statue,[.36,4.9,0],[.78,5.75,.2],.17,bronze);beam(statue,[-.36,4.9,0],[-.5,3.95,.16],.17,bronze);box(bronze,.82,5.86,.22,.16,.2,.16,statue);
+    const casting=parts(T);
+    const coat=profile(T,[[2.93,.407,.304],[2.986,.451,.351],[3.16,.495,.352],
+      [3.693,.415,.277],[4.018,.352,.239],[4.364,.379,.247],[4.696,.443,.259],
+      [4.857,.431,.245],[5.028,.248,.213],[5.117,.161,.144],[5.232,.134,.141]],
+      {sides:18,shape:(x,z,y,a)=>[x+.036*(y-4),z+.039*Math.cos(a*8)*(1-Math.min(1,y-2.93)),y]});
+    casting.add(coat,bronze);
+    const head=profile(T,[[5.129,.075,.084,0,.086],[5.174,.157,.186,0,.081],[5.327,.218,.221,0,.042],
+      [5.461,.24,.229,0,.022],[5.593,.216,.201],[5.701,.13,.126],[5.724,.058,.059]],
+      {sides:14,shape:(x,z,y)=>[x+.041,z+(z>.169?.054*Math.exp(-x*x/.0025-(y-5.327)**2/.008):0),y]});
+    casting.add(head,bronze);
+    const shoe=new T.SphereGeometry(1,12,8);
+    for(const side of [-1,1])casting.add(shoe,0x493d30,.231*side,2.91,.127+side*.062,.16,.119,.319);
+    casting.tube(bronze,.123,[[.28,4.866,0],[.477,5.009,.077],[.61,5.291,.054],[.764,5.714,.194]]);
+    casting.tube(bronze,.133,[[-.27,4.843,0],[-.412,4.738,.005],[-.468,4.404,.039],[-.491,4.022,.139]]);
+    casting.add(shoe,bronze,.774,5.793,.222,.103,.166,.114,.11,.16,-.263);
+    casting.add(shoe,bronze,-.50,3.945,.156,.099,.157,.106);
+    for(const side of [-1,1])casting.tube(0x746047,.019,[[.038+side*.152,5.062,.125],[.033+side*.17,4.827,.243],[.027,4.362,.244]]);
+    const figure=new T.Mesh(casting.finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.34}));
+    figure.castShadow=true;statue.add(figure);
     const mast=groupAt(plazaMast.x,plazaMast.y);
     cylinder(0xb7bfc0,0,7.6,0,.2,15.2,12,mast,.55);cylinder(0x9aa3a4,0,.3,0,.42,.6,12,mast);cylinder(0x8f9899,0,15.1,0,1.5,.16,20,mast);
-    for(let i=0;i<8;i++){const a=i*Math.PI/4;const lamp=box(0xf4f1e2,Math.cos(a)*1.5,14.9,Math.sin(a)*1.5,.5,.2,.7,mast);lamp.rotation.y=-a+Math.PI/2;}
+    for(let i=0;i<8;i++){const a=i*Math.PI/4;const lamp=box(0xf4f1e2,Math.cos(a)*1.5,14.9,Math.sin(a)*1.5,.5,.2,.7,mast);lamp.geometry=profile(T,[[-.5,.402,.417],[-.34,.492,.49],[.074,.483,.49],[.5,.273,.384]],
+        {sides:10,power:.64,key:"terrace-light"});lamp.rotation.y=-a+Math.PI/2;}
     const pylon=groupAt(exitPylon.x,exitPylon.y,Math.PI/2);
     box(0x2d3136,0,2,0,1.25,4,.3,pylon);box(0xf2b632,0,3.62,0,1.25,.76,.32,pylon);
     for(const face of [1,-1]){
@@ -306,7 +360,7 @@ export function buildStationFront(T,kit,{groupAt,beam,ground}){
       }
     }
     for(const [x,z,w,d] of stationBeds){
-      box(0xc2bdb1,x,.16,z,w,.32,d,g);box(0x62794f,x,.36,z,w-.4,.1,d-.4,g);
+      box(0xc2bdb1,x,.16,z,w,.32,d,g).geometry=planter;box(0x62794f,x,.36,z,w-.4,.1,d-.4,g);
       for(let k=0;k<3;k++)trees.shrub(x+(k-1)*1.4,z+(k%2?1.8:-2.4),.8+rand()*.3,"deep");
       trees.grow(x,z+(d>12?3.4:-3.2),{height:3.4,spread:2,style:"ball",palette:"olive"});
     }

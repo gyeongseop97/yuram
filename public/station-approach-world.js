@@ -1,9 +1,11 @@
+import {stationSections,parts} from "./travel-parts.js";
 import {buildUpperPlaza} from "./station-terrace-world.js";
 import {approachHeight,escalatorSpeed,stationApproaches} from "./station-levels.js";
 import {standSign} from "./regional-stands.js";
 export function buildStationApproaches(T,root,kit,ground){
   const {box,wx,wz}=kit,stone=0xa9a9a3,edge=0xd7d5cb,steel=0x657779;
   buildUpperPlaza(T,kit,root,ground);
+  const section=stationSections(T);
   const belts=[],dummy=new T.Object3D();
   const slab=document.createElement("canvas");slab.width=slab.height=64;
   const paint=slab.getContext("2d");paint.fillStyle="#c2a14d";paint.fillRect(0,0,64,64);
@@ -60,17 +62,24 @@ export function buildStationApproaches(T,root,kit,ground){
     if(s.kind==="stairs")for(const side of rails){
       const u=side*(s.w/2-.10);
       for(let t=1.2;t<s.len-.65;t+=2.3){
-        box(steel,u,h(t)+.52,t,.075,1.03,.075,g);
-        const rail=box(steel,u,h(t)+1.04,t,.10,.09,2.36,g);rail.rotation.x=-Math.atan2(s.h1-s.h0,s.len);
+        box(steel,u,h(t)+.52,t,.075,1.03,.075,g).geometry=section.post;
+        const rail=box(steel,u,h(t)+1.04,t,.10,.09,2.36,g);rail.geometry=section.rail;rail.rotation.x=-Math.atan2(s.h1-s.h0,s.len);
       }
     }
     if(s.kind==="escalator"||s.kind==="lowerLanding"){
       const beam=(a,b,r,c)=>{
         const start=new T.Vector3(...a),d=new T.Vector3(...b).sub(start),m=box(c,start.x+d.x/2,start.y+d.y/2,start.z+d.z/2,r,d.length(),r,g);
+        if(r<.14)m.geometry=section.cap;
         m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());
       };
+      const loops=parts(T);
       for(const side of [-1,0,1]){
         const u=side*(s.w/2-.10);
+        if(escalator)for(const end of [0,s.len]){
+          const d=end===0?-1:1,y=h(end);
+          loops.tube(0x323d40,.052,[[u,y+.94,end],[u,y+.902,end+.118*d],[u,y+.785,end+.175*d],
+            [u,y+.656,end+.15*d],[u,y+.55,end-.038*d],[u,y+.512,end-.31*d]],8,8);
+        }
         const breaks=escalator?[0,.8,s.len-.8,s.len]:[0,s.len];
         for(let i=1;i<breaks.length;i++){
           const a=breaks[i-1],b=breaks[i],lo=h(a),hi=h(b);
@@ -81,6 +90,7 @@ export function buildStationApproaches(T,root,kit,ground){
           g.add(new T.Mesh(geo,glass));
         }
       }
+      if(escalator)g.add(new T.Mesh(loops.finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.59})));
       if(!s.open){
         const count=Math.ceil(s.len/3.5),curve=(j,t)=>{const a=Math.PI*j/12;return [2.32*Math.cos(a),h(t)+2.05+1.53*Math.sin(a),t];};
         const verts=[];
@@ -103,7 +113,7 @@ export function buildStationApproaches(T,root,kit,ground){
     }
     if(s===stationApproaches[1]){
       const board=new T.Group();board.position.set(-s.w/2-1,0,1.1);board.rotation.y=Math.PI;g.add(board);
-      box(steel,0,1.04,0,.16,2.08,.16,board);
+      box(steel,0,1.04,0,.16,2.08,.16,board).geometry=section.post;
       standSign(T,board,"서울역  2F ↑","KTX · 맞이방",3.4,0,2.3,0,"#254764","#fff2d1",.93);
     }
   }

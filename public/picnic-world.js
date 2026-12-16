@@ -22,8 +22,16 @@ function clothTexture(T){
 }
 
 export function makePicnicWorld(T,scene,{wx,wz},floorHeight,makeItemProp){
-  const models=new Map(),cloth=new T.PlaneGeometry(PICNIC_WIDTH,PICNIC_DEPTH);
-  const plate=new T.CylinderGeometry(.184,.158,.025,18),rim=new T.TorusGeometry(.17,.012,7,18);
+  const models=new Map(),cloth=new T.PlaneGeometry(PICNIC_WIDTH,PICNIC_DEPTH,32,24);
+  const p=cloth.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i);
+    const u=2*x/PICNIC_WIDTH,v=2*y/PICNIC_DEPTH,corner=Math.abs(u*v)**7;
+    p.setXYZ(i,x*(1-.024*corner),y*(1-.035*corner),
+      .002*Math.cos(13*x)*Math.sin(23*y)+.004*Math.sin(17*x+6*y)*v**6+.016*corner);
+  }
+  cloth.computeVertexNormals();
+  const plate=new T.LatheGeometry([[0,-.014],[.105,-.014],[.113,-.010],[.153,-.003],[.183,.011],[.185,.017],[.172,.019],[.14,.011],[.108,.006],[0,.006]].map(([r,y])=>new T.Vector2(r,y)),28),rim=new T.TorusGeometry(.177,.005,7,28);
   const porcelain=new T.MeshStandardMaterial({color:0xf1e1be,roughness:.56});
   const glaze=new T.MeshStandardMaterial({color:0x587c6e,roughness:.54});
   const threadGeometry=new T.BoxGeometry(.027,.011,.080);
@@ -51,13 +59,13 @@ export function makePicnicWorld(T,scene,{wx,wz},floorHeight,makeItemProp){
     const holder=new T.Group();holder.name="피크닉 "+item.kind;
     holder.position.set(slot[0],0,slot[1]);model.root.add(holder);
     const tray=new T.Mesh(plate,porcelain);tray.position.y=.021;tray.receiveShadow=true;holder.add(tray);
-    const lip=new T.Mesh(rim,glaze);lip.rotation.x=-Math.PI/2;lip.position.y=.036;holder.add(lip);
+    const lip=new T.Mesh(rim,glaze);lip.rotation.x=-Math.PI/2;lip.position.y=.039;holder.add(lip);
     const serving=new T.Group();serving.rotation.y=item.slot*.63;holder.add(serving);
     if(item.kind==="crepe"||item.kind==="parfait")serving.rotateZ(.86);
     const prop=makeItemProp(serving);prop(item.kind);
     serving.updateWorldMatrix(true,false);
     const base=bounds.setFromObject(serving).min.y;
-    if(Number.isFinite(base))serving.position.y+=model.root.position.y+.041-base;
+    if(Number.isFinite(base))serving.position.y+=model.root.position.y+.029-base;
     model.items.set(item.id,{holder,prop});
   }
 

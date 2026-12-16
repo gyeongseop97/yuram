@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {foundation} from "./heritage-objects.js";
 import {localFrame} from "./gyeongju-mesh.js";
 import {roof} from "./gyeongju-architecture.js";
 import * as T from "three";
@@ -42,6 +44,9 @@ export function* drawWoljeongSteps(k,plan,glow,roofFinish){
  const pt=(u,y,v)=>{const p=at(u,v);return {x:p.x,y,z:p.z};};
  const verts=pts=>pts.map(([u,y,v])=>{const p=pt(u,y,v);return [p.x,y,p.z];});
  const part=(u,y,v,w,b,d,color,pitch=0)=>{const p=at(u,v);k.piece(p.x,y,p.z,w,b,d,color,yaw,pitch);};
+ const lantern=profile(T,[[-.157,.097],[-.136,.126],[-.08,.151],[0,.158],[.106,.146],[.155,.106]],
+   {key:"bridge-lamp",sides:12});
+ const collar=foundation(T);
  const plank=new T.BoxGeometry(),pattern=dancheongTexture(T);
  pattern.repeat.x=2;
  const painted=new T.MeshStandardMaterial({map:pattern,roughness:.82});
@@ -143,7 +148,13 @@ export function* drawWoljeongSteps(k,plan,glow,roofFinish){
   part(0,deck+3.91,v,8.22,.3,.33,green);part(0,deck+4.10,v,8.5,.072,.38,ochre);
   trim(0,deck+3.92,v-.18,8.21,.33,.045);trim(0,deck+3.92,v+.18,8.21,.33,.045);
   for(let j=-3;j<=3;j++)part(j*1.06,deck+3.74,v,.53,.04,.29,mint);
-  if(i%2===0){trim(0,deck+3.58,v,.25,.24,.25,glow);part(0,deck+3.43,v,.29,.05,.29,wood);}
+  if(i%2===0){
+   const p=at(0,v);
+   k.geo(lantern,p.x,deck+3.58,p.z,1,1,1,0xfff2d1,yaw,glow);
+   k.geo(collar,p.x,deck+3.697,p.z,.359,.113,.359,wood,yaw);
+   k.geo(collar,p.x,deck+3.369,p.z,.307,.097,.307,ochre,yaw);
+   column(0,deck+3.846,v,.038,.114,wood);
+  }
   yield;
  }
  for(const u of [-3.73,-1.86,0,1.86,3.73]){
@@ -169,6 +180,7 @@ export function* drawWoljeongSteps(k,plan,glow,roofFinish){
    beam([u,h(a)+.73,a],[u,h(b)+.73,b],.092,0xb7b4a5);
    for(let i=0;i<=5;i++){
     const v=a+(b-a)*i/5;column(u,h(v)+.45,v,.145,.9,stone);
+    const p=at(u,v);k.geo(collar,p.x,h(v)+.836,p.z,.346,.137,.346,stone,yaw);
    }
   }
   k.face(verts([[-4.04,h(a)+.012,a],[4.04,h(a)+.012,a],[4.04,h(b)+.012,b],[-4.04,h(b)+.012,b]]),[0,1,2,0,2,3],0xb5b09f,"pavers");

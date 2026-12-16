@@ -1,3 +1,5 @@
+import {foodForms,bakedFood} from "./culinary-models.js";
+
 export const DINING_TRAY_WIDTH=.62;
 const portionProfiles=[
   {width:.68,height:.55,offset:-.011,sides:0},
@@ -14,7 +16,7 @@ export function diningGesture(tray,seat){
 }
 
 export function makeDiningUtensil(T){
-  const oval=new T.SphereGeometry(1,14,8),rod=new T.CylinderGeometry(1,1,1,10),block=new T.BoxGeometry(1,1,1);
+  const oval=new T.SphereGeometry(1,14,8),forms=foodForms(T);
   const metal=new T.MeshStandardMaterial({color:0xc7d2d4,roughness:.29,metalness:.54});
   const wood=new T.MeshStandardMaterial({color:0x703c27,roughness:.48});
   const salmon=new T.MeshStandardMaterial({color:0xe59883,roughness:.55});
@@ -26,19 +28,19 @@ export function makeDiningUtensil(T){
   return parent=>{
     const group=new T.Group(),spoon=new T.Group(),chopsticks=new T.Group(),fork=new T.Group();
     parent.add(group);group.add(spoon,chopsticks,fork);group.visible=false;
-    const handle=piece(spoon,rod,metal,0,0,.043,.008,.18,.008);handle.rotation.x=Math.PI/2;
-    piece(spoon,oval,metal,0,-.006,.158,.029,.010,.038);
+    piece(spoon,forms.handle,metal,0,0,.043,.021,.011,.18);
+    piece(spoon,forms.spoon,metal,0,-.006,.158,.029,.010,.038);
     for(const side of [-1,1]){
-      const stick=piece(chopsticks,rod,wood,side*.010,0,.062,.0047,.265,.0047);
+      const stick=piece(chopsticks,forms.stick,wood,side*.010,0,.062,.0047,.265,.0047);
       stick.rotation.set(Math.PI/2,0,side*.035,"YXZ");
     }
     const slice=new T.Group();slice.name="젓가락에 집은 회";chopsticks.add(slice);slice.position.z=.189;
-    piece(slice,oval,salmon,0,0,0,.038,.010,.018);
+    piece(slice,forms.fish,salmon,0,0,0,.018,.010,.038).rotation.y=Math.PI/2;
     for(const x of [-.015,.008])piece(slice,oval,grain,x,.007,0,.0018,.002,.013).rotation.y=.33;
-    piece(fork,block,metal,0,0,.038,.019,.009,.145);
+    piece(fork,forms.handle,metal,0,0,.038,.019,.009,.145);
     piece(fork,oval,metal,0,-.003,.112,.021,.008,.023);
     for(let tine=0;tine<4;tine++){
-      const tip=piece(fork,block,metal,(tine-1.5)*.010,-.004,.143,.0055,.004,.031);
+      const tip=piece(fork,forms.morsel,metal,(tine-1.5)*.010,-.004,.143,.0055,.004,.031);
       tip.rotation.x=.095;
     }
     return {group,slice,show(kind,carryingSlice=false){
@@ -48,7 +50,11 @@ export function makeDiningUtensil(T){
   };
 }
 
-export function makeDiningDishes(T,{shape,cylinder,box}){
+export function makeDiningDishes(T,{shape,cylinder}){
+  const forms=foodForms(T);
+  function box(color,x,y,z,w,h,d,group){
+    const m=shape(forms.morsel,color,x,y,z,group);m.scale.set(w,h,d);return m;
+  }
   const bowlGeometry=new T.LatheGeometry([
     [0,-.056],[.068,-.056],[.073,-.047],[.076,-.035],[.105,-.011],[.127,.039],[.129,.048],
     [.117,.051],[.109,.030],[.082,-.005],[.062,-.018],[0,-.018]
@@ -64,26 +70,30 @@ export function makeDiningDishes(T,{shape,cylinder,box}){
     depth:.013,bevelEnabled:true,bevelThickness:.003,bevelSize:.003,bevelSegments:1,
   });
   breadGeometry.rotateX(-Math.PI/2);
-  const sphere=new T.IcosahedronGeometry(1,1);
+  const sphere=new T.SphereGeometry(1,10,6);
   const pepper=[0x922e19,0xbd4824,0xab3922];
   const makeUtensil=makeDiningUtensil(T);
 
-  function topping(group,color,x,y,z,a,b,c){
-    const item=shape(sphere,color,x,y,z,group);
+  function topping(group,color,x,y,z,a,b,c,g=sphere){
+    const item=shape(g,color,x,y,z,group);
     item.scale.set(a,b,c);
     return item;
   }
   function bibimbap(group){
-    cylinder(0xffecbf,0,.020,0,.087,.022,16,group,1.11);
+    topping(group,0xffecbf,0,.018,0,.103,.024,.103,forms.rice);
+    for(let i=0;i<49;i++){
+      const a=i*2.399,r=.046+.05*(i%7)/7;
+      topping(group,i%3?0xfaf1cd:0xf5deb1,Math.sin(a)*r,.047-r*.093,Math.cos(a)*r,.003,.0025,.007).rotation.y=a;
+    }
     const fillings=[0xd4763a,0x6f8435,0xd7b064,0x593825,0x3a6a40];
     for(let side=0;side<fillings.length;side++){
-      for(let index=0;index<5;index++){
-        const angle=side*Math.PI*.4+(index-2)*.19,d=.063+(index%3)*.008;
-        const piece=box(fillings[side],Math.cos(angle)*d,.038+(index%2)*.006,Math.sin(angle)*d,.026,.014,.006,group);
+      for(let index=0;index<8;index++){
+        const angle=side*Math.PI*.4+(index-3.5)*.137,d=.061+(index%3)*.009;
+        const piece=box(fillings[side],Math.cos(angle)*d,.043+(index%2)*.006,Math.sin(angle)*d,.035,.013,.008,group);
         piece.rotation.y=-angle+.43;
       }
     }
-    topping(group,0xfff0d6,0,.048,.003,.049,.015,.038);
+    topping(group,0xfff0d6,0,.048,.003,.049,.015,.038,forms.egg);
     topping(group,0xe7a724,-.007,.059,.005,.022,.014,.022);
     topping(group,0x963622,.042,.049,-.018,.022,.011,.017);
   }
@@ -92,7 +102,7 @@ export function makeDiningDishes(T,{shape,cylinder,box}){
     for(let index=0;index<9;index++){
       const angle=index*2.399,d=.03+(index%4)*.015,x=Math.cos(angle)*d,z=Math.sin(angle)*d;
       if(index%3===0){
-        cylinder(0x9b613b,x,.032,z,.023,.010,11,group,.86);
+        topping(group,0x9b613b,x,.032,z,.023,.011,.020,forms.mushroom);
         box(0xe5c9a6,x,.033,z+.012,.01,.013,.017,group).rotation.y=angle;
       }else{
         box(index%3===1?0xf1dec2:0x588a4a,x,.032,z,.017,.015,.021,group).rotation.y=angle;
@@ -143,7 +153,7 @@ export function makeDiningDishes(T,{shape,cylinder,box}){
     for(let i=0;i<10;i++){
       const angle=i*2.399,radius=.017+(i%4)*.022;
       const dough=topping(group,i%2?0xe0cfa6:0xf3e2ba,Math.cos(angle)*radius,.039+(i%3)*.007,
-        Math.sin(angle)*radius,.032+(i%2)*.007,.010,.020);
+        Math.sin(angle)*radius,.032+(i%2)*.007,.010,.020,forms.radish);
       dough.rotation.set(Math.sin(i)*.22,angle,.20*Math.cos(i));
     }
     for(let i=0;i<7;i++){
@@ -156,7 +166,7 @@ export function makeDiningDishes(T,{shape,cylinder,box}){
     topping(group,0xe1c78d,0,-.020,0,.109,.013,.101);
     pastaLayers.forEach((noodles,i)=>shape(noodles,i%3===0?0xf3d782:0xeac17a,0,0,0,group));
     for(const [x,z,angle] of [[-.060,-.020,.8],[.041,.052,-.5],[.048,-.051,1.5],[-.030,.054,-.2]]){
-      const cap=topping(group,0xbb8c67,x,.021,z,.024,.008,.016);
+      const cap=topping(group,0xbb8c67,x,.021,z,.024,.008,.016,forms.mushroom);
       cap.rotation.y=angle;
       box(0xdcc9a7,x-Math.sin(angle)*.016,.020,z-Math.cos(angle)*.016,.012,.011,.022,group).rotation.y=angle;
     }
@@ -167,7 +177,7 @@ export function makeDiningDishes(T,{shape,cylinder,box}){
   }
 
   function beefCurry(group){
-    const rice=topping(group,0xffefce,-.053,-.003,.010,.066,.033,.091);
+    const rice=topping(group,0xffefce,-.053,-.003,.010,.066,.033,.091,forms.rice);
     rice.rotation.y=-.13;
     topping(group,0x855025,.042,-.020,-.005,.089,.016,.097);
     topping(group,0xa2673a,.045,-.011,-.009,.078,.015,.081);
@@ -278,7 +288,7 @@ export function makeDiningDishes(T,{shape,cylinder,box}){
   }
 
   function friedRice(group){
-    topping(group,0xcf9e5d,0,.009,0,.104,.041,.097);
+    topping(group,0xcf9e5d,0,.009,0,.104,.041,.097,forms.rice);
     for(let i=0;i<39;i++){
       const angle=i*2.399,radius=.021+(i%9)*.009;
       const x=Math.cos(angle)*radius,z=Math.sin(angle)*radius,h=.052-radius*.28+Math.sin(i)*.003;
@@ -290,28 +300,37 @@ export function makeDiningDishes(T,{shape,cylinder,box}){
 
   function tray(dish,color,{plate=false,utensilKind="spoon",fries=false}={}){
     return group=>{
-      const trayColor=0x663b27,w=DINING_TRAY_WIDTH,d=.43;
-      box(trayColor,0,.018,0,w,.036,d,group);
-      box(0x925b3e,0,.038,0,w-.041,.008,d-.036,group);
-      for(const edge of [-1,1]){
-        box(trayColor,edge*(w/2-.010),.041,0,.020,.020,d,group);
-        box(trayColor,0,.041,edge*(d/2-.010),w,.020,.020,group);
-      }
+      bakedFood(T,group,"place-setting-"+color,base=>{
+        shape(forms.tray,0x5a3020,0,0,0,base);
+        shape(forms.tray,0x9c684c,0,.003,0,base).scale.set(.939,.974,.913);
+        shape(plate?plateGeometry:bowlGeometry,color,-.048,.100,.024,base);
+        shape(forms.dish,0xf1ead7,.198,.043,.114,base).scale.set(.074,.029,.074);
+        const stripe=new T.TorusGeometry(plate?.147:.123,.0023,6,26);
+        shape(stripe,0xc69853,-.048,plate?.097:.147,.024,base).rotation.x=Math.PI/2;
+        const band=shape(stripe,0x51827b,.198,.071,.114,base);
+        band.scale.setScalar(.071/(plate?.147:.123));band.rotation.x=Math.PI/2;
+      });
       const bowl=new T.Group(),food=new T.Group();
       bowl.position.set(-.048,.100,.024);group.add(bowl);bowl.add(food);
-      shape(plate?plateGeometry:bowlGeometry,color,0,0,0,bowl);
-      food.name="meal food";dish(food);
-      cylinder(0xf1ead7,.189,.055,.083,.072,.025,16,group,1.06);
+      food.name="meal food";bakedFood(T,food,"recipe-"+color,dish);
       const sides=[];
       for(let i=0;i<4;i++){
-        const side=fries?box(i%2?0xeeb85d:0xd49a51,.189+(i-1.5)*.020,.073,.083+(i%2)*.023,.012,.014,.068,group):
-          box(i%2?0xb04b2c:0xc36c40,.189+(i-1.5)*.019,.076,.083+(i%2)*.026,.027,.015,.029,group);
-        side.rotation.y=.68*i;
-        sides.push(side);
+        const side=new T.Group();group.add(side);sides.push(side);
+        side.position.set(.198+(i%2?.016:-.016),.062+i*.003,.114+(i<2?-.014:.014));
+        side.rotation.y=.8*i-.65;
+        if(fries)box(i%2?0xeeb85d:0xd49a51,0,0,0,.012,.014,.068,side);
+        else bakedFood(T,side,"kimchi-"+(i%2),pieces=>{
+          for(let n=0;n<3;n++){
+            const c=(i+n)%2?0xbb3820:0xe05c2e;
+            const strip=topping(pieces,c,0,.004*n,0,.022,.007,.014,forms.leaf);strip.rotation.y=n*.18;
+            topping(pieces,0xf29c53,-.011,.003+n*.004,0,.012,.002,.006,forms.radish);
+          }
+          for(let n=0;n<3;n++)topping(pieces,n?0x719241:0xf0be7e,.007*n-.008,.012,.007*n-.006,.003,.0016,.002).rotation.y=n;
+        });
       }
       const utensil=makeUtensil(group);
-      utensil.group.position.set(.212,.052,-.153);
-      utensil.group.rotation.y=-.27;
+      utensil.group.position.set(.174,.059,utensilKind==="spoon"?-.151:-.122);
+      utensil.group.rotation.y=utensilKind==="chopsticks"?-.228:-.10;
       utensil.show(utensilKind);
       let shownPortions=3,utensilInHand=false;
       return {update(age,remaining){
@@ -331,15 +350,28 @@ export function makeDiningDishes(T,{shape,cylinder,box}){
     };
   }
   function ssambap(group){
-    for(let i=0;i<5;i++){
-      const angle=i*2.4,x=Math.cos(angle)*.059,z=Math.sin(angle)*.054;
-      const leaf=topping(group,i%2?0x6c8f47:0x829b4c,x,-.012+i*.004,z,.054,.012,.036);
-      leaf.rotation.y=-angle;
-      box(0xa9b96b,x,.008+i*.003,z,.067,.003,.003,group).rotation.y=-angle;
-    }
-    for(const [x,z] of [[.04,.033],[-.037,-.032],[.010,-.055]]){
-      topping(group,0xf4e4c5,x,.018,z,.032,.016,.027);
-      topping(group,0x96623b,x+.004,.031,z+.004,.012,.007,.014);
+    for(let i=0;i<3;i++){
+      const a=i*2*Math.PI/3-Math.PI/2;
+      const wrap=new T.Group();group.add(wrap);
+      wrap.position.set(Math.cos(a)*.061,-.011,Math.sin(a)*.062);
+      wrap.rotation.y=-a;
+      for(let j=0;j<5;j++){
+        const fan=new T.Group();wrap.add(fan);fan.rotation.y=j*1.257+.42*i;
+        const leaf=topping(fan,[0x51853a,0x3f702e,0x6d9f43,0x618f33,0x88aa40][j],.019,.008,0,.044,.020,.031,forms.leaf);
+        leaf.rotation.z=.32;
+        for(const sign of [-1,1]){
+          const vein=topping(fan,0x9bbd5a,.041,.024,sign*.009,.011,.0013,.0012);
+          vein.rotation.set(0,-sign*.46,.42);
+        }
+      }
+      topping(wrap,0xfff3d8,.001,.027,0,.031,.023,.030,forms.rice);
+      for(let j=0;j<20;j++){
+        const a=j*2.399,r=.012+.016*Math.sqrt(j/20);
+        topping(wrap,j%2?0xfff6d4:0xf1dfb8,r*Math.cos(a),.056-r*.58,r*Math.sin(a),.0035,.0028,.006).rotation.y=a;
+      }
+      for(let k=0;k<3;k++)topping(wrap,k%2?0x824626:0x9b5c38,k*.009-.008,.052,.003,.009,.006,.016,forms.radish).rotation.y=k*.20;
+      topping(wrap,0xc2471f,0,.058,0,.010,.004,.008);
+      topping(wrap,0xffdb92,-.002,.062,0,.003,.0013,.002);
     }
   }
   return {ssambapSet:tray(ssambap,0xd9ceac,{plate:true,utensilKind:"chopsticks"}),

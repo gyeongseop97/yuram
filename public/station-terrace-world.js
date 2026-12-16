@@ -1,9 +1,11 @@
+import {stationSections} from "./travel-parts.js";
 import {stationTerraces} from "./station-terraces.js";
 import {stationGuardBay,stationRise} from "./station-levels.js";
 import {districtTile} from "./district-material.js";
 
 export function buildUpperPlaza(T,kit,root,ground){
   const {box,wx,wz}=kit,stone=districtTile(T,"#b7b5ac","stone");
+  const section=stationSections(T);
   const y=ground({x:0,y:1480})+stationRise+.07,edge=0x9a9f9c,metal=0x677979;
   const contour=ring=>ring.map(([x,z])=>new T.Vector2(wx(x),-wz(z)));
   for(const {rings} of stationTerraces){
@@ -22,14 +24,14 @@ export function buildUpperPlaza(T,kit,root,ground){
       for(let k=0;k<count;k++){
         const mid=(k+.5)/count;
         if(!stationGuardBay(a[0]+dx*mid,a[1]+dz*mid,length))continue;
-        box(metal,0,.55,k*bay+.035,.075,1.10,.075,g);
-        box(metal,0,1.07,(k+.5)*bay,.095,.084,bay,g);
-        box(0x9ba9a8,0,.60,(k+.5)*bay,.045,.049,bay,g);
+        box(metal,0,.55,k*bay+.035,.075,1.10,.075,g).geometry=section.post;
+        box(metal,0,1.07,(k+.5)*bay,.095,.084,bay,g).geometry=section.rail;
+        box(0x9ba9a8,0,.60,(k+.5)*bay,.045,.049,bay,g).geometry=section.rail;
       }
     }
   }
   for(const [x,z] of [[-37,1414],[-58,1414],[-82,1414],[-102,1414],[-119,1403]]){
     const h=y-ground({x,y:z})-.54;
-    box(0x959c99,wx(x),y-.54-h/2,wz(z),1.02,h,1.3,root);
+    box(0x959c99,wx(x),y-.54-h/2,wz(z),1.02,h,1.3,root).geometry=section.pier;
   }
 }

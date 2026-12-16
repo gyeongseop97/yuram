@@ -1,3 +1,5 @@
+import {candleForms,foundation} from "./heritage-objects.js";
+import {profile,cushion} from "./model-profiles.js";
 import * as T from "three";
 import {localFrame,registerDistrictLod,randomSeed} from "./gyeongju-mesh.js";
 import {dancheongTexture} from "./palace-dancheong.js";
@@ -146,7 +148,7 @@ export function* drawBulguksaHall(k,b){
  const columnWidth=b.interior?.columnWidth??.4;
  function column(u,v){
   const p=at(u,v),top=beam+.17,bottom=plinth+.22;
-  k.column(p.x,base+plinth+.095,p.z,columnWidth*1.52,.19,columnWidth*1.52,stone);
+  k.geo(foundation(T),p.x,base+plinth,p.z,columnWidth*1.52,.235,columnWidth*1.52,stone,yaw);
   k.column(p.x,base+(top+bottom)/2,p.z,columnWidth,top-bottom,columnWidth,timber);
   k.column(p.x,base+beam-.13,p.z,columnWidth*1.025,.5,columnWidth*1.025,0x617a66);
  }
@@ -169,10 +171,36 @@ export function* drawBulguksaHall(k,b){
   const shelfZ=screenZ+.62;
   part(0,floor+.34,shelfZ,altarW-.16,.68,.84,0x834b36);
   part(0,floor+.70,shelfZ,altarW,.085,1.04,0xa77549);
+  const votive=(geometry,u,v,h,w,d,color,rotation=0)=>{
+   const p=at(u,shelfZ+v);k.geo(geometry,p.x,base+floor+h,p.z,w,1,d,color,yaw+rotation);
+  };
+  const {socket,wax,flame}=candleForms(T);
+  const incense=profile(T,[[0,.097],[.017,.107],[.027,.074],[.054,.079],[.08,.158],
+    [.126,.181],[.162,.178],[.203,.139],[.222,.14],[.229,.161],[.244,.161],[.247,.126],
+    [.218,.115],[.199,.093]],{key:"votive-censer",sides:20});
+  const bell=profile(T,[[0,.143],[.013,.148],[.026,.116],[.063,.099],[.173,.083],[.211,.067],
+    [.233,.036],[.238,.016],[.27,.013],[.283,.027],[.308,.022],[.315,.007]],{key:"votive-bell"});
   for(const side of [-1,1]){
-   const candle=at(side*(altarW/2-.32),shelfZ+.22);
-   k.column(candle.x,base+floor+.78,candle.z,.23,.06,.23,0xbf9a58);
-   k.column(candle.x,base+floor+.94,candle.z,.09,.28,.09,0xf5e4b1);
+   const x=side*(altarW/2-.32);
+   for(const [geometry,color] of [[socket,0xb88947],[wax,0xf5e4b1],[flame,0xffb34a]])
+    votive(geometry,x,.22,.741,1,1,color);
+   const foot=at(x,shelfZ+.43);
+   k.geo(foundation(T),foot.x,base+floor,foot.z,.183,.674,.183,0xa57543,yaw);
+  }
+  const center=great?0:-.838;
+  votive(incense,center,.217,.742,1,1,0x94683e);
+  votive(bell,great?.71:.85,.156,.742,1,1,0xbf9951);
+  const ash=at(center,shelfZ+.217);
+  k.column(ash.x,base+floor+.952,ash.z,.224,.014,.224,0x807066);
+  for(const off of [-.042,0,.042]){
+   const p=at(center+off,shelfZ+.217);
+   k.column(p.x,base+floor+1.058,p.z,.011,.227,.011,0x774937);
+   k.column(p.x,base+floor+1.176,p.z,.012,.011,.012,0xea854e);
+  }
+  for(let i=-2;i<=2;i++){
+   const x=i*(altarW-.62)/5;
+   part(x,floor+.34,shelfZ+.435,(altarW-.67)/5,.398,.044,0x6b392c);
+   part(x,floor+.34,shelfZ+.464,.118,.118,.026,0xd4a252);
   }
   if(!great){
    part(0,floor+1.77,screenZ+.105,2.14,2.16,.045,0xb99b62);
@@ -187,10 +215,26 @@ export function* drawBulguksaHall(k,b){
    oval(0,1.72,-.38,.70,.87,.06,0xb69865);
    oval(0,1.72,-.35,.63,.80,.055,0x53766b);
    oval(0,2.00,-.28,.34,.36,.050,0xc1a16b);
-   oval(0,.89,0,.61,.15,.38,0xa97337);
-   oval(0,1.08,.04,.53,.22,.31,0xba853a);
-   oval(0,1.52,0,.34,.45,.23,0xbe8a41);
-   oval(0,1.99,.01,.204,.247,.176,0xd9a854);
+   const lotus=profile(T,[[0,.493],[.027,.601],[.042,.596],[.058,.529],[.089,.476],
+     [.155,.412],[.206,.546],[.224,.555],[.237,.432]],{sides:32,key:"lotus-plinth"});
+   votive(lotus,0,0,.742,1,.632,0xa97337);
+   const petal=profile(T,[[0,.027,.021],[.064,.079,.033],[.088,.094,.046],[.122,.072,.051],[.169,.007,.01]],
+    {sides:8,key:"gilt-lotus",shape:(x,z,y)=>[x,z+.65*y,y]});
+   for(let i=0;i<16;i++){
+    const a=i*Math.PI/8;
+    votive(petal,.482*Math.sin(a),.302*Math.cos(a),.81,1,.77,i%2?0xd9a356:0xc49049,a);
+   }
+   const lap=profile(T,[[.943,.382,.24],[.981,.488,.294],[1.083,.542,.318],[1.164,.472,.303],
+     [1.228,.282,.187]],{key:"gilt-lap",sides:20,power:.83});
+   const robe=profile(T,[[1.091,.214,.158],[1.21,.295,.193],[1.32,.273,.219],[1.476,.262,.208],
+     [1.64,.302,.197],[1.712,.28,.176],[1.768,.203,.142],[1.796,.117,.116],[1.893,.111,.11]],
+     {key:"gilt-robe",sides:24,shape:(x,z,y,a)=>[x,z+.008*Math.sin(8*a+6*y),y]});
+   const faceCast=profile(T,[[1.785,.053,.071,0,.034],[1.826,.128,.124,0,.024],
+     [1.916,.178,.157,0,.01],[2.017,.197,.173],[2.107,.188,.169],[2.158,.105,.096]],
+     {key:"gilt-face",sides:20});
+   votive(lap,0,.04,0,1,1,0xba853a);
+   votive(robe,0,0,0,1,1,0xbe8a41);
+   votive(faceCast,0,0,0,1,1,0xd9a854);
    oval(0,2.14,-.008,.198,.122,.171,0x85623d);
    oval(0,2.245,-.022,.092,.082,.091,0x88643c);
    oval(0,1.99,.167,.039,.069,.033,0xc29751);
@@ -212,8 +256,9 @@ export function* drawBulguksaHall(k,b){
    }
   }
   for(const x of cushionXs){
-   part(x,floor+.021,padZ,.85,.042,1.08,great?0x9d554b:0x53756a);
-   part(x,floor+.047,padZ,.79,.012,1.02,great?0xb06b57:0x67857a);
+   const p=at(x,padZ),tuft=cushion(T,"pad");
+   k.geo(tuft,p.x,base+floor+.022,p.z,.85,.044,1.08,great?0x9d554b:0x53756a,yaw);
+   k.geo(tuft,p.x,base+floor+.04,p.z,.79,.026,1.02,great?0xb06b57:0x67857a,yaw);
   }
   for(const lane of [-1,0,1])part(0,eave-.19,lane*zHalf*.64,b.bodyW,.21,.22,0x855b41);
  }

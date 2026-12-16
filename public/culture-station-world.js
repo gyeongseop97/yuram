@@ -1,3 +1,5 @@
+import {galleryForm,drapery,pendantArm} from "./gallery-craft.js";
+import {turned,cushion} from "./model-profiles.js";
 import {partitions} from "./culture-station-layout.js";
 import {standSign} from "./regional-stands.js";
 
@@ -47,7 +49,7 @@ export function* buildCultureStation(T,root,kit,v){
       for(let i=0;i<n;i++){const h=3.12*(i+.5)/n;box(0x948a77,x,h-.12,r.z0+d*(i+.5)/n,w,.24,d/n+.002);}
       for(const side of [-1,1]){
         const u=x+side*(w/2-.2),hand=box(wood,u,2.55,z,.11,.13,Math.hypot(d,3.12));hand.rotation.x=-Math.atan2(3.12,d);
-        for(let i=0;i<8;i++)box(brass,u,.55+3.12*i/8,r.z0+d*i/8,.06,1.06,.06);
+        for(let i=0;i<8;i++)box(brass,u,.55+3.12*i/8,r.z0+d*i/8,.08,1.06,.08).geometry=turned(T,'post');
       }
     }else{
       box(carpet.has(r.key)?0x8c3e48:["small","gallery","conference","restoration","rto"].includes(r.key)?0xa27750:0xc2b9a3,x,-.12,z,w,.24,d);
@@ -102,18 +104,20 @@ export function* buildCultureStation(T,root,kit,v){
     standSign(T,tag,title,english,w,0,0,0,"#53453d","#fbebcd",.57);
   };
   function pendant(x,z,h,arms){
-    rod(brass,x,h-.53,z,.04,1);rod(brass,x,h-1.05,z,.19,.24);
+    rod(brass,x,h-.53,z,.04,1);rod(brass,x,h-1.05,z,.19,.24).geometry=galleryForm(T,'collar');
     for(let i=0;i<arms;i++){
       const t=2*Math.PI*i/arms,dx=.54*Math.cos(t),dz=.54*Math.sin(t);
-      const arm=box(brass,x+dx/2,h-1.1,z+dz/2,.066,.065,.55);arm.rotation.y=Math.atan2(dx,dz);
-      rod(0xffe6b1,x+dx,h-1,z+dz,.14,.32,12);
+      const arm=box(brass,x+dx/2,h-1.1,z+dz/2,.55,.55,.55);
+      arm.geometry=pendantArm(T);arm.rotation.y=-t;
+      rod(brass,x+dx,h-1.12,z+dz,.112,.084).geometry=galleryForm(T,"collar");
+      rod(0xffe6b1,x+dx,h-1,z+dz,.14,.32,12).geometry=galleryForm(T,"lamp");
     }
   }
   if(v.id==="culture284"){
     for(const x of [-5.65,5.65])for(const z of [-6.05,-4.75,.65,1.95,7.45,8.75]){
-      box(0xb5aa96,x,.43,z,1.08,.86,1.08);rod(0xc5baa8,x,4.2,z,.39,6.82,20);
-      for(const [h,rad] of [[.9,.51],[1.10,.45],[7.53,.49],[7.74,.60]])rod(cream,x,h,z,rad,.20,20);
-      box(cream,x,8.05,z,1.43,.44,1.43);
+      box(0xb5aa96,x,.43,z,1.08,.86,1.08);rod(0xc5baa8,x,4.2,z,.39,6.82,20).geometry=galleryForm(T,'column');
+      for(const [h,rad] of [[.9,.51],[1.10,.45],[7.53,.49],[7.74,.60]])rod(cream,x,h,z,rad,.20,20).geometry=galleryForm(T,'collar');
+      box(cream,x,8.05,z,1.43,.44,1.43).geometry=cushion(T,'pad');
     }
     // The western passage has a lower ceiling. Enclose the clerestory above it.
     {
@@ -136,7 +140,7 @@ export function* buildCultureStation(T,root,kit,v){
     for(const z of [-5.4,1.3,8.1]){
       const a=new T.Shape();a.moveTo(-6.22,0);a.lineTo(-5.15,0);a.absarc(0,0,5.15,Math.PI,0,true);
       a.lineTo(6.22,0);a.lineTo(6.22,5.94);a.lineTo(-6.22,5.94);a.closePath();
-      const arch=new T.Mesh(new T.ExtrudeGeometry(a,{depth:.53,bevelEnabled:false,curveSegments:24}),kit.matte(cream));arch.position.set(0,8.23,z-.265);g.add(arch);
+      const arch=new T.Mesh(new T.ExtrudeGeometry(a,{depth:.53,bevelEnabled:true,bevelSize:.036,bevelThickness:.044,bevelSegments:2,curveSegments:24}),kit.matte(cream));arch.position.set(0,8.23,z-.265);g.add(arch);
     }
   }
   const named=new Set();
@@ -147,12 +151,16 @@ export function* buildCultureStation(T,root,kit,v){
     if(["grill","vip","ladies","first","third"].includes(r.key))pendant(x,z,r.height,5);
     if(r.key==="vip"){
       box(0xc7b7a0,r.x0+.42,.83,z,.63,1.66,2.85);box(0x483b33,r.x0+.76,.60,z,.075,1.08,1.62);
-      box(cream,r.x0+.45,1.62,z,.9,.23,3.15);
+      box(cream,r.x0+.45,1.62,z,.9,.23,3.15).geometry=cushion(T,"pad");
+      for(const side of [-1,1]){
+        rod(cream,r.x0+.80,.777,z+side*1.072,.141,1.43).geometry=galleryForm(T,"column");
+        for(const h of [.15,1.403])rod(brass,r.x0+.80,h,z+side*1.072,.17,.117).geometry=galleryForm(T,"collar");
+      }
     }
     if(r.key==="grill"){
       // Front wall of the former dining room: dark panelling, crimson drapes, plaster coffers.
       for(let xx=r.x0+2.2;xx<r.x1;xx+=3.6){
-        for(const side of [-1,1])box(0x833f46,xx+side*.92,2.55,r.z0+.21,.32,2.94,.23);
+        for(const side of [-1,1])box(0x833f46,xx+side*.92,2.55,r.z0+.21,.32,2.94,.23).geometry=drapery(T);
         box(wood,xx,4.02,r.z0+.17,2.28,.16,.22);
       }
       for(const side of [-1,1])box(0xc7b593,x,r.height-.18,z+side*(r.z1-r.z0)*.31,w-.5,.19,.24);
@@ -160,7 +168,7 @@ export function* buildCultureStation(T,root,kit,v){
     if(r.key==="restoration"){
       for(let i=0;i<3;i++){
         const xx=r.x0+.75+i*1.2;box(wood,xx,.5,r.z0+.8,.93,.96,.65);
-        rod(i%2?0x69796c:0xb89571,xx,1.12,r.z0+.8,.24,.31,i%2?16:6);
+        rod(i%2?0x69796c:0xb89571,xx,1.12,r.z0+.8,.24,.31,i%2?16:6).geometry=galleryForm(T,['collar','urn','censer'][i]);
       }
     }
     if(r.key==="rto"){box(wood,x,.23,r.z0+1.6,w-.8,.46,3);box(0x493f3c,x,2.4,r.z0+.18,w-.6,4.8,.25);}

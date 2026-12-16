@@ -1,3 +1,5 @@
+import {foundation} from "./heritage-objects.js";
+import {profile} from "./model-profiles.js";
 import * as T from "three";
 import {localFrame,randomSeed} from "./gyeongju-mesh.js";
 import {roof} from "./gyeongju-architecture.js";
@@ -146,7 +148,7 @@ export function stationHall(k,p,glass,ceilingLight){
 export function stoneGate(k,p,yaw,w){
  const at=localFrame(p.x,p.z,yaw);
  for(const side of [-1,1]){
-  const q=at(side*(w/2-.23),0);k.piece(q.x,.26,q.z,.58,.52,.58,0xb7aca0,yaw);
+  const q=at(side*(w/2-.23),0);k.geo(foundation(T),q.x,0,q.z,.681,.52,.681,0xb7aca0,yaw);
   k.column(q.x,1.58,q.z,.37,2.66,.37,0x8c4a37);
  }
  k.piece(p.x,2.95,p.z,w+.38,.23,.58,0x37665c,yaw);
@@ -178,8 +180,18 @@ export function magnolia(k,p){
 export function busShelter(k,p,yaw,label){
  // Leave the central waiting spot and the front boarding edge clear.
  const at=localFrame(p.x,p.z,yaw),part=(x,y,z,w,h,d,c)=>{const q=at(x,z);k.piece(q.x,y,q.z,w,h,d,c,yaw);};
- for(const side of [-1,1])part(side*1.73,1.32,-.90,.10,2.64,.10,0x426364);
- part(0,2.63,-.29,3.98,.18,1.78,0x4c6968);part(0,2.51,.54,4,.12,.08,0xc4aa75);
+ for(const side of [-1,1]){
+  const foot=at(side*1.73,-.9);
+  k.geo(foundation(T),foot.x,0,foot.z,.218,.243,.218,0x344648,yaw);
+  part(side*1.73,1.32,-.90,.10,2.64,.10,0x426364);
+  const a=at(side*1.73,-.88),b=at(side*1.73,.204);
+  k.beam({...a,y:2.139},{...b,y:2.584},.038,0xc4aa75);
+ }
+ const shelter=profile(T,[[-.5,.19,.424],[-.485,.498,.496],[.485,.498,.496],[.50,.19,.424]],
+  {axis:"x",key:"gyeongju-shelter",sides:20,power:.55,shape:(y,z,x)=>[y+2.6*z*z,z,x]});
+ const canopy=at(0,-.29);
+ k.geo(shelter,canopy.x,2.713,canopy.z,3.98,.18,1.78,0x4c6968,yaw);
+ part(0,2.51,.54,4,.12,.08,0xc4aa75);
  part(0,.65,-.93,3.50,.073,.07,0x8baca9);part(0,1.86,-.93,3.52,.07,.08,0x647d78);
  const glass=at(0,-.93);k.geo(shelterGlass,glass.x,1.24,glass.z,3.50,1.65,1,0xb0d1ce,yaw,shelterGlassMaterial);
  const s=at(-1.36,-.83);k.sign(label,s.x,1.47,s.z,.57,.78,yaw,"#ece8d9","#354a44");

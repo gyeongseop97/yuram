@@ -1,3 +1,4 @@
+import {boulevardPost} from "./outdoor-fixtures.js";
 import {addObstacle} from "./layout.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {cheonggyeAccess,cheonggyeRoadLeads,cheonggyeSurfaces} from "./cheonggye-layout.js";
@@ -155,8 +156,7 @@ export function buildSejongCorridor(T,scene,kit){
   const lampGlow=new T.MeshStandardMaterial({color:0xf0e8ca,emissive:0xffdb9d,emissiveIntensity:.18});
   const pedestrianGlow=new T.MeshStandardMaterial({color:0x90c979,emissive:0x79b65e,emissiveIntensity:.42});
   function pole(x,y,height=6.1){
-    cylinder(0x555d5b,wx(x),height/2,wz(y),.071,height,8,group);
-    cylinder(0x565b58,wx(x),.15,wz(y),.139,.30,8,group);
+    boulevardPost(T,group,wx(x),wz(y),height);
   }
   function lamp(x,y,side){
     pole(x,y);

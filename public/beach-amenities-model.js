@@ -1,7 +1,13 @@
+import {profile,cushion} from "./model-profiles.js";
 import * as T from "three";
 import {amenities,rinseDuration} from "./beach-amenities.js";
 
 export function buildBeachAmenities(root,{box,post,rod,sign}){
+ const louvre=profile(T,[[-.5,.318,.436],[-.46,.493,.491],[.42,.493,.494],[.50,.371,.453]],
+   {power:.43,sides:10,axis:"z",key:"changing-louvre"});
+ const stem=profile(T,[[-.5,.483,.494],[-.444,.494,.49],[-.409,.441,.447],[.313,.428,.426],
+   [.421,.481,.485],[.475,.482,.479],[.5,.397,.402]],{power:.47,sides:14,key:"rinse-tower"});
+ const nozzle=profile(T,[[-.5,.96],[-.36,1],[-.18,.79],[.13,.464],[.50,.42]],{sides:12,key:"rinse-head"});
  const sprays=[],dropGeom=new T.SphereGeometry(1,6,4);
  const streamMat=new T.MeshBasicMaterial({color:0xa7dbdc,transparent:true,opacity:.74,depthWrite:false});
  const pink=0xc08770,teal=0x588a88,wood=0xc5ad88,frame=0x53655e,stone=0xaba79b;
@@ -15,10 +21,11 @@ export function buildBeachAmenities(root,{box,post,rod,sign}){
     for(const x of [-1.08,1.15])box(g,frame,x,1.15,z,.105,2.30,.105);
    }
    for(const z of [-1.10,1.10]){
-    box(g,frame,-.84,.51,z,.37,.09,1.47);
+    box(g,frame,-.84,.51,z,.37,.09,1.47).geometry=cushion(T,'pad');
     for(let j=0;j<8;j++){
      const y=.27+j*.212;
-     box(g,j%2?0xa1b9ae:0x96aca2,1.1,y,z+.18, .082,.18,1.53);
+     const slat=box(g,j%2?0xa1b9ae:0x96aca2,1.1,y,z+.18,.082,.195,1.53);
+     slat.geometry=louvre;slat.rotation.z=.18;
     }
    }
    box(g,frame,0,2.29,0,2.85,.14,4.85);
@@ -28,10 +35,12 @@ export function buildBeachAmenities(root,{box,post,rod,sign}){
    box(g,stone,.48,.026,0,2.32,.052,3.45);
    box(g,0x5c6767,.75,.061,0,1.35,.045,2.78);
    for(let j=0;j<16;j++)box(g,0xa0acab,.75,.088,-1.27+j*.17,1.28,.021,.060);
-   box(g,teal,-.01,.53,0,.37,1.06,.49);
+   box(g,teal,-.01,.53,0,.37,1.06,.49).geometry=stem;
    for(const z of [-.39,.39]){
     rod(g,[.06,.57,z*.28],[.49,.57,z],.044,0x929f9f);
     rod(g,[.49,.57,z],[.60,.48,z],.046,0xa5b1ad);
+    const jet=post(g,frame,.58,.50,z,.074,.085,.074);
+    jet.geometry=nozzle;jet.rotation.z=.825;
     post(g,pink,.08,1.088,z*.27,.044,.056,.044);
    }
    const drops=new T.InstancedMesh(dropGeom,streamMat,38);drops.frustumCulled=false;drops.renderOrder=2;drops.visible=false;g.add(drops);

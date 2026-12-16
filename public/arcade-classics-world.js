@@ -1,3 +1,5 @@
+import {lathe} from "./park-forms.js";
+import {profile,turned} from "./model-profiles.js";
 import {ARCADE_GAMES} from "./arcade-layout.js";
 import {raceBend,raceTraffic,BRICK_MASK,BRICK_PADDLE,CLASSIC_BRICKS,CLASSIC_FIELDS,CLASSIC_RADII,HOCKEY_GOAL,HOCKEY_MALLET,PIN_BUMPERS,PIN_DRAIN,PIN_FLIPPERS,PIN_START,PIN_GUIDES,PIN_FLIP_LENGTH,pinFlipperAngle} from "./arcade-classics.js";
 import {standSign} from "./regional-stands.js";
@@ -11,6 +13,17 @@ const looks={
 
 export function* buildClassics(T,room,{box,cylinder,shape}){
   const games=new Map();
+  const cabinet=profile(T,[[-.50,.414,.407],[-.431,.438,.437],[-.276,.463,.456],
+    [.118,.493,.492],[.32,.5,.5],[.46,.499,.499],[.50,.487,.487]],{sides:16,power:.24,key:"table-cabinet"});
+  const chromeRim=profile(T,[[-.50,.422,.435],[-.29,.495,.497],[.264,.5,.5],[.50,.418,.416]],
+    {sides:8,power:.359,key:"arcade-brick"});
+  const malletFace=lathe(T,[[0,0],[HOCKEY_MALLET*.92,0],[HOCKEY_MALLET,.017],
+    [HOCKEY_MALLET,.048],[HOCKEY_MALLET*.953,.062],[.141,.07],[.099,.075],[.073,.099],
+    [.057,.157],[.077,.184],[.074,.205],[.053,.22],[0,.227]],18);
+  const capGeo=lathe(T,[[0,-.027],[.139,-.027],[.153,-.013],[.152,.014],[.132,.022],
+    [.087,.022],[.074,.034],[0,.034]],16);
+  const flipperGeo=profile(T,[[-.5,.176,.295],[-.482,.42,.464],[-.423,.5,.502],
+    [.43,.444,.32],[.485,.358,.29],[.5,.143,.161]],{power:.62,sides:10,axis:"x",key:"pinball-flipper"});
   for(const [kind,field] of Object.entries(CLASSIC_FIELDS)){
     const {localX,localZ,width,depth}=ARCADE_GAMES[kind],look=looks[kind];
     const stage=new T.Group();stage.name=look.name;stage.position.set(localX,0,localZ);room.add(stage);
@@ -19,11 +32,11 @@ export function* buildClassics(T,room,{box,cylinder,shape}){
     const disc=(color,x,y,z,r,h,sides=24)=>cylinder(color,x,y,z,r,h,sides,stage);
     const animated=object=>{object.userData.dynamic=true;return object;};
     for(const legX of [-width*.34,width*.34])for(const legZ of [-depth*.35,depth*.35]){
-      block(dark,legX,.345,legZ,.19,.69,.21);
-      block(chrome,legX,.057,legZ,.28,.115,.30);
+      block(dark,legX,.345,legZ,.229,.69,.241).geometry=turned(T,"post");
+      block(chrome,legX,.057,legZ,.28,.115,.30).geometry=chromeRim;
     }
-    block(dark,0,.802,0,width,.37,depth);
-    block(look.trim,0,.916,0,width+.045,.148,depth+.044);
+    block(dark,0,.802,0,width,.37,depth).geometry=cabinet;
+    block(look.trim,0,.916,0,width+.045,.148,depth+.044).geometry=chromeRim;
     block(look.field,0,top-.055,0,x*2,.11,z*2);
     for(const side of [-1,1]){
       block(dark,side*(x+.085),top+.02,0,.172,.203,z*2+.20);
@@ -65,13 +78,14 @@ export function* buildClassics(T,room,{box,cylinder,shape}){
       }
       const bumpers=PIN_BUMPERS.map(([bx,bz],i)=>{
         disc(i%2?0xdfad52:0xb54b5b,bx,top+.044,bz,.198,.085);
-        const topDisc=animated(disc(look.accent,bx,top+.104,bz,.154,.055));
+        const topDisc=animated(shape(capGeo,look.accent,bx,top+.104,bz,stage));
         topDisc.material=topDisc.material.clone();
         return topDisc;
       });
       const flippers=PIN_FLIPPERS.map(([px,pz],i)=>{
         const hinge=new T.Group();hinge.position.set(px,top+.066,pz);hinge.userData.dynamic=true;stage.add(hinge);
         const bar=box(0xffcf79,(i?-1:1)*PIN_FLIP_LENGTH/2,0,0,PIN_FLIP_LENGTH,.092,.131,hinge);
+        bar.geometry=flipperGeo;if(i)bar.rotation.y=Math.PI;
         bar.userData.dynamic=true;return hinge;
       });
       parts={bumpers,flippers};
@@ -84,9 +98,7 @@ export function* buildClassics(T,room,{box,cylinder,shape}){
       }
       const mallets=[0xef8560,0x468ca7].map(color=>{
         const mallet=new T.Group();mallet.userData.dynamic=true;stage.add(mallet);
-        for(const [y,r,h] of [[.042,HOCKEY_MALLET,.083],[.108,.121,.085]]){
-          animated(cylinder(color,0,y,0,r,h,24,mallet));
-        }
+        animated(shape(malletFace,color,0,0,0,mallet));
         return mallet;
       });
       parts={mallets};
@@ -99,14 +111,20 @@ export function* buildClassics(T,room,{box,cylinder,shape}){
         const dash=animated(block(0xf5d59b,0,top+.022,0,.02,.008,.073));
         strips.push({surface,line,edge,dash});
       }
+      const coupe=profile(T,[[-.17,.055,.018,0,-.071],[-.147,.092,.036,0,-.072],
+        [-.051,.105,.041,0,-.076],[.109,.103,.05,0,-.077],[.157,.084,.044,0,-.076],
+        [.17,.072,.029,0,-.07]],{axis:"z",sides:10,power:.55,key:"racing-coupe"});
+      const glass=profile(T,[[-.5,.5,.5],[-.231,.49,.418],[.39,.459,.27],[.5,.406,.205]],
+        {key:"coupe-windows",power:.5,sides:10});
+      const tire=new T.CylinderGeometry(.0375,.0375,.037,12).rotateZ(Math.PI/2);
       function car(color){
         const body=new T.Group();stage.add(body);animated(body);
         const part=(t,x,y,z,w,h,d)=>animated(box(t,x,y,z,w,h,d,body));
-        part(color,0,.073,0,.205,.09,.33);
-        part(0x93cedb,0,.137,.012,.146,.065,.154);
-        part(color,0,.170,.026,.142,.019,.081);
+        animated(shape(coupe,color,0,0,0,body));
+        part(0x93cedb,0,.137,.012,.158,.065,.192).geometry=glass;
+        part(color,0,.170,.017,.134,.013,.085).geometry=chromeRim;
         for(const side of [-1,1]){
-          for(const axle of [-.096,.10])part(0x242631,side*.105,.042,axle,.037,.075,.072);
+          for(const axle of [-.096,.10])animated(shape(tire,0x242631,side*.105,.042,axle,body));
           part(0xffe9ae,side*.062,.081,-.17,.042,.032,.014);
           part(0xd9483c,side*.068,.075,.17,.027,.026,.014);
         }
@@ -118,6 +136,8 @@ export function* buildClassics(T,room,{box,cylinder,shape}){
       const bricks=CLASSIC_BRICKS.map(({x:bx,z:bz,row})=>
         animated(block([0xf177a3,0xfab35e,0x84cbc2,0x9692ef][row],bx,top+.041,bz,.302,.081,.20)));
       const paddle=animated(block(look.accent,0,top+.051,1.68,BRICK_PADDLE*2,.10,.12));
+      for(const block of bricks)block.geometry=chromeRim;
+      paddle.geometry=chromeRim;
       parts={bricks,paddle};
     }
     const r=CLASSIC_RADII[kind];

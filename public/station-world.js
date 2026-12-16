@@ -1,3 +1,5 @@
+import {profile,turned} from "./model-profiles.js";
+import {parts,stationSections} from "./travel-parts.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {stationFrontage,buildStationFront} from "./station-frontage.js";
 import {buildOldStation} from "./culture-station-exterior.js";
@@ -72,11 +74,12 @@ export function* buildStationBand(T,root,kit,band){
     mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());
   }
   function dome(g,x,y,z,rx,ry,rz,color){
-    const mesh=new T.Mesh(new T.SphereGeometry(1,30,13,0,Math.PI*2,0,Math.PI/2),matte(color));
+    const mesh=new T.Mesh(new T.SphereGeometry(1,12,6,0,Math.PI*2,0,Math.PI/2),matte(color));
     mesh.position.set(x,y,z);mesh.scale.set(rx,ry,rz);mesh.castShadow=true;g.add(mesh);
   }
   function sungnyemun(){
     const g=groupAt(gatePose.x,gatePose.y,gatePose.angle);g.name="숭례문";
+    const tiles=parts(T);
     const stone=0xb0a593,tile=0x3c4143,green=0x4e7363,red=0x975344;
     // A genuine opening through the masonry vault, visible from either side.
     const shape=new T.Shape();shape.moveTo(-22,0);shape.lineTo(-3.65,0);shape.lineTo(-3.65,3.2);
@@ -104,7 +107,10 @@ export function* buildStationBand(T,root,kit,band){
     }
     for(const [width,depth,base,rise] of [[32,15.8,12,3.5],[25.1,12.1,16.8,3.4]]){
       box(green,0,base-.35,0,width*.9,.8,depth*.9,g);
-      for(const z of [-1,1])for(let i=-3;i<=3;i++)cylinder(red,i*width*.132,base-1.88,z*depth*.37,.38,3.15,12,g);
+      for(const z of [-1,1])for(let i=-3;i<=3;i++){
+        const post=cylinder(red,i*width*.132,base-1.88,z*depth*.37,.38,3.15,12,g);
+        post.geometry=turned(T,"column");post.scale.x=post.scale.z=.76;
+      }
       const v=[];
       for(const side of [-1,1])for(let j=0;j<10;j++)for(let i=0;i<24;i++){
         const vertex=(u,t)=>[u*(width*.54-t*3),base+rise*t**1.55+.85*(1-t)**2*Math.abs(u)**4,side*(1-t)*depth*.57];
@@ -121,8 +127,20 @@ export function* buildStationBand(T,root,kit,band){
       }
       const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(v,3));geo.computeVertexNormals();
       const roof=new T.Mesh(geo,new T.MeshStandardMaterial({color:tile,side:T.DoubleSide}));roof.castShadow=true;g.add(roof);
-      box(0x686863,0,base+rise,0,width*.88,.36,.48,g);
+      // Crown, corner rolls and eave lips trace the roof's changing pitch.
+      const crestY=u=>base+rise+.105+.293*Math.pow(Math.abs(u),8);
+      const samples=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
+      tiles.tube(0x596268,.225,samples(10,t=>[(t-.5)*width*.902,crestY(t*2-1),0]),22,9);
+      for(const side of [-1,1]){
+        tiles.tube(0x394244,.129,samples(16,t=>[(t-.5)*width*1.08,base+.85*(t*2-1)**4,side*depth*.57]),32,8);
+        for(const end of [-1,1]){
+          tiles.tube(0x5b6566,.17,samples(10,t=>[end*(width*.54-t*3),
+            base+rise*t**1.55+.85*(1-t)**2+.068,side*(1-t)*depth*.57]),12,8);
+        }
+      }
     }
+    const mouldings=new T.Mesh(tiles.finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.84}));
+    mouldings.castShadow=mouldings.receiveShadow=true;g.add(mouldings);
     standSign(T,g,"崇禮門",null,3.5,0,14.7,5.1,"#312f27","#e8dcc0",1.05);
   }
   const dressed=new Set();
@@ -141,7 +159,9 @@ export function* buildStationBand(T,root,kit,band){
     if(++count%6===0)yield;
   }
   if(band===2){
-    const planter=0xafb5a9;
+    const section=stationSections(T);
+    const planter=profile(T,[[-.5,.713],[-.422,.726],[-.343,.788],[.326,.955],[.372,.996],
+      [.475,1],[.5,.968],[.506,.872],[.521,.855]],{sides:16,key:"seoullo-pot"});
     for(let i=1;i<seoulloDeck.length;i++){
       const [ax,ay]=seoulloDeck[i-1],[bx,by]=seoulloDeck[i];
       if((ax+bx)/2< -185||(ax+bx)/2>290)continue;
@@ -149,7 +169,13 @@ export function* buildStationBand(T,root,kit,band){
       const g=groupAt(x,y,Math.atan2(bx-ax,by-ay));
       box(0x9ca29f,0,14.3,0,9.7,1.3,l+.03,g);
       for(const side of [-1,1])box(0xbec4bb,side*4.78,15.55,0,.13,1.2,l,g);
-      if(l>15){cylinder(0xa6aaa3,0,6.5,0,.96,14,12,g);cylinder(planter,-2.8,15.4,0,1.15,.92,16,g);dome(g,-2.8,16,0,1.8,2.2,1.75,0x6d805d);}
+      if(l>15){
+        box(0xa6aaa3,0,6.5,0,1.92,14,1.92,g).geometry=section.pier;
+        cylinder(0xafb5a9,-2.8,15.4,0,1.15,.92,16,g).geometry=planter;
+        dome(g,-2.8,15.827,0,.971,.10,.971,0x6d5841);
+        for(const [u,v,h,c] of [[-.417,-.361,1.376,0x638052],[.423,-.192,1.092,0x849d60],[-.026,.439,1.173,0x719356]])
+          dome(g,-2.8+u,15.838,v,.731,h,.696,c);
+      }
     }
   }
   const foliage=new T.Group();root.add(foliage);

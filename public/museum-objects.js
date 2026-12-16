@@ -45,8 +45,13 @@ function lathe(T, group, profile, material, height, deform, arc = [0, Math.PI * 
     if (deform) {
       const t = y / height, angle = Math.atan2(x, z);
       const body = Math.sin(Math.PI * t);
-      const taper = 1 + deform * body * (.50 * Math.sin(angle * 2 + .4) + .32 * Math.sin(angle - t * 3));
-      position.setXYZ(i, x * taper + height * deform * body * t * .4, y, z * taper);
+      // Follow the same wheel axis on both ceramic skins. The lip retains
+      // the same thickness through the rim while the wheel wanders slightly.
+      const wheel = .00079 * Math.sin(t*128 + Math.sin(angle*2)*.53) + .00056*Math.sin(t*67+angle);
+      const taper = 1 + deform * (.89*body+.11) * (.50 * Math.sin(angle * 2 + .4) + .32 * Math.sin(angle - t * 3)) + wheel*body;
+      const rim = Math.max(0, t-.85) / .15;
+      const rise=deform * .052 * rim * rim * (Math.cos(angle*3)-.58*Math.sin(angle*2));
+      position.setXYZ(i, x * taper + height * deform * body * t * .4, y+height*rise, z * taper);
     }
   }
   if (deform) {
@@ -298,7 +303,10 @@ function pot(T, group, profile, inside, height, palette, paint, gloss, deform, t
   const map = surface(T,palette,paint);
   const outside = ceramicMaterial(T,map,0xffffff,gloss[0],gloss[1]);
   const insideGlaze = ceramicMaterial(T,null,palette.interior,.51,gloss[1]);
-  const exterior = lathe(T,group,profile,outside,height,deform);
+  // A recessed unglazed foot and rolled lip leave a visible contact rim.
+  const [,foot,...rest]=profile;
+  const thrown=[[0,.008],[foot[0]*.79,.008],[foot[0]*.874,.005],[foot[0]*.886,0],foot,...rest];
+  const exterior = lathe(T,group,thrown,outside,height,deform);
   const interior = lathe(T,group,inside,insideGlaze,height,deform);
   exterior.rotation.y = interior.rotation.y = turn;
 }
@@ -377,7 +385,12 @@ function sillaCup(T, group) {
       new T.Vector3(.361,.550,0),new T.Vector3(.321,.507,0),new T.Vector3(.245,.498,0)
     ].map(point=>point.multiplyScalar(height)));
     const geometry = new T.TubeGeometry(curve,18,.026,10);
-    geometry.scale(1,1,1.55);
+    const position=geometry.attributes.position;
+    for(let j=0;j<position.count;j++){
+      const u=Math.floor(j/11)/18,seat=Math.abs(u*2-1)**4;
+      position.setZ(j,position.getZ(j)*(1.55+.61*seat));
+    }
+    geometry.computeVertexNormals();
     const loop = new T.Mesh(geometry,foot);
     loop.rotation.y = Math.PI/2 + i*Math.PI*2/3;
     group.add(loop);

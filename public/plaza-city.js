@@ -1,3 +1,4 @@
+import {profile} from "./model-profiles.js";
 import {addObstacle} from "./layout.js";
 import {plazaAt} from "./plaza-layout.js";
 
@@ -27,7 +28,9 @@ export function registerPlazaCity(){
 }
 
 export function* assemblePlazaCity(T,group,{wx,wz}){
-  let stone=[],glass=[],screens=[],distant=[];
+  let stone=[],glass=[],screens=[],distant=[],pilasters=[];
+  const shaft=profile(T,[[-.5,.488,.489],[-.478,.499,.498],[-.468,.423,.444],
+    [.409,.41,.442],[.458,.455,.466],[.487,.5,.5],[.5,.5,.5]],{sides:12,power:.35,key:"plaza-pilaster"});
   const concrete=0xa6a6a0,granite=0xbeb8aa,shadow=0x535655;
   let terrainAnchor;
   const at=(east,north)=>{terrainAnchor=plazaAt(east,north);};
@@ -90,7 +93,15 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
     for(let i=0;i<7;i++){
       box(0x8e9189,front+side*.13,height/2,north-length/2+i*length/6,.12,height,.15);
     }
+    // Recessed transoms, pull bars and a fascia across the six entrance bays.
     box(0x88877c,front+side*.52,height+.12,north,1.5,.22,length+.7);
+    box(0x454d51,front+side*1.22,height+.019,north,.12,.21,length+.74);
+    box(0x828a82,front+side*.128,height*.7,north,.121,.127,length);
+    for(let i=-2;i<=2;i++)for(const j of [-1,1]){
+      const n=north+i*length/6+j*.221;
+      box(0xddceae,front+side*.166,1.25,n,.073,.73,.065);
+      for(const h of [.931,1.57])box(0xa7a294,front+side*.123,h,n,.121,.037,.035);
+    }
   }
 
   // Broad granite steps, deep colonnade, patterned screens and the tall stage house.
@@ -114,8 +125,10 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
     }
     for(let i=0;i<9;i++){
       const n=north-35.2+i*8.8;
-      box(0xc5c0b0,-58.6,12.83,n,1.3,20.02,1.7);
-      box(0xddd5c4,-57.84,12.83,n,.3,20.02,.88);
+      box(0xc5c0b0,-58.6,12.83,n,1.3,20.02,1.7,pilasters);
+      box(0xddd5c4,-57.924,12.83,n,.3,20.02,.88);
+      for(const sign of [-1,1])box(0xa09a8c,-57.75,12.77,n+sign*.33,.067,19.1,.063);
+      box(0xb4b1a5,-58.42,22.36,n,1.74,.38,2.062);
       box(0xaaa393,-58.6,3.25,n,1.75,.86,2.14);
     }
     for(const y of [8.5,16.5]){
@@ -143,7 +156,7 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
     sideWindows(east,north,width,length,4.1,3,14,3.03,0x576969);
     for(let bay=0;bay<=7;bay++){
       const n=north-length/2+bay*length/7;
-      box(0xc0baac,front+.12,7.12,n,.31,13.5,.54);
+      box(0xc0baac,front+.12,7.12,n,.31,13.5,.54,pilasters);
     }
     entrance(east,north,width,18,true,0x536567,3.78);
   }
@@ -272,6 +285,7 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
     [82,184,kt],[82,291,()=>civicEast(291,false)],[82,385,()=>civicEast(385,true)]]){
     at(east,north);build();
     renderBatch(stone,masonry,true);
+    renderBatch(pilasters,masonry,true,false,shaft);pilasters=[];
     renderBatch(glass,glazing,false,true);
     renderBatch(screens,screensMaterial,false,true);
     stone=[];glass=[];screens=[];
@@ -310,9 +324,9 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
     yield;
   }
 
-  function renderBatch(entries,material,shadows=false,detail=false){
+  function renderBatch(entries,material,shadows=false,detail=false,geometry=cube){
     if(!entries.length)return;
-    const mesh=new T.InstancedMesh(cube,material,entries.length);
+    const mesh=new T.InstancedMesh(geometry,material,entries.length);
     for(const [index,part] of entries.entries()){
       const p=plazaAt(part.east,part.north);
       transform.position.set(wx(p.x),part.level,wz(p.y));

@@ -22,7 +22,7 @@ const dockPaving={
 const dockLevel=dock=>Math.max(dockPaving[dock.id]??.024,platformAt(dock.x,dock.y));
 
 // Positions in metres in the rider group's coordinates. Positive Z points forward.
-export const bikeFit={saddleY:.599,gripX:.202,gripY:.849,gripZ:.314,crankY:.274,crankZ:.088,pedalX:.134,pedalRadius:.091,steerZ:.353};
+export const bikeFit={saddleY:.599,gripX:.192,gripY:.859,gripZ:.304,crankY:.274,crankZ:.088,pedalX:.134,pedalRadius:.091,steerZ:.353};
 export const bikeRearFit={saddleY:.572,pegX:.164,pegY:.184,pegForward:.19};
 
 export function bikePedal(side,angle){
@@ -144,18 +144,30 @@ function* createBikeParts(T,segments,material){
       block([x,bikeRearFit.pegY,z],[.092,.022,.068],black));
   }
   const steerZ=bikeFit.steerZ,steerY=.63;
+  const gy=gripY-steerY,gz=gripZ-steerZ;
+  const rubberGrip=profile(T,[[-.061,.011],[-.059,.017],[-.055,.019],[-.05,.019],[-.047,.016],
+    [-.031,.015],[.02,.0155],[.045,.0165],[.049,.019],[.054,.019],[.059,.015],[.06,.008]],
+    {axis:"x",sides:fine?14:8,key:"bike-grip-"+fine});
   const front=[
-    rod([0,-.034,0],[0,gripY-steerY,0],.017,steel),
-    bend([[-.167,.215,-.034],[-.097,.222,.01],[0,.204,0],[.097,.222,.01],[.167,.215,-.034]],.014,silver),
+    rod([0,-.034,0],[0,gy-.017,0],.016,steel),
+    bend([[-.157,gy,gz],[-.126,gy,gz],[-.077,gy-.009,-.018],[0,gy-.028,0],
+          [.077,gy-.009,-.018],[.126,gy,gz],[.157,gy,gz]],.012,silver),
+    rod([-.029,gy-.028,0],[.029,gy-.028,0],.021,steel),
+    rod([0,gy-.014,0],[0,gy-.004,0],.013,black),
     ring(.241,.013,green,axleY-steerY,wheelbase-steerZ,Math.PI),
     piece(cushion(T,"pad"),black,[0,-.045,.119],[.202,.018,.163]),
     ball([0,-.054,.214],[.034,.026,.042],black),ball([0,-.054,.239],[.026,.022,.02],0xffebb0)
   ];
   for(const side of sides){
-    front.push(rod([side*.151,gripY-steerY,gripZ-steerZ],[side*(gripX+.025),gripY-steerY,gripZ-steerZ],.019,0x423634),
+    front.push(piece(rubberGrip,0x473834,[side*gripX,gy,gz],[1,1,1],[0,side<0?Math.PI:0,0]),
       bend([[side*.012,-.016,0],[side*.043,-.073,.013],[side*.044,-.321,.038],[side*.044,axleY-steerY,wheelbase-steerZ]],.018,silver));
-    if(fine)front.push(bend([[side*.153,.22,-.028],[side*.098,.143,.056],[side*.059,.098,.066],[side*.022,-.074,0]],.003,black),
-      rod([side*.15,.217,-.02],[side*.216,.194,.003],.006,steel));
+    if(fine)front.push(
+      rod([side*.119,gy,gz],[side*.135,gy,gz],.0185,black),
+      rod([side*.246,gy,gz],[side*.251,gy,gz],.014,steel),
+      bend([[side*.128,gy,gz],[side*.127,gy-.009,gz+.031],[side*.158,gy-.019,gz+.054],
+        [side*.204,gy-.028,gz+.052],[side*.218,gy-.026,gz+.044]],.005,steel),
+      ball([side*.218,gy-.026,gz+.044],[.0065,.0065,.0065],black),
+      bend([[side*.127,gy-.01,gz+.022],[side*.119,.19,.042],[side*.054,.118,.071],[side*.018,-.07,.013]],.003,black));
   }
   // A flared metal basket with continuous rolled lips and tapered ribs.
   const rim=(a,t)=>[Math.sin(a)*(.093+.026*t),-.042+.128*t,.126+Math.cos(a)*(.072+.021*t)];

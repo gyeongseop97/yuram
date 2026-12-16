@@ -1,3 +1,4 @@
+import {contour} from "./shop-craft.js";
 import {addLandmarks,addObstacle} from "./layout.js";
 import {BUNGEO_GOOD_MS,BUNGEO_MOLD_COUNT,BUNGEO_STALL,BUNGEO_STOCK_CAPACITY,COOKING_STALLS,bungeoStep} from "./bungeo-data.js";
 import {bungeoppangOutline,makeBungeoppangProps,makeHotteokProps} from "./regional-item-props.js";
@@ -53,7 +54,7 @@ export function addBungeoStall(T,parent,kit,groundHeight,stall=BUNGEO_STALL){
     const color=k%2?shade:ivory;
     const fabric=shape(strip,color,0,0,0,root);
     fabric.material=new T.MeshStandardMaterial({color,roughness:.92,side:T.DoubleSide});fabric.castShadow=true;
-    box(color,(left+right)/2,2.124,.647,.318,.124,.028,root);
+    contour(T,"valance",box(color,(left+right)/2,2.124,.647,.318,.124,.028,root));
   }
   box(shade,0,1.918,.47,1.58,.39,.081,root);
   standSign(T,root,hotteok?"호떡":"붕어빵",stall.area==="pohang"?"영일대 야시장":"직접 굽기",1.52,0,1.918,.517,hotteok?"#3d654f":"#973c30","#ffe6b7",.365);
@@ -101,8 +102,8 @@ export function addBungeoStall(T,parent,kit,groundHeight,stall=BUNGEO_STALL){
   const shelves=hotteok?[[0,0]]:[[0,.141],[.184,-.239]];
   const trayWidth=hotteok?.500:.627,trayDepth=hotteok?.421:.356;
   for(const [height,depth] of shelves){
-    box(0xb6925c,0,height+.008,depth,trayWidth,.030,trayDepth,tray);
-    box(0xf3dba8,0,height+.028,depth,trayWidth-.059,.012,trayDepth-.050,tray);
+    contour(T,"case",box(0xb6925c,0,height+.008,depth,trayWidth,.030,trayDepth,tray));
+    contour(T,"case",box(0xf3dba8,0,height+.028,depth,trayWidth-.059,.012,trayDepth-.050,tray));
     for(const x of [-1,1])box(0xa27849,x*(trayWidth/2-.009),height+.035,depth,.027,.048,trayDepth-.007,tray);
     for(const z of [-1,1])box(0xa27849,0,height+.035,depth+z*(trayDepth/2-.012),trayWidth-.044,.048,.023,tray);
     hit(tray,{tray:true},0,height+.066,depth,trayWidth,.13,trayDepth);
@@ -190,7 +191,7 @@ export function addBungeoStall(T,parent,kit,groundHeight,stall=BUNGEO_STALL){
   }
 
   const work=new T.Group();work.name="붕어빵 틀";work.position.set(-.127,1.019,.003);root.add(work);
-  box(0x7f8580,0,.056,0,1.45,.111,.739,work);
+  contour(T,"case",box(0x7f8580,0,.056,0,1.45,.111,.739,work));
   box(iron,0,.092,.355,1.415,.145,.041,work);
   box(0x302e2d,0,.106,-.035,1.405,.056,.67,work);
 
@@ -198,18 +199,18 @@ export function addBungeoStall(T,parent,kit,groundHeight,stall=BUNGEO_STALL){
   const fishSize=1.68;
   const plateOutline=new T.Shape([[-.216,-.233],[.216,-.233],[.216,.233],[-.216,.233]].map(p=>new T.Vector2(...p)));
   plateOutline.holes.push(bungeoppangOutline(T,fishSize));
-  const plateGeometry=new T.ExtrudeGeometry(plateOutline,{depth:.043,bevelEnabled:false,curveSegments:6}).rotateX(-Math.PI/2);
+  const plateGeometry=new T.ExtrudeGeometry(plateOutline,{depth:.039,bevelEnabled:true,bevelThickness:.003,bevelSize:.002,bevelSegments:1,curveSegments:6}).rotateX(-Math.PI/2);
   const recessGeometry=new T.ShapeGeometry(bungeoppangOutline(T,fishSize),7).rotateX(-Math.PI/2);
   const ring=new T.TorusGeometry(.014,.0034,5,10).rotateX(-Math.PI/2);
   function plate(parent,y,z,flipped=false){
     const face=new T.Group();face.position.set(0,y,z);if(flipped)face.scale.y=-1;parent.add(face);
-    box(0x2d2a28,0,-.012,0,.446,.033,.483,face);
+    contour(T,"case",box(0x2d2a28,0,-.012,0,.446,.033,.483,face));
     shape(plateGeometry,0x545358,0,0,0,face);
     shape(recessGeometry,0x302d2c,0,.006,0,face);
     shape(ring,0x4c4640,.106,.007,-.019,face);
     for(const z of [-.047,.016,.061])box(0x4c4640,-.121,.007,z,.073,.005,.005,face).rotation.y=z*5;
     box(0x474446,0,.022,.254,.057,.033,.102,face);
-    box(0x985c39,0,.022,.322,.076,.047,.124,face);
+    contour(T,"grip",box(0x985c39,0,.022,.322,.076,.047,.124,face));
   }
   function steamMap(){
     if(typeof document==="undefined")return null;
@@ -251,7 +252,7 @@ export function addBungeoStall(T,parent,kit,groundHeight,stall=BUNGEO_STALL){
     const lamp=cylinder(0xffffff,.108,.096,.385,.025,.017,10,bay);
     lamp.name="철판 상태등";lamp.rotation.x=Math.PI/2;lamp.userData.dynamic=true;
     lamp.material=new T.MeshStandardMaterial({color:0x77735e,emissive:0x77735e,emissiveIntensity:.12,roughness:.48});
-    const knob=cylinder(iron,.177,.096,.391,.024,.035,10,bay);knob.rotation.x=Math.PI/2;
+    const knob=contour(T,"pot",cylinder(iron,.177,.096,.391,.024,.035,10,bay));knob.rotation.x=Math.PI/2;
     const dough=shape(recessGeometry,0xffd8a1,0,.201,-.030,bay);
     dough.name="붕어빵 반죽";dough.scale.set(.94,1,.92);dough.userData.dynamic=true;
     const pour=cylinder(0xf2cd94,0,.35,-.030,.021,.18,9,bay,1.30);

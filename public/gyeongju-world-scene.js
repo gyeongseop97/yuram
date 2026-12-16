@@ -1,3 +1,5 @@
+import {profile,cushion} from "./model-profiles.js";
+import {bucket,placed,lathe} from "./park-forms.js";
 import {slidePhase} from "./beach-slide-motion.js";
 import {buildDrakenRail} from "./draken-rail.js";
 import {addParkStationStairs} from "./gyeongju-world-stations.js";
@@ -48,6 +50,12 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
   const classics=buildParkClassics(T,root,kit,parkRides);
   const [wheelRide,vikingRide,bumperRide,coasterRide]=parkRides;
   const wheelBase=at(root,wheelRide.x,0,wheelRide.z);wheelBase.rotation.y=-.26;
+  const form=(...args)=>placed(shape,...args);
+  const padded=cushion(T),squab=bucket(T,"back");
+  const shell=profile(T,[[-1.30,.919,.785],[-1.27,1.055,.90],[-1.192,1.183,.981],
+    [-1.127,1.218,1.003],[-1.043,1.204,.99]],{power:.46,sides:24});
+  const roof=profile(T,[[.304,1.245,1.005],[.322,1.319,1.064],[.399,1.317,1.069],
+    [.476,1.211,.96],[.50,1.04,.81]],{power:.43,sides:24});
   const wheel=at(wheelBase,0,26,0),cabins=[];
   for(const side of [-1,1]){
     for(const x of [-11,11])beam(wheelBase,[x,0,side*4],[0,26,side*1.3],.45);
@@ -61,14 +69,14 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
     // Suspend the cabin below its axle so the window clears the steel rim.
     for(const s of [-1,1])beam(pivot,[0,0,s*.83],[0,-.43,s*.83],.09,steel);
     const cabinColor=i%2?0x795691:0xddae4c;
-    box(cabinColor,0,-1.17,0,2.45,.26,2,cabin);
+    shape(shell,cabinColor,0,0,0,cabin);
     for(const side of [-1,1]){
       box(cabinColor,side*1.15,-.77,0,.12,.61,1.95,cabin);
-      for(const end of [-1,1])box(cabinColor,side*1.15,-.57,end*.93,.15,1.81,.15,cabin);
+      for(const end of [-1,1])cylinder(cabinColor,side*1.15,-.57,end*.93,.092,1.81,10,cabin);
     }
     box(cabinColor,0,-.77,-.96,2.25,.62,.10,cabin);
-    for(const side of [-1,1])box(cream,0,-.72,side*.61,2.04,.15,.62,cabin);
-    box(cream,0,.39,0,2.65,.17,2.15,cabin);
+    for(const side of [-1,1])form(padded,cabin,cream,0,-.72,side*.61,2.04,.15,.62);
+    shape(roof,cream,0,0,0,cabin);
     box(cabinColor,0,-.93,.96,2.23,.28,.1,cabin);
     cabins.push(cabin);
   }
@@ -81,14 +89,17 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
     beam(vikingBase,[side*3,0,7],[side*3,14,0],.33);
     beam(swing,[side*2,0,0],[side*1.5,-12.5,0],.18);
   }
-  box(0x813e36,0,-.5,0,3.65,1.3,12,ship);
-  for(let i=-3;i<=3;i++)box(cream,0,.26,i*1.45,3,.21,.46,ship);
-  for(const end of [-1,1]){
-    const prow=box(0xb87e43,0,.04,end*6.27,3.1,.88,2.75,ship);
-    prow.rotation.x=-end*.62;
-    box(cream,0,.82,end*7,2.45,.15,.34,ship);
-  }
-
+  // A continuous sheer line rises from the keel to each stem. Hull
+  // sections coincide with the decorative gunwale and shield locations.
+  const stations=[[0,1.94,.166,-1.13],[3.75,1.93,.166,-1.061],[4.98,1.894,.193,-.95],
+    [5.88,1.74,.276,-.716],[6.46,1.627,.387,-.507],[7.14,1.371,.64,-.238],
+    [7.79,1.022,.974,.178],[8.36,.439,1.568,.94],[8.62,.119,1.89,1.465]];
+  const woodHull=profile(T,[...stations.slice(1).reverse().map(([z,...p])=>[-z,...p]),...stations]
+    .map(([z,r,top,bottom])=>[z,r,(top-bottom)/2,0,-(top+bottom)/2]),{
+      axis:"z",sides:24,power:.35,shape:(x,y,z,angle)=>[x*(1-.37*Math.max(0,Math.cos(angle))),y,z]});
+  shape(woodHull,0x813e36,0,0,0,ship);
+  for(let i=-3;i<=3;i++)form(padded,ship,cream,0,.26,i*1.45,3,.21,.46);
+  for(const end of [-1,1])form(padded,ship,cream,0,.82,end*7,2.45,.15,.34);
   const arena=at(root,bumperRide.x,0,bumperRide.z),cars=[];
   cylinder(0x526570,0,.08,0,10.7,.16,32,arena);
   cylinder(0xd6a15b,0,4.74,0,11,.48,32,arena);
@@ -96,11 +107,16 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
     const angle=i*Math.PI/6;
     cylinder(blue,10.55*Math.cos(angle),2.4,10.55*Math.sin(angle),.13,4.72,8,arena);
   }
+  const tire=lathe(T,[[0,.05],[.76,.05],[.871,.083],[.929,.152],[.942,.228],
+    [.918,.282],[.861,.313],[.723,.327],[0,.327]],32);
+  const carBody=profile(T,[[.234,.644,.74],[.33,.69,.803],[.424,.705,.814],
+    [.558,.664,.761],[.608,.577,.624],[.62,.486,.51]],{power:.763,sides:28,
+    shape:(x,z,y)=>[x,z,y+(y-.234)*(.38*z*z-.075*z)]});
   for(const color of [brick,0x4caab5,0xe8ba66,0x8269a3,0x7c9a6e]){
     const car=at(arena,0,.15,0);
-    cylinder(0x242f36,0,.19,0,.92,.28,14,car);
-    box(color,0,.42,0,1.37,.38,1.5,car);
-    box(cream,0,.72,.34,.92,.5,.28,car);
+    shape(tire,0x242f36,0,0,0,car);
+    shape(carBody,color,0,0,0,car);
+    form(squab,car,cream,0,.743,.418,.966,.52,.29);
     cylinder(steel,.28,1,.58,.025,1.87,6,car);
     cars.push(car);
   }
@@ -138,7 +154,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
   for(let row=0;row<3;row++){
     const train=trainRows[row];
     box(blue,0,-.04,0,3.25,.28,.96,train);
-    for(let seat=0;seat<4;seat++)box(brick,(seat-1.5)*.76,.44,.26,.44,.65,.38,train);
+    for(let seat=0;seat<4;seat++)form(squab,train,brick,(seat-1.5)*.76,.47,.26,.681,.73,.301);
   }
   const beachRoot=new T.Group();beachRoot.name="캘리포니아비치";root.add(beachRoot);
   let waterpark;

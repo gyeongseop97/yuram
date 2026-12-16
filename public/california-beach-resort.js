@@ -1,3 +1,5 @@
+import {lathe,placed,fabricPanel} from "./park-forms.js";
+import {profile,cushion,turned} from "./model-profiles.js";
 import {standBatcher,standSign} from "./regional-stands.js";
 
 const tau=Math.PI*2,cream=0xffefd0,sand=0xd9c79c,teak=0xb58050,cedar=0x815b40;
@@ -27,8 +29,24 @@ function palmFrond(T){
 export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
   const batch=standBatcher(T),up=new T.Vector3(0,1,0),ball=new T.SphereGeometry(1,12,8);
   const frond=palmFrond(T),ring=new T.TorusGeometry(1,.18,7,24);
-  const board=new T.LatheGeometry([[0,-1],[.12,-.84],[.24,-.42],[.26,.15],[.23,.57],[.12,.87],[0,1]]
-    .map(([r,h])=>new T.Vector2(r,h)),14);
+  const board=profile(T,[[-1,.073,.037],[-.979,.124,.106],[-.814,.184,.162],
+    [-.32,.259,.22],[.26,.268,.233],[.653,.205,.175],[.949,.083,.092],[1,.016,.037]],
+    {key:"resort-longboard",sides:16,shape:(x,z,y)=>[x,z+.149*y**4,y]});
+  const pad=cushion(T,"pad"),drape=profile(T,[[-.5,.194,.427],[-.383,.22,.392],
+    [-.047,.32,.463],[.32,.46,.487],[.5,.5,.492]],{power:.48,sides:20,key:"cabana-gather",
+    shape:(x,z,y,a)=>[x,z+.204*Math.cos(a*8),y]});
+  const floatPanels=[-1,1].map(s=>profile(T,[[-.245,.075,.032],[-.222,.107,.057],
+    [-.075,.111,.064],[.083,.106,.066],[.19,.083,.057,s*.019],[.263,.056,.074,s*.033,-.031],
+    [.309,.033,.051,s*.038,-.055]],{power:.69,sides:12,key:"rental-vest-"+s}));
+  const bell=lathe(T,[[0,-.024],[.178,-.024],[.192,-.003],[.183,.031],[.148,.076],[.081,.115],[.051,.143],[0,.143]],12);
+  const band=new T.TorusGeometry(1,.193,8,6,.394);
+  const foot=turned(T,"foot");
+  const clay=lathe(T,[[0,.02],[.38,.02],[.44,.065],[.465,.208],[.528,.454],[.541,.486],
+    [.555,.506],[.555,.549],[.532,.57],[.468,.571],[.44,.475],[0,.475]],14);
+  const seedling=profile(T,[[-1,.099,.125],[-.53,.61,.34],[-.126,.98,.521],
+    [.252,.87,.448],[.722,.487,.29],[.999,.01,.01]],{sides:8,key:"potted-bromeliad",shape:(x,z,y)=>[x,z+y*y,y]});
+  const cup=lathe(T,[[0,-.5],[.355,-.5],[.393,-.465],[.47,.355],[.5,.43],[.5,.5],[.448,.5],[.409,.39],[.31,-.31],[0,-.31]],12);
+  const form=(...args)=>placed(kit.shape,...args);
   const glow=new T.MeshStandardMaterial({color:0xffeecc,emissive:0xffc076,emissiveIntensity:.12,roughness:.5});
   const allLights=[],zones=[];
   function zone(name,x,z,heading=0){
@@ -61,14 +79,14 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
     kit.shape(ring,coral,x,y,z,g).scale.setScalar(r);
     for(let i=0;i<4;i++){
       const a=(i+.5)*Math.PI/2;
-      box(g,foam,x+r*Math.cos(a),y+r*Math.sin(a),z,.38*r,.43*r,.37*r).rotation.z=a;
+      form(band,g,foam,x,y,z,r,r,r).rotation.z=a-.197;
     }
   }
   function bulb(g,x,y,z,r){
     allLights.push({g,x,y,z,r});
   }
   function lantern(g,x,y,z){
-    cyl(g,navy,x,y+.24,z,.028,.36,8);cyl(g,navy,x,y+.045,z,.20,.14,12,.34);
+    cyl(g,navy,x,y+.24,z,.028,.36,8);kit.shape(bell,navy,x,y,z,g);
     bulb(g,x,y-.072,z,.105);
   }
   function crew(g,x,z,uniform,cap){
@@ -110,15 +128,15 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
     }
   }
   function planter(g,x,z){
-    cyl(g,0x967650,x,.26,z,.49,.52,12,1.11);cyl(g,0xb79968,x,.53,z,.57,.10,12);
+    kit.shape(clay,0x967650,x,0,z,g);cyl(g,0xb79968,x,.53,z,.559,.049,14);
     cyl(g,0x594e39,x,.57,z,.47,.045,12);
     for(let i=0;i<8;i++){
-      const a=i*2.4,p=oval(g,[0x548453,0x80a854,0x628c56][i%3],x+.23*Math.sin(a),.73+(i%2)*.12,z+.23*Math.cos(a),.092,.35,.12);
+      const a=i*2.4,p=form(seedling,g,[0x548453,0x80a854,0x628c56][i%3],x+.23*Math.sin(a),.73+(i%2)*.12,z+.23*Math.cos(a),.092,.35,.12);
       p.rotation.set(.62*Math.cos(a),0,-.62*Math.sin(a));
     }
   }
   function shade(g,x,z,r,h,colors){
-    cyl(g,cedar,x,h/2,z,.075,h,12);cyl(g,0xc5b699,x,.08,z,.26,.16,12);
+    cyl(g,cedar,x,h/2,z,.075,h,12);form(foot,g,0xc5b699,x,.095,z,.539,.19,.539);
     const panels=12;
     for(let i=0;i<panels;i++){
       const flag=kit.shape(shadePanel,colors[i%colors.length],x,h,z,g);
@@ -126,13 +144,7 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
     }
     cyl(g,cream,x,h+.075,z,.08,.16,10,.66);
   }
-  const shadePanel=new T.BufferGeometry();
-  {
-    const a=Math.PI/6,b=a/2;
-    const crown=[0,0,0],left=[0,-.82,1],mid=[Math.sin(b),-1,Math.cos(b)],right=[Math.sin(a),-.82,Math.cos(a)];
-    const verts=[...crown,...mid,...left,...crown,...right,...mid,...left,...mid,...crown,...mid,...right,...crown];
-    shadePanel.setAttribute("position",new T.Float32BufferAttribute(verts,3));shadePanel.computeVertexNormals();
-  }
+  const shadePanel=fabricPanel(T,12);
   function gate(){
     const g=zone("캘리포니아비치 정문",entrance.x,entrance.z,Math.atan2(65,-32));
     deck(g,0,0,16,5,true);
@@ -210,8 +222,8 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
   function vest(g,x,y,z,tone){
     const vestGroup=local(g,x,y,z);
     for(const side of [-1,1]){
-      box(vestGroup,tone,side*.119,.01,0,.198,.49,.115).rotation.z=side*.045;
-      box(vestGroup,tone,side*.146,.265,-.025,.116,.115,.135).rotation.z=-side*.28;
+      kit.shape(floatPanels[side<0?0:1],tone,side*.119,.01,0,vestGroup);
+      form(pad,vestGroup,tone,side*.099,-.035,-.076,.235,.417,.068);
       box(vestGroup,0xe7c781,side*.12,.16,.069,.113,.044,.014);
     }
     for(const h of [-.12,.035]){
@@ -236,7 +248,7 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
     box(g,0x83bcb1,x+.43,1.33,.478,.29,.17,.017);
     const shelf=w*.32;box(g,cedar,shelf,.47,-.01,w*.25,.83,.64);box(g,teak,shelf,.92,-.01,w*.26,.09,.69);
     for(let j=0;j<3;j++)for(let i=0;i<3;i++){
-      box(g,j%2?cream:0x91c8c7,shelf+(i-1)*.46,.996+j*.086,-.01,.41,.078,.47);
+      form(pad,g,j%2?cream:0x91c8c7,shelf+(i-1)*.46,.996+j*.086,-.01,.41,.078,.47);
       box(g,0x4b8997,shelf+(i-1)*.46,.997+j*.086,.234,.30,.026,.015);
     }
     lifering(g,w*.31,1.92,back+.15,.41);
@@ -296,7 +308,7 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
     // Churros in paper cups, drying rack and the press above the fryer.
     for(let i=0;i<3;i++){
       const x=-w*.33+i*.48;
-      cyl(g,cream,x,1.43,z,.109,.29,10,1.25);
+      form(cup,g,cream,x,1.43,z,.26,.29,.26);
       for(let j=0;j<4;j++){
         const p=cyl(g,j%2?0xca853e:0xb47032,x+(j-1.5)*.048,1.69+(j%2)*.05,z,.032,.46,8);
         p.rotation.z=(1.5-j)*.12;
@@ -316,10 +328,10 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
     box(g,steel,w*.13,2.00,back+.84,1.04,.17,.54);
     for(const dx of [-.22,.22]){
       cyl(g,steel,w*.13+dx,1.89,back+1.03,.070,.14,10);
-      cyl(g,cream,w*.13+dx,1.75,back+1.04,.071,.11,10,1.12);
+      form(cup,g,cream,w*.13+dx,1.75,back+1.04,.146,.11,.146);
     }
     for(let i=0;i<5;i++){
-      cyl(g,i%2?cream:0xf0d299,w*.41,1.35+i*.048,z,.094,.115,12,1.12);
+      form(cup,g,i%2?cream:0xf0d299,w*.41,1.35+i*.048,z,.191,.115,.191);
     }
     surfboard(g,w*.41,1.37,back+.14,coral,-.12,.89);
     crew(g,-.30,-.22,coral,cream);
@@ -342,14 +354,15 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
       beam(chair,teak,[x,.40,.30],[x,.92,1.13],.050);
       beam(chair,teak,[x*.99,.57,.12],[x*.99,.58,.61],.038);
     }
-    box(chair,cream,0,.443,-.31,.82,.075,1.34);
-    const back=box(chair,cream,0,.710,.715,.82,.082,.98);back.rotation.x=-.55;
+    form(pad,chair,cream,0,.443,-.31,.82,.075,1.34);
+    const back=form(pad,chair,cream,0,.710,.715,.82,.082,.98);back.rotation.x=-.55;
     for(let j=0;j<9;j++){
       const tone=j%2?(i%2?turquoise:0xaf7861):foam,x=(j-4)*.082;
-      box(chair,tone,x,.484,-.31,.077,.012,1.34);
-      box(chair,tone,x,.749,.695,.077,.012,.98).rotation.x=-.55;
+      const sink=.014*Math.pow(x/.331,4);
+      box(chair,tone,x,.481-sink,-.31,.077,.012,1.29);
+      box(chair,tone,x,.746-sink,.695,.077,.012,.94).rotation.x=-.55;
     }
-    const towel=box(chair,i%2?0xeaab65:0x83b8c4,0,.90,.935,.65,.098,.23);
+    const towel=form(pad,chair,i%2?0xeaab65:0x83b8c4,0,.922,.923,.65,.112,.23);
     towel.rotation.x=-.55;
   }
   function cabana(g,x,z,heading){
@@ -359,9 +372,10 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
       box(c,cedar,px,1.46,pz,.14,2.85,.14);
       box(c,sand,px,.17,pz,.27,.33,.27);
       beam(c,teak,[px,2.20,pz],[px-xSide*.56,2.82,pz],.060);
-      const curtain=box(c,foam,px-xSide*.17,2.30,pz,.37,.93,.075);
+      const curtain=form(drape,c,foam,px-xSide*.17,2.30,pz,.409,.93,.109);
       curtain.rotation.z=-xSide*.22;
-      box(c,cream,px-xSide*.08,1.59,pz,.17,.61,.09).rotation.z=xSide*.08;
+      const hem=form(drape,c,cream,px-xSide*.08,1.59,pz,.27,.61,.105);
+      hem.rotation.z=Math.PI+xSide*.08;
       box(c,turquoise,px-xSide*.09,1.87,pz,.17,.08,.115);
     }
     for(const sign of [-1,1])box(c,teak,sign*width/2,2.83,0,.19,.16,depth+.33);

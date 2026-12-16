@@ -1,3 +1,6 @@
+import {profile} from "./model-profiles.js";
+import {foodForms,bakedFood} from "./culinary-models.js";
+
 export function bungeoppangOutline(T,scale=1,torn=false){
   const point=(x,y)=>[x*scale,y*scale],outline=new T.Shape();
   outline.moveTo(...point(torn?.061:.103,0));
@@ -92,14 +95,34 @@ export function makeHotteokProps(T,{shape}){
 }
 
 export function makeRegionalItemProps(T,{box,cylinder,shape}){
+  const forms=foodForms(T);
+  const turn=(id,rows,sides=18,shape)=>profile(T,rows,{sides,key:"snack-"+id,shape});
+  const cup=turn("cup",[[-.074,.053],[-.071,.057],[-.064,.058],[-.058,.057],[.046,.081],[.056,.081],[.060,.085],[.066,.083]],24);
+  const can=turn("can",[[-.083,.044],[-.078,.05],[-.072,.055],[-.068,.058],[.059,.058],[.066,.057],[.077,.051],[.082,.051]],24);
+  const pull=new T.TorusGeometry(.009,.003,5,16).rotateX(Math.PI/2);
+  const pastry=turn("hwangnam",[[-.036,.057],[-.031,.073],[-.014,.08],[.014,.081],[.026,.075],[.036,.059],[.041,.035],[.041,.012]],24,
+    (x,z,y,a)=>[x,z,y+.0015*Math.cos(12*a)]);
+  const bun=turn("bun",[[0,.106],[.005,.114],[.021,.116],[.032,.113],[.051,.1],[.064,.079],[.071,.051],[.074,.024]],22);
+  const patty=turn("patty",[[0,.093],[.004,.106],[.011,.108],[.032,.109],[.041,.104],[.045,.098]],26,
+    (x,z,y,a)=>[x+.003*Math.sin(8*a),z+.002*Math.cos(11*a),y+.003*Math.sin(5*a)]);
+  const cream=turn("cream",[[0,.019],[.003,.021],[.011,.017],[.019,.013],[.025,.006],[.032,.001]],18,
+    (x,z,y,a)=>{const r=1+.17*Math.cos(6*a-124*y);return [x*r+.006*(y/.032)**2,z*r,y];});
+  const fruit=turn("fruit",[[-.014,.013],[-.008,.021],[.001,.022],[.012,.019],[.024,.009],[.028,.003]],12);
+  const shell=turn("shell",[[-.043,.023,.025],[-.035,.055,.046],[-.027,.073,.059],[-.017,.085,.071],
+    [-.014,.086,.071],[-.013,.078,.065],[-.024,.062,.053],[-.03,.038,.034]],36,
+    (x,z,y,a)=>{const r=1+.045*Math.cos(17*a);return [x*r*(1+z*3),z*r,y+.003*Math.cos(17*a)];});
+  const noodles=new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:34},(_,i)=>{
+    const t=i*.2,r=.041+.012*Math.cos(4*t);
+    return new T.Vector3(r*Math.sin(t),.072+.003*Math.cos(6*t),r*Math.cos(t));
+  })),34,.003,5,false);
   const wedge=new T.Shape();wedge.moveTo(-.075,-.052);wedge.lineTo(.076,-.052);wedge.lineTo(.024,.066);wedge.closePath();
-  const cheeseWedge=new T.ExtrudeGeometry(wedge,{depth:.05,bevelEnabled:false});
+  const cheeseWedge=new T.ExtrudeGeometry(wedge,{depth:.05,bevelEnabled:true,bevelSize:.003,bevelThickness:.002,bevelSegments:2});
   const bungeoppang=makeBungeoppangProps(T,{box,shape});
   const hotteok=makeHotteokProps(T,{shape});
   const berryGeometry=new T.SphereGeometry(1,10,7);
   const sliceFootprint=new T.Shape([[-.100,.074],[.100,.074],[.012,-.111],[-.010,-.111]]
     .map(([x,z])=>new T.Vector2(x,-z)));
-  const sliceGeometry=new T.ExtrudeGeometry(sliceFootprint,{depth:1,bevelEnabled:false});
+  const sliceGeometry=new T.ExtrudeGeometry(sliceFootprint,{depth:1,bevelEnabled:true,bevelThickness:.055,bevelSize:.002,bevelSegments:2});
   sliceGeometry.rotateX(-Math.PI/2);
   const flower=new T.Shape(Array.from({length:56},(_,i)=>{
     const angle=i*Math.PI/28,radius=.080+Math.cos(angle*8)*.010;
@@ -133,7 +156,7 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
     [.063,.067],[.060,.067],[.059,.057],[.061,.021],[.054,-.029],[0,-.044]].map(([r,y])=>new T.Vector2(r,y)),24);
   const limeGeometry=new T.CylinderGeometry(.037,.037,.008,18,1,false,0,Math.PI);
   limeGeometry.rotateX(Math.PI/2);
-  const iceGeometry=new T.BoxGeometry(.040,.043,.041);
+  const iceGeometry=profile(T,[[-.021,.015,.016],[-.018,.02,.02],[.017,.02,.02],[.021,.016,.016]],{key:"drink-ice",power:.35});
   const frost=new T.MeshStandardMaterial({color:0xf8f6df,roughness:.27,transparent:true,opacity:.58});
   const churroSection=new T.Shape(Array.from({length:20},(_,i)=>{
     const angle=i*Math.PI/10,r=i%2?.014:.022;
@@ -183,7 +206,7 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
     cylinder(0xf5e7c7,0,.014,0,.067,.004,24,parent);
     return {update(age,remaining){liquid.scale.y=remainingPortions(age,remaining)/3;liquid.visible=liquid.scale.y>0;}};
   }
-  return {
+  const models={
     icedAmericano:parent=>parkDrink(parent,"icedAmericano"),
     greenLatte:parent=>parkDrink(parent,"greenLatte"),
     blueSlush:parent=>parkDrink(parent,"blueSlush"),
@@ -204,22 +227,30 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
       return {update(age,remaining){sticks.scale.y=.30+.70*remainingPortions(age,remaining)/3;}};
     },
     cannedBeer(parent){
-      cylinder(0xd7b767,0,-.003,0,.058,.165,20,parent);
+      shape(can,0xd7b767,0,0,0,parent);
       cylinder(0x496d76,0,.005,0,.0589,.068,20,parent);
       cylinder(0xc7cfc9,0,.082,0,.054,.01,20,parent);
       cylinder(0xaab5b4,0,-.085,0,.054,.008,20,parent);
-      box(0x414d50,-.013,.088,0,.019,.003,.028,parent);
-      box(0xb0b8b3,.007,.09,-.001,.018,.005,.024,parent);
+      berry(parent,0x414d50,-.022,.087,0,.015,.002,.012);
+      shape(pull,0xb0b8b3,.006,.09,0,parent).scale.x=1.5;
+      shape(pull,0xe9e4d8,0,.087,0,parent).scale.set(5.69,.86,5.69);
     },
     cupNoodles(parent){
-      cylinder(0xc3664f,0,-.006,0,.083,.134,22,parent,.75);
+      shape(cup,0xc3664f,0,0,0,parent);
+      cylinder(0xe7b668,0,-.005,0,.065,.026,24,parent,1.10);
+      for(let i=0;i<4;i++){
+        const n=shape(noodles,i%2?0xf2cc73:0xffdeb0,0,.001*i,0,parent);n.rotation.y=i*.78;n.scale.x=.81+.098*i;
+      }
       cylinder(0xf1dfb8,0,.060,0,.085,.013,22,parent);
       cylinder(0xbe7840,0,.068,0,.077,.006,22,parent);
       for(let i=0;i<6;i++){
         const angle=i*2.39;
         berry(parent,i%2?0x78a269:0xeec16c,Math.sin(angle)*.044,.073,Math.cos(angle)*.043,.017,.005,.009);
       }
-      for(const x of [.029,.041])box(0xc59e75,x,.127,-.035,.006,.143,.006,parent).rotation.x=-.30;
+      for(const x of [.029,.041]){
+        const stick=shape(forms.stick,0xc59e75,x,.127,-.035,parent);
+        stick.scale.set(.004,.143,.004);stick.rotation.x=Math.PI-.30;
+      }
     },
     cheese(parent){
       const piece=shape(cheeseWedge,0xe9b654,0,-.006,0,parent);piece.rotation.x=-Math.PI/2;
@@ -229,15 +260,14 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
       berry(parent,0x598448,0,-.01,0,.074,.020,.082);
       for(let i=0;i<6;i++){
         const a=i*Math.PI/3;
-        const leaf=berry(parent,i%2?0x79a553:0x53854c,Math.cos(a)*.044,.007,Math.sin(a)*.044,.044,.030,.032);
-        leaf.rotation.z=.35*Math.cos(a);
+        const leaf=shape(forms.leaf,i%2?0x79a553:0x53854c,Math.cos(a)*.044,.007,Math.sin(a)*.044,parent);
+        leaf.scale.set(.047,.023,.043);leaf.rotation.set(0,-a,.49,"YXZ");
       }
       berry(parent,0xf7e6c5,0,.029,0,.032,.021,.035);
       berry(parent,0x98523a,.004,.044,-.003,.023,.012,.021);
     },
     hwangnamBread(parent){
-      berry(parent,0xc57d37,0,-.005,0,.080,.039,.080);
-      berry(parent,0xd59b56,0,.010,0,.074,.033,.074);
+      shape(pastry,0xd38c44,0,0,0,parent);
       for(let i=0;i<12;i++){
         const a=i*Math.PI/6;
         berry(parent,0xaf733a,.031*Math.sin(a),.041,.031*Math.cos(a),.004,.002,.012).rotation.y=a;
@@ -263,12 +293,19 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
       parent.add(glass,liquid);shape(shotRim,0xd7e8e2,0,.035,0,parent);shape(shotBase,0xc1d9d4,0,-.031,0,parent);
     },
     sashimi(parent){
-      cylinder(0xe9e3ce,0,-.035,0,.11,.014,18,parent);
-      for(let i=0;i<4;i++)berry(parent,i%2?0xf9cbad:0xe59b88,(i-1.5)*.039,-.014,0,.027,.016,.062).rotation.y=.38;
+      shape(forms.dish,0xe9e3ce,0,-.046,0,parent).scale.set(.117,.023,.117);
+      shape(forms.leaf,0x6c9658,0,-.032,-.025,parent).scale.set(.092,.014,.067);
+      for(let i=0;i<4;i++){
+        const slice=new T.Group();parent.add(slice);slice.position.set((i-1.5)*.037,-.015,0);slice.rotation.y=.34;
+        shape(forms.fish,i%2?0xf9cbad:0xe59b88,0,0,0,slice).scale.set(.022,.014,.056);
+        for(const z of [-.023,.003,.029])berry(slice,0xffecd6,0,.012,z,.019,.0018,.002).rotation.y=-.44;
+      }
+      berry(parent,0x95b455,-.045,-.016,.077,.013,.013,.011);
     },
     grilledClam(parent){
-      berry(parent,0xb99978,0,-.024,0,.082,.021,.069);
-      berry(parent,0xf1bc78,0,-.013,0,.059,.019,.043);
+      shape(shell,0xe4cfb8,0,0,0,parent);
+      shape(forms.radish,0xd79556,0,-.011,0,parent).scale.set(.055,.024,.043);
+      for(let i=0;i<6;i++)berry(parent,i%2?0xecc49a:0x758c42,.025*Math.cos(i),.004,.021*Math.sin(i),.006,.003,.004);
     },
     yakgwa(parent){
       shape(pastryGeometry,0xb5632a,0,-.010,0,parent);
@@ -279,15 +316,16 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
       }
     },
     cake(parent){
-      cylinder(0xead9cb,0,-.055,0,.137,.017,20,parent,.90);
+      shape(forms.dish,0xead9cb,0,-.053,0,parent).scale.set(.143,.019,.143);
       for(const [color,y,h] of [[0xf4b979,-.046,.043],[0xf4e8cc,-.003,.021],[0xf0ad73,.018,.036],[0xedaaae,.054,.018]]){
         shape(sliceGeometry,color,0,y,0,parent).scale.y=h;
       }
       for(const [x,z,radius] of [[-.049,.039,.024],[.018,.021,.025],[.054,.045,.021]]){
-        berry(parent,0xc73552,x,.084,z,radius,radius*.80,radius*.76).rotation.z=.18;
-        berry(parent,0x5d7851,x,.101,z,.014,.004,.009);
+        shape(fruit,0xc73552,x,.087,z,parent).scale.setScalar(radius/.022);
+        for(let j=0;j<4;j++)berry(parent,0xffd68d,x+.02*Math.sin(j*1.57),.088,z+.02*Math.cos(j*1.57),.002,.003,.002);
+        berry(parent,0x5d7851,x,.074,z,.015,.004,.012);
       }
-      berry(parent,0xffe7d9,.005,.081,-.059,.018,.012,.017);
+      for(let j=-1;j<=1;j++)shape(cream,0xffe7d9,j*.019,.073,-.056+Math.abs(j)*.04,parent);
     },
     bingsu(parent){
       shape(bowlGeometry,0x527c7c,0,0,0,parent);
@@ -329,17 +367,20 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
     },
     stationBurger(parent){
       berry(parent,0xc68445,0,-.035,0,.117,.037,.111);
-      cylinder(0x5c3928,0,-.003,0,.108,.039,18,parent);
+      shape(patty,0x5c3928,0,-.024,0,parent);
       box(0xf6bf59,0,.018,0,.172,.014,.172,parent).rotation.y=.35;
-      for(let i=0;i<7;i++){const a=i*.898;berry(parent,0x74a147,.066*Math.sin(a),.029,.066*Math.cos(a),.053,.014,.049);}
-      berry(parent,0xe8a45a,0,.056,0,.115,.057,.11);
+      for(let i=0;i<7;i++){
+        const a=i*.898,leaf=shape(forms.leaf,i%2?0x74a147:0x90bc55,.066*Math.cos(a),.029,.066*Math.sin(a),parent);
+        leaf.scale.set(.057,.013,.052);leaf.rotation.y=-a;
+      }
+      shape(bun,0xe8a45a,0,.034,0,parent);
       for(let i=0;i<7;i++){const a=i*2.4;berry(parent,0xffe1a7,.066*Math.cos(a),.1,.052*Math.sin(a),.006,.003,.01);}
     },
     riceCake(parent){
       cylinder(0xe7d8bf,0,-.044,0,.113,.023,24,parent,.94);
       cylinder(0xbfb492,0,-.029,0,.102,.008,24,parent);
       for(const [x,z,color] of [[-.052,.036,0xf4e1c4],[.049,.032,0xc97685],[.006,-.047,0x8ea670]]){
-        berry(parent,color,x,-.001,z,.035,.032,.034);
+        shape(forms.rice,color,x,-.001,z,parent).scale.set(.035,.032,.034);
         berry(parent,0xf5e0ad,x-.009,.020,z+.012,.008,.006,.007);
       }
       box(0x917153,0,-.016,.084,.137,.009,.009,parent).rotation.y=.08;
@@ -385,4 +426,10 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
       const stir=box(0x374745,-.038,.073,-.029,.009,.165,.009,parent);stir.rotation.z=.18;
     }
   };
+  for(const kind of ["cannedBeer","cupNoodles","cheese","ssambap","hwangnamBread","sikhye","beopju","sashimi","grilledClam",
+    "yakgwa","cake","bingsu","triangleRice","fruitMochi","stationBurger","riceCake","makgeolli","fruitWine"]){
+    const make=models[kind];
+    models[kind]=parent=>{bakedFood(T,parent,"regional-"+kind,make);};
+  }
+  return models;
 }

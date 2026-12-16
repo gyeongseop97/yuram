@@ -1,3 +1,4 @@
+import {parkBench} from "./outdoor-fixtures.js";
 import {coverRibbon,exposedSurface} from "./bukchon-surfaces.js";
 import {bukchonSurfaceGrade} from "./bukchon-layout.js";
 import {sampleMeshHeight} from "./gyeongbok-terrain.js";
@@ -186,12 +187,7 @@ export function* buildSonghyeon(T,parent,{wx,wz,box,matte}){
   }
   for(const [x,y,angle] of songhyeonBenches){
     const bench=new T.Group();bench.position.set(...at(x,y));bench.rotation.y=angle;root.add(bench);
-    for(const side of [-1,1]){
-      box(0x51605c,side*.80,.22,0,.085,.44,.54,bench);
-      box(0x51605c,side*.80,.65,-.22,.079,.42,.064,bench);
-    }
-    for(const z of [-.18,-.059,.062,.183])box(brown,0,.462,z,2.25,.062,.104,bench);
-    for(const y of [.665,.777])box(brown,0,y,-.259,2.25,.083,.055,bench);
+    parkBench(T,bench);
   }
   for(const [x,y,angle] of [[804.8,-923,.12],[973.6,-1043,-Math.PI/2],[949,-974,-Math.PI/2]]){
     const marker=new T.Group();marker.name="열린송현녹지광장 안내";marker.position.set(...at(x,y));

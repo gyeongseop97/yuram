@@ -1,3 +1,4 @@
+import {bucket,placed} from "./park-forms.js";
 import {profile,cushion} from "./model-profiles.js";
 import {batchRideParts,runningPhase} from "./gyeongju-world-attractions.js";
 import {standSign} from "./regional-stands.js";
@@ -37,6 +38,7 @@ export function buildParkClassics(T,root,kit,rides){
     const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
     return shape(new T.TubeGeometry(curve,points.length*4,r,6,false),color,0,0,0,parent);
   }
+  const pad=bucket(T,"seat"),squab=bucket(T,"back"),head=bucket(T,"head");
   function saddle(k,parent,x,y,z,eye,look,pose){
     const object=group(parent,x,y,z);
     const desc={object,x:0,y:0,z:0,yaw:Math.PI,camera:{eye,look,firstPerson:true}};
@@ -334,9 +336,9 @@ export function buildParkClassics(T,root,kit,rides){
       const x=(j-1.5)*.76;
       beam(car,0x4f5355,[x,-.36,.06],[x,-1.4,.19],.13,true);
       const chair=group(car,x,-1.75,0);
-      box(navy,0,0,0,.70,.21,.66,chair);
-      box(0x39506a,0,.40,.21,.67,.77,.20,chair).rotation.x=.08;
-      orb(chair,navy,0,.86,.22,.25,.205,.13);
+      placed(shape,pad,chair,navy,0,0,0,.70,.21,.66);
+      placed(shape,squab,chair,0x39506a,0,.40,.21,.67,.77,.20);
+      placed(shape,head,chair,navy,0,.86,.22,.50,.357,.243);
       shape(harness,0xe8a935,0,0,0,chair);
       if(row<2)saddle("phaethon",chair,0,-.49,0,[0,1.24,-.1],[.12,.88,-5.4]);
     }

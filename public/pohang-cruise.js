@@ -1,4 +1,5 @@
-import {cushion,turned} from "./model-profiles.js";
+import {cushion,turned,profile} from "./model-profiles.js";
+import {parts} from "./travel-parts.js";
 import * as T from "three";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {bridge,cruiseHullStations,cruiseStairs,exitGate,helmStation,loungePorch,loungeRails,mainDeckRail,
@@ -222,18 +223,40 @@ export function makeCruise(){
  piece(box,navy,0,floor+.29,front,half*2,.58,.11);
  glassPanel(0,floor+1.64,front,half*2,2.05,.025);
  for(const x of [-1.49,1.49])piece(box,cream,x,floor+1.64,front,.065,2.11,.075);
- piece(box,wood,0,floor+.385,7.43,3.12,.77,.59);
- piece(box,navy,0,floor+.79,7.30,3.32,.15,.77,-.15);
+ const pod=profile(T,[[0,1.45,.254],[.045,1.51,.295],[.11,1.51,.295],[.29,1.47,.264],
+   [.56,1.5,.28],[.656,1.57,.343,0,-.045],[.76,1.575,.362,0,-.054]],{power:.27,sides:28});
+ piece(pod,wood,0,floor,7.43,1,1,1);
+ piece(cushion(T,"pad"),navy,0,floor+.79,7.30,3.32,.15,.77,-.15);
  for(const x of [-.98,.06,.98]){
   piece(box,glass,x,floor+.92,7.47,.64,.31,.10,-.22);
   piece(box,0x79b6a8,x,floor+.925,7.408,.52,.21,.012,-.22);
   for(let k=0;k<5;k++)piece(box,k%3?0xa2dac7:0xf0bf7a,x-.19+k*.088,floor+.918+Math.sin(k+x)*.035,7.385,.058,.024+.025*(1+Math.cos(k*x)),.012,-.22);
   for(let j=0;j<3;j++)piece(cyl,j===1?brass:navy,x-.15+j*.15,floor+.90,7.09,.026,.06,.026);
  }
- const wheel=new T.Mesh(new T.TorusGeometry(.24,.026,8,20),material(brass));
+ // The wheel shares the original grip circle with the captain's hands.
+ const gear=parts(T),walnut=0x673b2a;
+ gear.add(new T.TorusGeometry(.24,.026,10,36),walnut);
+ gear.add(new T.TorusGeometry(.218,.006,6,32),brass);
+ const hub=profile(T,[[-.052,.025],[-.042,.056],[-.019,.065],[.018,.065],[.037,.04],
+   [.103,.038],[.125,.058],[.23,.07]],{axis:"z",sides:20});
+ gear.add(hub,brass);gear.add(ball,navy,0,0,-.05,.035,.035,.01);
+ for(let i=0;i<6;i++){
+  const a=i*Math.PI/3,dx=Math.cos(a),dy=Math.sin(a);
+  gear.add(turned(T,"post"),brass,.14*dx,.14*dy,0,.034,.181,.034,0,0,a-Math.PI/2);
+  gear.add(turned(T,"foot"),walnut,.281*dx,.281*dy,0,.043,.078,.043,0,0,a-Math.PI/2);
+  gear.add(ball,brass,.321*dx,.321*dy,0,.018,.018,.019);
+ }
+ const wheel=new T.Mesh(gear.finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.47,metalness:.32}));
  wheel.position.set(helmStation.x,floor+.91,6.88);wheel.rotation.x=-.22;root.add(wheel);
- for(let i=0;i<3;i++){const a=i*Math.PI*2/3;beam([helmStation.x,floor+.91,6.88],[helmStation.x+.22*Math.cos(a),floor+.91+.22*Math.sin(a),6.88-.05*Math.sin(a)],.014,navy);}
- beam([1.22,floor+.82,7.16],[1.22,floor+1,7.04],.022,brass);
+ for(const x of [1.208,1.306]){
+  beam([x,floor+.82,7.16],[x,floor+1,7.04],.018,brass);
+  piece(ball,navy,x,floor+1,7.04,.042,.036,.031);
+ }
+ for(const x of [-.47,.54]){
+  piece(cyl,brass,x,floor+.931,7.33,.094,.074,.094,Math.PI*.5-.22);
+  piece(cyl,navy,x,floor+.923,7.29,.076,.012,.076,Math.PI*.5-.22);
+  beam([x,floor+.922,7.278],[x+.039,floor+.961,7.27],.006,cream);
+ }
  for(const x of [-2.91,2.91]){
   for(const z of [-4.6,-2,1])piece(cyl,cream,x,8.27,z,.035,.81,.035);
   beam([x,8.68,-4.8],[x,8.68,1.60],.043,brass);
@@ -249,6 +272,8 @@ export function makeCruise(){
   const [px,pz]=along(-s.depth/2+.13);
   piece(cushion(T,"back"),upholstery,px,s.floor+.68,pz,s.width-.08,.34,.07,0,s.yaw);
  }
+ const mug=profile(T,[[0,.039],[.011,.048],[.074,.058],[.101,.062],[.104,.057],[.091,.054],[.021,.039]],{sides:12});
+ const loop=new T.TorusGeometry(.029,.007,5,12);
  for(const table of cruiseTables){
   const {x,z,floor,radius,height}=table;
   piece(cyl,navy,x,floor+.035,z,radius*.48,.065,radius*.48);
@@ -256,8 +281,10 @@ export function makeCruise(){
   piece(turned(T,"table"),wood,x,floor+height-.043,z,2*radius,.086,2*radius);
   for(const side of [-1,1]){
    const cz=z+side*radius*.56;
-   piece(cyl,cream,x,floor+height+.012,cz,.112,.022,.112);
-   piece(cyl,0x3e6b73,x,floor+height+.075,cz,.062,.102,.062);
+   piece(turned(T,"table"),cream,x,floor+height+.012,cz,.224,.022,.224);
+   piece(mug,0x3e6b73,x,floor+height+.022,cz,1,1,1);
+   piece(cyl,0x623820,x,floor+height+.113,cz,.052,.002,.052);
+   piece(loop,0x3e6b73,x+.062*side,floor+height+.078,cz,1,1,1);
   }
  }
 

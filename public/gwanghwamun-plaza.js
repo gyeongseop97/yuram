@@ -1,3 +1,4 @@
+import {boulevardPost,parkBench} from "./outdoor-fixtures.js";
 import {addObstacle} from "./layout.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {makeCrosswalkMarkings} from "./crosswalk-markings.js";
@@ -279,8 +280,7 @@ export function* assembleGwanghwamunPlaza(T,scene,kit,{birdPerches,terrainHeight
   }
   function pole(e,n,height=6.3,side=-1){
     const {x,z}=world(e,n);
-    cylinder(0x565e5e,x,height/2,z,.087,height,8,group);
-    cylinder(0x535b5a,x,.20,z,.16,.4,8,group);
+    boulevardPost(T,group,x,z,height);
     block(0x5b6361,e+side*.48,n,1.03,.082,.083,height-.12);
     block(lampGlass,e+side*1.03,n,.46,.21,.083,height-.16);
   }
@@ -296,8 +296,7 @@ export function* assembleGwanghwamunPlaza(T,scene,kit,{birdPerches,terrainHeight
   function bench(e,n,angle=0){
     const p=plazaAt(e,n),x=wx(p.x),z=wz(p.y),seat=new T.Group();
     seat.position.set(x,.025,z);seat.rotation.y=angle;group.add(seat);
-    for(const side of [-1,1])box(0x8d9390,side*.86,.23,0,.17,.46,.54,seat);
-    for(let k=0;k<5;k++)box(k%2===0?0xa17650:0x986f4d,0,.483,(k-2)*.103,2.30,.061,.095,seat);
+    parkBench(T,seat,false);
   }
   function addSejongnoPark(){
     const court=sejongParkCourt;

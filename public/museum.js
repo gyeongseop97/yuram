@@ -1,3 +1,4 @@
+import {framed,trackLights,mountForm} from "./gallery-details.js";
 import {addObstacle,courtAngle,gate,hall,pavilions,stoneHall} from "./layout.js";
 import {isInsideMuseum,museumBounds,museumHall,museumGalleries,museumGalleryAt,museumInteriorOffsetY} from "./visit-layout.js";
 import {museumArtUrl,museumExhibits} from "./museum-catalog.js";
@@ -214,6 +215,7 @@ export function* assembleMuseum(T,scene,{wx,wz}){
     block(0x635346,x,.14,z,w+.05,.28,d+.05);
     block(0xf4ebda,x,4.94,z,w+.07,.21,d+.07);
   }
+  const fixtures=[];
   for(const gallery of museumGalleries){
     const {id,doorX,doorY,minY:front,maxY:back}=gallery,theme=galleryColors[id];
     const centerX=(gallery.minX+gallery.maxX)/2,centerY=(front+back)/2;
@@ -229,10 +231,12 @@ export function* assembleMuseum(T,scene,{wx,wz}){
     artworkLabel([gallery.name,gallery.theme],theme.sign,"#fff2d7",doorX+signFace,3.98,doorY,5.5,.84,signRotation);
     artworkLabel([gallery.name],theme.sign,"#fff2d7",doorX-signFace,3.98,doorY,5.5,.84,signRotation+Math.PI);
     for(const x of [centerX-6.2,centerX+6.2])for(const z of [centerY-4.5,centerY+4.5]){
-      block(0x65594b,x,4.90,z,2.50,.14,.24);
+      block(0x65594b,x,4.90,z,2.50,.14,.24).geometry=mountForm(T,"top");
+      for(const side of [-1,1])fixtures.push([wx(x+side*.976),4.80,wz(z),(centerY-z)*.116,side*.31]);
       block(0xffedd0,x,4.81,z,2.39,.07,.16);
     }
   }
+  trackLights(T,room,fixtures);
   // The doorway is a visual marker for the shared room transition.
   block(0x413930,midX,1.76,maxY-.23,2.75,3.52,.20);
   block(0x8e6246,midX-.66,1.57,maxY-.35,1.27,2.95,.10);
@@ -253,9 +257,9 @@ export function* assembleMuseum(T,scene,{wx,wz}){
     const z=localZ+museumInteriorOffsetY;
     const exhibit=museumExhibits[id],{file,title,credit}=exhibit;
     const y=h>3.5?2.85:2.64,s=Math.sin(rotation),c=Math.cos(rotation);
-    block(0x78654e,x,y,z,w+.34,h+.34,.11,rotation);
+    framed(T,block(0x78654e,x,y,z,w+.34,h+.34,.11,rotation),w,h,.11,.17);
     block(0x3d3027,x+s*.075,y,z+c*.075,w+.22,h+.22,.09,rotation);
-    block(0xcbb186,x+s*.13,y,z+c*.13,w+.10,h+.10,.07,rotation);
+    framed(T,block(0xcbb186,x+s*.13,y,z+c*.13,w+.10,h+.10,.07,rotation),w,h,.07,.05);
     const picture=panel(null,x+s*.179,y,z+c*.179,w,h,rotation);
     picture.material.color.setHex(0xe8ddc6);
     artworkMeshes.push({file,picture});
@@ -271,9 +275,9 @@ export function* assembleMuseum(T,scene,{wx,wz}){
     if(index%6===0)yield;
     const z=localZ+museumInteriorOffsetY;
     const exhibit=museumExhibits[id],theme=galleryColors[gallery];
-    block(0x3b3d37,x,.12,z,2.48,.24,2.28);
+    block(0x3b3d37,x,.12,z,2.48,.24,2.28).geometry=mountForm(T);
     block(theme.rug,x,.47,z,2.32,.70,2.10);
-    block(0xf2e8d5,x,.85,z,2.40,.15,2.18);
+    block(0xf2e8d5,x,.85,z,2.40,.15,2.18).geometry=mountForm(T,'top');
     const object=createMuseumObject(T,exhibit.object);
     object.position.set(wx(x),.93,wz(z));relicGroups.get(gallery).add(object);
     const glass=new T.Mesh(glassGeometry,glassMaterial);

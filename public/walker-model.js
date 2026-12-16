@@ -1,6 +1,6 @@
 import {cupGrip} from "./cup-handle.js";
 import {FEED_MS, PET_MS, JUMP_HEIGHT, avatarHands} from "./activities.js";
-import {absorbLanding,advanceGait,ankleHeight} from "./foot-motion.js";
+import {absorbLanding,advanceGait,ankleHeight,supportHeight} from "./foot-motion.js";
 import {swimwearOptions} from "./beach-swimming.js";
 import {createPlush} from "./plush-model.js";
 import {plushItems} from "./plush-items.js";
@@ -42,7 +42,7 @@ const LEG = [.361,.343], ARM = [.266,.250];
 const BODY = .675, HEAD = .528, WIDE = .800;
 const HIP = .091, SHOULDER = .189, STANCE = .107, REACH = .76, GESTURE_REACH = .84;
 const LIMB = {leg:[.097,.082], roomy:[.112,.096], arm:[.077,.064], bare:[.064,.055], padded:[.085,.075]};
-const FOOT = [.747,.785,.763], HAND = .843;
+const FOOT = [.747,.785,.763], HAND = .964;
 const SOLE = .099, STANDING_HIP = LEG[0]+LEG[1]+SOLE+.009;
 // Keeps the hips at bench height (.57 m) whatever the body scale.
 const SEATED_HIPS = .574, WAIST_Y = -.036, WAIST_RADIUS = .108;
@@ -636,12 +636,13 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   scarfTip.setAttribute("color",new T.Float32BufferAttribute(scarfTints,3));
   const handGeometry=SIDE.map(side=>sculptHand(T,side));
   const fistGeometry=SIDE.map(side=>sculptHand(T,side,"grip"));
+  const handleHands=SIDE.map(side=>sculptHand(T,side,"bar"));
   const peaceGeometry=SIDE.map(side=>sculptHand(T,side,"peace"));
   const openHand=SIDE.map(side=>sculptHand(T,side,"open"));
   const closeHands=new WeakMap();
   function nearHand(shape,i){
     if(!closeHands.has(shape)){
-      const pose=shape===fistGeometry[i]?"grip":shape===peaceGeometry[i]?"peace":shape===openHand[i]?"open":"rest";
+      const pose=shape===handleHands[i]?"bar":shape===fistGeometry[i]?"grip":shape===peaceGeometry[i]?"peace":shape===openHand[i]?"open":"rest";
       closeHands.set(shape,sculptHand(T,SIDE[i],pose,2));
     }
     return closeHands.get(shape);
@@ -859,13 +860,14 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   const pitch = new T.Quaternion(), inverseChest = new T.Quaternion();
   const scooterGrips=SIDE.map(side=>new T.Vector3(side*scooterFit.gripX,scooterFit.gripY-scooterFit.deckTop,scooterFit.gripZ));
   const xAxis = new T.Vector3(1,0,0);
-  const peaceWrist = new T.Euler();
+  const peaceWrist = new T.Euler(),barAngle=new T.Euler(0,0,0,"YXZ");
+  const barPose=new T.Quaternion();
 
   // Solve a two-segment limb from the end position and a preferred bend direction.
   function solve(limb, point, preferred) {
     const {upper,lower,lengths:[a,b]} = limb;
     target.copy(point).sub(upper.position);
-    const length = clamp(target.length(),.095,a+b-.002);
+    const length = clamp(target.length(),.095,a+b-(limb.index<2?.0001:.002));
     direction.copy(target).normalize();
     const along = (a*a-b*b+length*length)/(2*length);
     bend.copy(preferred).addScaledVector(direction,-preferred.dot(direction)).normalize();
@@ -927,8 +929,11 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       model.dressSkirt.visible = outfit === "dress" || pleats;
       model.overalls.visible = outfit === "overalls";
       // Men are a little broader across the shoulders, women narrower with slimmer arms.
-      const build = woman ? .966 : 1.032;
-      model.garb.scale.set(WIDE*build,1,WIDE*(woman ? .96 : 1.02));
+      const build = woman ? .911 : 1.125;
+      skinning.tailor(model.jersey,woman,model.legs,model.rig);
+      model.stance=woman?.103:.122;
+      model.waist.scale.set(woman?.251:.244,WAIST_RADIUS,woman?.171:.166);
+      model.garb.scale.set(WIDE*(woman?.958:1.088),1,WIDE*(woman ? .965 : 1.048));
       model.arms.forEach((arm,i)=>{arm.upper.position.x=SIDE[i]*SHOULDER*build;});
       model.torso.scale.set(chima ? .94 : 1,1,chima ? .94 : 1);
       model.overcoat.visible = model.hem.visible = outfit === "coat";
@@ -937,7 +942,8 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       model.torso.visible=!model.jersey.visible;
       model.hanbokDetails.visible = outfit === "hanbok";
       model.skirt.visible = chima;
-      model.waist.visible = outfit !== "shorts" || Boolean(suit);
+      const tailoredPants=!suit&&!chima&&!pleats&&!["shorts","dress","hanbok"].includes(outfit);
+      model.waist.visible = !tailoredPants&&(outfit !== "shorts" || Boolean(suit));
       model.waist.material = outfit === "overalls" ? model.palette.sleeve : outfit === "suit" || uniform ? model.palette.trim
         : trousers[outfit];
       for (const leg of model.legs) {
@@ -955,7 +961,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         const [thigh,trouser] = roomy ? LIMB.roomy : outfit === "shorts" ? [LIMB.roomy[0],LIMB.leg[1]*.92] : LIMB.leg;
         const calf = bathing && !bareShin ? LIMB.leg[1]*.90 : trouser;
         leg.roll.scale.set(trouser*1.27,.050,trouser*1.23);
-        skinning.fit(leg,thigh,calf,upperCloth,lowerCloth,outfit==="shorts"?"shorts":bareShin?"skin":"plain",chima);
+        skinning.fit(leg,thigh*(woman?.978:1.019),calf*(woman?.947:1.023),upperCloth,lowerCloth,outfit==="shorts"?"shorts":bareShin?"skin":tailoredPants?"trousers":"plain",chima);
       }
       for (const shoe of model.shoesAside.children) shoe.geometry = footGeometries[outfit];
       for (const arm of model.arms) {
@@ -963,11 +969,11 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         const roomy = padded || outfit === "hoodie" || outfit === "varsity";
         const textile = bare ? model.skin.plain : padded ? model.palette.padded
           : outfit === "overalls" ? stripedTee : outfit === "varsity" || uniform ? innerTee : model.palette.sleeve;
-        const slim = woman ? .96 : 1;
+        const slim = woman ? .946 : 1.063;
         const [upperRadius,lowerRadius] = (bare ? LIMB.bare : roomy ? LIMB.padded : LIMB.arm).map(radius=>radius*slim);
         skinning.fit(arm,bare?.081*slim:upperRadius,lowerRadius,bare?model.palette.sleeve:textile,textile,
           bare?"short":padded?"padded":"plain");
-        if(model.jersey.visible)skinning.fit(arm,.056,.052,textile,textile,"forearm");
+        if(model.jersey.visible)skinning.fit(arm,woman?.056:.062,woman?.052:.056,textile,textile,"forearm");
         arm.cuff.scale.set(lowerRadius*1.089,.035,lowerRadius*1.089);
         arm.cuff.visible = !bare;
         arm.cuff.material = outfit==="jacket"?ivory:model.palette.trim;
@@ -1167,7 +1173,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const pushOff=clamp((model.cadence??0)/2,0,1)*stride;
     const acceleration=clamp((pushOff-(model.pushOff??0))/Math.max(.01,delta),-4,4);
     model.pushOff=pushOff;
-    model.lean=mix(model.lean??0,acceleration*.027,1-Math.exp(-delta*14));
+    model.lean=mix(model.lean??0,acceleration*(.007+sprint*.018),1-Math.exp(-delta*14));
     model.bank=mix(model.bank??0,targetBank,1-Math.exp(-delta*12));
     const idleRise = .035*(1-stride)*(1-seated)*(1-crouch);
     if(scooting){
@@ -1187,12 +1193,18 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const wobble=gait?gait.lean:woozy?Math.sin(clock*.0048+model.offset)*.062:0;
       pelvis.position.set(-.026*pendulum*sway+(bodyPose?.x??0)*(1-seated)+(gait?.lean??0)*.26,
         STANDING_HIP-.035+bob-strideDip+idleRise+breath*.004-seated*.145-crouch*.225+(bodyPose?.y??0)*idleGesture,0);
-      chest.rotation.set(.024+breath*.009+sprint*.16+crouch*.34+seated*.03+clink*.22+(position.kiss||0)*.052+(eatingMeal?.dip??0)*.13+(bodyPose?.pitch??0)*idleGesture,
+      chest.rotation.set(.003+breath*.004+sway*.013+sprint*.145+crouch*.34+seated*.03+clink*.22+(position.kiss||0)*.052+(eatingMeal?.dip??0)*.13+(bodyPose?.pitch??0)*idleGesture,
         -armBeat*sway*(.105+.07*sprint)+(bodyPose?.yaw??0)*idleGesture+(gait?.lean??0)*.48,pendulum*sway*.065+(bodyPose?.roll??0)*idleGesture+wobble*(gait?.92:.41));
-      headJoint.rotation.set(-.030-sprint*.070+crouch*.16+(eatingMeal?.dip??0)*.18+(eatingMeal?.lift??0)*.078+(bodyPose?.headPitch??0)*idleGesture,
+      headJoint.rotation.set(-.004-sprint*.07+crouch*.16+(eatingMeal?.dip??0)*.18+(eatingMeal?.lift??0)*.078+(bodyPose?.headPitch??0)*idleGesture,
         armBeat*sway*.078+wobble*.65+breath*.022*(1-stride),(position.kiss||0)*.105+breath*.020-pendulum*sway*.045+(bodyPose?.headRoll??0)*idleGesture+wobble);
     }
     if(groundedRig){
+      // Keep the supporting leg long through mid-stance. The pelvis
+      // follows the reach of the planted foot, easing over the heel strike.
+      const upright=(1-sprint)*(1-seated)*(1-crouch)*(1-airborne);
+      const support=supportHeight(LEG[0]+LEG[1],legs[0].upper.position,model.stance,phase,sway);
+      const original=STANDING_HIP-.035+bob-strideDip+idleRise+breath*.004;
+      pelvis.position.y+=(support-original)*Math.max(0,upright);
       pelvis.position.y-=landing;
       chest.rotation.x+=landing*1.34+model.lean;
       headJoint.rotation.x-=model.lean*.56;
@@ -1270,7 +1282,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const footPhase = (phase + i*.5)%1;
       const swing = clamp((footPhase-stance)/(1-stance));
       const stroke = footPhase < stance ? stance*.5-footPhase : stance*(smooth(swing)-.5);
-      const step = stroke/stance*(.552+.272*sprint)*stride;
+      const step = stroke/stance*(.507+.317*sprint)*stride;
       // The heel meets the floor before the forefoot. At push-off the
       // heel leaves first, while the toes support the ankle.
       const contact=clamp(footPhase/stance);
@@ -1286,14 +1298,14 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const paddle = seat?.footBath ? seated*footBathSwing(footKickAge(position,clock),i) : 0;
       let stepUp=0;
       if(paving&&!airborne&&lift===0){
-        const sn=Math.sin(group.rotation.y),cs=Math.cos(group.rotation.y),x=side*STANCE*BODY;
+        const sn=Math.sin(group.rotation.y),cs=Math.cos(group.rotation.y),x=side*model.stance*BODY;
         const ax=px+x*cs+step*BODY*sn,az=pz-x*sn+step*BODY*cs;
         stepUp=(Math.max(paving.height(ax+.104*sn,az+.104*cs,floor),
           paving.height(ax-.056*sn,az-.056*cs,floor),paving.height(ax,az,floor))-contactPlane)/BODY;
       }
       const ankleY = Math.max(-.038,stepUp)+SOLE+pivotLift+lift*(1-seated)+seated*(seat?.footBath?-.174:.10)+Math.max(0,paddle)*.085
         +airborne*(.17+i*.05)+Math.max(0,danceStep)*dance*.081;
-      leg.target.set(side*(STANCE+crouch*.033+dance*.044+landing*.21)-pelvis.position.x,ankleY-pelvis.position.y,
+      leg.target.set(side*(model.stance+crouch*.033+dance*.044+landing*.21)-pelvis.position.x,ankleY-pelvis.position.y,
         mix(step+crouch*.09,seat?.footBath?.22:.42,seated)+paddle*.085+airborne*(.10+i*.05)+danceStep*dance*.10);
       // Keep both knees facing the altar and tuck the shins back toward the heels.
       if(kneel){
@@ -1366,11 +1378,22 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         const dx=side*bikeFit.gripX,dz=bikeFit.gripZ-bikeFit.steerZ;
         const gx=passenger?side*.165:dx*cs+dz*sn;
         const gz=passenger?.345:bikeFit.steerZ+dz*cs-dx*sn;
-        arm.target.set(gx/BODY,((passenger?.84:bikeFit.gripY)-body.position.y)/BODY+.046-pelvis.position.y-chest.position.y,
-          gz/BODY-.012).applyQuaternion(inverseChest);
-        pole.set(side*.5,-.7,-.25);
+        if(passenger){
+          arm.target.set(gx/BODY,(.84-body.position.y)/BODY+.046-pelvis.position.y-chest.position.y,gz/BODY-.012);
+        }else{
+          // Solve for the wrist from the contact line through the fingers.
+          // Both the bike and the body already share the same roll.
+          arm.hand.geometry=handleHands[i];
+          barPose.setFromEuler(barAngle.set(.24,turn,0,"YXZ"));
+          grip.set(0,-.048,.067).multiplyScalar(HAND).applyQuaternion(barPose);
+          arm.target.set(gx/BODY,(bikeFit.gripY-CYCLING_LIFT)/BODY-pelvis.position.y-chest.position.y,
+            gz/BODY).sub(grip);
+        }
+        arm.target.applyQuaternion(inverseChest);
+        pole.set(side*.29,-.88,-.34);
         solve(arm,arm.target,pole);
         arm.end.quaternion.copy(globalLower).invert().multiply(inverseChest);
+        if(!passenger)arm.end.quaternion.multiply(barPose);
         show(null);
         continue;
       }
@@ -1476,7 +1499,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
 
     if(detailHands)for(let i=0;i<2;i++){
       const hand=arms[i].hand;
-      if([handGeometry[i],fistGeometry[i],peaceGeometry[i],openHand[i]].includes(hand.geometry))
+      if([handGeometry[i],fistGeometry[i],peaceGeometry[i],openHand[i],handleHands[i]].includes(hand.geometry))
         hand.geometry=nearHand(hand.geometry,i);
     }
     const reaction = position.emote, age = (clock-reaction?.at)/1000;

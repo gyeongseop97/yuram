@@ -1,3 +1,5 @@
+import {parts} from "./travel-parts.js";
+import {profile} from "./model-profiles.js";
 import * as T from "three";
 import {studioWall,studioDoor,studioStairs,studioLanding,studioConsole,studioLadder,studioFloor,studioInRoom} from "./coast-studio-layout.js";
 import {seaPoint} from "./region-coordinates.js";
@@ -144,15 +146,29 @@ function makeSet(parent){
  const lamp=new T.MeshBasicMaterial({color:0xf5ebc5});
  for(const x of [2.1,6.15])slab(lamp,x,floor+2.79,roomZ,.39,.06,1.68);
  const cz=studioConsole.z-studioWall.z;
- slab(0x313f3d,7.80,floor+.48,cz,1.58,.96,3.05);
- slab(0x66756a,7.70,floor+1.01,cz,1.66,.10,3.12);
+ const consoleParts=parts(T);
+ const cabinet=profile(T,[[0,.706,1.43],[.084,.714,1.45],[.124,.794,1.51],
+   [.728,.785,1.525],[.893,.847,1.56,-.067],[.975,.834,1.566,-.084],[1.04,.784,1.53,-.085]],
+   {power:.23,sides:16,paint:j=>j<=1?0x152533:j<4?0x374b55:0x698088});
+ consoleParts.add(cabinet,0xffffff,7.8,0,0);
+ const monitor=profile(T,[[-.222,.248,.391],[-.201,.281,.415],[-.151,.29,.425],[.181,.247,.393],[.231,.202,.35]],
+   {axis:"x",sides:16,power:.28,key:"coast-monitor",paint:j=>j===0?0x17272f:j===1?0x485762:0x24343b});
+ const dial=profile(T,[[-.014,.027],[.011,.027],[.024,.022],[.027,.017]],{sides:9,key:"coast-dial"});
  for(let row=0;row<2;row++)for(let col=-1;col<=1;col++){
-  const z=cz+col*.90,y=floor+1.40+row*.61;
-  slab(0x293834,7.98,y,z,.42,.58,.85);
-  slab(new T.MeshBasicMaterial({color:[0x71978b,0x6a9092,0x769385][(col+row+1)%3]}),7.756,y,z,.018,.415,.66);
-  for(let line=0;line<5;line++)slab(0x667f73,7.742,y+.127-line*.057,z+.025*(line%2),.008,.009,.57-line*.047);
+  const z=col*.90,y=1.38+row*.59;
+  consoleParts.add(monitor,0xffffff,7.98,y,z);
+  consoleParts.add(box,[0x71978b,0x6a9092,0x769385][(col+row+1)%3],7.751,y,z,.018,.415,.66);
+  for(let line=0;line<5;line++)consoleParts.add(box,0xbee0dd,7.739,y+.127-line*.057,z+.025*(line%2),.008,.009,.57-line*.047);
+  for(let n=0;n<4;n++)consoleParts.add(box,n===0?0xffb46d:0x68878c,7.744,y-.226,z-.24+n*.077,.021,.014,.049);
  }
- for(const col of [-1,0,1])for(let n=0;n<4;n++)slab(n===0?0xcc9263:0x9aab96,7.11,floor+1.096,cz+col*.82+n*.105,.11,.026,.07);
+ for(const col of [-1,0,1])for(let n=0;n<5;n++){
+  const z=col*.9+n*.137-.283;
+  consoleParts.add(dial,n?0x95a6a8:0xe07a43,7.419,1.055,z);
+  consoleParts.add(box,0x243a43,7.214,1.047,z,.262,.016,.025);
+  consoleParts.add(box,n%2?0xffde8b:0xeae7dd,7.155+.064*Math.cos(n+col),1.073,z,.063,.039,.078);
+ }
+ const controls=new T.Mesh(consoleParts.finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.52}));
+ controls.position.set(0,floor,cz);group.add(controls);
  return {group,paint,door};
 }
 

@@ -1,3 +1,4 @@
+import {gardenLamp,streetPlanter} from "./outdoor-fixtures.js";
 import {boardingHeight} from "./park-boarding.js";
 import * as T from "three";
 export {default as residentStreets} from "./gyeongju-resident-streets.js";
@@ -160,7 +161,8 @@ function waterFeature(root,park,rng){
  return buildPalacePond(T,{x,y,outline},{plot,placed,rand:rng,
   matte:color=>new T.MeshStandardMaterial({color,roughness:.86})});
 }
-function* streetFurniture(k,p,nearest,isStation,glowMat,bulb){
+function* streetFurniture(k,p,nearest,isStation,glowMat){
+ const fixtures=new T.Group();
  const lines=roads.filter(r=>r.kind==="street"&&r.points[0].x>-3000&&
   (r.name==="포석로"||r.name==="태종로"||r.name==="계림로"));
  const points=[];
@@ -194,19 +196,15 @@ function* streetFurniture(k,p,nearest,isStation,glowMat,bulb){
   const {tx,tz}=place,lamp=freeSpot(place.x,place.z,tx,tz,.27);
   if(!lamp)continue;
   const {x,z}=lamp;
-  const h=isStation?5.9:4.1,b=isStation?.36:.24;
-  k.column(x,.22,z,.28,.44,.28,0x696a61);
-  k.column(x,h*.48,z,.105,h*.96,.105,0x525e59);
-  k.column(x,h-.22,z,b*.87,.18,b*.87,0x505953);
-  k.geo(bulb,x,h,z,b,.29,b,0xffe3af,0,glowMat);
-  k.piece(x,h+.17,z,b+.12,.10,b+.12,0x55605b);
+  gardenLamp(T,fixtures,x,z,isStation?5.9:4.1,glowMat);
+  k.staticModel(fixtures);fixtures.clear();
   if(isStation||i%4!==0)continue;
   const q=nearest(x,z),dx=q?x-q.x:1,dz=q?z-q.z:1,n=Math.hypot(dx,dz)||1;
   const planter=freeSpot(x+dx/n*.65,z+dz/n*.65,tx,tz,.44);
   if(!planter)continue;
   const {x:cx,z:cz}=planter;
-  k.column(cx,.22,cz,.66,.44,.66,0xa79479);
-  k.crown(cx,.62,cz,.33,.27,.33,0x748857,i);
+  streetPlanter(T,fixtures,cx,cz,i);
+  k.staticModel(fixtures);fixtures.clear();
  }
 }
 function obstacleGrid(){
@@ -220,7 +218,7 @@ function obstacleGrid(){
  }
  return p=>(cells.get(tag(p.x,p.z))??[]).some(b=>contains(p,b.points));
 }
-function* buildDistrict(root,eye,isStation,kit,glowMat,bulb,waterMaterials,bridgeRoof,insideBuilding,stationGlass){
+function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof,insideBuilding,stationGlass){
  const k=districtMeshes(root,{lod:true,streaming:true,pavingIndex:kit.paving}),relevant=x=>stationSide(x)===isStation;
  const tasks=nearbyConstruction(eye,k),add=tasks.add;
  if(isStation)terrain(k,-6530,4150,840,840);else terrain(k,240,150,1950,1800);
@@ -294,7 +292,7 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,bulb,waterMaterials,bridg
   for(const tree of gyeongjuPlantings(parks,roads,places.stationExit,mounds).trees){
    if(relevant(tree.x)){treeKit.grow(tree.x,tree.z,tree);yield;}
   }
-  yield* streetFurniture(k,places.stationExit,nearest,isStation,glowMat,bulb);
+  yield* streetFurniture(k,places.stationExit,nearest,isStation,glowMat);
  }
  yield* tasks.assemble(landscape());
 }
@@ -305,7 +303,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
  const reflectedSky=new T.Color(0x7896a3),lobbyGlow=new T.Color(0xd1aa80);
  const stationGlass=new T.MeshStandardMaterial({vertexColors:true,roughness:.36,emissive:reflectedSky,emissiveIntensity:.18});
  const bridgeRoof=illuminatedRoofMaterial();
- const bulb=new T.CylinderGeometry(.5,.45,1,8),insideSolid=obstacleGrid();
+ const insideSolid=obstacleGrid();
  station.name="경주역 광장";town.name="경주 역사유적지구";temple.name="불국사";outdoors.add(station,town,temple);
  const amusement=new T.Group();
  amusement.name="경주월드";amusement.visible=false;outdoors.add(amusement);
@@ -347,7 +345,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
   if(active.userData.sceneryReady)return false;
   let steps=builders.get(active);
   if(!steps){
-   steps=isTemple?buildTemple():buildDistrict(active,buildEye,isStation,kit,lampMaterial,bulb,waterMaterials,bridgeRoof,insideSolid,stationGlass);
+   steps=isTemple?buildTemple():buildDistrict(active,buildEye,isStation,kit,lampMaterial,waterMaterials,bridgeRoof,insideSolid,stationGlass);
    builders.set(active,steps);
   }
   buildEye.copy(camera.position);

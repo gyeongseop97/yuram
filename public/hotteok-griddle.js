@@ -1,3 +1,4 @@
+import {contour} from "./shop-craft.js";
 import {BUNGEO_BURN_MS, BUNGEO_GOOD_MS, BUNGEO_MOLD_COUNT, bungeoStep} from "./bungeo-data.js";
 
 const top = 1.023;
@@ -70,9 +71,9 @@ export function addHotteokGriddle(T, root, kit, {hit, highlight, counterLabel, w
   const press = new T.Group();
   press.name = "호떡 누르개";
   root.add(press);
-  cylinder(steel, 0, .014, 0, .109, .028, 24, press);
+  contour(T,"pot",cylinder(steel, 0, .014, 0, .109, .028, 24, press));
   cylinder(cast, 0, .059, 0, .020, .076, 12, press);
-  cylinder(wood, 0, .103, 0, .044, .037, 16, press, .84);
+  contour(T,"lid",cylinder(wood, 0, .103, 0, .044, .037, 16, press, .84));
   dynamic(press);
   highlight("press", pressX, pressZ);
   counterLabel("누르개", pressX, pressZ + .151, "#5b5245");
@@ -82,9 +83,9 @@ export function addHotteokGriddle(T, root, kit, {hit, highlight, counterLabel, w
   spatula.position.set(1.20, top + .029, -.079);
   spatula.rotation.y = -.39;
   root.add(spatula);
-  box(steel, 0, 0, -.102, .105, .009, .14, spatula);
+  contour(T,"blade",box(steel, 0, 0, -.102, .105, .009, .14, spatula));
   box(0x9b9f99, 0, .008, .006, .018, .016, .132, spatula);
-  box(wood, 0, .017, .091, .037, .030, .119, spatula);
+  contour(T,"grip",box(wood, 0, .017, .091, .037, .030, .119, spatula));
   cylinder(brass, 0, .034, .085, .008, .004, 8, spatula);
 
   const oilEdge = new T.TorusGeometry(.188, .0065, 6, 32).rotateX(-Math.PI / 2);

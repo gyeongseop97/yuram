@@ -1,3 +1,4 @@
+import {profile} from "./model-profiles.js";
 import {dancheongTexture} from "./palace-dancheong.js";
 import {graniteMaterial} from "./granite-material.js";
 import {finishStoneCarving} from "./seoul-carved-stone.js";
@@ -52,7 +53,11 @@ export function* buildGyeongbok(T,scene,kit,tools){
   };
   // Paper windows lit from inside, and the red-and-blue silk of cheongsachorong lanterns.
   const paper=glow(0xd9d0b6,0xffb260,.95),silkRed=glow(0xb5382f,0xff5a3c,1.5,.05),silkBlue=glow(0x2f4f9a,0x4a7dff,1.4,.05);
-  const unitBox=new T.BoxGeometry(1,1,1),shade=new T.CylinderGeometry(1,1,1,8);
+  const unitBox=new T.BoxGeometry(1,1,1);
+  const silkShell=profile(T,[[0,.149],[.119,.146],[.178,.131],[.216,.091]],
+    {sides:10,key:"palace-silk"});
+  const tassel=profile(T,[[0,.023],[.14,.013],[.16,.023],[.184,.015],[.222,.012]],
+    {sides:7,key:"palace-tassel"});
   const dancheong=new T.MeshStandardMaterial({map:dancheongTexture(T),roughness:.82});
   function band(group,x,y,z,length,turn=0){
     const mesh=new T.Mesh(new T.BoxGeometry(length,.36,.05),dancheong);
@@ -394,6 +399,13 @@ export function* buildGyeongbok(T,scene,kit,tools){
   // Throne hall on a two-tier stone terrace. The terrace and its steps are low boxes, so
   // walkers climb them a step at a time (or hop up the side).
   const throne=gbSite.geunjeongjeon,tier=.85,riser=.17,tread=.38;
+  const carvedPost=profile(T,[[0,.149],[.088,.152],[.132,.133],[.54,.132],
+    [.569,.148],[.671,.148],[.695,.17],[.732,.164],[.791,.102],[.803,.051]],
+    {sides:8,power:.31,key:"throne-baluster"});
+  function baluster(east,north,top){
+    const p=world(east,north);
+    shape(carvedPost,stoneTint,p.x,top,p.z,scene);
+  }
   const throneParts=scene.children.length;
   const tiers=[{half:29,south:276,north:323,top:tier,base:0},{half:22.6,south:283,north:317,top:tier*2,base:tier}];
   for(const {half,south,north,top,base} of tiers){
@@ -421,7 +433,7 @@ export function* buildGyeongbok(T,scene,kit,tools){
     for(let i=-6;i<=6;i++){
       if(Math.abs(i)<2)continue;
       for(const n of [south+.3,north-.3]){
-        stoneSlab(i*half/6.2,n,.3,.3,.8,top);
+        baluster(i*half/6.2,n,top);
         solid(i*half/6.2,n,.3,.3,top+.8);
       }
     }
@@ -436,7 +448,7 @@ export function* buildGyeongbok(T,scene,kit,tools){
       for(let i=0;i<=count;i++){
         const n=south+.3+i*(north-south-.6)/count;
         if(Math.abs(n-300)<3.3)continue;
-        stoneSlab(e,n,.3,.3,.8,top);
+        baluster(e,n,top);
         solid(e,n,.3,.3,top+.8);
       }
       for(const [a,b] of [[south+.3,296.7],[303.3,north-.3]]){
@@ -446,20 +458,43 @@ export function* buildGyeongbok(T,scene,kit,tools){
     }
     yield;
   }
-  // Bronze water vats at the terrace corners and incense burners before the hall.
+  // The water vat has a rolled lip, an inner wall and a recessed surface.
+  const vat=profile(T,[[.216,.371],[.248,.423],[.279,.435],[.318,.491],
+    [.41,.556],[.584,.583],[.685,.568],[.716,.573],[.735,.613],[.761,.615],
+    [.779,.572],[.774,.534],[.727,.517],[.683,.525],[.642,.492]],
+    {sides:24,key:"throne-vat"});
+  const vatGrip=new T.TorusGeometry(.089,.018,5,16);
+  const bowl=profile(T,[[.33,.164],[.356,.261],[.403,.299],[.488,.331],
+    [.615,.338],[.734,.319],[.776,.345],[.814,.397],[.842,.406],[.868,.355]],
+    {sides:20,key:"throne-censer"});
+  const lid=profile(T,[[.843,.362],[.861,.394],[.886,.389],[.893,.352],
+    [.959,.30],[1.01,.197],[1.021,.134],[1.049,.131],[1.063,.062],
+    [1.106,.044],[1.119,.064],[1.151,.051],[1.173,.02]],{sides:20,key:"throne-censer-lid"});
+  const bronzeFoot=profile(T,[[0,.064],[.043,.071],[.072,.051],[.239,.04],
+    [.339,.067],[.39,.069],[.416,.055]],{sides:8,key:"throne-censer-foot"});
+  const handle=new T.TubeGeometry(new T.CatmullRomCurve3([[.309,.515,0],[.414,.629,0],
+    [.468,.899,0],[.436,.955,0],[.343,.951,0],[.321,.834,0]]
+    .map(v=>new T.Vector3(...v))),18,.023,6);
   for(const sx of [-1,1]){
     for(const n of [285.6,314.4]){
       const p=world(sx*20,n);
       cylinder(0xa9a394,p.x,tier*2+.12,p.z,.66,.24,8);
-      cylinder(0x4b4a40,p.x,tier*2+.5,p.z,.5,.52,14,scene,1.16);
-      cylinder(0x2a2c29,p.x,tier*2+.765,p.z,.52,.02,14);
+      shape(vat,0x524d3f,p.x,tier*2,p.z,scene);
+      cylinder(0x354c4a,p.x,tier*2+.669,p.z,.518,.014,24);
+      for(const side of [-1,1]){
+        shape(vatGrip,0x716348,p.x+side*.59,tier*2+.496,p.z,scene).rotation.y=Math.PI/2;
+        cylinder(0x75644c,p.x+side*.579,tier*2+.608,p.z,.04,.127,8);
+      }
       solid(sx*20,n,1.3,1.3,tier*2+.8);
     }
     const p=world(sx*11.5,285);
-    for(let leg=0;leg<3;leg++)cylinder(0x4b4a40,p.x+Math.cos(leg*2.094)*.26,tier*2+.2,p.z+Math.sin(leg*2.094)*.26,.05,.4,6);
-    cylinder(0x54524a,p.x,tier*2+.62,p.z,.3,.48,12,scene,1.25);
-    cylinder(0x4b4a40,p.x,tier*2+.95,p.z,.4,.18,12,scene,.35);
-    cylinder(0x6a675c,p.x,tier*2+1.1,p.z,.07,.14,8);
+    for(let leg=0;leg<3;leg++){
+      const angle=leg*Math.PI*2/3;
+      shape(bronzeFoot,0x4b4a40,p.x+Math.cos(angle)*.239,tier*2,p.z+Math.sin(angle)*.239,scene);
+    }
+    shape(bowl,0x54524a,p.x,tier*2,p.z,scene);
+    shape(lid,0x514d42,p.x,tier*2,p.z,scene);
+    for(const turn of [0,Math.PI])shape(handle,0x68604a,p.x,tier*2,p.z,scene).rotation.y=turn;
     solid(sx*11.5,285,.8,.8,tier*2+1.1);
   }
   const hallGroup=pavilion({...throne,h:12.4,raised:.5,rise:4.1,hip:true,interior:"throne",lift:tier*2});
@@ -467,8 +502,13 @@ export function* buildGyeongbok(T,scene,kit,tools){
   anchorParts(throneParts,throne);
   yield;
   // Rank stones line the royal road in the court.
+  const rankStone=profile(T,[[0,.156,.115],[.069,.157,.112],[.104,.143,.097],
+    [.505,.15,.092],[.571,.145,.088],[.607,.118,.084],[.62,.059,.074]],
+    {sides:12,power:.345,key:"rank-stele"});
   for(const side of [-1,1])for(let i=0;i<12;i++){
-    slab(0x9d9e91,side*6.4,242+i*2.7,.34,.28,.62);
+    const p=world(side*6.4,242+i*2.7);
+    shape(rankStone,0xaaa99a,p.x,0,p.z,scene);
+    slab(0x8f8f80,side*6.4,242+i*2.7,.343,.282,.099);
     solid(side*6.4,242+i*2.7,.34,.28,.62);
   }
 
@@ -748,13 +788,15 @@ export function* buildGyeongbok(T,scene,kit,tools){
     const p=world(east,north),hang=p.x+(east<0?.4:-.4);
     cylinder(0x5a4334,p.x,1.22,p.z,.05,2.44,6);
     box(0x5a4334,(p.x+hang)/2,2.4,p.z,.52,.05,.05);
-    for(const [material,y] of [[silkRed,2.08],[silkBlue,1.86]]){
-      const silk=new T.Mesh(shade,material);
-      silk.position.set(hang,y,p.z);silk.scale.set(.15,.22,.15);scene.add(silk);
+    cylinder(0x49382b,hang,2.296,p.z,.014,.175,6);
+    for(const material of [silkRed,silkBlue]){
+      const silk=new T.Mesh(silkShell,material);
+      silk.position.set(hang,1.97,p.z);if(material===silkBlue)silk.rotation.x=Math.PI;
+      scene.add(silk);
     }
     cylinder(0xc9a64a,hang,2.21,p.z,.1,.04,8);
     cylinder(0xc9a64a,hang,1.74,p.z,.1,.04,8);
-    box(0xb5382f,hang,1.6,p.z,.03,.24,.03);
+    shape(tassel,0xb5382f,hang,1.505,p.z,scene);
     block(p.x,p.z,.2,.2,0,2.5);
   }
   for(const side of [-1,1]){

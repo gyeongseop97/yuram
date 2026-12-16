@@ -1,3 +1,4 @@
+import {gardenLamp} from "./outdoor-fixtures.js";
 import {profile,turned,cushion} from "./model-profiles.js";
 import {gradePalaceMeshes,palaceMeshHeight} from "./gyeongbok-terrain.js";
 import {graniteBox} from "./seoul-granite.js";
@@ -516,10 +517,7 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
   }
   const lampMaterial=new T.MeshStandardMaterial({color:0xf0d6a0,emissive:0xffae53,emissiveIntensity:.03,roughness:.64});
   function lamp(x,z,height=3.42){
-    cylinder(0x3d4845,x,height*.465,z,.055,height*.93,8);
-    cylinder(0x45534f,x,.15,z,.133,.29,8);
-    flat(new T.BoxGeometry(.25,.34,.25),lampMaterial,x,height,z);
-    box(0x344745,x,height+.21,z,.36,.11,.36);
+    gardenLamp(T,target,x,z,height,lampMaterial);
     block(x,z,.23,.23,0,height+.27);
   }
   for(const [i,t] of [[1,.27],[2,.62],[4,.40],[6,.49],[8,.30],[10,.46]]){

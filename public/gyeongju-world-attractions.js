@@ -1,3 +1,5 @@
+import {bucket,lathe,placed,fabricPanel} from "./park-forms.js";
+import {profile} from "./model-profiles.js";
 import {cupMotion,cupHubHeight,cupSeatHeight,cupSeatDistance,cupRim} from "./cup-handle.js";
 const tau=Math.PI*2;
 const clamp=t=>Math.min(1,Math.max(0,t));
@@ -86,6 +88,8 @@ export function buildParkAttractions(T,root,kit,rides){
     return g;
   }
 
+  const seatBack=bucket(T,"back"),headrest=bucket(T,"head"),seatPad=bucket(T,"seat");
+  const upholstery=(g,...args)=>placed(shape,g,...args);
   const krake=station("krake");
   box(0x8e816b,0,.2,0,27,.4,19,krake);
   box(0xaf926a,0,.57,4.3,19,.75,8.4,krake);
@@ -137,9 +141,9 @@ export function buildParkAttractions(T,root,kit,rides){
     holder.rotation.y=a+Math.PI;
     if(i%2===0)beam(wheel,shade,[0,.13,0],[holder.position.x,-.01,holder.position.z],.11);
     box(shade,0,.09,0,.71,.26,.70,holder);
-    box(i%3?red:0xac593d,0,.60,.28,.64,.87,.22,holder).rotation.x=.12;
-    box(0x453831,0,.25,-.045,.61,.18,.58,holder);
-    orb(holder,shade,0,1.02,.29,.23,.21,.13);
+    upholstery(seatBack,holder,i%3?red:0xac593d,0,.60,.28,.65,.87,.232);
+    upholstery(seatPad,holder,0x453831,0,.25,-.045,.61,.18,.58);
+    upholstery(headrest,holder,shade,0,1.02,.29,.47,.35,.23);
     shape(restraint,0xe1ab41,0,.04,0,holder);
     if(i<12)seat("krake",holder,0,-.27,0,0,[0,1.31,-.1],[.3,.97,-5.5]);
   }
@@ -150,16 +154,11 @@ export function buildParkAttractions(T,root,kit,rides){
   cylinder(0x679589,0,.1,0,8.15,.29,48,turntable);
   cylinder(0xf0d9aa,0,.28,0,7.9,.1,48,turntable);
   rim(turntable,0xdcb678,0,.344,0,7.8);
-  const awningGeometry=new T.BufferGeometry();
-  const strip=[0,6.76,0, -1.96,5.15,8.79,1.96,5.15,8.79, -1.96,5.15,8.79,-1.96,4.74,8.79,1.96,5.15,8.79,
-    -1.96,4.74,8.79,0,4.46,9.01,1.96,4.74,8.79,-1.96,4.74,8.79,1.96,4.74,8.79,1.96,5.15,8.79];
-  // Both faces remain lit when looking up from inside the pavilion.
-  const awningPositions=[...strip];
-  for(let i=0;i<strip.length;i+=9)awningPositions.push(...strip.slice(i+6,i+9),...strip.slice(i+3,i+6),...strip.slice(i,i+3));
-  awningGeometry.setAttribute("position",new T.Float32BufferAttribute(awningPositions,3));awningGeometry.computeVertexNormals();
+  const awningGeometry=fabricPanel(T,14);
   for(let i=0;i<14;i++){
     const a=i*tau/14;
-    const panel=shape(awningGeometry,i%2?ivory:mint,0,0,0,cups);panel.rotation.y=a;
+    const panel=shape(awningGeometry,i%2?ivory:mint,0,6.76,0,cups);
+    panel.rotation.y=a;panel.scale.set(9.01,2.02,9.01);
     const x=Math.sin(a)*8.83,z=Math.cos(a)*8.83;
     if(i%2===0&&i!==0){
       box(0xd3b894,x,.34,z,.63,.66,.63,cups);
@@ -170,37 +169,56 @@ export function buildParkAttractions(T,root,kit,rides){
   }
   cylinder(0x9a916c,0,6.96,0,.085,.78,10,cups);
   orb(cups,gold,0,7.37,0,.22,.25,.22);
-  const cupProfile=[[.1,0],[.65,0],[.8,.14],[1.03,.28],[1.3,.65],[1.43,1.09],[1.40,1.18],
-    [1.31,1.19],[1.29,1.04],[1.18,.72],[.93,.36],[.62,.19],[.10,.19]];
-  const porcelain=new T.LatheGeometry(cupProfile.map(([x,y])=>new T.Vector2(x,y)),32);
-  const handleGeo=new T.TorusGeometry(1,.18,7,24);
+  const porcelain=lathe(T,[[0,0],[.57,0],[.66,.02],[.683,.076],[.675,.153],[.81,.21],
+    [1.00,.314],[1.135,.422],[1.276,.574],[1.358,.753],[1.385,.89],[1.393,1.02],
+    [1.423,1.113],[1.415,1.173],[1.379,1.206],[1.332,1.196],[1.303,1.16],
+    [1.304,1.075],[1.294,.84],[1.214,.627],[1.115,.501],[.887,.312],[.625,.19],[0,.19]],40);
+  const saucer=lathe(T,[[0,-.04],[.93,-.04],[1.32,-.014],[1.59,.064],[1.665,.114],
+    [1.693,.17],[1.665,.206],[1.599,.20],[1.355,.146],[.88,.121],[0,.121]],40);
+  const teaHandle=new T.TubeGeometry(new T.CatmullRomCurve3([
+    [1.32,1.22,0],[1.64,1.32,0],[1.835,1.22,0],[1.855,1.019,0],[1.735,.837,0],
+    [1.491,.73,0],[1.287,.685,0],[1.108,.667,0]].map(p=>new T.Vector3(...p))),26,.093,8);
+  const pot=lathe(T,[[0,0],[.66,0],[.75,.1],[.69,.19],[.95,.268],[1.245,.426],[1.439,.64],
+    [1.546,.87],[1.53,1.115],[1.434,1.356],[1.185,1.591],[.876,1.739],[.821,1.79],[.829,1.911],[0,1.911]],36);
+  const lid=lathe(T,[[0,1.83],[.88,1.83],[.94,1.855],[.939,1.921],[.867,1.957],
+    [.725,1.957],[.605,2.073],[.44,2.148],[.211,2.18],[0,2.18]],36);
+  const spout=profile(T,[[.87,.39,.44,-.782,0],[1.34,.34,.39,-.90,0],[1.56,.278,.31,-1.109,0],
+    [1.71,.215,.236,-1.347,0],[1.9,.172,.166,-1.573,0],[2.04,.165,.132,-1.652,0],
+    [2.15,.22,.157,-1.68,0],[2.177,.22,.161,-1.685,0]],{key:"cup-spout",axis:"x",sides:16});
   const teapot=group(turntable,0,.38,0);
-  orb(teapot,ivory,0,.94,0,1.65,1.08,1.3);
-  cylinder(mint,0,1.85,0,.81,.2,20,teapot,.68);
-  orb(teapot,gold,0,2.07,0,.19,.17,.19);
-  pipe(teapot,ivory,[[.92,.76,0],[1.46,.93,0],[1.7,1.27,0],[1.95,1.52,0],[2.17,1.56,0]],.19);
-  const teaHandle=shape(handleGeo,mint,-1.38,1.13,0,teapot);teaHandle.scale.set(.57,.65,.63);
+  shape(pot,ivory,0,0,0,teapot);shape(lid,mint,0,0,0,teapot);
+  orb(teapot,gold,0,2.271,0,.18,.13,.18);
+  shape(spout,ivory,0,0,0,teapot);
+  orb(teapot,shade,2.18,1.685,0,.018,.176,.126);
+  pipe(teapot,mint,[[-.91,1.62,0],[-1.46,1.72,0],[-1.915,1.73,0],[-2.087,1.43,0],
+    [-2.046,1.091,0],[-1.774,.823,0],[-1.253,.613,0]],.117);
+  rim(teapot,gold,0,1.84,0,.88);
+  const motif=lathe(T,[[1.217,.502],[1.282,.565],[1.313,.636],[1.342,.687],[1.367,.753]],40);
+  const hub=lathe(T,[[0,.353],[.16,.353],[.163,.418],[.10,.488],[.082,.825],[.11,.915],[.11,cupHubHeight],[0,cupHubHeight]],12);
   const surfaces=[rose,mint,lemon,0x78a9c6,0xb59bcb,0xe49c70];
   for(let i=0;i<6;i++){
     const a=i*tau/6,vehicle=mobile(turntable,Math.sin(a)*5.25,.39,Math.cos(a)*5.25);cupVehicles.push(vehicle);
-    cylinder(0xc5aa89,0,.02,0,1.65,.15,32,vehicle);
-    cylinder(ivory,0,.13,0,1.68,.13,32,vehicle,.96);
+    shape(saucer,ivory,0,.045,0,vehicle);
     shape(porcelain,surfaces[i],0,.18,0,vehicle);
-    rim(vehicle,ivory,0,1.34,0,1.4);rim(vehicle,0xf5ca8a,0,.52,0,1.07);
-    const handle=shape(handleGeo,surfaces[i],1.38,.94,0,vehicle);handle.scale.set(.47,.40,.55);
+    shape(motif,ivory,0,.18,0,vehicle);
+    rim(vehicle,ivory,0,1.34,0,1.4);
+    shape(teaHandle,surfaces[i],0,0,0,vehicle);
     for(let j=0;j<12;j++){
       const angle=j*tau/12;
-      orb(vehicle,ivory,Math.sin(angle)*1.34,1.05,Math.cos(angle)*1.34,.076,.065,.076);
+      const petal=orb(vehicle,j%2?gold:ivory,Math.sin(angle)*1.38,1.064,Math.cos(angle)*1.38,.064,.129,.034);
+      petal.rotation.set(0,angle,j%2?-.36:.36,"YXZ");
     }
-    cylinder(shade,0,.73,0,.1,.76,12,vehicle);
+    shape(hub,shade,0,0,0,vehicle);
     const handwheel=mobile(vehicle,0,cupHubHeight,0);handwheels.push(handwheel);
     rim(handwheel,bronze,0,0,0,cupRim);
+    orb(handwheel,bronze,0,.013,0,.137,.060,.137);
+    orb(handwheel,ivory,0,.047,0,.093,.037,.093);
     for(let n=0;n<3;n++){
       const a=n*tau/3;
       beam(handwheel,n?bronze:ivory,[0,0,0],[.43*Math.cos(a),0,.43*Math.sin(a)],.035);
     }
     for(const side of [-1,1]){
-      box(blush,0,.69,side*.61,.91,.23,.48,vehicle);
+      upholstery(seatPad,vehicle,blush,0,.69,side*.61,.91,.23,.48).rotation.y=side>0?0:Math.PI;
       seat("cups",vehicle,0,cupSeatHeight,side*cupSeatDistance,side===1?0:Math.PI,[0,1.14,-.035],[0,.58,-1.4]);
     }
   }
@@ -326,8 +344,8 @@ export function buildParkAttractions(T,root,kit,rides){
     const z=-1.17+.88*row;
     for(const side of [-1,1]){
       const x=side*.48;
-      box(0xc89f59,x,.47,z,.83,.19,.57,boat);
-      box(0x946543,x,.76,z+.30,.86,.61,.14,boat).rotation.x=.09;
+      upholstery(seatPad,boat,0xc89f59,x,.47,z,.83,.19,.57);
+      upholstery(seatBack,boat,0x946543,x,.76,z+.30,.86,.61,.14);
       beam(boat,iron,[x-.4,.83,z-.31],[x+.4,.83,z-.31],.045);
       seat("splash",boat,x,.015,z,0,[0,1.31,-.025],[.12,.76,-5.75]);
     }

@@ -1,3 +1,4 @@
+import {lathe,fabricPanel} from "./park-forms.js";
 import {drakenTrack} from "./ride-motion.js";
 import {parkEntryRailBays} from "./gyeongju-world-stations.js";
 import {inCaliforniaBeach} from "./california-beach-layout.js";
@@ -248,34 +249,39 @@ function ridePortal(k,ride,glow,cone){
   }
 }
 
-function bench(k,seat,shade){
-  const f=frameTools(k,seat.x,seat.z,-(seat.heading??0)*Math.PI/180);
+function bench(k,seat,shade,glow){
+  const yaw=-(seat.heading??0)*Math.PI/180;
+  const f=frameTools(k,seat.x,seat.z,yaw);
   for(const side of [-1,1]){
     const u=side*.80;
-    f.box(u,.22,0,.13,.44,.62,iron);f.line([u,.38,.22],[u,.91,.34],.05,iron);
-    f.line([u,.63,-.25],[u,.63,.26],.046,iron);
-    f.line([u,.42,-.19],[u,.62,-.24],.041,iron);
+    const p=f.at(u,0);
+    k.geo(glow.arm,p.x,0,p.z,1,1,1,iron,yaw);
+    for(const sign of [-1,1]){
+      f.line([u,.07,sign*.214],[u,.422,sign*.148],.051,iron);
+      f.box(u,.061,sign*.214,.121,.06,.152,bronze);
+    }
+    f.line([u,.38,-.241],[u,.38,.23],.047,iron);
   }
   for(let j=0;j<4;j++)f.box(0,.46,j*.142-.22,2.15,.082,.127,0xab7f51);
   for(let j=0;j<3;j++)f.box(0,.59+j*.14,.26+j*.034,2.15,.112,.078,0x9e704c,-.18);
   if(!shade)return;
-  f.post(0,1.43,.80,.105,2.86,.105,bronze);
+  f.post(0,1.56,.80,.105,3.12,.105,bronze);
   const radius=2.13;
+  const cap=f.at(0,.80);
   for(let i=0;i<8;i++){
-    const a=i*tau/8,b=(i+1)*tau/8;
-    const e=[radius*Math.sin(a),2.50,.80+radius*Math.cos(a)],n=[radius*Math.sin(b),2.50,.80+radius*Math.cos(b)];
-    const color=i%2?0xf2cc95:0x67928c;
-    f.surface([[0,3.12,.80],e,n],[0,1,2],color);
-    f.surface([e,n,[e[0],2.36,e[2]],[n[0],2.36,n[2]]],[0,1,2,1,3,2],color);
-    f.line([0,3.04,.80],e,.032,wood);
+    const a=i*tau/8;
+    k.geo(glow.canopy,cap.x,3.12,cap.z,radius,.754,radius,i%2?0xf2cc95:0x67928c,yaw+a+tau/16);
+    f.line([0,3.04,.80],[radius*Math.sin(a),2.50,.80+radius*Math.cos(a)],.032,wood);
   }
 }
 
 function lantern(k,x,z,yaw,glow,theme){
   const f=frameTools(k,x,z,yaw),[paint,accent]=palettes[theme];
-  f.post(0,.14,0,.41,.28,.41,iron);f.post(0,1.91,0,.14,3.58,.14,iron);
+  k.geo(glow.foot,x,0,z,1,1,1,iron);f.post(0,1.91,0,.14,3.58,.14,iron);
   f.line([0,3.50,0],[.68,3.86,0],.066,iron);f.line([.68,3.86,0],[.68,3.55,0],.045,iron);
-  f.box(.68,3.14,0,.42,.12,.42,iron);f.box(.68,3.57,0,.47,.11,.47,iron);
+  const cap=f.at(.68,0);
+  k.geo(glow.cowl,cap.x,3.55,cap.z,1,1,1,iron,yaw);
+  f.post(.68,3.14,0,.39,.087,.39,iron);
   const p=f.at(.68,0);k.geo(glow.shape,p.x,3.37,p.z,.22,.25,.22,0xffe6b5,0,glow.material);
   f.line([.68,3.68,0],[.68,3.59,0],.055,accent);
   f.line([-.07,3.11,0],[-.88,3.11,0],.045,iron);
@@ -472,13 +478,19 @@ function groupParkInstances(T,root){
 export function buildParkLandscape(T,root,kit,layout){
   const scenery=new T.Group();scenery.name="경주월드 광장 · 보문호";root.add(scenery);
   const k=districtMeshes(scenery,{lod:true,pavingIndex:kit.paving}),materials=[];
-  const glow={shape:new T.IcosahedronGeometry(1,1),material:new T.MeshStandardMaterial({
+  const glow={shape:new T.IcosahedronGeometry(1,1),canopy:fabricPanel(T,8),
+    arm:new T.TubeGeometry(new T.CatmullRomCurve3([[0,.373,-.187],[0,.546,-.252],
+      [0,.635,-.217],[0,.656,-.04],[0,.642,.176],[0,.669,.294],[0,.913,.34]]
+      .map(p=>new T.Vector3(...p))),15,.045,6),
+    foot:lathe(T,[[.215,0],[.212,.103],[.166,.137],[.142,.327],[.113,.412],[.083,.434],[.075,.48]],8),
+    cowl:lathe(T,[[.158,-.049],[.255,-.021],[.268,.013],[.186,.052],[.095,.115],[.036,.151]],10),
+    material:new T.MeshStandardMaterial({
     roughness:.52,color:0xffe6bd,emissive:0xffc978,emissiveIntensity:.12})};
   landscapeHorizon(T,scenery,k);bomunShore(T,scenery,k,materials);arrivalRoad(k,layout.parkEntrance);
   const hands=entrance(T,k,layout,glow,scenery);
   const plume=fountain(T,scenery,k,layout.parkFountain,materials);
   plantPark(T,k,layout,glow);wayfinding(k,layout);
-  for(const [index,seat] of (layout.parkBenches??[]).entries())bench(k,seat,[3,5,9,12].includes(index));
+  for(const [index,seat] of (layout.parkBenches??[]).entries())bench(k,seat,[3,5,9,12].includes(index),glow);
   k.finish();groupParkInstances(T,scenery);
   for(const mesh of scenery.children){
     if(mesh.isInstancedMesh&&mesh.boundingSphere.center.x<5840)mesh.userData.viewRange=1150;
