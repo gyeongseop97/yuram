@@ -37,7 +37,7 @@ export function localFrame(x,z,yaw=0){
 
 // Static pieces share both geometry and material. Small spatial batches let the
 // renderer discard entire streets, including the distant KTX forecourt.
-export function districtMeshes(root,{lod=false,streaming=false}={}){
+export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}={}){
  const cells=new Map(),o=new T.Object3D(),up=new T.Vector3(0,1,0),treeMaterials=new Map();
  const published=streaming?new Map():null;
  const tint=new T.Color(),beamDirection=new T.Vector3(),beamRotation=new T.Quaternion();
@@ -61,7 +61,10 @@ export function districtMeshes(root,{lod=false,streaming=false}={}){
   if(!b){b={geo,mat,matrices:[],colors:[]};batches.set(key,b);}
   o.position.set(x,y,z);o.scale.set(w,h,d);
   if(quaternion)o.quaternion.copy(quaternion);else o.rotation.set(pitch,yaw,roll,"YXZ");
-  o.updateMatrix();o.matrix.toArray(b.matrices,b.matrices.length);
+  o.updateMatrix();
+  if(pavingIndex&&geo===box&&h<.17&&w>.2&&d>.2&&Math.abs(pitch)+Math.abs(roll)<.1)
+    pavingIndex.mesh(geo,o.matrix);
+  o.matrix.toArray(b.matrices,b.matrices.length);
   tint.set(color).toArray(b.colors,b.colors.length);
  }
  const piece=(x,y,z,w,h,d,color,yaw=0,pitch=0,roll=0)=>add(furnishing(w,h,d)?rounded:box,rough,color,x,y,z,w,h,d,yaw,pitch,roll);
@@ -124,6 +127,7 @@ export function districtMeshes(root,{lod=false,streaming=false}={}){
  const plain=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.90});
  function face(vertices,indices,color,kind,uv){
   if(vertices.length===0)return;
+  if(pavingIndex&&(kind||vertices[0][1]<.2))pavingIndex.face(vertices,indices);
   const mat=kind?paving(kind):plain,store=cell(vertices[0][0],vertices[0][2]).surfaces;
   // Coplanar road and sidewalk polygons must not write into the sun's depth map.
   const shadow=vertices.some(v=>v[1]>.20),key=mat.id+":"+shadow;

@@ -24,6 +24,14 @@ export function advanceGait(actor,dt,speed,sprint,moving,blocked) {
   actor.stride+=(goal-actor.stride)*(1-Math.exp(-(moving?13:16)*dt));
 }
 
+// Contact is the lowest point of the rolled heel, sole or toe, including
+// the bevel of the trainer. Measurements are in the unscaled rig frame.
+export function ankleHeight(roll){
+  const c=Math.cos(roll),s=Math.sin(roll);
+  return .002+Math.max(.127*.785*c+((s<0?-.126:.212))*.763*s,
+    .119*.785*c+(s<0?-.158:.244)*.763*s);
+}
+
 // Estimate impact from the last descending velocity, not from a frame count.
 // A critically damped spring absorbs the landing while the feet remain planted.
 export function absorbLanding(body,height,lift,dt,enabled){

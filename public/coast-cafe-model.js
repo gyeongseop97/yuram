@@ -1,3 +1,4 @@
+import {profile,cushion,turned} from "./model-profiles.js";
 import * as T from "three";
 import {cafeFace} from "./pohang-cafe-site.js";
 import {cafeGround,cafeRoof,cafeSeats} from "./coast-cafe.js";
@@ -42,15 +43,39 @@ export function buildWaterfrontCafe(root,{box,post,sign,rod}){
   for(let j=0;j<=n;j++)post(g,dark,a[0]+(b[0]-a[0])*j/n,roof+.47,a[1]+(b[1]-a[1])*j/n,.034,.94,.034);
   const sx=Math.abs(b[0]-a[0]),sz=Math.abs(b[1]-a[1]);box(g,panes,(a[0]+b[0])/2,roof+.47,(a[1]+b[1])/2,sx||.03,.78,sz||.03);
  }
+ const mug=profile(T,[[-.5,.31],[-.47,.4],[-.32,.45],[.40,.50],[.47,.50],[.5,.485],[.475,.433],[.35,.426]],{key:"latte-mug"});
+ const handle=new T.TorusGeometry(.056,.012,6,14);
+ const slat=profile(T,[[-.5,.46,.39],[-.45,.48,.47],[.38,.50,.47],[.475,.486,.44],[.50,.45,.40]],{power:.33,key:"chair-rail",
+  shape:(u,v,h)=>[u,v+1.2*u*u-.49*h,h]});
+ function sculpt(g,geo,c,x,y,z,w,h,d){
+  const m=box(g,c,x,y,z,w,h,d);m.geometry=geo;return m;
+ }
  for(const seat of cafeSeats){
   const h=seat.floor-cafeGround,t=new T.Group();g.add(t);t.position.set(seat.x,h,seat.z);t.rotation.y=seat.yaw;
-  box(t,oak,0,.73,.87,2.55,.11,.68);
-  for(const dx of [-.91,.91])box(t,dark,dx,.34,.87,.098,.68,.25);
-  for(const dx of [-.64,.64]){
-   box(t,teal,dx,.45,0,.59,.08,.54);box(t,oak,dx,.68,-.27,.60,.43,.075);
-   for(const lx of [-.23,.23])for(const lz of [-.19,.19])box(t,dark,dx+lx,.21,lz,.044,.42,.044);
+  sculpt(t,cushion(T,"pad"),oak,0,.73,.87,2.55,.11,.68);
+  for(const dx of [-.91,.91]){
+    sculpt(t,turned(T),dark,dx,.34,.87,.126,.68,.126);
+    sculpt(t,cushion(T,"pad"),dark,dx,.04,.87,.326,.078,.59);
   }
-  post(t,cream,0,.87,.88,.10,.16,.10);
+  for(const dx of [-.64,.64]){
+   sculpt(t,cushion(T),teal,dx,.45,0,.59,.095,.54);
+   sculpt(t,slat,oak,dx,.759,-.282,.602,.242,.072);
+   for(const sx of [-1,1]){
+    const x=dx+.212*sx;
+    for(const sz of [-1,1]){
+     const leg=sculpt(t,turned(T,"foot"),dark,x,.226,.182*sz,.064,.425,.064);
+     leg.rotation.set(-sz*.14,0,sx*.115);
+    }
+    sculpt(t,turned(T,"foot"),oak,x,.597,-.24,.052,.412,.052).rotation.x=-.22;
+    sculpt(t,cushion(T,"pad"),brass,x,.745,-.212,.024,.024,.014);
+   }
+  }
+  for(const u of [-.64,.64]){
+   sculpt(t,turned(T,"table"),cream,u,.8,.88,.292,.026,.292);
+   sculpt(t,mug,cream,u,.889,.88,.175,.168,.175);
+   sculpt(t,handle,cream,u+.094,.891,.88,1,1,1);
+   post(t,0x754634,u,.958,.88,.074,.008,.074);
+  }
   if(h>0){box(t,0xbbac8d,-1.65,.25,-2.57,.79,.5,.68);post(t,0x71885e,-1.65,.70,-2.57,.48,.55,.36);}
  }
  for(const x of [-10.5,1.1]){

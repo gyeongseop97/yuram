@@ -1,3 +1,5 @@
+import {profile} from "./model-profiles.js";
+import {wingSurface} from "./bird-plumage.js";
 import * as T from "three";
 import {shore} from "./pohang-layout.js";
 import {getGameSound} from "./sound.js";
@@ -6,18 +8,19 @@ import {getGameSound} from "./sound.js";
 // the yacht. Shared time determines their positions for everyone in the room.
 export function coastalGulls(root){
  const total=48,white=0xe3e3d7,slate=0x81909a,ink=0x34424c;
- const spindle=new T.SphereGeometry(1,9,6),body=new T.Object3D(),part=new T.Object3D(),temp=new T.Matrix4();
+ const body=new T.Object3D(),part=new T.Object3D(),temp=new T.Matrix4();
  function batch(geometry,color,count=total){
-  const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({color,roughness:.88,side:T.DoubleSide}),count);
+  const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:.88,side:T.DoubleSide}),count);
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;root.add(mesh);return mesh;
  }
- function wing(side,tip){
-  const pts=tip?[[.53,.10,.02],[1.01,-.045,-.34],[.60,.07,-.18]]:
-   [[.04,.025,.11],[.56,.10,.028],[.67,.069,-.17],[.20,-.012,-.21]];
-  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(pts.flatMap(([x,y,z])=>[x*side,y,z]),3));
-  g.setIndex(tip?[0,1,2]:[0,1,2,0,2,3]);g.computeVertexNormals();return g;
- }
- const bodies=batch(spindle,white),heads=batch(spindle,white),bills=batch(spindle,0xd09d50);
+ const fuselage=profile(T,[[-1,.39,.15,0,.08],[-.86,.46,.21,0,.06],[-.54,.43,.46],
+   [-.11,.84,.93],[.26,1,1],[.51,.89,.9,0,-.1],[.72,.59,.64,0,-.29],[.89,.48,.41,0,-.42]],
+   {axis:"z",sides:12,key:"gull",paint:(j,i,u)=>u<-.22&&j<6?0xbcc7d1:0xffffff});
+ const skull=profile(T,[[-.88,.45,.61],[-.44,.88,.9],[.08,1,1],[.44,.94,.95],[.78,.58,.66],[.91,.28,.32]],
+   {axis:"z",sides:12,key:"gull-head",paint:(j,i)=>j===3&&(i===4||i===8)?0x131421:0xffffff});
+ const bill=profile(T,[[-.69,.90,.88],[.04,.68,.6],[.48,.48,.48],[.77,.22,.20,0,.38]],{axis:"z",sides:8,key:"gull-beak"});
+ const bodies=batch(fuselage,white),heads=batch(skull,white),bills=batch(bill,0xe7a64f);
+ const wing=(side,tip)=>wingSurface(T,side,true,tip);
  const wings=[-1,1].map(side=>[batch(wing(side,false),slate),batch(wing(side,true),ink)]);
  const meshes=[bodies,heads,bills,...wings.flat()];
  function write(mesh,i,x,y,z,w,h,d,rz=0){

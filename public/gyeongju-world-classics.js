@@ -1,3 +1,4 @@
+import {profile,cushion} from "./model-profiles.js";
 import {batchRideParts,runningPhase} from "./gyeongju-world-attractions.js";
 import {standSign} from "./regional-stands.js";
 
@@ -115,30 +116,55 @@ export function buildParkClassics(T,root,kit,rides){
   // Local -Z is the muzzle. Bent legs, reins, stirrups and saddle rise together.
   function horse(o,i){
     const coat=horseColors[i%5],tack=saddleColors[i%5],mane=i%3===0?0xc29c6d:0x584739;
-    orb(o,coat,0,1.02,0,.30,.36,.69);
-    const neck=orb(o,coat,0,1.36,-.47,.23,.46,.27);neck.rotation.x=-.37;
-    const head=orb(o,coat,0,1.70,-.66,.19,.22,.32);head.rotation.x=.12;
-    const nose=orb(o,coat,0,1.52,-.91,.16,.14,.23);nose.rotation.x=-.20;
+    // The breast, barrel, haunches and arched neck share one skin.
+    const form=(name,c,rings,options={})=>shape(profile(T,rings,{sides:14,key:"carousel-"+name,...options}),c,0,0,0,o);
+    form("body",coat,[[.67,.095,.24,0,-.06],[.71,.178,.42,0,-.024],[.78,.235,.561],
+      [.94,.303,.672,0,.017],[1.073,.315,.69,0,.014],[1.19,.298,.646,0,.016],
+      [1.265,.261,.581,0,-.018],[1.31,.22,.38,0,-.193],[1.382,.209,.243,0,-.40],
+      [1.50,.188,.214,0,-.469],[1.64,.164,.188,0,-.52],[1.76,.155,.158,0,-.575],[1.83,.1,.104,0,-.61]],
+      {sides:20,shape:(x,z,y)=>[x*(1-.14*Math.exp(-z*z*19)),z,y-.05*Math.exp(-z*z*16)*Math.max(0,y-1)*3]});
+    form("face",coat,[[-1.104,.033,.039,0,-1.455],[-1.083,.103,.092,0,-1.475],
+      [-1.015,.137,.125,0,-1.509],[-.932,.133,.126,0,-1.539],[-.879,.127,.14,0,-1.58],
+      [-.81,.154,.179,0,-1.642],[-.715,.192,.21,0,-1.691],[-.612,.188,.206,0,-1.702],
+      [-.53,.157,.153,0,-1.709],[-.462,.08,.11,0,-1.695]],{axis:"z"});
     for(const s of [-1,1]){
-      const ear=orb(o,coat,s*.104,1.93,-.58,.06,.15,.091);ear.rotation.x=.21;ear.rotation.z=-s*.17;
-      orb(o,0x372f2d,s*.166,1.73,-.72,.031,.045,.042);
-      orb(o,0x5f473b,s*.114,1.55,-1.04,.028,.023,.033);
-      const hoofA=[s*.145,.21,-.42+s*.14],kneeA=[s*.18,.46,-.58+s*.10],hipA=[s*.16,.87,-.40];
-      const hoofB=[s*.15,.24,.51-s*.18],kneeB=[s*.16,.50,.37+s*.07],hipB=[s*.16,.91,.43];
-      for(const [hip,knee,hoof] of [[hipA,kneeA,hoofA],[hipB,kneeB,hoofB]]){
-        beam(o,coat,hip,knee,.085);orb(o,coat,...knee,.082,.084,.082);
-        beam(o,coat,knee,hoof,.060);orb(o,mane,hoof[0],hoof[1]-.035,hoof[2]-.022,.086,.074,.115);
+      form("ear"+s,coat,[[1.81,.046,.068,s*.101,-.57],[1.92,.057,.074,s*.116,-.574],
+        [2.02,.034,.05,s*.138,-.58],[2.075,.006,.009,s*.155,-.59]],{sides:9});
+      orb(o,0xc08268,s*.129,1.946,-.63,.026,.066,.012).rotation.z=-s*.20;
+      orb(o,0x30201d,s*.166,1.745,-.776,.031,.046,.041);
+      orb(o,0xffebcc,s*.192,1.767,-.789,.01,.012,.012);
+      orb(o,0x624238,s*.111,1.534,-1.045,.019,.026,.028);
+      for(const front of [true,false]){
+        const z=front?-.41+s*.172:.485-s*.17,knee=front?-.56+s*.11:.356+s*.065,hip=front?-.396:.418;
+        const lift=(front?s:-s)>0?.107:0,key=s+(front?"fore":"hind");
+        form(key,coat,[[.19+lift,.054,.062,s*.147,z],[.247+lift,.063,.071,s*.146,z],
+          [.317+lift,.045,.048,s*.147,z+.26*(knee-z)],[.466+lift,.059,.074,s*.167,knee],
+          [.526+lift,.083,.089,s*.17,knee],[.63+lift,.083,.109,s*.167,(hip+knee)*.50],
+          [.784,.12,.16,s*.151,hip],[.937,.141,.184,s*.146,hip],[1.063,.116,.126,s*.135,hip]],{sides:10});
+        form(key+"hoof",0x453433,[[.115+lift,.076,.104,s*.147,z-.029],[.137+lift,.081,.108,s*.147,z-.027],
+          [.213+lift,.067,.083,s*.147,z-.007],[.224+lift,.064,.075,s*.147,z]],{sides:10});
       }
-      const stirrup=ring(o,0xb89551,s*.275,.72,.08,.091,.132,.07);stirrup.rotation.y=Math.PI/2;
-      beam(o,tack,[s*.29,1.12,.04],[s*.275,.82,.08],.022);
-      beam(o,0x834e39,[s*.132,1.52,-.93],[s*.236,1.37,-.43],.018);
+      const stirrup=ring(o,0xe6b663,s*.299,.759,.057,.094,.129,.07);stirrup.rotation.y=Math.PI/2;
+      tube(o,tack,[[s*.19,1.38,.035],[s*.321,1.165,.045],[s*.301,.869,.057]],.022);
+      tube(o,0x783a27,[[s*.14,1.516,-.94],[s*.218,1.331,-.68],[s*.268,1.332,-.377],[s*.23,1.45,-.184]],.016);
+      tube(o,0x814437,[[s*.118,1.46,-.995],[s*.145,1.556,-.95],[s*.081,1.649,-.914],[0,1.652,-.91]],.018);
+      orb(o,gold,s*.144,1.526,-.94,.027,.032,.034);
     }
-    for(let j=0;j<6;j++)orb(o,mane,0,1.86-j*.10,-.49+j*.037,.129,.099,.11);
-    const tail=orb(o,mane,0,.80,.73,.16,.36,.14);tail.rotation.x=-.55;
-    orb(o,gold,0,1.30,.055,.31,.127,.35);
-    orb(o,tack,0,1.35,.08,.30,.112,.34);
-    orb(o,0x875535,0,1.42,.1,.234,.077,.255);
-    orb(o,0x875535,0,1.46,.31,.22,.096,.11);
+    for(let lock=0;lock<3;lock++){
+      const d=lock-1;
+      form("mane"+d,mane,[[1.185,.013,.01,d*.09,-.061],[1.36,.055,.09,d*.081,-.144],
+        [1.542,.074,.132,d*.073,-.275],[1.72,.067,.126,d*.07,-.402],
+        [1.845,.073,.143,d*.058,-.508],[1.915,.038,.07,d*.049,-.601],[1.936,.016,.024,d*.037,-.64]],{sides:9});
+      form("tail"+d,mane,[[.329+.058*d,.01,.019,d*.079,.993],[.459,.044,.089,d*.073,1.022],
+        [.595,.056,.128,d*.072,.921],[.75,.063,.109,d*.061,.815],[.95,.055,.11,d*.049,.731],[1.17,.041,.064,d*.039,.596]],{sides:8});
+    }
+    for(const [dy,c,w] of [[0,gold,.349],[.029,tack,.338],[.076,0x733b29,.289]]){
+      const pad=shape(cushion(T),c,0,1.273+dy,.067,o);
+      pad.scale.set(w*2,.131,w*1.96);
+    }
+    form("cantle",0x7b4127,[[1.331,.24,.072,0,.279],[1.411,.248,.078,0,.308],
+      [1.489,.18,.041,0,.333],[1.505,.117,.023,0,.342]]);
+
   }
   for(let section=0;section<5;section++){
     for(const row of [0,1]){

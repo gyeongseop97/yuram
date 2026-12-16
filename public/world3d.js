@@ -89,6 +89,8 @@ import { CHEONGGYE_WATER_LEVEL,cheonggyeSeats } from "./cheonggye-seats.js";
 import { songhyeonBounds,songhyeonWalkable,songhyeonGroundHeight,registerSonghyeonNavigation } from "./songhyeon-layout.js";
 import { decodeWishFace, WISH_WIDTH, WISH_HEIGHT, WISH_COLORS, WISH_FLIGHT_MS } from "./wish-art.js";
 
+import {joinPose} from "./pose-transition.js";
+import {pavingContact} from "./paving-contact.js";
 import {createRideWind} from "./ride-wind.js";
 import {glideWindSpeed} from "./glide-pose.js";
 
@@ -111,9 +113,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   renderer.toneMappingExposure=1.07;
   const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   const handheld=matchMedia("(pointer:coarse)").matches;
-  // Frame-rate governor: the render scale and shadows step down on a slow device and recover later.
-  const quality={mode:graphics,max:0,min:0,ratio:0,shadows:true,
-    pinned:new URLSearchParams(location.search).get("quality")==="max",frame:16.7,checkAt:0,calm:0};
+  // Measure frame cost only to schedule background construction.
+  const quality={mode:graphics,max:0,min:0,ratio:0,shadows:true,pinned:new URLSearchParams(location.search).get("quality")==="max",frame:16.7};
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -230,7 +231,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const object=shape(cylinders.get(key),color,x,y,z,parent);object.scale.set(r,h,r);return object;
   }
 
-  const makeKit=root=>({wx,wz,rand,matte,
+  const paving=pavingContact(T);
+  const makeKit=root=>({wx,wz,rand,matte,paving,
     shape:(geo,color,x,y,z,parent=root)=>shape(geo,color,x,y,z,parent),
     box:(color,x,y,z,w,h,d,parent=root)=>box(color,x,y,z,w,h,d,parent),
     cylinder:(color,x,y,z,r,h,sides,parent=root,top)=>cylinder(color,x,y,z,r,h,sides,parent,top)});
@@ -604,15 +606,15 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     addCookingStalls("jeongdong",deoksRoot);
     const models=[classical,middleModel,hallModel,...surveyedPavilions.flatMap(pavilion=>pavilion.groups)];
     const replaceable=new Set(models.flatMap(model=>[model,model.userData.surveyShell].filter(Boolean)));
-    return yield* consolidate(deoksRoot,replaceable,foliage.register);
+    return yield* consolidate(deoksRoot,replaceable,foliage.register,48,paving);
   }};
   const corridor={root:corridorRoot,bounds:corridorBounds,*build(){
     yield* gradeAvenueMeshes(T,corridorGround,southWorldSurfaceHeight);
-    return yield* consolidate(corridorRoot,new Set(),foliage.register);
+    return yield* consolidate(corridorRoot,new Set(),foliage.register,48,paving);
   }};
   const transport={*build(){
     yield* gradeAvenueMeshes(T,transportGround,southWorldSurfaceHeight);
-    return yield* consolidate(transportRoot,new Set());
+    return yield* consolidate(transportRoot,new Set(),null,48,paving);
   }};
   let updatePlaza,updateHwangudan,updateCheonggye,northWildlife,plazaWildlife,southWildlife,buildTurn=false;
   const wildlife=[["jeongdong",jeongdongExtensionBounds],["hwangudan",hwangudanBounds],["bukchon",bukchonBounds],
@@ -631,7 +633,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     addCookingStalls("gwanghwamun",plazaRoot);
     addArcadeExterior(T,plazaRoot,makeKit(plazaRoot),southWorldSurfaceHeight);
     addMinigameMarkers(T,plazaRoot,kit,["kite"],floorHeight);
-    const chunks=yield* consolidate(plazaRoot,new Set([monuments.yiFallback]),foliage.register);
+    const chunks=yield* consolidate(plazaRoot,new Set([monuments.yiFallback]),foliage.register,48,paving);
     void loadYiStatue(monuments);
     plazaWildlife=birds.loadPlaza(birdPerches);
     return chunks;
@@ -647,7 +649,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     addDocks(palaceRoot,dock=>dock.y<=-790&&!dock.area,dock=>palaceGroundOffset(dock.x,dock.y));
     addMinigameMarkers(T,palaceRoot,kit,["tuho","jegi"],floorHeight,minigameProps);
     const surveyed=gbSurveyModels.filter(id=>groups.has(id));
-    const chunks=yield* consolidate(palaceRoot,new Set(surveyed.map(id=>groups.get(id))),foliage.register);
+    const chunks=yield* consolidate(palaceRoot,new Set(surveyed.map(id=>groups.get(id))),foliage.register,48,paving);
     for(const id of surveyed)addSurvey(palaceRoot,id,gbSite[id],[groups.get(id)],gbSite[id].angle);
     northWildlife=(function*(){yield* birds.loadNorth();yield* parkLife.loadNorth();})();
     return chunks;
@@ -663,7 +665,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     return {root,outsideDoor:venue.outsideDoor,load,*build(){
       const features=yield* this.module[builder](T,root,makeKit(root),venue,walkerModels);
       if(venue===ARCADE_THIRD_SITE)Object.assign(features,yield* buildClassics(T,features.room,makeKit(features.room)));
-      if(arcadeFloors.has(venue.id)||railRoomById[venue.id]||chapelById[venue.id])yield* consolidate(root,new Set());
+      if(arcadeFloors.has(venue.id)||railRoomById[venue.id]||chapelById[venue.id])yield* consolidate(root,new Set(),null,48,paving);
       features?.afterBatch?.();
       this.view=features;
       return [];
@@ -688,7 +690,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const root=new T.Group();
     return {root,bounds,contains,load,*build(){
       yield* build(root,makeKit(root),this.module);
-      return yield* consolidate(root,new Set(),foliage.register);
+      return yield* consolidate(root,new Set(),foliage.register,48,paving);
     }};
   }
   const bukchon=expansionDistrict(bukchonBounds,bukchonWalkable,function*(root,localKit,{buildBukchon}){
@@ -1153,7 +1155,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   let shadowDirty=true,shadowTime=-Infinity,shadowFrame=-Infinity,shadowX=Infinity,shadowY=Infinity;
   const shadowDirection=new T.Vector3();
   let streamX=Infinity,streamY=Infinity,streamInterior,streamReleaseAt=Infinity;
-  // Last resort on a slow device: draw fewer birds and only the cats close by.
+  // Only the selected low preset reduces the wildlife population.
   function thinWildlife(sparse){
     quality.sparse=sparse;birds.setSparse(sparse);parkLife.setSparse(sparse);
     cullAt=0;
@@ -1165,7 +1167,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     quality.mode=mode;
     quality.max=Math.min(devicePixelRatio,profile.max,handheld?1.5:2);
     if(mode!=="high"&&lightingPass){lightingPass.dispose();lightingPass=undefined;}
-    quality.min=Math.min(quality.max,profile.min);
+    quality.min=quality.max;
     const size=handheld?Math.min(1024,profile.shadow):profile.shadow;
     if(size&&sun.shadow.mapSize.x!==size){
       sun.shadow.map?.dispose();sun.shadow.map=null;
@@ -1173,7 +1175,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     quality.ratio=quality.max;
     quality.shadows=mode!=="low";
-    quality.frame=16.7;quality.calm=0;quality.raiseAfter=0;quality.checkAt=performance.now()+2500;
+    quality.frame=16.7;
     renderer.setPixelRatio(quality.ratio);resize();
     thinWildlife(mode==="low");shadowDirty=true;
   }
@@ -1181,29 +1183,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   function govern(now){
     const elapsed=now-(governedAt||now);
     governedAt=now;
-    if(quality.pinned||document.hidden||elapsed<=0||elapsed>250)return;
-    quality.frame+=(Math.min(elapsed,160)-quality.frame)*.06;
-    if(now<quality.checkAt)return;
-    quality.checkAt=now+1300;
-    if(quality.frame>23){
-      quality.calm=0;
-      // Hold the lower setting for a while so the picture does not pump up and down.
-      quality.raiseAfter=now+40000;
-      if(quality.ratio>quality.min+.01){
-        quality.ratio=Math.max(quality.min,quality.ratio*.87);
-        renderer.setPixelRatio(quality.ratio);resize();
-      }else if(quality.shadows&&quality.frame>30)quality.shadows=false;
-      else if(!quality.shadows&&!quality.sparse&&quality.frame>30)thinWildlife(true);
-      quality.frame=19;
-    }else if(quality.frame<17.6&&++quality.calm>=5&&now>(quality.raiseAfter??0)){
-      quality.calm=0;
-      if(quality.sparse&&quality.mode!=="low")thinWildlife(false);
-      else if(!quality.shadows&&quality.mode!=="low")quality.shadows=true;
-      else if(quality.ratio<quality.max-.01){
-        quality.ratio=Math.min(quality.max,quality.ratio*1.08);
-        renderer.setPixelRatio(quality.ratio);resize();
-      }
-    }
+    if(!document.hidden&&elapsed>0&&elapsed<=250)
+      quality.frame+=(Math.min(elapsed,160)-quality.frame)*.06;
   }
   function updateSunShadow(anchor,peers,clock,now){
     if(!sun.castShadow)return;
@@ -1474,7 +1455,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       const onRide=parkRiders.has(player.id);
       const reach=index<roster.length?135:profiles[quality.mode].actors;
       const visible=sameStation(interiorAt(player.x,player.y),insideId)&&((player.x-anchor.x)**2+(player.y-anchor.y)**2<reach*reach||onRide&&historicCity);
-      if(!visible){if(model){model.group.visible=false;model.group.removeFromParent();walkerModels.clearChat(model);seaside?.hideBoard(player.id);}drawRipples(player.id,now);
+      if(!visible){if(model){if(model.motionBlend)model.motionBlend.key=null;model.group.visible=false;model.group.removeFromParent();walkerModels.clearChat(model);seaside?.hideBoard(player.id);}drawRipples(player.id,now);
         updateTableTray(player,null,clock);return;}
       if(!model){model=walkerModels.create(player.coat??0xab5947,player.nickname,labelSprite,player.nickname??player.id);models.set(player.id,model);}
       else if(!model.group.parent)scene.add(model.group);
@@ -1500,6 +1481,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         model.lastResidentFrame=now;
       }
       walkerModels.update(model,onRide?{...player,rideHands:player===me?state.amusementRide?.raised:raisedRiders.has(player.id)}:diningPose(player),{now,clock,delta:animationDelta,seat:tableSeat,floor,jump:renderedJumpLift(player,clock,floor),emojiTexture,chatTexture,
+        paving:!onRide&&!tableSeat&&!player.bus&&!player.sport&&(!player.coast||player.coast.mode==="walk")
+          &&Math.abs(player.x-anchor.x)<18&&Math.abs(player.y-anchor.y)<18?paving:null,
         detailHands:player===me&&quality.mode==="high"&&!quality.sparse,
         turnEase:player===me?1-Math.exp(-delta*22):1,steeringGrips:player===pilot?rowing?.hands:null});
       if(player.sport||model.sportKind)poseSport(model,player,clock,floor);
@@ -1557,6 +1540,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         }
       }else if(model.moleHammer)model.moleHammer.visible=false;
       if(insideId!==ARCADE_UPPER_SITE.id&&model.arcadeGear)model.arcadeGear.group.visible=false;
+      if(index<roster.length||Math.abs(player.x-anchor.x)+Math.abs(player.y-anchor.y)<35)
+        joinPose(model,player,animationDelta,tableSeat,parkRiders.get(player.id));
+      else if(model.motionBlend)model.motionBlend.key=null;
       if(model.label)model.label.visible=!state.photoCapture&&!(player===me&&player.fishing)&&!(firstPersonRaft&&player.bus?.index===bus.index);
       if(state.photoCapture){
         model.emote.visible=false;
@@ -1634,7 +1620,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const eyeFov=camera.aspect<.78?88:79;
     const sledRush=anchor.sport==="sled"&&!reducedMotion.matches&&!state.photoCamera?10*(-Math.expm1(-((anchor.vx??0)**2+(anchor.vy??0)**2)/620)):0;
     const rideFovBoost=state.amusementRide?.id.startsWith("beach-")?12:8;
-    const zoomFov=sledRush+(state.amusementRide?.firstPerson?eyeFov+rideFovBoost*state.amusementRide.speed:firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
+    const cycleRush=isCycling(anchor)&&!reducedMotion.matches&&!state.photoCamera?3.2*Math.min(1,Math.hypot(anchor.vx??0,anchor.vy??0)/9.4):0;
+    const zoomFov=sledRush+cycleRush+(state.amusementRide?.firstPerson?eyeFov+rideFovBoost*state.amusementRide.speed:firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
     const nearPlane=bodyView ? .055 : .15;
     if(camera.near!==nearPlane||Math.abs(zoomFov-camera.fov)>.01){
       camera.near=nearPlane;
@@ -1868,12 +1855,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     seaside?.update(state,night,camera,renderer.domElement.height,effects==="low"||quality.ratio<.8,locals,effects);
     const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models,season,fog,effects)??0;
     const downhill=me.sport==="sled"||me.sport==="luge";
-    const windSpeed=reducedMotion.matches||state.photoCapture||state.photoCamera||state.monitorFocus?0:
-      state.amusementRide?seatSpeed:gliding?glideWindSpeed(anchor.vx,anchor.vy):downhill?Math.hypot(me.vx??0,me.vy??0):0;
+    const windOff=reducedMotion.matches||state.photoCapture||state.photoCamera||state.monitorFocus;
+    const windSpeed=windOff?0:
+      state.amusementRide?seatSpeed:gliding?glideWindSpeed(anchor.vx,anchor.vy):downhill||isCycling(me)||me.coast?.mode==="scooter"?Math.hypot(me.vx??0,me.vy??0):0;
     const rideId=state.amusementRide?.id;
     const waterRide=rideId==="splash"||Boolean(rideId?.startsWith("beach-"));
     if(windSpeed>0)rideWind??=createRideWind(T,scene);
-    rideWind?.(windSpeed,delta,camera.aspect,waterRide);
+    rideWind?.(windSpeed,delta,camera.aspect,waterRide,anchorModel?.handle??0,windOff);
     if(waitingForEntryFloor){
       if(!historicCity.entryReady(camera))return false;
       waitingForEntryFloor=false;
@@ -1982,7 +1970,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
 // one separately costs far more than its triangles, so static pieces are combined per map
 // cell: repeated shapes become instanced batches and everything else is merged into one
 // vertex-coloured mesh. Cells outside the view are culled as a whole.
-function* consolidate(scene,fallbackGroups,registerSeason,cell=48){
+function* consolidate(scene,fallbackGroups,registerSeason,cell=48,paving){
   scene.updateMatrixWorld(true);
   const white=new T.Color(0xffffff);
   const plainMaterials=new Map(),instanceGroups=new Map(),mergeGroups=new Map(),made=[];
@@ -2034,6 +2022,10 @@ function* consolidate(scene,fallbackGroups,registerSeason,cell=48){
     for(let parent=mesh.parent;parent;parent=parent.parent)if(fallbackGroups.has(parent)){owner=parent;break;}
     if(!geometry.boundingBox)geometry.computeBoundingBox();
     bounds.copy(geometry.boundingBox).applyMatrix4(mesh.matrixWorld).getCenter(centre);
+    if(paving&&owner===scene&&!mesh.userData.flatBackground&&bounds.max.y-bounds.min.y<.29&&
+       bounds.max.x-bounds.min.x>.20&&bounds.max.z-bounds.min.z>.20&&
+       (mesh.userData.terrainSurface||mesh.userData.followTerrain||bounds.max.y-bounds.min.y<.135))
+      paving.mesh(geometry,mesh.matrixWorld);
     const place=owner===scene?Math.floor(centre.x/cell)+"/"+Math.floor(centre.z/cell):"local";
     if(!looks.has(material)){
       // Tree vertex colours are relative light, so many autumn tints can still

@@ -1,3 +1,4 @@
+import {cushion,turned} from "./model-profiles.js";
 import {standBatcher,standSign} from "./regional-stands.js";
 import {parkBoundary,parkWalkways,parkRides,parkEntrance} from "./gyeongju-world-layout.js";
 
@@ -190,7 +191,7 @@ export function buildParkFacilities(T,root,kit,services){
     }
     function flutedColumn(x,z,height,color){
       box(stone,x,.26,z,.54,.48,.54);
-      box(color,x,height*.5,z,.34,height-.30,.34);
+      box(color,x,height*.5,z,.385,height-.30,.385).geometry=turned(T,"column");
       for(const side of [-1,1])box(oak,x+side*.12,height*.5,z+.18,.035,height-.65,.024);
       box(oak,x,height-.29,z,.44,.12,.45);
       box(color,x,height-.16,z,.55,.15,.54);
@@ -199,13 +200,14 @@ export function buildParkFacilities(T,root,kit,services){
       const top=cafe?0xe7ce9b:0xae784c;
       cyl(iron,x,.40,z,.09,.67);
       cyl(iron,x,.13,z,.32,.075);
-      if(cafe)cyl(top,x,.71,z,.64,.10);
-      else box(top,x,.71,z,1.42,.10,1.04);
+      if(cafe)box(top,x,.71,z,1.28,.10,1.28).geometry=turned(T,"table");
+      else box(top,x,.71,z,1.42,.10,1.04).geometry=cushion(T,"pad");
       for(const side of [-1,1]){
         const sz=z+side*.87;
         for(const dx of [-.20,.20])for(const dz of [-.16,.16])cyl(iron,x+dx,.27,sz+dz,.027,.42);
-        box(cafe?0x91a283:oak,x,.445,sz,.52,.09,.47);
-        box(cafe?0x91a283:oak,x,.69,sz+side*.21,.50,.38,.07);
+        box(cafe?0x91a283:oak,x,.445,sz,.52,.09,.47).geometry=cushion(T);
+        const back=box(cafe?0x91a283:oak,x,.69,sz+side*.21,.50,.38,.07);
+        back.geometry=cushion(T,"back");if(side>0)back.rotation.y=Math.PI;
       }
       if(cafe){
         cyl(white,x+.13,.846,z,.091,.17,1.1);cyl(0x5a3f2a,x+.13,.932,z,.079,.013);

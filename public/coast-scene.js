@@ -57,13 +57,13 @@ import {shoreTracks} from "./shore-tracks.js";
 
 export function createCoastScene(root,play,walkers,kit){
  const updateScooters=buildCoastScooters(root);
- const lights=buildCoast(root),water=ocean(root),sky=skyDome(root),show=fireworks(root,water);
+ const lights=buildCoast(root,kit.paving),water=ocean(root),sky=skyDome(root),show=fireworks(root,water);
  const updateWake=createWake(root);
  let footprints;
  const updateGulls=coastalGulls(root);
  const updateSurfBuoys=buildSurfBuoys(root);
  const updateSurfSpray=buildSurfSpray(root,waterline);
- buildHarborStreet(root);const parkLights=buildSpaceWalk(root);
+ buildHarborStreet(root,kit.paving);const parkLights=buildSpaceWalk(root);
  const updateWindsock=createParagliderScenery(root);
  const updateGlideWind=createGlideWind(root);
  const poseFishing=createFishingModels(root,waterline,walkers.gripTool);

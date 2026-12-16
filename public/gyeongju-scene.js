@@ -221,7 +221,7 @@ function obstacleGrid(){
  return p=>(cells.get(tag(p.x,p.z))??[]).some(b=>contains(p,b.points));
 }
 function* buildDistrict(root,eye,isStation,kit,glowMat,bulb,waterMaterials,bridgeRoof,insideBuilding,stationGlass){
- const k=districtMeshes(root,{lod:true,streaming:true}),relevant=x=>stationSide(x)===isStation;
+ const k=districtMeshes(root,{lod:true,streaming:true,pavingIndex:kit.paving}),relevant=x=>stationSide(x)===isStation;
  const tasks=nearbyConstruction(eye,k),add=tasks.add;
  if(isStation)terrain(k,-6530,4150,840,840);else terrain(k,240,150,1950,1800);
  yield* publishEntryFloor(root,k);
@@ -334,7 +334,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
  const defaultFocalLength=1/Math.tan(57*Math.PI/360);
  let lastZoom=0,lastQuality,updateObservatory;
  function* buildTemple(){
-  const k=districtMeshes(temple,{lod:true,streaming:true});
+  const k=districtMeshes(temple,{lod:true,streaming:true,pavingIndex:kit.paving});
   terrain(k,templeOrigin.x,templeOrigin.z+130,860,820);
   yield* publishEntryFloor(temple,k);
   updateTemple=createBulguksaPagodas(temple,kit);

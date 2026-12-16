@@ -1,26 +1,48 @@
+import {profile,turned} from "./model-profiles.js";
 import * as T from "three";
 import {localFrame,registerDistrictLod} from "./gyeongju-mesh.js";
 
 // A hipped tiled roof, with upturned corners and a shallow concave slope.
 function tiledRoof(U,V){
- const points=[],uv=[],faces=[];
+ const points=[],uv=[],faces=[],near=U>10;
  const lower=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]],ridge=[[-.31,0],[.31,0],[.31,0],[-.31,0]];
  for(let face=0;face<4;face++){
   const next=(face+1)%4,offset=points.length/3;
+  const tiles=face%2?15:28;
+  if(near)U=tiles*4;
   for(let j=0;j<=V;j++)for(let i=0;i<=U;i++){
    const u=i/U,v=j/V,k=1-v;
    const px=(lower[face][0]*(1-u)+lower[next][0]*u)*k+(ridge[face][0]*(1-u)+ridge[next][0]*u)*v;
    const pz=(lower[face][1]*(1-u)+lower[next][1]*u)*k+(ridge[face][1]*(1-u)+ridge[next][1]*u)*v;
    const lift=Math.pow(Math.abs(2*u-1),3)*.15*k*k;
-   points.push(px,.82*v*v+.18*v+lift,pz);uv.push(u*(face%2?18:38),v);
+   // Barrel tiles flare over the eave. Their ends continue down the
+   // fascia rather than ending in a paper-thin edge.
+   const barrel=near?Math.max(0,Math.cos(i*Math.PI*.5))*.032*k:0;
+   points.push(px,.82*v*v+.18*v+lift+barrel+.044*Math.abs(2*u-1)**4*v**2,pz);
+   uv.push(u*tiles+.21,v);
    if(j<V&&i<U){const a=offset+j*(U+1)+i;faces.push(a,a+U+1,a+1,a+1,a+U+1,a+U+2);}
+  }
+  if(near){
+   const lip=points.length/3;
+   for(let i=0;i<=U;i++){
+    const k=(offset+i)*3;
+    points.push(points[k]*.991,points[k+1]-.071-(i%4===0?.010:0),points[k+2]*.991);
+    uv.push(uv[(offset+i)*2],.08);
+    if(i<U)faces.push(offset+i,offset+i+1,lip+i,lip+i,offset+i+1,lip+i+1);
+   }
   }
  }
  const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(points,3));geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));geo.setIndex(faces);geo.computeVertexNormals();
  return geo;
 }
-const tile=tiledRoof(10,4);
-registerDistrictLod(tile,tiledRoof(6,2),170);
+const tile=tiledRoof(112,5);
+registerDistrictLod(tile,tiledRoof(8,3),50);
+const ridge=profile(T,Array.from({length:17},(_,i)=>{
+ const u=(i-8)/8;
+ return [u*.332,i===0||i===16?.047:.036,.013,-.049*Math.abs(u)**4,0];
+}),{sides:8,axis:"x"});
+const post=turned(T,"column");
+registerDistrictLod(post,new T.CylinderGeometry(.43,.5,1,7),52);
 function roofMaterial(){
  const canvas=document.createElement("canvas");canvas.width=32;canvas.height=96;const ctx=canvas.getContext("2d"),g=ctx.createLinearGradient(0,0,32,0);
  g.addColorStop(0,"#c5c6c6");g.addColorStop(.22,"#f7f7f6");g.addColorStop(.44,"#c7c8c8");g.addColorStop(.9,"#a9aaaa");g.addColorStop(1,"#bebfbf");
@@ -32,7 +54,7 @@ let tileMat;
 const roofColors=[0x667078,0x626b72,0x57616b,0x737976],plaster=[0xefdec1,0xe4d5b8,0xe5ded0,0xcfbfa8,0xcfc5b9];
 export function roof(k,x,y,z,w,h,d,yaw,color=0x64727a,material=null){
  tileMat??=roofMaterial();k.geo(tile,x,y,z,w,h,d,color,yaw,material??tileMat);
- k.piece(x,y+h+.05,z,w*.65,.16,.17,0x657079,yaw);
+ k.geo(ridge,x,y+h,z,w,h,d,0x51595c,yaw);
 }
 export function illuminatedRoofMaterial(){
  tileMat??=roofMaterial();
@@ -103,7 +125,12 @@ export function drawBuilding(k,b,index,nearestRoad,insideBuilding,nearestPoseok)
    for(const sign of [-1,1])piece(u+sign*panel*.24,1.51,.20,.035,door?1.64:1.19,.035,wood);
    piece(u,.99,.20,panel-.15,.049,.03,wood);
   }
-  piece(u-spacing*.5+.10,h*.52,.11,.17,h-.21,.20,wood);
+  if(traditional){
+   const postAt=at(u-spacing*.5+.10,.137);
+   k.geo(post,postAt.x,h*.52,postAt.z,.215,h-.21,.215,wood,angle);
+   piece(u-spacing*.5+.10,.17,.132,.27,.33,.27,0x9a9084);
+   piece(u,h-.085,.20,spacing,.075,.145,0x433d32);
+  }else piece(u-spacing*.5+.10,h*.52,.11,.17,h-.21,.20,wood);
  }
  if((hwangStreet||index%8===0)&&road.gap<22&&len>4){
   const name=b.name||["차방","도자기 공방","황남 다과","책방","소품 공방","황남 제과","수제 아이스크림","사진관","황남식당","찻집","황리단 잡화점"][index%11];

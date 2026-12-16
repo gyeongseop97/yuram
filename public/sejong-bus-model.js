@@ -1,5 +1,5 @@
 import {addObstacle} from "./layout.js";
-import {edgeProfile} from "./sculpted-surfaces.js";
+import {cushion as upholstery,profile} from "./model-profiles.js";
 import {BUS_COUNT, BUS_FLOOR, BUS_LENGTH, BUS_SEATS, BUS_WIDTH, busAt, busLocalPose, busSeatOffset, busStops} from "./sejong-bus.js";
 
 export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelterHeight=height,route=null){
@@ -69,8 +69,8 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
 
   }
   const transform=new T.Object3D(),unit=new T.BoxGeometry(1,1,1);
-  const tireShape=new T.CylinderGeometry(.465,.465,.28,15).rotateZ(Math.PI/2);
-  const wheelHub=new T.CylinderGeometry(.258,.258,.294,12).rotateZ(Math.PI/2);
+  const tireShape=profile(T,[[-.14,.32],[-.135,.412],[-.112,.451],[-.081,.465],[.081,.465],[.112,.451],[.135,.412],[.14,.32]],{sides:20,axis:"x",key:"bus-tire"});
+  const wheelHub=profile(T,[[-.15,.19],[-.148,.255],[-.126,.27],[.126,.27],[.148,.255],[.15,.19]],{sides:16,axis:"x",key:"bus-hub"});
   const hubNut=new T.CylinderGeometry(.111,.111,.319,8).rotateZ(Math.PI/2);
   const windowGlass=new T.MeshStandardMaterial({color:0x7ba5b4,transparent:true,opacity:.29,roughness:.44,depthWrite:false});
   const windGlass=new T.MeshStandardMaterial({color:0x648b9d,transparent:true,opacity:.36,roughness:.4,depthWrite:false});
@@ -236,9 +236,11 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
     piece(0x687b79,0,.912,front+.007,.89,.22,.047);
     piece(0xf2e9cb,0,.836,-front-.021,.405,.107,.039);
 
+    const interior=[];
     for(const [material,items] of parts){
-      const shell=material===matte(seatBlue)||material===matte(cushion)?edgeProfile(T,.126):unit;
+      const shell=material===matte(seatBlue)?upholstery(T,"back"):material===matte(cushion)?upholstery(T):unit;
       const batch=new T.InstancedMesh(shell,material,items.length);
+      if(shell!==unit)interior.push([batch,shell]);
       items.forEach(({x,y,z,w,h,d,rx,ry,rz},i)=>{
         transform.position.set(x,y,z);transform.rotation.set(rx,ry,rz);transform.scale.set(w,h,d);
         transform.updateMatrix();batch.setMatrixAt(i,transform.matrix);
@@ -278,7 +280,7 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
     fixedSign(placard(number,1.25,.32,{sub:service?.name??route?.name??"세종대로"}),-wide-.018,2.52,3.00,-Math.PI/2);
     const steer=driverRig(bus,index);
     bus.traverse(object=>{if(object.isMesh)object.userData.dynamic=true;});
-    return {bus,doors,wheels,steer,previous:null,spin:0};
+    return {bus,doors,wheels,steer,interior,previous:null,spin:0};
   }
 
   // Coastal services use the same livery and route signs on every run. Reuse
@@ -307,6 +309,10 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
         entry.pool=pool;entry.bus.name=service.name+" "+(index+1)+"호";vehicles[index]=entry;
       }
       const {bus,doors,wheels,steer,previous}=entry;
+      for(const [batch,near] of entry.interior){
+        const close=distance<(batch.geometry===near?44:37);
+        batch.geometry=close?near:unit;
+      }
       // A hidden hierarchy still incurs Three's per-frame world-matrix traversal.
       if(!bus.parent)busGroup.add(bus);
       bus.visible=true;

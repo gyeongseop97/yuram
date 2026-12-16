@@ -53,8 +53,11 @@ export function travelLight(renderer){
       // Reject distant foreground silhouettes to avoid dark halos around people.
       float shade(vec2 v,float z,float radius){
         vec2 d=z-vec2(depthAt(st+v),depthAt(st-v));
-        vec2 weight=1.-smoothstep(vec2(radius),vec2(radius*3.5),abs(d));
-        return max(0.,dot(clamp(d/radius-.035,-1.,1.),weight));
+        // A pair straddling a silhouette is not a contact. Reject the
+        // entire pair, including its far-side slope, at a depth break.
+        float gap=max(abs(d.x),abs(d.y));
+        float continuity=1.-smoothstep(radius*.48,radius*1.15,gap);
+        return continuity*clamp((d.x+d.y)/radius-.055,0.,1.);
       }
       void main(){
         vec3 center=texture2D(colorMap,st).rgb;
@@ -96,17 +99,17 @@ export function travelLight(renderer){
         color+=ground*weather.w*vec3(.20,.29,.42)*(glint+.22);
         color+=vec3(1.,.79,.51)*direct*(.073*pow(facing,9.)+.18*pow(facing,64.))*smoothstep(2.,48.,dist);
         if(z<52.){
-          float radius=clamp(z*.031,.095,.48);
-          vec2 s=pixel*clamp(focal*radius/z,1.5,20.);
+          float radius=clamp(z*.009,.035,.125);
+          vec2 s=pixel*clamp(focal*radius/z,1.,6.);
           float occ=shade(s*vec2(.34,.08),z,radius*.38)+shade(s*vec2(-.12,.48),z,radius*.50)
              +shade(s*vec2(.59,-.45),z,radius*.76)+shade(s*vec2(.61,.79),z,radius);
-          color*=1.-min(.42,occ*.132)*(1.-smoothstep(25.,52.,z));
+          color*=1.-min(.16,occ*.078)*(1.-smoothstep(20.,42.,z));
         }
         vec3 halo=texture2D(colorMap,st+pixel*vec2(2.,3.)).rgb+
           texture2D(colorMap,st+pixel*vec2(-3.,2.)).rgb+
           texture2D(colorMap,st+pixel*vec2(-2.,-3.)).rgb+
           texture2D(colorMap,st+pixel*vec2(3.,-2.)).rgb;
-        color+=min(vec3(.09),max(halo*.25-.79,0.)*.097);
+        color+=min(vec3(.07),max(halo*.25-1.12,0.)*.085)*smoothstep(.45,1.1,travelLuma(center));
         float edgeFalloff=dot(st-.5,st-.5);
         color*=1.04-.42*edgeFalloff;
         float lum=travelLuma(color);

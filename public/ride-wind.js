@@ -1,7 +1,7 @@
 // A single transparent mesh draws tapered streaks in the outer part of the viewport.
 export function createRideWind(T,scene){
   const positions=[],corners=[],seeds=[],indices=[];
-  for(let i=0;i<64;i++){
+  for(let i=0;i<76;i++){
     // Pair a few strokes so the wind breaks into gusts around the frame.
     const spoke=i%4===3?i-1:i;
     const angle=2*Math.PI*((spoke*.618034+.09)%1)+(i%4===3?.035:0);
@@ -17,26 +17,32 @@ export function createRideWind(T,scene){
   geometry.setAttribute("corner",new T.Float32BufferAttribute(corners,2));
   geometry.setAttribute("seed",new T.Float32BufferAttribute(seeds,2));
   geometry.setIndex(indices);
-  const uniforms={power:{value:0},phase:{value:0},aspect:{value:1},water:{value:0}};
+  const uniforms={power:{value:0},phase:{value:0},aspect:{value:1},water:{value:0},drift:{value:0}};
   const material=new T.ShaderMaterial({
     uniforms,transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide,toneMapped:false,
     vertexShader:`
-      uniform float power,phase,aspect,water;
+      uniform float power,phase,aspect,water,drift;
       attribute vec2 corner,seed;
       varying vec2 stroke;
       varying float alpha;
       void main(){
-        vec2 dir=position.xy/max(abs(position.x),abs(position.y));
+        float clock=seed.x+phase*(.81+.39*seed.y);
+        float age=fract(clock);
+        float random=fract(sin(dot(seed+floor(clock),vec2(23.73,8.22)))*951.7);
+        float swing=.34*(random-.5)+.025*sin(phase+seed.x*22.);
+        vec2 dir=mat2(cos(swing),-sin(swing),sin(swing),cos(swing))*position.xy;
+        dir/=max(abs(dir.x),abs(dir.y));
         vec2 screenDir=normalize(dir*vec2(aspect,1.));
         vec2 normal=vec2(-screenDir.y/aspect,screenDir.x)*min(1.,aspect);
-        float age=fract(seed.x+phase*(.73+.45*seed.y));
-        float start=.61+.075*seed.y+age*.34;
-        float span=(.13+.26*power+.035*water)*(.65+.6*seed.x);
-        float width=(.0045+.014*power+.0035*water)*(.7+.65*seed.y)*mix(.26,1.,corner.y);
-        vec2 p=dir*(start+corner.y*span)+normal*corner.x*width;
+        float start=.77-.21*power+.09*seed.y+.50*age*age;
+        float span=(.075+.24*power+.025*water)*(.53+.72*random);
+        float width=(.002+.005*power+.001*water)*(.6+.66*seed.y)*mix(.4,1.,corner.y);
+        float distanceOut=start+corner.y*span;
+        vec2 p=dir*distanceOut+vec2(drift,.042)*(1.-distanceOut)+normal*corner.x*width;
         gl_Position=vec4(p,0.,1.);
-        float density=smoothstep(seed.y*.50,seed.y*.50+.28,power);
-        alpha=density*sqrt(power)*smoothstep(0.,.10,age)*(1.-smoothstep(.79,1.,age));
+        float density=smoothstep(seed.y*.64,seed.y*.64+.32,power);
+        float side=mix(.48,1.,abs(screenDir.x));
+        alpha=side*density*power*(.49+.46*random)*smoothstep(0.,.31,age)*(1.-smoothstep(.54,.94,age));
         stroke=corner;
       }`,
     fragmentShader:`
@@ -45,10 +51,8 @@ export function createRideWind(T,scene){
       varying float alpha;
       void main(){
         float edge=abs(stroke.x);
-        vec3 rim=mix(vec3(.16,.28,.43),vec3(.035,.35,.48),water);
-        vec3 core=mix(vec3(.94,.98,1.),vec3(.79,1.,1.),water);
-        vec3 ink=mix(core,rim,smoothstep(.44,.78,edge));
-        float feather=(1.-smoothstep(.81,1.,edge))*(1.-smoothstep(.78,1.,stroke.y));
+        vec3 ink=mix(vec3(.92,.969,1.),vec3(.68,.94,1.),water);
+        float feather=exp(-edge*edge*4.)*smoothstep(0.,.40,stroke.y)*(1.-smoothstep(.47,1.,stroke.y));
         gl_FragColor=vec4(ink,alpha*feather);
       }
     `
@@ -57,14 +61,15 @@ export function createRideWind(T,scene){
   const mesh=new T.Mesh(geometry,material);
   mesh.name="ride-wind";mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=100000;
   scene.add(mesh);
-  return function update(speed,dt,aspect,waterRide=false){
-    const onset=waterRide?1:2;
-    if(!(speed>onset)){mesh.visible=false;uniforms.power.value=0;return;}
-    const target=-Math.expm1(-(speed-onset)/(waterRide?6.5:10));
-    const strength=uniforms.power.value+=(target-uniforms.power.value)*(-Math.expm1(-dt*11));
+  return function update(speed,dt,aspect,waterRide=false,turn=0,off=false){
+    if(off){mesh.visible=false;uniforms.power.value=0;return;}
+    const onset=waterRide?1.8:3.5;
+    const target=-Math.expm1(-Math.max(0,speed-onset)/(waterRide?7.4:12));
+    const strength=uniforms.power.value+=(target-uniforms.power.value)*(-Math.expm1(-dt*(target>uniforms.power.value?6:4.6)));
     uniforms.aspect.value=aspect;
-    uniforms.water.value=waterRide?1:0;
-    uniforms.phase.value+=dt*(.42+3.0*strength);
-    mesh.visible=strength>.04;
+    uniforms.water.value+=((waterRide?1:0)-uniforms.water.value)*(-Math.expm1(-dt*10));
+    uniforms.drift.value+=(turn*.42-uniforms.drift.value)*(-Math.expm1(-dt*6));
+    uniforms.phase.value+=dt*(.64+2.45*strength);
+    mesh.visible=strength>.025;
   };
 }

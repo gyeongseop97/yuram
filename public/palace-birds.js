@@ -1,3 +1,4 @@
+import {plumage} from "./bird-plumage.js";
 import {clearSegment,court,fountain,palacePond,pavilions,route,solidAt,stoneFountain,ticketApproach,walkable} from "./layout.js";
 import {isInsideMuseum} from "./visit-layout.js";
 import {gbBirdGrounds,gbBounds,inGyeongbok} from "./gyeongbok-layout.js";
@@ -273,36 +274,34 @@ function* makePatrol(home,random,sites,used,kind,floor,cruises,grounds,area){
   return {legs,time};
 }
 
-function wingGeometry(T,side){
-  const geometry=new T.BufferGeometry();
-  const outline=[[0,0,.12],[.23,.035,.08],[.44,.004,-.08],[.52,-.014,-.21],
-    [.33,-.022,-.255],[.11,-.035,-.21],[0,-.026,-.12]];
-  geometry.setAttribute("position",new T.Float32BufferAttribute(outline.flatMap(([x,y,z])=>[x*side,y,z]),3));
-  geometry.setIndex([0,1,6,1,5,6,1,2,5,2,4,5,2,3,4]);
-  geometry.computeVertexNormals();
-  return geometry;
-}
+
 
 export function addPalaceBirds(T,parent,kit,{trees=[],walls=[],seed,deferNorth=false,deferPopulation=false}={}){
   const perches=[],birdsById=new Map();
   const treeCount=trees.length,wallCount=walls.length;
   const floor=point=>kit.floorHeight?.(point)??0;
   const group=new T.Group();group.name="궁의 까치와 비둘기";parent.add(group);
-  const material=new T.MeshStandardMaterial({roughness:.8,flatShading:true});
-  const feather=new T.MeshStandardMaterial({roughness:.92,flatShading:true,side:T.DoubleSide});
-  const bodyGeometry=new T.IcosahedronGeometry(1,1),billGeometry=new T.ConeGeometry(1,1,5);
-  const wingGeometries=[wingGeometry(T,-1),wingGeometry(T,1)];
+  const material=new T.MeshStandardMaterial({roughness:.78});
+  const feather=new T.MeshStandardMaterial({roughness:.82,vertexColors:true,side:T.DoubleSide});
+  const bodyGeometry=new T.IcosahedronGeometry(1,1);
+  const birds=Object.fromEntries(Object.keys(species).map(k=>[k,plumage(T,k,species[k])]));
+
   function batch(geometry,capacity,name,surface=material){
     const mesh=new T.InstancedMesh(geometry,surface,capacity);mesh.name=name;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;mesh.count=0;
     group.add(mesh);return mesh;
   }
   function flockMeshes(capacity,label){
-    const body=batch(bodyGeometry,capacity*22,label+" bodies");
-    const bill=batch(billGeometry,capacity,label+" beaks");
-    const wings=[batch(wingGeometries[0],capacity,label+" left wings",feather),
-      batch(wingGeometries[1],capacity,label+" right wings",feather)];
-    return {body,bill,wings,batches:[body,bill,...wings]};
+    const body=batch(bodyGeometry,capacity*14,label+" details");
+    const parts={},batches=[body];
+    for(const [kind,set] of Object.entries(birds)){
+      const part=parts[kind]={};
+      for(const [id,g] of Object.entries(set)){
+        part[id]=batch(g,capacity,label+" "+kind+" "+id,feather);
+        batches.push(part[id]);
+      }
+    }
+    return {body,parts,batches};
   }
   const palaces={members:[],spots,perches,area:palaceArea,meshes:flockMeshes(spots.length,"Bird")};
   const plaza={id:"plaza",members:[],spots:plazaSpots,perches:[],area:plazaArea,meshes:null};
@@ -517,10 +516,10 @@ export function addPalaceBirds(T,parent,kit,{trees=[],walls=[],seed,deferNorth=f
     mesh.setMatrixAt(index,matrix);mesh.setColorAt(index,color.setHex(tint));
   }
   function jointAt(x,y,z,pitch,yaw,roll){
-    joint.position.set(x,y,z);joint.rotation.set(pitch,yaw,roll);joint.updateMatrix();
+    joint.position.set(x,y,z);joint.rotation.set(pitch,yaw,roll,'YXZ');joint.updateMatrix();
     return attached.multiplyMatrices(root.matrix,joint.matrix);
   }
-  function paint(bird,pose,clock,seconds,{body,bill,wings}){
+  function paint(bird,pose,clock,seconds,{body,parts}){
     const coat=species[bird.kind],magpie=bird.kind==="magpie",walk=pose.mode==="walk",air=pose.mode==="flight";
     const stride=clock*.012+bird.home.x,peck=pose.mode==="peck"?Math.max(0,Math.sin(clock*.008+bird.home.y))**8:0;
     const step=walk?Math.sin(stride):0,flap=air?Math.sin(clock*(magpie?.036:.048)+bird.home.y)*pose.spread:0;
@@ -530,32 +529,26 @@ export function addPalaceBirds(T,parent,kit,{trees=[],walls=[],seed,deferNorth=f
     root.rotation.set(air?-.055+flap*.035:0,bird.angle,air?flap*.07:0);
     root.scale.setScalar(bird.size);root.updateMatrix();
     const base=root.matrix;
-    instance(body,base,coat.body,0,.191,-.025,magpie?.113:.151,.128,.209);
-    instance(body,base,coat.belly,0,.159,.028,magpie?.111:.13,.104,.169);
-    instance(body,base,coat.neck,0,.253,.113,.084,.116,.079,-.35);
-    instance(body,base,coat.throat,0,.231,.163,.071,.087,.045);
-    instance(body,base,coat.tail,0,.158,magpie?-.30:-.248,.058,.027,magpie?.225:.13,.20);
-    if(magpie)instance(body,base,0x376068,0,.172,-.36,.025,.019,.163,.19);
+    const skin=parts[bird.kind];
+    instance(skin.trunk,base,0xffffff,0,0,0,1,1,1);
+    instance(skin.tail,base,0xffffff,0,.185,-.18,1,1,1,.10+step*.04);
     const head=jointAt(0,.286,.126,.98*peck+.11*step,0,0);
-    instance(body,head,coat.head,0,.032,.039,.078,.082,.087);
-    instance(bill,head,coat.bill,0,.017,.135,.021,magpie?.112:.074,.023,Math.PI/2);
-    if(!magpie)instance(body,head,0xbab3a8,0,.027,.115,.025,.017,.025);
+    instance(skin.head,head,0xffffff,0,0,0,1,1,1);
     for(const side of [-1,1]){
-      instance(body,head,coat.eye,side*.068,.057,.075,.014,.013,.015);
-      instance(body,head,0x1b1818,side*.077,.058,.077,.007,.009,.009);
+      instance(body,head,coat.eye,side*.071,.056,.068,.017,.016,.018);
+      instance(body,head,0x1b1818,side*.081,.057,.071,.009,.012,.012);
+      instance(body,head,0xfffefa,side*.088,.062,.076,.0038,.0038,.0038);
     }
     for(const side of [-1,1]){
       const offset=step*side*.058,fold=1-pose.spread;
       if(!air||pose.spread<.65){
         instance(body,base,coat.feet,side*.060,.065,-.018+offset,.011,.052,.011);
-        instance(body,base,coat.feet,side*.060,.019,.016+offset,.024,.010,.039);
+        instance(body,base,coat.feet,side*.060,.019,.016+offset,.014,.009,.04);
+        for(const toe of [-1,1])instance(body,base,coat.feet,side*.060+toe*.015,.018,.011+offset,.007,.008,.034,0,toe*.56);
       }
-      const wing=jointAt(side*.090,.224,-.017,0,side*(.12+fold*1.18),side*(-.31*fold+flap*.91));
-      const width=.61+pose.spread*.39;
-      instance(wings[(side+1)/2],wing,coat.wing,0,0,0,width,1,1);
-      const strips=magpie?1:2;
-      for(let i=0;i<strips;i++)instance(body,wing,coat.bar,side*(.098+i*.091)*width,.008,-.047-i*.04,
-        magpie?.104:.027,.014,magpie?.102:.093,0,side*.25);
+      const wing=jointAt(side*(.086+(magpie?.015:.031)*fold),.213,.099*fold-.021,-fold*1.12,side*(.10+fold*1.445),side*flap*.91);
+      const width=.672+pose.spread*.328;
+      instance(side<0?skin.left:skin.right,wing,0xffffff,0,0,0,width,1-.34*fold,1-.46*fold);
     }
   }
 

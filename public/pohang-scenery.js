@@ -86,11 +86,21 @@ function ribbon(parent,a,b,color){
 function street(parent,a,b,w,h,y,color){
  const len=Math.hypot(a.x-b.x,a.z-b.z),m=box(parent,color,(a.x+b.x)/2,y,(a.z+b.z)/2,w,h,len+.06);m.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);return m;
 }
-function consolidate(root){
+function consolidate(root,paving){
  root.updateMatrixWorld(true);
  const groups=new Map(),palette=new Set(mats.values()),white=mat(0xffffff);
  root.traverse(o=>{
-  if(!o.isMesh||o.isInstancedMesh||o.material.map||o.geometry.type==="BufferGeometry")return;
+  if(!o.isMesh||o.isInstancedMesh)return;
+  // Record horizontal paving, pier boards and low sills before batching
+  // replaces each local transform with an instance matrix.
+  if(paving&&(o.geometry===boxGeo||o.geometry.userData.bevel)){
+   const m=o.matrixWorld.elements;
+   if(Math.abs(m[1])+Math.abs(m[9])<.002&&Math.abs(m[5])<.18&&
+      Math.hypot(m[0],m[2])>.19&&Math.hypot(m[8],m[10])>.19)
+    paving.mesh(boxGeo,o.matrixWorld);
+  }
+  if(o.material.map||o.geometry.type==="BufferGeometry"&&
+      !o.geometry.userData.sharedProfile&&!o.geometry.userData.bevel)return;
   // The scenery palette only varies in color. Keep the exact tint per part, and
   // let the frustum discard whole blocks of buildings, railings and lamps.
   const world=o.matrixWorld.elements;
@@ -113,6 +123,8 @@ function consolidate(root){
  }
 }
 function facades(root){
+ const aluminum=new T.Color(0x43525c),cap=new T.Color(0xe9decf),sill=new T.Color(0x807d74);
+ const panes=[0x47636f,0x7c999d,0x526977,0x62818a].map(hex=>new T.Color(hex));
  const chunks=new Map();
  for(const block of [...geo.blocks,cafeBackdrop]){const ring=block[1];
   const cx=ring.reduce((v,p)=>v+p[0],0)/ring.length,cz=ring.reduce((v,p)=>v+p[1],0)/ring.length;
@@ -131,9 +143,24 @@ function facades(root){
   for(const [a,b,c] of T.ShapeUtils.triangulateShape(vs,[]))face([[vs[a].x,top,vs[a].y],[vs[b].x,top,vs[b].y],[vs[c].x,top,vs[c].y]],col);
   for(let i=0;i<ring.length;i++){const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length];const groundOpening=ring===geo.blocks[tavernBlockIndex][1]&&i===tavernEdge;const sill=groundOpening?5.68:1.84;quad([x,sill,z],[u,sill,v],[u,top,v],[x,top,z],col);
    const len=Math.hypot(u-x,v-z);if(len<3)continue;const n=Math.min(18,Math.max(1,Math.floor(len/3.7)));
+   const N=outward*(v-z)/len,M=outward*(x-u)/len;
+   const at=(t,y,offset)=>[x+(u-x)*t+N*offset,y,z+(v-z)*t+M*offset];
+   // Continuous flashing along the roof and recessed lower-storey reveals.
+   const frontage=Math.abs(x-shore(z))<170&&z>-1000&&z<420;
+   if(frontage){
+    quad(at(0,top-.14,.019),at(1,top-.14,.019),at(1,top,.13),at(0,top,.13),cap);
+    quad(at(0,top,.13),at(1,top,.13),at(1,top,0),at(0,top,0),sill);
+   }
    for(let y=groundOpening?6.65:3.3;y+1.45<top;y+=3.35)for(let k=0;k<n;k++){
     const a=(k+.14)/n,b=(k+.84)/n,X=x+outward*(v-z)/len*.035,Z=z+outward*(x-u)/len*.035;
-    quad([X+(u-x)*a,y,Z+(v-z)*a],[X+(u-x)*b,y,Z+(v-z)*b],[X+(u-x)*b,y+1.45,Z+(v-z)*b],[X+(u-x)*a,y+1.45,Z+(v-z)*a],glass);
+    quad([X+(u-x)*a,y,Z+(v-z)*a],[X+(u-x)*b,y,Z+(v-z)*b],[X+(u-x)*b,y+1.45,Z+(v-z)*b],[X+(u-x)*a,y+1.45,Z+(v-z)*a],frontage?panes[(j+i+k)%4]:glass);
+    if(frontage&&y<10){
+      const mid=(a+b)*.5;
+      quad(at(a,y,.05),at(b,y,.05),at(b,y,.216),at(a,y,.216),cap);
+      quad(at(a,y,.216),at(b,y,.216),at(b,y-.11,.192),at(a,y-.11,.192),sill);
+      quad(at(mid,y,.051),at(mid+.067/len,y,.051),at(mid+.067/len,y+1.45,.051),at(mid,y+1.45,.051),aluminum);
+      for(const t of [a,b])quad(at(t,y,.038),at(t,y,.154),at(t,y+1.45,.154),at(t,y+1.45,.038),col);
+    }
    }
   }
  }
@@ -141,7 +168,7 @@ function facades(root){
  root.add(new T.Mesh(g,surface));
  }
 }
-export function buildCoast(scene){
+export function buildCoast(scene,paving){
  const root=new T.Group();scene.add(root);const zList=[...new Set([...Array.from({length:171},(_,i)=>-3700+i*32),...profileRows,...geo.beach.map(p=>p[1]),...geo.pier.map(p=>p[1])])].sort((a,b)=>a-b);
  const row=(x,y)=>zList.map(z=>[x(z),y,z]);
  ribbon(root,row(()=>-6100,1.85),row(z=>promenade(z)+4,1.85),0x9da88a);
@@ -232,7 +259,7 @@ export function buildCoast(scene){
  // Industrial silhouette across the bay, seen behind the moving water.
  for(let i=0;i<33;i++){const x=440+i*28,z=680+Math.sin(i)*29;
   box(root,i%3?0x8d9b9d:0xb1a29a,x,6,z,18+i%7,12+i%9,17);post(root,0x8d8281,x+8,15+i%9,z,1.2,34+i%14,1.2);post(root,0xc99579,x+8,28+i%9,z,1.23,3,1.23);}
- consolidate(root);
+ consolidate(root,paving);
  const updateRoundProps=roundPropDetail(root,tubeGeo,ovalGeo);
  const lamps=[],colors=[];
  const dot=(x,y,z,c)=>{lamps.push(x,y,z);const col=new T.Color(c);colors.push(col.r,col.g,col.b);};

@@ -471,7 +471,7 @@ function groupParkInstances(T,root){
 
 export function buildParkLandscape(T,root,kit,layout){
   const scenery=new T.Group();scenery.name="경주월드 광장 · 보문호";root.add(scenery);
-  const k=districtMeshes(scenery,{lod:true}),materials=[];
+  const k=districtMeshes(scenery,{lod:true,pavingIndex:kit.paving}),materials=[];
   const glow={shape:new T.IcosahedronGeometry(1,1),material:new T.MeshStandardMaterial({
     roughness:.52,color:0xffe6bd,emissive:0xffc978,emissiveIntensity:.12})};
   landscapeHorizon(T,scenery,k);bomunShore(T,scenery,k,materials);arrivalRoad(k,layout.parkEntrance);

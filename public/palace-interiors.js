@@ -90,6 +90,7 @@ function portrait(ctx,w,h){
   ctx.fillStyle="#1c1c1f";ctx.fillRect(w*.34,h*.2,w*.32,h*.1);ctx.fillRect(w*.4,h*.1,w*.2,h*.12);
 }
 
+import {cushion,turned} from "./model-profiles.js";
 export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}){
   const {box,cylinder}=kit,gold=0xc9a64a,lacquer=0x8c2f24,wood=0x5a3a26,paper=0xe2dac4;
   const put=(color,x,y,z,sx,sy,sz)=>box(color,x,floor+y,z,sx,sy,sz,group);
@@ -149,10 +150,11 @@ export function furnishHall(T,group,kit,{style,name,w,d,floor,height,glow,solid}
     solid(x,z,leaf*7.6,.4,tall);
   }
   function seat(x,z){
-    put(0xa8322a,x,.07,z,2.2,.14,1.5);put(0x2f4f9a,x,.15,z,1.9,.03,1.2);
-    put(0xa8322a,x,.42,z-.66,1.5,.56,.2);put(0xc9a64a,x-.8,.26,z,.3,.24,.3);
-    put(wood,x,.22,z+1.15,1.0,.05,.42);
-    for(const side of [-1,1])put(wood,x+side*.44,.1,z+1.15,.06,.2,.4);
+    put(0xa8322a,x,.07,z,2.2,.14,1.5);put(0x2f4f9a,x,.15,z,1.9,.03,1.2).geometry=cushion(T);
+    put(0xa8322a,x,.42,z-.66,1.5,.56,.2).geometry=cushion(T,"back");
+    put(0xc9a64a,x-.8,.26,z,.3,.24,.3).geometry=turned(T,"table");
+    put(wood,x,.22,z+1.15,1.0,.05,.42).geometry=cushion(T,'pad');
+    for(const side of [-1,1])for(const sign of [-1,1])put(wood,x+side*.44,.1,z+1.15+sign*.168,.066,.2,.066).geometry=turned(T,"foot");
     put(0xf0e6cf,x-.15,.26,z+1.15,.36,.02,.26);
     solid(x,z+1.15,1.0,.42,.25);
   }

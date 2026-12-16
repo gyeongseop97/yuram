@@ -1,3 +1,4 @@
+import {cushion,turned} from "./model-profiles.js";
 import * as T from "three";
 import {coastPoint} from "./region-coordinates.js";
 import {front,tavernName,tavernYaw,tavernAxes,tavernTables,tavernPlateOffset} from "./coast-tavern-layout.js";
@@ -53,7 +54,7 @@ export function buildTavernFront(parent,{box,post,oval,rod,sign}){
  sign(g,"활어회  ·  조개구이  ·  소주",0,2.81,-3.54,3.47,.39,"#863b2c");
  for(const t of tavernTables){
   const x=t.u,z=t.v;
-  box(g,wood,x,.75,z,.94,.14,1.72);
+  box(g,wood,x,.75,z,.94,.14,1.72).geometry=cushion(T,"pad");
   for(const dx of [-.35,.35])for(const dz of [-.69,.69])box(g,steel,x+dx,.34,z+dz,.071,.68,.071);
   post(g,0x393e3e,x,.84,z,.28,.062,.28);
   for(let k=0;k<7;k++)box(g,0xacac9f,x-.22+k*.073,.883,z,.019,.022,.37);
@@ -65,7 +66,8 @@ export function buildTavernFront(parent,{box,post,oval,rod,sign}){
   post(g,0xad6147,x-.31,.882,z+.66,.072,.015,.072);
   for(const seat of t.seats){
    const q=tavernAxes(seat);
-   post(g,red,q.u,.46,q.v,.30,.095,.30);
+   box(g,red,q.u,.46,q.v,.60,.095,.60).geometry=turned(T,"table");
+   box(g,0x812f28,q.u,.403,q.v,.55,.047,.55).geometry=turned(T,"table");
    for(const dx of [-.16,.16])for(const dz of [-.16,.16])rod(g,[q.u+dx*1.35,.03,q.v+dz*1.35],[q.u+dx,.42,q.v+dz],.034,steel);
   }
  }

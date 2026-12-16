@@ -1,9 +1,10 @@
 import {cupGrip} from "./cup-handle.js";
 import {FEED_MS, PET_MS, JUMP_HEIGHT, avatarHands} from "./activities.js";
-import {absorbLanding,advanceGait} from "./foot-motion.js";
+import {absorbLanding,advanceGait,ankleHeight} from "./foot-motion.js";
 import {swimwearOptions} from "./beach-swimming.js";
 import {createPlush} from "./plush-model.js";
 import {plushItems} from "./plush-items.js";
+import {bicyclePose} from "./bike-controls.js";
 import {bikeFit,bikePedal,bikeRearFit,makeRidingBike} from "./sejong-bike-model.js";
 import {isBikeDriver,isBikePassenger,isCycling} from "./sejong-bike.js";
 import {scooterFit} from "./coast-scooter-fit.js";
@@ -1042,10 +1043,14 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     }
   }
 
-  function update(model, position, {now,clock,delta=1/60,seat,floor=0,jump=0,emojiTexture,chatTexture,turnEase=1,steeringGrips,detailHands=false}) {
+  function update(model, position, {now,clock,delta=1/60,seat,floor=0,jump=0,emojiTexture,chatTexture,turnEase=1,steeringGrips,detailHands=false,paving=null}) {
     const {group,body,pelvis,chest,headJoint,legs,arms,itemPivots,emote} = model;
     const wasVisible = group.visible;
     group.visible = true;
+    // Begin from the neutral local rig. Never feed an interpolated swim,
+    // glide or seat transform back into the next frame's IK solution.
+    body.position.set(0,0,0);body.rotation.set(0,0,0,"XYZ");
+    pelvis.rotation.set(0,0,0);
     const smoothPose = wasVisible ? 1 - Math.exp(-delta*15) : 1;
     const scooting=position.coast?.mode==="scooter"&&!seat;
     const riding = !scooting && !seat && isCycling(position);
@@ -1108,11 +1113,15 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const jumpingFromBeachLip=position.coast?.beachJumpY!=null&&lift>0;
     const inFlight=lift>0&&Number.isFinite(position.jumpOriginY);
     model.floorY = !scooting && !vaulting && !jumpingFromBeachLip && !inFlight && wasVisible && model.floorY !== null && Math.abs(floor-model.floorY) < 1.6
-      ? mix(model.floorY,floor,1-Math.exp(-delta*17)) : floor;
+      ? Math.max(floor,mix(model.floorY,floor,1-Math.exp(-delta*17))) : floor;
     model.seatBlend = mix(model.seatBlend,Number(Boolean(seat)),smoothPose);
     model.groundBlend = mix(model.groundBlend,Number(Boolean(seat?.ground)),smoothPose);
     const folded = scooting?0:model.groundBlend;
-    const standingY=model.floorY+lift, seatBase=seat?.base??0;
+    // Follow the actual paving top even where it is above the collision plane.
+    const px=wx(position.x),pz=wz(position.y);
+    const ground=paving&&!lift?paving.height(px,pz,floor):floor;
+    const contactPlane=Math.max(model.floorY,ground);
+    const standingY=contactPlane+lift, seatBase=seat?.base??0;
     const groundedRig=!seat&&!riding&&!scooting&&!position.sport&&!position.bus&&
       (!position.coast||position.coast.mode==="walk"||position.coast.mode==="deck");
     model.impact=0;
@@ -1122,6 +1131,8 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const travel = model.lastX === null ? 0 : Math.hypot(position.x-model.lastX,position.y-model.lastY);
     model.lastX = position.x;
     model.lastY = position.y;
+    bicyclePose(model,turn,delta,travel/Math.max(.001,delta),riding&&model.wasCycling&&travel<1.8);
+    model.wasCycling=riding;
     let pedalAngle = 0;
     if (driving) {
       const pedaling = wasVisible && model.bike?.group.visible && travel <= Math.max(.8,delta*22);
@@ -1130,7 +1141,8 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         group.add(model.bike.group);
       }
       model.bike.group.visible = true;
-      pedalAngle = model.bike.update(pedaling ? travel : 0);
+      model.bike.group.rotation.z=model.bankAngle;
+      pedalAngle = model.bike.update(pedaling ? travel : 0,model.handle);
     } else if (model.bike) {
       model.bike.group.visible = false;
     }
@@ -1149,8 +1161,8 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const sway = stride * (1-seated);
     const flight = stance < .5 ? Math.sin(Math.PI*clamp((phase%.5-stance)/(.5-stance))) : 0;
     const armBeat=Math.cos(TAU*(phase+.02+sprint*.041));
-    const bob = (.020*(1-sprint)*(1-Math.cos(phase*TAU*2))+.042*sprint*flight**2+.029*sprint*Math.cos((phase-.413)*TAU*2))*sway;
-    const strideDip = (.053+.019*sprint)*sway;
+    const bob = (.022*(1-sprint)*(1-Math.cos((phase-.008)*TAU*2))+.042*sprint*flight**2+.029*sprint*Math.cos((phase-.413)*TAU*2))*sway;
+    const strideDip = (.008+.064*sprint)*sway;
     const targetBank=groundedRig&&walking?clamp(Math.sin(turn)*(.12+sprint*.25),-.17,.17):0;
     const pushOff=clamp((model.cadence??0)/2,0,1)*stride;
     const acceleration=clamp((pushOff-(model.pushOff??0))/Math.max(.01,delta),-4,4);
@@ -1191,9 +1203,15 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     }
     if(position.greetingLook)headJoint.rotation.y+=position.greetingLook;
     if(tavern)tavernDining.lean(model,seat,tavern);
-    body.rotation.z=scooting?0:-(fall?.weight??0)*1.48;
+    body.position.x=riding?-Math.sin(model.bankAngle)*body.position.y:0;
+    if(riding){
+      body.position.y*=Math.cos(model.bankAngle);
+      headJoint.rotation.z-=model.bankAngle*.58;
+      headJoint.rotation.y+=model.handle*.42;
+    }
+    body.rotation.z=riding?model.bankAngle:scooting?0:-(fall?.weight??0)*1.48;
     model.shadow.visible = !seat&&!scooting&&!hasSunShadow();
-    model.shadow.position.y = .028-lift-(model.floorY-floor);
+    model.shadow.position.y = .012-lift-(contactPlane-ground);
     model.shadow.material.opacity = .25 - sprint*bob*1.12 - airborne*.09;
     model.shadow.scale.set(1+sprint*.05-airborne*.18,1+crouch*.13-airborne*.18,1);
 
@@ -1239,7 +1257,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       }
       if (riding) {
         const foot = passenger?{x:side*bikeRearFit.pegX,y:bikeRearFit.pegY,z:bikeRearFit.pegForward}:bikePedal(side,pedalAngle);
-        leg.target.set(foot.x/BODY,(foot.y+.011-body.position.y)/BODY+.130-pelvis.position.y,foot.z/BODY-.046);
+        leg.target.set(foot.x/BODY,(foot.y+.011-body.position.y)/BODY+ankleHeight(0)-pelvis.position.y,foot.z/BODY-.046);
         solve(leg,leg.target,forward);
         leg.end.quaternion.copy(globalLower).invert();
         continue;
@@ -1252,21 +1270,28 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const footPhase = (phase + i*.5)%1;
       const swing = clamp((footPhase-stance)/(1-stance));
       const stroke = footPhase < stance ? stance*.5-footPhase : stance*(smooth(swing)-.5);
-      const step = stroke/stance*(.655+.169*sprint)*stride;
+      const step = stroke/stance*(.552+.272*sprint)*stride;
       // The heel meets the floor before the forefoot. At push-off the
       // heel leaves first, while the toes support the ankle.
       const contact=clamp(footPhase/stance);
       const heel=.138*(1-smooth(contact/.22));
-      const toe=(.30+.12*sprint)*smooth((contact-.73)/.27);
+      const toe=(.245+.175*sprint)*smooth((contact-.74)/.26);
       const roll=(footPhase<stance?toe-heel:
-        (.30+.12*sprint)*(1-smooth(swing))-.138*smooth(swing)+
+        (.245+.175*sprint)*(1-smooth(swing))-.138*smooth(swing)+
         Math.sin(Math.PI*swing)*(.20+.31*sprint+.24*Math.cos(swing*Math.PI)))*sway;
-      const pivotLift=(roll>0?.172:-.090)*Math.sin(roll);
-      const lift = (.117+sprint*.143)*Math.sin(Math.PI*swing)*(.94+.32*Math.cos(swing*Math.PI))*stride;
+      const pivotLift=ankleHeight(roll)-SOLE;
+      const lift = (.076+sprint*.184)*Math.sin(Math.PI*swing)*(.94+.32*Math.cos(swing*Math.PI))*stride;
       const dance=acting?.kind==="dance"&&!walking?acting.weight*(1-seated):0;
       const danceStep=dance?Math.sin(acting.time*TAU*1.36+side*Math.PI*.5):0;
       const paddle = seat?.footBath ? seated*footBathSwing(footKickAge(position,clock),i) : 0;
-      const ankleY = SOLE+pivotLift+lift*(1-seated)+seated*(seat?.footBath?-.174:.10)+Math.max(0,paddle)*.085
+      let stepUp=0;
+      if(paving&&!airborne&&lift===0){
+        const sn=Math.sin(group.rotation.y),cs=Math.cos(group.rotation.y),x=side*STANCE*BODY;
+        const ax=px+x*cs+step*BODY*sn,az=pz-x*sn+step*BODY*cs;
+        stepUp=(Math.max(paving.height(ax+.104*sn,az+.104*cs,floor),
+          paving.height(ax-.056*sn,az-.056*cs,floor),paving.height(ax,az,floor))-contactPlane)/BODY;
+      }
+      const ankleY = Math.max(-.038,stepUp)+SOLE+pivotLift+lift*(1-seated)+seated*(seat?.footBath?-.174:.10)+Math.max(0,paddle)*.085
         +airborne*(.17+i*.05)+Math.max(0,danceStep)*dance*.081;
       leg.target.set(side*(STANCE+crouch*.033+dance*.044+landing*.21)-pelvis.position.x,ankleY-pelvis.position.y,
         mix(step+crouch*.09,seat?.footBath?.22:.42,seated)+paddle*.085+airborne*(.10+i*.05)+danceStep*dance*.10);
@@ -1337,9 +1362,12 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       }
       if (riding) {
         // The driver holds the bars. The rear rider steadies themselves near the driver's waist.
-        const grip=passenger?{x:.177,y:.90,z:.44}:{x:bikeFit.gripX,y:bikeFit.gripY,z:bikeFit.gripZ};
-        arm.target.set(side*grip.x/BODY,(grip.y-body.position.y)/BODY+.046-pelvis.position.y-chest.position.y,
-          grip.z/BODY-.012).applyQuaternion(inverseChest);
+        const turn=passenger?0:model.handle,sn=Math.sin(turn),cs=Math.cos(turn);
+        const dx=side*bikeFit.gripX,dz=bikeFit.gripZ-bikeFit.steerZ;
+        const gx=passenger?side*.165:dx*cs+dz*sn;
+        const gz=passenger?.345:bikeFit.steerZ+dz*cs-dx*sn;
+        arm.target.set(gx/BODY,((passenger?.84:bikeFit.gripY)-body.position.y)/BODY+.046-pelvis.position.y-chest.position.y,
+          gz/BODY-.012).applyQuaternion(inverseChest);
         pole.set(side*.5,-.7,-.25);
         solve(arm,arm.target,pole);
         arm.end.quaternion.copy(globalLower).invert().multiply(inverseChest);
@@ -1348,7 +1376,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       }
       let x = side*(.395-.053*seated)*REACH, y = -.092+seated*.148, z = .065+seated*.18;
       if(skating){x=side*(.44+.065*side*skateStroke);y=.16+.06*side*skateStroke;z=.075-.14*side*skateStroke;}
-      z += (side*armBeat*(.223+sprint*.155)+.061*sprint)*sway;
+      z += (side*armBeat*(.175+sprint*.203)+.043*sprint)*sway;
       y += sway*(.055*armBeat**2+sprint*(.116+Math.max(0,side*armBeat)*.215));
       x += side*airborne*.14; y += airborne*.30; z += airborne*.08;
       pole.set(side*.37,-.29,-1);

@@ -1,3 +1,4 @@
+import {profile,turned,cushion} from "./model-profiles.js";
 import {gradePalaceMeshes,palaceMeshHeight} from "./gyeongbok-terrain.js";
 import {graniteBox} from "./seoul-granite.js";
 import {
@@ -548,6 +549,7 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
     const {x,z}=placed(spec),group=new T.Group();
     const {w,d,h}=spec;
     group.position.set(x,0,z);scene.add(group);block(x,z,w,d);
+    const sill=profile(T,[[-.5,.452,.391],[-.35,.458,.431],[-.18,.47,.449],[-.08,.474,.47],[.28,.5,.5],[.5,.495,.492]],{sides:12,power:.16,key:"stone-lintel"});
     const primary=spec.brick?0x975c49:0xb5b3a8;
     const shell=box(primary,0,h/2,0,w,h,d,group);
     if(spec.brick){
@@ -556,7 +558,7 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
     }
     const trim=spec.brick?0xb98670:0xcec7b8;
     box(trim,0,.35,0,w+.22,.7,d+.24,group);
-    box(trim,0,h-.46,0,w+.45,.38,d+.43,group);
+    box(trim,0,h-.46,0,w+.45,.38,d+.43,group).geometry=sill;
     box(spec.brick?0x5b514b:0x6c7876,0,h-.08,0,w+.16,.31,d+.13,group);
     const floors=Math.max(2,Math.floor(h/3.35)),bays=Math.max(3,Math.round(w/3.0));
     const step=(h-1.0)/floors;
@@ -567,6 +569,8 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
         const px=(i-(bays-1)/2)*w/bays;
         if(spec.church&&side===-1&&floor<2&&Math.abs(spec.x+px-jeongdongChurchEntry.facade.x)<2)continue;
         box(trim,px,y,side*(d/2+.06),1.51,1.93,.13,group);
+        box(trim,px,y-.963,side*(d/2+.135),1.67,.122,.312,group).geometry=sill;
+        if(spec.brick)box(trim,px,y+.989,side*(d/2+.112),1.66,.124,.245,group).geometry=sill;
         box((i+floor)%3===0?0x73919c:0x516e7a,px,y,side*(d/2+.14),1.23,1.66,.063,group);
         box(trim,px,y,side*(d/2+.183),.047,1.66,.035,group);
         box(trim,px,y+.15,side*(d/2+.184),1.23,.044,.036,group);
@@ -615,7 +619,11 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
     }
     geometry.setAttribute("position",new T.Float32BufferAttribute(data,3));geometry.computeVertexNormals();
     const roofMesh=shape(geometry,0x384344,0,0,0,group);roofMesh.material.side=T.DoubleSide;
-    box(0x58605a,0,y+rise+.03,0,ridge*2+.18,.25,.32,group);
+    const cap=profile(T,Array.from({length:19},(_,i)=>{
+      const t=i/9-1;
+      return [t*.50,.46+.09*t**8,.5,-1.1*t**4,0];
+    }),{axis:"x",sides:10,key:"palace-spine"});
+    box(0x495356,0,y+rise+.034,0,ridge*2+.18,.25,.32,group).geometry=cap;
     for(const side of [-1,1])for(let i=0;i<Math.floor(w/.39);i++){
       const x=-w*.48+i*.39;
       box(i%3===0?0x915c42:0x31584b,x,y-.15,side*(d/2-.22),.17,.19,.66,group);
@@ -704,8 +712,9 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
     for(const side of [-1,1]){
       for(let i=0;i<=bays;i++){
         const px=lo(i),pz=side*(d*.45),rad=spec.gate?.24:.22;
-        cylinder(spec.open?0x988a70:0x8f4936,px,raised+h*.48,pz,rad,h*.96,12,g,.91);
-        box(0xb7ab95,px,raised+.13,pz,.79,.27,.80,g);
+        box(spec.open?0x988a70:0x8f4936,px,raised+h*.48,pz,rad*2,h*.96,rad*2,g).geometry=turned(T,"column");
+        box(0x8d8172,px,raised+.283,pz,rad*2.68,.121,rad*2.68,g).geometry=turned(T,"table");
+        box(0xb7ab95,px,raised+.13,pz,.79,.27,.80,g).geometry=cushion(T,'pad');
         box(0x35664f,px,raised+h-.13,pz,.88,.39,.88,g);
         const c=Math.cos(angle),sin=Math.sin(angle);
         if(spec.gate&&solid)block(x+px*c+pz*sin,z-px*sin+pz*c,rad*2+.15,rad*2+.15,angle,raised+h+.2);

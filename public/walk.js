@@ -55,6 +55,7 @@ import {raftMooring} from "./gyeongju-raft-navigation.js";
 import {approachingTraffic,clearingLane,sidewalkRefuge} from "./crossing-traffic.js";
 import {bikeDocks,bikeMountReach,bikeParkDuration,bikePassengerBoardSpeed,bikePassengerOffset,bikePassengerPose,
   isBikeDriver,isBikePassenger,isCycling,nearBikeDock} from "./sejong-bike.js";
+import {cycleInput} from "./bike-controls.js";
 import {canRideBikeSegment} from "./bike-movement.js";
 import {integrateStride} from "./foot-motion.js";
 import {gbWallOutline,clipGbGround} from "./gyeongbok-perimeter.js";
@@ -2261,8 +2262,9 @@ function releaseThumb(){
 const finishThumb=event=>{if(event.pointerId===thumbId)releaseThumb();};
 for(const type of ["pointerup","pointercancel"])window.addEventListener(type,finishThumb,true);
 joystick.addEventListener("lostpointercapture",finishThumb);
+const cycleMotion={power:0,turn:0};
 const strideMotion={vx:0,vy:0,x:0,y:0};
-function clearManualInput(){pendingHopUntil=0;strideMotion.vx=strideMotion.vy=0;keys.clear();releaseThumb();clearSceneTouch();if(setRaftAxes(0,0,gameTime()))wakeSync();}
+function clearManualInput(){cycleMotion.power=cycleMotion.turn=0;pendingHopUntil=0;strideMotion.vx=strideMotion.vy=0;keys.clear();releaseThumb();clearSceneTouch();if(setRaftAxes(0,0,gameTime()))wakeSync();}
 function resetInput(){coastalWalkRequest++;backgroundTrip=null;clearManualInput();course=[];pendingSeat=seatClaim=null;}
 function movementInput(){
   let [x,y]=thumb;
@@ -4253,6 +4255,7 @@ function motion(now,elapsed){
   const onFoot=!leader&&!water&&!link?.active&&!isCycling(me)&&!me.parkStair&&
     (!me.coast||me.coast.mode==="walk")&&!me.bus&&!queuedBus&&!queuedBike&&!arcade.kind;
   const airborne=onFoot&&worldJumpFeet(me,gameTime(now))!=null;
+  if(!isBikeDriver(me)||queuedBike||!input.x&&!input.y)cycleMotion.power=cycleMotion.turn=0;
   if(!onFoot||course.length||!airborne&&!keys.size&&thumbId===undefined)strideMotion.vx=strideMotion.vy=0;
   let blocked=false;
   if(leader){
@@ -4273,6 +4276,13 @@ function motion(now,elapsed){
         if(course.length){dx=course[0].x-me.x;dy=course[0].y-me.y;}
       }
       blocked=coastPlay.rideBoard(elapsed,dx,dy,move);
+    }else if(manual&&isBikeDriver(me)){
+      const [x,y]=mapDirection(input.x,input.y,relative);
+      const turn=cycleInput(cycleMotion,me.heading,x,y,elapsed);
+      if(turn){
+        blocked=moveWithInput(turn.x,turn.y,speed,link,false,gait);
+        if(blocked){cycleMotion.power=0;me.heading=turn.heading;dirty=true;}
+      }
     }else if(onFoot&&(manual||airborne&&!course.length&&(strideMotion.vx||strideMotion.vy))){
       const [x,y]=mapDirection(input.x,input.y,relative);
       const pace=speed/(elapsed*Math.max(1,Math.hypot(x,y)));

@@ -6,7 +6,7 @@ import {buildBeachResort} from "./california-beach-resort.js";
 import {buildBeachSlides} from "./california-beach-slides.js";
 
 export function buildCaliforniaBeach(T,root,kit){
-  const paving=districtMeshes(root),outer=beachBoundary.map(p=>new T.Vector2(p.x,-p.z));
+  const paving=districtMeshes(root,{pavingIndex:kit.paving}),outer=beachBoundary.map(p=>new T.Vector2(p.x,-p.z));
   const holes=beachPools.map(s=>s.outline.map(p=>new T.Vector2(p.x,-p.z)));
   const triangles=T.ShapeUtils.triangulateShape(outer,holes).flat();
   paving.face([outer,...holes].flat().map(v=>[v.x,.026,-v.y]),triangles,0xe3cda7,"pavers");

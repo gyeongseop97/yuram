@@ -1,3 +1,4 @@
+import {cushion,turned} from "./model-profiles.js";
 import * as T from "three";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {bridge,cruiseHullStations,cruiseStairs,exitGate,helmStation,loungePorch,loungeRails,mainDeckRail,
@@ -243,16 +244,16 @@ export function makeCruise(){
   const [bx,bz]=along(-s.depth/2+.055);
   piece(box,navy,s.x,s.floor+.17,s.z,s.width-.13,.32,s.depth-.13,0,s.yaw);
   piece(box,wood,s.x,s.floor+.345,s.z,s.width,.04,s.depth,0,s.yaw);
-  piece(box,upholstery,s.x,s.floor+s.seatHeight-.055,s.z,s.width-.04,.11,s.depth-.035,0,s.yaw);
-  piece(box,cream,bx,s.floor+.675,bz,s.width,.42,.105,0,s.yaw);
+  piece(cushion(T),upholstery,s.x,s.floor+s.seatHeight-.055,s.z,s.width-.04,.11,s.depth-.035,0,s.yaw);
+  piece(cushion(T,"back"),cream,bx,s.floor+.675,bz,s.width,.42,.105,0,s.yaw);
   const [px,pz]=along(-s.depth/2+.13);
-  piece(box,upholstery,px,s.floor+.68,pz,s.width-.08,.34,.07,0,s.yaw);
+  piece(cushion(T,"back"),upholstery,px,s.floor+.68,pz,s.width-.08,.34,.07,0,s.yaw);
  }
  for(const table of cruiseTables){
   const {x,z,floor,radius,height}=table;
   piece(cyl,navy,x,floor+.035,z,radius*.48,.065,radius*.48);
-  piece(cyl,brass,x,floor+height/2,z,.067,height-.09,.067);
-  piece(cyl,wood,x,floor+height-.043,z,radius,.086,radius);
+  piece(turned(T),brass,x,floor+height/2,z,.134,height-.09,.134);
+  piece(turned(T,"table"),wood,x,floor+height-.043,z,2*radius,.086,2*radius);
   for(const side of [-1,1]){
    const cz=z+side*radius*.56;
    piece(cyl,cream,x,floor+height+.012,cz,.112,.022,.112);

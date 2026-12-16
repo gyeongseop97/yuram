@@ -1,3 +1,4 @@
+import {profile as skinProfile} from "./model-profiles.js";
 import {clearSegment,planWalk,solidAt,spawn,walkable} from "./layout.js";
 import {FEED_MS,PET_MS} from "./activities.js";
 import {makeCatRoaming} from "./cat-roaming.js";
@@ -460,7 +461,7 @@ function coatGeometry(T,cat,meshes){
   const headCoat=(x,y,z)=>paintCoat(cat,x,y,z,"head");
   const tailCoat=(x,y,z)=>paintCoat(cat,x,y,z,"tail");
   const body=batchParts(T,[part(meshes.torso,bodyCoat,[0,.314,0],[1,1,1])]);
-  const face=[part(sphere,headCoat,[0,0,0],[.151,.126,.132])],eyeParts=[];
+  const face=[part(meshes.skull,headCoat,[0,0,0],[1,1,1])],eyeParts=[];
   const white=cat.pattern==="calico"||cat.pattern==="tuxedo"||cat.pattern==="white";
   const muzzle=white?cat.paw:cat.pattern==="tabby"?0xe0c6a3:cat.coat;
   const nose=cat.pattern==="solid"||cat.pattern==="tuxedo"?0x44303b:0xb97877;
@@ -469,7 +470,7 @@ function coatGeometry(T,cat,meshes){
     face.push(
       part(ear,earColor,[side*.087,.054,-.018],[.066,.138,.056],tilt),
       part(ear,cat.pattern==="solid"?0xa47c83:0xec9896,[side*.094,.086,.012],[.041,.083,.027],tilt),
-      part(detail,muzzle,[side*.023,-.043,.115],[.048,.034,.027])
+      part(sphere,muzzle,[side*.024,-.043,.126],[.042,.029,.029])
     );
     eyeParts.push(
       part(detail,0x34272b,[side*.063,.006,.114],[.031,.033,.013],[0,side*.32,0]),
@@ -484,7 +485,7 @@ function coatGeometry(T,cat,meshes){
       face.push(part(detail,0xe5dccc,[side*.109,-.047+line*.016,.116],[.069,.0018,.002],[0,-side*.18,side*(.07+line*.17)]));
     }
   }
-  face.push(part(detail,nose,[0,-.025,.14],[.018,.012,.010]));
+  face.push(part(sphere,nose,[0,-.026,.152],[.016,.011,.009]));
   const tail=batchParts(T,[
     part(cat.pattern==="white"?fluffyTail:tailShape,tailCoat,[0,0,0],[1,1,1])
   ]);
@@ -518,7 +519,16 @@ function catModel(T,scene,cat,coat,meshes){
 
 function sharedCatMeshes(T){
   const lathe=(p,slices)=>new T.LatheGeometry(p.map(([r,y])=>new T.Vector2(r,y)),slices);
-  const ear=lathe([[1,0],[.93,.20],[.55,.69],[.22,.955],[0,1]],10).toNonIndexed();
+  const ear=skinProfile(T,[[0,.98,.85],[.20,.93,.68],[.61,.60,.42],[.908,.27,.21],[1,.05,.04]],{
+    sides:10,key:"cat-ear",shape:(x,z,y)=>[x,z-.24*y*y,y]}).toNonIndexed();
+  const skull=skinProfile(T,[[-.123,.038,.041,0,.033],[-.113,.088,.08,0,.019],[-.085,.135,.109,0,.011],
+    [-.045,.154,.126,0,.009],[-.012,.156,.135,0,0],[.025,.146,.129],
+    [.071,.131,.105,0,-.01],[.105,.094,.076,0,-.012],[.121,.039,.031,0,-.011]],{
+    sides:24,key:"cat-skull",shape:(x,z,y)=>{
+      const cheek=Math.exp(-((Math.abs(x)-.035)**2)/.0019-((y+.043)**2)/.00092);
+      const socket=Math.exp(-((Math.abs(x)-.063)**2)/.0007-(y*y)/.0011);
+      return [x,z+(z>0?.006*cheek-.012*socket:0),y];
+    }}).toNonIndexed();
   // Continuous rump, waist, shoulder and breast. Lift the neckline at the front.
   const torso=lathe([[0,-.303],[.073,-.285],[.129,-.241],[.153,-.18],[.154,-.129],
     [.141,-.057],[.138,.03],[.148,.128],[.139,.184],[.116,.240],[.081,.265],[0,.278]],16);
@@ -550,9 +560,11 @@ function sharedCatMeshes(T){
     return geometry.toNonIndexed();
   }
   return {
-    torso:torso.toNonIndexed(),sphere:new T.SphereGeometry(1,20,14).toNonIndexed(),
-    detail:new T.SphereGeometry(1,8,6).toNonIndexed(),
-    paw:lathe([[0,-1],[.70,-.92],[.87,-.71],[.99,.14],[1.08,.65],[.96,1.10],[.55,1.31],[0,1.36]],10),
+    skull,torso:torso.toNonIndexed(),sphere:new T.SphereGeometry(1,20,14).toNonIndexed(),
+    detail:new T.SphereGeometry(1,12,8).toNonIndexed(),
+    paw:skinProfile(T,[[-1,.5,.59,0,.12],[-.91,.82,.84,0,.095],[-.65,.95,.984,0,.062],
+      [-.3,.98,.99,0,.03],[.09,.94,.975],[.56,.97,.98,0,-.088],[.88,.94,.88,0,-.135],[1.14,.74,.69,0,-.15],[1.36,.21,.3]],
+      {key:"cat-hock",sides:10}),
     ear,tailShape:makeTail(false),fluffyTail:makeTail(true),coats:new Map(),
     fur:new T.MeshStandardMaterial({vertexColors:true,roughness:.94}),
     plain:new T.MeshStandardMaterial({roughness:.95}),
@@ -921,11 +933,11 @@ export function addParkLife(T,scene,kit){
         const extension=front?pounce*.16:-pounce*.10;
         leg.rotation.set(-swing*2+tuck*.47+claw*.49+extension*3,0,0);
         leg.position.set(x,.164+lift*.46-tuck*.035+claw*.23+stroke*.52-crouch*.067,z+swing*.47+claw*.07+extension);
-        leg.scale.set(.051,.122-tuck*.062+claw*.052-crouch*.052,.055);
+        leg.scale.set(front?.043:.05,.122-tuck*.062+claw*.052-crouch*.052,front?.043:.054);
         leg.updateMatrix();cat.paws.setMatrixAt(i*2,leg.matrix);
         leg.rotation.x=tuck*.47+claw*1.08;
         leg.position.set(x,.048+lift+tuck*.095+claw*.47+stroke,z+swing+.025+claw*.15+extension*1.46);
-        leg.scale.set(.051,.043,.073);
+        leg.scale.set(.049,.039,.062);
         leg.updateMatrix();cat.paws.setMatrixAt(i*2+1,leg.matrix);
       }
       cat.paws.instanceMatrix.needsUpdate=true;

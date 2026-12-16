@@ -46,7 +46,7 @@ function streetNetwork(){
 function flatMesh(parent,coords,color,options={}){
  if(!coords.length)return;
  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(coords,3));g.computeVertexNormals();
- const m=new T.Mesh(g,new T.MeshStandardMaterial({color,roughness:.95,side:T.DoubleSide,...options}));m.receiveShadow=true;parent.add(m);
+ const m=new T.Mesh(g,new T.MeshStandardMaterial({color,roughness:.95,side:T.DoubleSide,...options}));m.receiveShadow=true;parent.add(m);return m;
 }
 function ribbon(coords,a,b,width,y){
  const d=length(a,b);if(!d)return;
@@ -68,7 +68,7 @@ function buildParkShore(scene){
  }
  flatMesh(scene,g,0x9da88a);flatMesh(scene,sides,0x9b9382);
 }
-export function buildHarborStreet(scene){
+export function buildHarborStreet(scene,paving){
  const batches=new Map(),unit=new T.BoxGeometry(),object=new T.Object3D();
  function box(color,x,y,z,w,h,d,angle=0){
   object.position.set(x,y,z);object.scale.set(w,h,d);object.rotation.set(0,angle,0);object.updateMatrix();
@@ -107,7 +107,7 @@ export function buildHarborStreet(scene){
   }
  }
  for(const c of corners.values()){cap(walkBed,c.p,c.walk,1.883);cap(roadBed,c.p,c.road,1.928);}
- flatMesh(scene,walkBed,sidewalk);flatMesh(scene,roadBed,asphalt);
+ for(const m of [flatMesh(scene,walkBed,sidewalk),flatMesh(scene,roadBed,asphalt)])if(m)paving?.mesh(m.geometry,m.matrix);
  const linkFrom=harborStops.find(p=>p.id==="park"),linkTo=parkRoad[4],trail=[];
  ribbon(trail,linkFrom,linkTo,3.1,1.899);flatMesh(scene,trail,0xbaaa8d);
  for(const stop of harborStops){

@@ -37,7 +37,7 @@ export const bikeDocks=[
 export const bikeDockReach=3.2;
 export const bikeMountReach=2.7;
 export const bikePassengerBoardSpeed=.18;
-export const bikePassengerOffset=.8;
+export const bikePassengerOffset=.57;
 export const bikeParkDuration=10*60_000;
 export const bikeRackSize={width:4.12,depth:1.8};
 export const isBikeDriver=position=>Boolean(position?.bike&&!position.bike.parked);

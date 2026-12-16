@@ -26,7 +26,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
   function at(parent,x,y,z){
     const group=new T.Group();group.position.set(x,y,z);parent.add(group);return group;
   }
-  const paving=districtMeshes(root);
+  const paving=districtMeshes(root,{pavingIndex:kit.paving});
   paving.polygon(parkBoundary,0,0xa3b581,"grass");
   const joins=new Map(),platforms=new Set(parkRides.map(r=>r.boarding));
   for(const path of parkWalkways){

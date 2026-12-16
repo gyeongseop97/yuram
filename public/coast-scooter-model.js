@@ -1,3 +1,4 @@
+import {profile,cushion} from "./model-profiles.js";
 import * as T from "three";
 import {scooterHubs} from "./coast-scooters.js";
 import {scooterFit} from "./coast-scooter-fit.js";
@@ -9,6 +10,10 @@ export const scooterGround=p=>parkFloor(p)??ground(p);
 const rubber=0x28363a,rim=0xaeb7b7,frame=0x278184,trim=0xf3c473;
 export function buildCoastScooters(root){
  const geom={box:new T.BoxGeometry(),cylinder:new T.CylinderGeometry(1,1,1,12)};
+ geom.tire=profile(T,[[-.5,.67],[-.48,.84],[-.33,.96],[-.14,1],[.14,1],[.33,.96],[.48,.84],[.50,.67]],{key:"kick-tire",sides:20});
+ geom.deck=profile(T,[[-.50,.234,.39],[-.475,.433,.47],[-.406,.487,.49],[.313,.5,.50],[.421,.452,.493],[.5,.25,.419]],{axis:"z",power:.36,sides:16,key:"kick-deck"});
+ geom.body=cushion(T,"pad");
+ geom.guard=new T.TorusGeometry(.113,.012,6,18,Math.PI*.87).rotateY(Math.PI/2);
  const materials=new Map(),matrix=new T.Object3D(),parent=new T.Object3D();
  function batch(fill){
   const groups=new Map(),result=new T.Group();
@@ -31,11 +36,12 @@ export function buildCoastScooters(root){
   const {deckTop,deckWidth,deckLength,deckZ,gripX,gripY,gripZ}=scooterFit;
   const radius=.096,frontAxle=.344;
   for(const z of [-.344,frontAxle]){
-   part("cylinder",rubber,0,radius,z,radius,.067,radius,0,Math.PI/2);
+   part("guard",frame,0,radius,z,1,1,1,.17);
+   part("tire",rubber,0,radius,z,radius,.067,radius,0,Math.PI/2);
    part("cylinder",rim,0,radius,z,.054,.072,.054,0,Math.PI/2);
   }
-  part("box",frame,0,deckTop-.042,deckZ,deckWidth+.012,.056,deckLength+.02);
-  part("box",rubber,0,deckTop-.007,deckZ,deckWidth,.014,deckLength);
+  part("deck",frame,0,deckTop-.042,deckZ,deckWidth+.012,.056,deckLength+.02);
+  part("deck",rubber,0,deckTop-.007,deckZ,deckWidth,.014,deckLength);
   for(const side of [-1,1])for(const end of [-1,1])
    part("box",frame,side*.047,radius,end*.307,.024,.033,.09);
   part("box",0xca493d,0,.198,-.346,.077,.026,.033);
@@ -45,7 +51,7 @@ export function buildCoastScooters(root){
   part("cylinder",rim,0,gripY,gripZ,.014,2*gripX+.068,.014,0,Math.PI/2);
   for(const side of [-1,1])
    part("cylinder",rubber,side*gripX,gripY,gripZ,.022,.084,.022,0,Math.PI/2);
-  part("box",trim,0,gripY-.061,gripZ+.037,.049,.041,.025);
+  part("body",trim,0,gripY-.061,gripZ+.037,.049,.041,.025);
  }
  const racks=batch((part,place)=>{
   for(const h of scooterHubs){
