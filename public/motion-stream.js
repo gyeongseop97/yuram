@@ -1,5 +1,6 @@
 import {receiveArcade} from "./arcade-presence.js";
 import {maxGlideSpeed} from "./glide-pose.js";
+import {carSpec} from "./daegu-car.js";
 import {blendBoarding} from "./boarding-motion.js";
 import {boardingHeight,boardingStep} from "./park-boarding.js";
 
@@ -36,11 +37,13 @@ export function createMotionStream(request){
       const glide=me.coast?.mode==="glide"?me.coast.glide:null;
       const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade,parkStair,glide]);
       const send=key!==lastKey||now-lastSend>=1000;
-      next=now+(arcade?150:220);
+      const car=me.daeguRide?.kind==="car"?me.daeguRide:null;
+      next=now+(car?120:arcade?150:220);
       const motion={x,y};
-      if(send){
+      if(send&&!car?.driver){
         motion.frame={seq:++sequence,at:clock,heading,vx,vy,running:Boolean(running),blocked:Boolean(blocked),arcade,parkStair};
         if(glide)motion.frame.glide=glide;
+        if(car)motion.frame.car=car.model;
         lastKey=key;lastSend=now;
       }
       inflight++;
@@ -61,7 +64,8 @@ export function createMotionStream(request){
           if(frame.seq<=live.seq)continue;
           const previous=live.frames.at(-1);
           const gap=previous?frame.at-previous.at:0;
-          const maxTravel=previous?.glide&&frame.glide?Math.max(7,gap*maxGlideSpeed/1000+1):7;
+          const maxTravel=previous?.car&&frame.car?Math.max(7,gap*carSpec(frame.car).kph/3600+1):
+            previous?.glide&&frame.glide?Math.max(7,gap*maxGlideSpeed/1000+1):7;
           if(previous&&(gap<=0||gap>1400||Math.hypot(frame.x-previous.x,frame.y-previous.y)>maxTravel)){
             live.frames.length=0;live.playAt=null;live.delay=null;live.interval=null;
           }
@@ -93,6 +97,7 @@ export function drawLiveMotion(person,clock,seconds,projectionLimit){
   const live=person.live,frames=live?.frames,last=frames?.at(-1);
   if(!last)return false;
   const {avatar,position}=person;
+  if((last.car||avatar.daeguRide?.kind==="car")&&last.car!==avatar.daeguRide?.model)return false;
   if(avatar.seat!=null||avatar.groundSit||avatar.bikeRide||avatar.bus)return false;
   if((avatar.parkStair||position.parkStair)&&last.parkStair===undefined)return false;
   // A newer full update may have moved this player across a portal.

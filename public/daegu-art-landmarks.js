@@ -7,111 +7,97 @@ const cream=0xf5ecdc,white=0xf6f8f5,ink=0x1c2c3b,steel=0x506272,metal=0xb9c7c8,
   brass=0xe3a255,blue=0x1d5982,red=0x9c5538;
 const half=Math.PI/2;
 
-function station(k,b,f,w,d){
-  const v=d/2,h=b.h;
-  f.mass(0,h/2,0,w,h,d,white);
-  f.mass(0,h*.47,0,w+.48,h*.64,d+.42,steel);
-  const count=Math.max(12,Math.floor(w/2.6));
-  for(let i=0;i<4;i++){
-    const side=i%2===1,span=side?d:w;
-    const a=k.frame(b.x,b.z,f.yaw+i*half,f.base);
-    const z=(side?w:d)*.5;
-    a.panel(0,h*.47,z+.245,span,h*.62,0xa9ccd6,Math.max(4,Math.floor(span/2)),2);
-    a.mass(0,h*.811,z+.14,span+.49,.226,.38,metal);
-    a.mass(0,h*.157,z+.14,span+.49,.286,.42,cream);
-  }
-  for(let j=0;j<=count;j++){
-    const x=(w-.33)*(j/count-.5);
-    f.box(x,h*.475,v+.301,.124,h*.65,.155,metal);
-    if(j%4===0)f.mass(x,h*.42,v+.504,.44,h*.84,.81,white);
-  }
-  for(let i=0;i<3;i++)f.mass(0,h*(.846+i*.052),v+.075,w,.048,.15,metal);
-  for(const delta of [-.31,0,.31]){
-    const x=delta*w,r=Math.min(4.46,w*.135);
-    f.mass(x,1.56,v+.5,r*2.3,3.12,.644,ink);
-    for(let i=0;i<3;i++){
-      const u=x+(i-1)*r*.71;
-      f.panel(u,1.295,v+.846,r*.68,2.58,0xc4dfdf,1,1);
-      f.lamp(u,1.24,v+.866,r*.67,.081,.036,0x5fa8b7);
-      for(const s of [-1,1])f.pole(u+s*r*.35,1.31,v+.91,.042,2.61,metal);
+function station(k,b,frame){
+  // Build each curtain-wall bay on its surveyed edge. The north notch
+  // remains open, including from the air. 3 is the main entrance on the
+  // diagonal chamfer between the west hall and the curved south side.
+  const {points,h}=b,base=frame.base;
+  const outline=points.map(p=>new T.Vector2(p.x,p.z));
+  const triangles=T.ShapeUtils.triangulateShape(outline,[]).flatMap(([a,b,c])=>[a,c,b]);
+  k.far.face(points.map(p=>[p.x,base+h,p.z]),triangles,0xc4cacf);
+  for(const [i,a] of points.entries()){
+    const end=points[(i+1)%points.length],dx=end.x-a.x,dz=end.z-a.z;
+    const w=Math.hypot(dx,dz),yaw=-Math.atan2(dz,dx);
+    const f=k.frame(a.x+dx/2,a.z+dz/2,yaw,base);
+    const arc=i>=2&&i<=9,front=i===1||arc;
+    const ribs=Math.ceil(w/(front?2.51:4.61));
+    f.mass(0,h*.5-.25,-.229,w+.29,h+.5,.46,steel);
+    f.panel(0,h*.48,.018,w-.07,h*.66,arc?0x96beba:0xa9ccd6,ribs,3);
+    f.mass(0,h*.081,.052,w+.08,h*.162,.214,cream);
+    f.mass(0,h*.906,.017,w+.31,h*.191,.36,white);
+    f.mass(0,h+.085,.149,w+.254,.296,.479,metal);
+    for(const y of [h*.165,h*.811])f.mass(0,y,.163,w+.25,.24,.34,metal);
+    if(!front)continue;
+    // Dense silver mullions, horizontal sunshades, recessed blue glass.
+    for(let j=0;j<ribs;j++){
+      const x=w*(j/ribs-.5);
+      f.box(x,h*.485,.117,.104,h*.64,.135,metal);
+      if(j%4===0)f.mass(x,h*.42,.217,.27,h*.84,.42,white);
     }
-    f.sign(x,2.89,v+.855,r*1.12,.44,delta?"승강장   ·   Platforms":"동대구역   ·   출입구","",9);
-  }
-  // Continuous shallow visor. The curved front edge returns at the soffit.
-  for(let i=0;i<7;i++){
-    const t=i/6;
-    f.box(0,3.54+Math.sin(t*1.68)*.69,v+.42+i*.595,w+.74,.23,.669,i%2?0xe4e8ea:0xd8dede,0,-.32*Math.cos(t*1.68));
-  }
-  f.mass(0,4.17,v+4.31,w+.82,.36,.174,white);
-  f.lamp(0,4.01,v+4.39,w+.6,.055,.072,0xfff3cd);
-  for(const u of [-.455,-.18,.18,.455]){
-    const x=u*w;f.pole(x,1.78,v+2.82,.155,3.51,metal);
-    f.pole(x,.26,v+2.82,.224,.51,ink);
-    for(const s of [-1,1])f.beam([x,2.55,v+2.82],[x+s*1.37,4.06,v+3.62],.087,metal);
-  }
-  // The east hall folds outward toward the bus concourse. Each bay has
-  // its own tangent, recessed glazing, mullions and a silver return.
-  const arc=(x)=>v+1.84+3.06*Math.sin((x-9)/(w*.494-9)*Math.PI);
-  const segments=22,rise=h*.683;
-  const step=(w*.494-9)/segments;
-  for(let i=0;i<segments;i++){
-    const a=9+i*step,z=arc(a),dz=arc(a+step)-z;
-    const span=Math.hypot(step,dz),p=f.at(a+step*.5,z+dz*.5);
-    const g=k.frame(p.x,p.z,f.yaw-Math.atan2(dz,step),f.base);
-    g.mass(0,rise*.5,-.095,span+.06,rise,.18,steel);
-    g.panel(0,rise*.5,.012,span-.04,rise-.37,0x96beba,2,3);
-    g.box(0,rise*.5,.083,.067,rise,.085,metal);
-    if(i%5===0)g.mass(-span*.5,rise*.5,.096,.14,rise,.21,metal);
-    for(const y of [2.44,5.14,8.87,11.4])g.box(0,y,.089,span+.02,.093,.112,ink);
-    g.mass(0,rise+.18,.33,span+.038,.692,1.42,white);
-    g.mass(0,rise-.271,.063,span+.034,.226,.617,metal);
-    for(const y of [rise+.65,rise+.994])g.mass(0,y,.771,span+.042,.143,.263,metal);
-    if(i===10||i===11||i===12){
-      g.mass(0,3.27,.62,span+.07,.49,1.42,steel);
-      g.lamp(0,3.035,1.19,span,.071,.184,white);
-      g.box(0,1.493,.081,.123,2.981,.157,metal);
+    for(const y of [5.14,8.87,11.4,14.7])f.box(0,y,.158,w+.052,.112,.108,steel);
+    for(let j=0;j<3;j++)f.box(0,h*(.857+j*.05),.224,w+.04,.061,.104,metal);
+    for(let j=0;j<7;j++){
+      const t=j/6;
+      f.box(0,3.54+Math.sin(t*1.68)*.69,.36+j*.595,w+.28,.23,.669,
+        j%2?0xe4e8ea:0xd8dede,0,-.32*Math.cos(t*1.68));
     }
-  }
-  // A recessed frame separates the blue station name from the white
-  // crown. Keep the ground-level sign clear at the player entrance.
-  const span=Math.min(24,w*.77);
-  f.mass(-2,h*.844,v+1.178,span+1.42,4.502,2.116,metal);
-  f.sign(-2,h*.844,v+2.262,span,4.143,"동 대 구 역","D O N G D A E G U     S T A T I O N",12);
-  for(const x of [-14.31,10.31])f.mass(x,h*.52,v+1.074,.783,h*.827,1.337,0x658699);
-  for(const s of [-1,1])f.mass(s*(w*.5-.61),h*.495,0,1.42,h*1.04,d+1.82,metal);
-  // A readable entrance fascia at eye level, separate from the roof lettering.
-  f.mass(0,4.934,v+4.264,10.92,1.52,.269,blue);
-  f.sign(0,4.934,v+4.415,10.76,1.426,"동대구역    ·    타는 곳","D O N G D A E G U     /     T R A I N S",9);
-  // Deep planters beside the arrival path. Low flowers and fine-leaf shrubs
-  // share the city's warm planting palette and keep the doors in clear view.
-  for(const x of [-29,-18,12,23,33]){
-    const z=v+10.02;
-    f.box(x,.163,z,5.2,.391,1.53,0x958e84);
-    f.box(x,.398,z,5.34,.115,1.617,0xd4cbb9);
-    f.box(x,.461,z,4.984,.055,1.239,0x695341);
-    for(let j=-4;j<=4;j++){
-      const u=x+j*.503,r=.31+.064*Math.sin(x+j);
-      const p=f.point(u,.462,z-.16);
-      k.shrub(p.x,p.y,p.z,r*1.43,j%2?"fresh":"deep");
-      for(let i=0;i<3;i++)f.lamp(u-.161+i*.16,.59+.043*Math.sin(j+i),z+.428,.117,.119,.121,
-        [0xf2c74d,0xed805c,0xe47283][(i+j+6)%3],0,true);
+    f.mass(0,4.17,4.25,w+.33,.36,.174,white);
+    f.lamp(0,4.01,4.33,w+.14,.055,.072,0xfff3cd);
+    const bays=Math.ceil(w/11);
+    for(let j=0;j<bays;j++){
+      const u=w*(j/bays-.5)+.27;
+      if([1,3,6,9].includes(i)&&Math.abs(u)<5.2)continue;
+      f.pole(u,1.78,2.82,.155,3.51,metal);
+      f.pole(u,.26,2.82,.224,.51,ink);
+      for(const s of [-1,1])f.beam([u,2.55,2.82],[u+s*1.37,4.06,3.62],.087,metal);
+    }
+    if([1,3,6,9].includes(i)){
+      const main=i===3;
+      f.mass(0,1.56,.329,10.24,3.12,.644,ink);
+      for(let j=-1;j<=1;j++){
+        const u=j*3.19;
+        f.panel(u,1.295,.664,3.07,2.58,0xc4dfdf,1,1);
+        f.lamp(u,1.24,.682,3.05,.081,.036,0x5fa8b7);
+        for(const s of [-1,1])f.pole(u+s*1.55,1.31,.715,.042,2.61,metal);
+      }
+      f.sign(0,2.89,.71,5.01,.44,main?"동대구역   ·   출입구":"승강장   ·   Platforms","",9);
+      f.mass(0,4.934,4.218,10.92,1.52,.269,blue);
+      f.sign(0,4.934,4.375,10.76,1.426,"동대구역    ·    타는 곳","D O N G D A E G U     /     T R A I N S",9);
+      if(main||i===1||i===9){
+        const span=Math.min(24,w*.81);
+        f.mass(0,h*.845,.829,span+1.22,4.19,1.217,metal);
+        f.sign(0,h*.845,1.451,span,3.827,"동 대 구 역","D O N G D A E G U     S T A T I O N",12);
+      }
+    }
+    if(i!==1)continue;
+    for(const x of [-36,-14,15,34]){
+      const z=6.98;
+      f.box(x,.163,z,5.2,.391,1.53,0x958e84);
+      f.box(x,.398,z,5.34,.115,1.617,0xd4cbb9);
+      f.box(x,.461,z,4.984,.055,1.239,0x695341);
+      for(let j=-4;j<=4;j++){
+        const u=x+j*.503,r=.31+.064*Math.sin(x+j);
+        const p=f.point(u,.462,z-.16);
+        k.shrub(p.x,p.y,p.z,r*1.43,j%2?"fresh":"deep");
+        for(let v=0;v<3;v++)f.lamp(u-.161+v*.16,.59+.043*Math.sin(j+v),z+.428,.117,.119,.121,
+          [0xf2c74d,0xed805c,0xe47283][(v+j+6)%3],0,true);
+      }
     }
   }
-  // Taxi queue, curved cantilever and the short sheltered colonnade on the west.
-  const west=-w*.369;
-  // The taxi surface and edge lines are painted by paintRail, so the
-  // plaza cannot flicker at long grazing angles.
+  // Place the taxi canopy alongside the west service loop, clear of the
+  // mapped travel lanes. Its glass roof and pillars follow the kerb.
+  const f=k.frame(2898,-1120,-1.466,base);
   for(let i=0;i<10;i++){
-    const x=west+(i-4.5)*2.528;
-    f.box(x,2.746,v+16.643,2.563,.1,3.58,0x79b0bb,0,.064);
-    f.box(x-1.206,2.832,v+16.643,.053,.096,3.69,white,0,.064);
+    const x=(i-4.5)*2.528;
+    f.box(x,2.746,0,2.563,.1,3.58,0x79b0bb,0,.064);
+    f.box(x-1.206,2.832,.03,.053,.096,3.69,white,0,.064);
     if(i%2)continue;
-    f.pole(x,1.412,v+15.37,.084,2.808,steel);
-    f.beam([x,1.981,v+15.37],[x,2.632,v+18.324],.059,steel);
+    f.pole(x,1.412,-1.27,.084,2.808,steel);
+    f.beam([x,1.981,-1.27],[x,2.632,1.68],.059,steel);
   }
-  f.mass(west,2.605,v+18.422,25.55,.183,.119,white);
-  f.mass(west,2.391,v+18.443,4.819,.614,.148,blue);
-  f.sign(west,2.391,v+18.529,4.682,.557,"택시 승강장    TAXI","",0);
+  f.mass(0,2.605,1.779,25.55,.183,.119,white);
+  f.mass(0,2.391,1.8,4.819,.614,.148,blue);
+  f.sign(0,2.391,1.888,4.682,.557,"택시 승강장    TAXI","",0);
 }
 
 function tower(k,b,f,w,d){

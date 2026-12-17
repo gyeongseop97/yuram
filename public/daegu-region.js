@@ -5,7 +5,7 @@ import {venueFloor,levels} from "./daegu-venue.js";
 import {shops} from "./shopping-street.js";
 import {route} from "./daegu-path.js";
 import {stands} from "./daegu-counters.js";
-import {railLine} from "./daegu-travel.js";
+import {railLine,streetStops} from "./daegu-travel.js";
 import {transitStops,stopFor,linesAt,lineNames,destinations as trips} from "./daegu-transit.js";
 import {cityLines} from "./daegu-services.js";
 import {carRentals} from "./daegu-car.js";
@@ -50,7 +50,11 @@ for(const key of railStops){
   notes[key]??=key==="lakeRail"?"3호선에서 내린 뒤 남서쪽으로 걸으면 수성못이 나와요. 지도에서 북쪽 선착장까지 길을 안내받을 수 있어요.":
     "3호선 "+(322+n)+"번 역이에요. 공단역과 용지역 사이를 오가는 모노레일을 타고 원하는 역에서 내려 보세요.";
 }
-const main=Object.entries(places).map(([id,p])=>({...daeguPoint(p),id,name:p.name,label:p.name,district:groups[id],heading:p.heading,guide:{title:p.name,id,description:notes[id]}}));
+const main=Object.entries(places).map(([id,p])=>{
+  const entry=streetStops.find(q=>q.id===id);
+  return {...daeguPoint(entry??p),id,name:p.name,label:p.name,district:groups[id],heading:(entry??p).heading,
+    guide:{title:p.name,id,description:entry?"승강기 앞에서 내릴 역을 고르고 승강장으로 올라가세요. 열차 문이 열리면 탈 수 있어요. "+notes[id]:notes[id]}};
+});
 export const platformArrival=main[0];
 // Reuse the shared map picker, marker filters and walking routes. A single
 // station pin per platform, even at line interchanges and KTX concourses.
@@ -60,7 +64,7 @@ const services=transitStops.filter(stop=>trips(stop).length).map(stop=>{
   const title=bus?stop.name+" 정류장 · "+direction+" 방면":
     stop.name+" · "+linesAt(stop.id).map(key=>lineNames[key]).join("·")+(interchange?"·3호선":"");
   return {...daeguPoint(stop),heading:stop.heading,name:title,category:bus?"bus":"subway",district:bus?"시내버스":"도시철도",
-    guide:{title,description:bus?"유람 01번 "+direction+" 방면입니다. 정류장에서 목적지를 고르고 버스를 기다리세요.":interchange?"환승역이에요. 3호선은 모노레일 타기, 다른 노선은 지하철 타기를 선택하세요.":"역 입구에서 지하철 타기를 선택하고 노선과 도착역을 골라 주세요."}};
+    guide:{title,description:bus?"유람 01번 "+direction+" 방면입니다. 정류장에서 목적지를 고르고 버스를 기다리세요.":interchange?"환승역이에요. 3호선은 지상 승강기를 이용하세요. 다른 노선은 지하철 타기를 선택하세요.":"역 입구에서 지하철 타기를 선택하고 노선과 도착역을 골라 주세요."}};
 });
 const rentals=daeguBikeDocks.map(p=>({...p.access,heading:(p.heading+180)%360,name:p.name,guide:p.guide,category:"bike",district:"유람자전거"}));
 const carStops=carRentals.map(r=>({...r.access,id:r.id,heading:(r.heading-90*r.side+360)%360,

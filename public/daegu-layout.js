@@ -3,6 +3,7 @@ import {insideDaeguBikeRack} from "./daegu-bike.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {roadLines,footprints} from "./daegu-geography.js";
 import {musicSegments,musicPoint} from "./daegu-music.js";
+import {bankBarrier,wallStart,wallEnd,wallOffset,stageStart,stageEnd,stageBack} from "./daegu-embankment.js";
 import {infillFootprints} from "./daegu-infill.js";
 import {centreFootprints} from "./daegu-centre.js";
 import {quarterFootprints} from "./daegu-quarters.js";
@@ -44,15 +45,19 @@ function house(name,kind,front,p,w,d,h,district="동성로",yaw=0){
 }
 const {station,seomun,gyesan,dureau,kim}=places;
 park("두류공원","park",dureau,730,615);
-park("동대구역 광장","plaza",station,164,68);
+park("동대구역 광장","plaza",spot(station,-4,-5),96,81);
 park(places.square.name,"plaza",stage,22,23);
 park("동성로 상점가","plaza",{x:-2,z:22},16,66);
 park("2·28기념중앙공원","park",places.park,104,85);
 park("서문시장","plaza",seomun,74,40);
 park("대구역 광장","plaza",places.daegu,102,49);
 park("앞산공원","hill",places.apsan,920,720);
-house("동대구역","station","s",spot(station,0,-56),162,72,21,"동대구역");
-house("하늘백화점","mall","w",spot(station,142,72),98,134,72,"동대구역");
+// Real station perimeter east of the Dongdaegu overpass, including the
+// concave north recess. Physics, the 3D facade and the minimap use one ring.
+const stationRing=footprints[0].points;
+house("동대구역","station","s",{x:3016.2,z:-1173.55},202,175.7,21,"동대구역");
+Object.assign(buildings.at(-1),{points:stationRing,footprint:0});
+house("하늘백화점","mall","w",spot(station,33,87),98,134,72,"동대구역");
 house("대구역","mall","s",spot(places.daegu,1,-67),105,43,27,"대구역");
 house("반짝상가","venue","w",{x:13,z:20},22,22,20);
 house(places.square.name,"stage","s",stage,6.2,5.2,5.2,"동성로",stage.yaw);
@@ -66,7 +71,7 @@ house("호수정","pavilion","s",spot(coffee,0,-7),12,9,6,"수성못");
 house("두류정","pavilion","e",spot(dureau,-37,-10),13,13,7,"두류공원");
 const seat=(p,dx,dz,yaw)=>benches.push({...spot(p,dx,dz),yaw});
 for(const s of [-1,1]){
-  seat(places.park,12*s,-12,0);seat(station,14*s,-8,0);
+  seat(places.park,12*s,-12,0);seat(station,-26+9*s,-14,0);
   seat(places.suseong,12*s,s>0?4.2:5.65,Math.PI-.056);seat(dureau,-10,6*s,1.57);
   seat(places.seomun,22*s,6,Math.PI);seat(stage,11.6,2.8*s,-1.49);
 }
@@ -114,8 +119,11 @@ for(const r of roads){
     const a=r.points[i-1],b=r.points[i],dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
     const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
     if(len<.02)continue;
-    cover(frontages,{a,b,pad:Math.max(.62,Math.min(1.7,r.width*.25))},x,z,
-      Math.abs(dx)*.5+2,Math.abs(dz)*.5+2);
+    // Fitted rectangular substitutes must not protrude into the asphalt.
+    // Include the full carriageway in the spatial lookup at cell borders.
+    const pad=r.kind==="street"?Math.max(1.87,r.width*.325,(r.width-4.4)*.5)+.42:
+      Math.max(.62,Math.min(1.7,r.width*.25));
+    cover(frontages,{a,b,pad},x,z,Math.abs(dx)*.5+pad,Math.abs(dz)*.5+pad);
     if(Math.abs(x-river.x)>river.w*.5+Math.abs(dx)*.5+30)continue;
     if(!r.bridge&&(!river.has(x,z)||r.kind!=="street"))continue;
     const radius=r.width*.5;
@@ -127,13 +135,13 @@ for(const r of roads){
 const panels=["기타와 노래","골목의 오후","한 장의 음반","김광석길"];
 let panel=0;
 for(const {start,len} of musicSegments){
-  const end=Math.min(start+len,354);
-  const a=Math.max(start,12),b=Math.min(end,305);
-  for(const [l,r] of [[a,b],[Math.max(318,a),end]]){
+  const end=Math.min(start+len,wallEnd);
+  const a=Math.max(start,wallStart),b=Math.min(end,stageStart);
+  for(const [l,r] of [[a,b],[Math.max(stageEnd,a),end]]){
     if(r-l<1.5)continue;
     const count=Math.max(1,Math.round((r-l)/9)),width=(r-l)/count;
     for(let j=0;j<count;j++){
-      const p=musicPoint(l+(j+.5)*width,4.24);
+      const p=musicPoint(l+(j+.5)*width,wallOffset);
       house(panels[panel%panels.length],"mural","s",p,width-.06,.51,3,"김광석길",p.yaw);
       buildings.at(-1).panel=panel++;
     }
@@ -142,6 +150,11 @@ for(const {start,len} of musicSegments){
 const stageSite=musicPoint(311.5,9);
 house("골목 야외공연장","mural","s",stageSite,11,6,3,"김광석길",stageSite.yaw);
 buildings.at(-1).panel=-1;
+for(const station of [stageStart,stageEnd]){
+  const p=musicPoint(station,(stageBack+wallOffset)/2);
+  house("공연장 옹벽","mural","s",p,stageBack-wallOffset+.29,.44,3,"김광석길",p.yaw+Math.PI/2);
+  buildings.at(-1).panel=-2;
+}
 const reserved=[...buildings,...kiosks,...Object.values(places).map(p=>({...p,w:9,d:9})),
  ...benches.map(p=>({...p,w:5,d:5}))];
 for(const b of [...buildings,...kiosks])register(b);
@@ -225,6 +238,7 @@ for(const {start,len} of musicSegments){
   marketLots.push({...musicPoint(start+len/2,.72),w:len+1.2,d:8.26});
 }
 for(const [i,source] of footprints.entries()){
+  if(source.points===stationRing)continue;
   if(source.points.some(inDongseong)){
     for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,i);
   }else if(source.points.some(bangcheon)){
@@ -239,6 +253,7 @@ for(const list of [lakeFootprints,quarterFootprints,musicFootprints])for(const f
 frontages.clear();
 export function daeguWalkable(p){
   const {x,z}=p;
+  if(bankBarrier(x,z))return false;
   if(venueFloor(p)>=0)return venueWalkable(p);
   if(x>1399&&x<1461&&z>4500&&z<4557){
     if((x-1414)**2+(z-4519)**2<7.24**2)return false;

@@ -1,5 +1,6 @@
 import {stagePillars} from "./daegu-sites.js";
-import {grade} from "./daegu-grade.js";
+import {grade,lowerGrade} from "./daegu-grade.js";
+import {bankSide,bankRise,bankTile,bankArea} from "./daegu-embankment.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {insideParcel} from "./daegu-parcels.js";
 
@@ -13,6 +14,12 @@ export const inRange=(tile,x,z)=>Math.max(0,Math.abs(tile.x-x)-SIZE/2)**2+Math.m
 // Exactly the same triangle split used by the near terrain. No difference
 // between standing on a street, standing on a hillside, or dismounting.
 export function surfaceAt(x,z){
+  if(bankArea(x,z)&&bankTile(Math.floor(x/SIZE)*SIZE,Math.floor(z/SIZE)*SIZE)){
+    const u=Math.floor(x),v=Math.floor(z),s=x-u,t=z-v;
+    const sample=fn=>s>t?fn(u,v)*(1-s)+fn(u+1,v)*(s-t)+fn(u+1,v+1)*t:
+      fn(u,v)*(1-t)+fn(u,v+1)*(t-s)+fn(u+1,v+1)*s;
+    return sample(lowerGrade)+(sample(bankSide)>0?sample(bankRise):0);
+  }
   const u=Math.floor(x/3)*3,v=Math.floor(z/3)*3;
   const s=(x-u)/3,t=(z-v)/3,h=grade(u,v),top=grade(u+3,v+3);
   return s>t?h*(1-s)+grade(u+3,v)*(s-t)+top*t:h*(1-t)+grade(u,v+3)*(t-s)+top*s;

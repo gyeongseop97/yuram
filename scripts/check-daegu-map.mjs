@@ -3,6 +3,7 @@ import {daeguPoint,localDaegu,inDaeguSpace} from "../public/region-coordinates.j
 import {daeguWalkable,buildings,roads,benches} from "../public/daegu-layout.js";
 import {places,bounds,railStops} from "../public/daegu-sites.js";
 import {marks,railPoint,launch,cablePoint,sampleDaeguRide} from "../public/daegu-travel.js";
+import {streetStops,railStations} from "../public/daegu-railway.js";
 import {receivePeople,smoothPeople} from "../public/people.js";
 import {elevation} from "../public/daegu-terrain.js";
 import {grade,lakeSurface} from "../public/daegu-grade.js";
@@ -11,7 +12,7 @@ import {venuePosition,levels} from "../public/daegu-venue.js";
 import {counters} from "../public/daegu-counters.js";
 import {inGameWorld} from "../public/world-extent.js";
 import {cityOf} from "../public/economy.js";
-import {cityMapBox,travelDistricts,coastWalkable,drawCoastMap,refreshMap} from "../public/daegu-region.js";
+import {destinations,cityMapBox,travelDistricts,coastWalkable,drawCoastMap,refreshMap} from "../public/daegu-region.js";
 import {route,lineOpen} from "../public/daegu-path.js";
 import {rememberRegion,savedRegion} from "../public/walk-resume.js";
 
@@ -61,6 +62,16 @@ for(let i=0;i<=320;i++){
 for(const [i,id] of railStops.entries()){
   assert.ok(span(places[id],railPoint(marks[i]))<13,id);
   if(i)assert.ok(marks[i]>marks[i-1]);
+  // The map and fast travel target a usable street landing, not the span
+  // directly under the guideway. Check alternate entrances as well.
+  const entrances=streetStops.filter(e=>e.id===id),pin=destinations.find(p=>p.id===id);
+  assert.equal(entrances.length,railStations[i].entrances.length||2);
+  assert.ok(pin&&span(localDaegu(pin),entrances[0])<.1,id+" map landing");
+  for(const e of entrances){
+    const p=daeguPoint(e);
+    assert.ok(daeguWalkable(e)&&coastWalkable(p.x,p.y)&&inGameWorld(p),id+" exit "+e.entry);
+    assert.ok(Number.isFinite(e.heading)&&Number.isFinite(e.h));
+  }
 }
 const memory=new Map(),storage={setItem:(a,b)=>memory.set(a,b),getItem:a=>memory.get(a),removeItem:a=>memory.delete(a)};
 rememberRegion(storage,"나래","open","daegu");
@@ -71,6 +82,8 @@ const peers=new Map(),view={pan:0,tilt:0,zoom:1};
 const receive=(avatar,updated)=>receivePeople(peers,[{id:"guest",avatar,view,updated}],"self",updated);
 let clock=1000000;
 for(const ride of [{kind:"rail",from:"marketRail",to:"beom"},{kind:"rail",from:"beom",to:"marketRail"},
+  {kind:"lift",from:"marketRail",to:"beom",entry:1,sign:1},
+  {kind:"lift",from:"daebong",to:"marketRail",entry:0,sign:-1,back:true},
   {kind:"cable"},{kind:"cable",back:true},{kind:"tower"}]){
   const r={...ride,start:clock},initial=sampleDaeguRide(r,clock);
   receive({x:initial.x,y:initial.y,heading:initial.heading,daeguRide:{...r,h:initial.h}},clock);
@@ -81,7 +94,7 @@ for(const ride of [{kind:"rail",from:"marketRail",to:"beom"},{kind:"rail",from:"
     const p=guest.position;
     assert.equal(p.x,expected.x);assert.equal(p.y,expected.y);
     assert.equal(p.heading,expected.heading);assert.equal(p.daeguRide.h,expected.h);
-    assert.equal(guest.stepping,false);
+    assert.equal(guest.stepping,!!expected.walking);
   }
   assert.equal(sampleDaeguRide(r,clock+250000).done,true);
   clock+=250000;

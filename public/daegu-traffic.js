@@ -1,0 +1,273 @@
+import {roads,daeguWalkable} from "./daegu-layout.js";
+import {surfaceAt} from "./daegu-art-grid.js";
+import {lanePlan} from "./daegu-lanes.js";
+
+// Distances are metres. Work on directed traffic lanes (never the pedestrian
+// navigation graph). Build once, then only visit nearby pieces when spawning.
+const cell=96,limit=26,spawn=193,despawn=244,rad=Math.PI/180;
+const bin=n=>Math.floor(n/cell),key=(x,z)=>x*4096+z;
+const node=p=>Math.round(p.x*10)*200000+Math.round(p.z*10);
+const separation=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
+let network;
+
+function buildNetwork(){
+  const outgoing=new Map(),edges=[],tiles=new Map();
+  function add(a,b,road,lane,offset,layer){
+    const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+    if(len<.15)return;
+    const k=node(a);
+    if(!outgoing.has(k))outgoing.set(k,[]);
+    const edge={a,b,road,lane,offset,layer,ux:dx/len,uz:dz/len,len};
+    outgoing.get(k).push(edge);edges.push(edge);
+  }
+  for(const road of roads){
+    const plan=lanePlan(road);
+    if(!plan||plan.highway==="busway"||plan.laneWidth<2.13)continue;
+    for(const dir of [1,-1]){
+      const n=dir>0?plan.forward:plan.count-plan.forward;
+      // A through lane plus, on wide boulevards, a parallel passing lane.
+      for(let lane=0;lane<Math.min(2,n);lane++){
+        const offset=plan.width*.5-plan.laneWidth*(lane+.5);
+        const v=road.points;
+        for(let i=1;i<v.length;i++)add(v[dir>0?i-1:i],v[dir>0?i:i-1],road,lane,offset,plan.layer);
+      }
+    }
+  }
+  // Join connected OSM endpoints. Through traffic gets first choice, then a
+  // branch into the closest legal turn. No U-turn onto the opposite lane.
+  for(const e of edges){
+    const choices=outgoing.get(node(e.b));
+    if(!choices)continue;
+    let best=-Infinity;
+    for(const q of choices){
+      const dot=e.ux*q.ux+e.uz*q.uz;
+      if(dot<-.43||q.lane!==e.lane)continue;
+      const score=dot+(e.road===q.road ? .28 : e.road.name&&e.road.name===q.road.name ? .19 : 0)
+        -(q.layer===e.layer?0:.08);
+      if(score>best){best=score;e.next=q;}
+    }
+    if(e.next&&(!e.next.prev||e.next.rank<best)){
+      e.next.prev=e;e.next.rank=best;
+    }
+  }
+  // A path contains the maximal uninterrupted run of one lane. At a merge,
+  // retain the downstream link so a side road joins instead of vanishing.
+  let serial=0;
+  for(const first of edges){
+    if(first.route)continue;
+    let start=first;
+    while(start.prev&&!start.prev.route&&start.prev!==first)start=start.prev;
+    const route={id:++serial,length:0};
+    let end=start;
+    for(let e=start;e&&!e.route&&(!e.prev||e.prev===end||e===start);e=e.next){
+      e.route=route;end=e;
+      const part={e,at:route.length};
+      route.length+=e.len;
+      for(let i=bin(Math.min(e.a.x,e.b.x));i<=bin(Math.max(e.a.x,e.b.x));i++){
+        for(let j=bin(Math.min(e.a.z,e.b.z));j<=bin(Math.max(e.a.z,e.b.z));j++){
+          const k=key(i,j);if(!tiles.has(k))tiles.set(k,[]);
+          tiles.get(k).push(part);
+        }
+      }
+    }
+    const major=/^(trunk|motorway|primary)/.test(lanePlan(start.road).highway);
+    route.speed=(major?13.6:10.7)+start.lane*1.6+(serial*43%11)*.14;
+    route.spacing=(major?60:81)+(serial*23%21)+start.lane*17;
+    route.phase=(serial*173.14)%route.spacing;
+    // Short disconnected service ends are unsuitable for through traffic.
+    route.usable=route.length>34&&(!!end.next||route.length>145);
+    if(!end.next)route.stop=end.b;
+  }
+  return tiles;
+}
+
+// Sample an offset lane using a bounded miter at each corner. For a changed
+// road width interpolate the offset instead of hopping to the adjacent lane.
+function corner(p,a,b){
+  const ox=a.uz*a.offset+b.uz*b.offset,oz=a.ux*a.offset+b.ux*b.offset;
+  const den=Math.max(1.37,1+a.ux*b.ux+a.uz*b.uz);
+  return {x:p.x-ox/den,z:p.z+oz/den};
+}
+function centre(e){
+  return e.centre??=(function(){
+    const a=corner(e.a,e.prev??e,e),b=corner(e.b,e,e.next??e);
+    return {x:a.x,z:a.z,dx:b.x-a.x,dz:b.z-a.z};
+  })();
+}
+function sample(e,t,p){
+  const a=centre(e),f=Math.min(1,Math.max(0,t/e.len));
+  p.x=a.x+a.dx*f;p.z=a.z+a.dz*f;
+}
+const front={},rear={};
+function pose(v){
+  const e=v.edge,t=v.at;
+  sample(e,t,v);
+  // Use the wheelbase, not a single short segment, to determine the tangent.
+  if(t<2&&e.prev)sample(e.prev,e.prev.len+t-2,rear);else sample(e,t-2,rear);
+  if(t+2>e.len&&e.next)sample(e.next,t+2-e.len,front);else sample(e,t+2,front);
+  v.x=(rear.x+2*v.x+front.x)*.25;v.z=(rear.z+2*v.z+front.z)*.25;
+  v.h=surfaceAt(v.x,v.z);
+  const dx=front.x-rear.x,dz=front.z-rear.z,n=Math.hypot(dx,dz);
+  v.ux=n>.01?dx/n:e.ux;v.uz=n>.01?dz/n:e.uz;
+  v.heading=(360+Math.atan2(v.ux,-v.uz)/rad)%360;
+}
+function addNearby(active,ids,time,observer,drivers,initial){
+  const candidates=[],seen=new Set(),stalled=new Set();
+  // Keep a stationary queue from consuming the entire vehicle budget. A
+  // dead-end route entering the visible area would have no safe exit.
+  for(const q of active)if(q.wait>2.5)stalled.add(q.edge.route);
+  const {x,z}=observer;
+  for(let i=bin(x-spawn-18);i<=bin(x+spawn+18);i++){
+    for(let j=bin(z-spawn-18);j<=bin(z+spawn+18);j++){
+      const parts=network.get(key(i,j));if(!parts)continue;
+      for(const {e,at} of parts){
+        const r=e.route;
+        if(!r.usable||stalled.has(r)||r.stop&&separation(r.stop,observer)<95**2)continue;
+        const offset=time*.001*r.speed+r.phase;
+        const first=Math.ceil((at-offset)/r.spacing);
+        for(let seq=first;seq*r.spacing+offset<at+e.len;seq++){
+          const id="traffic-"+(r.id*1000000+((1000000-seq%1000000)%1000000));
+          if(ids.has(id)||seen.has(id))continue;
+          seen.add(id);
+          const v={id,edge:e,at:seq*r.spacing+offset-at,speed:r.speed,braking:false};
+          pose(v);
+          const distance=separation(v,observer);
+          if(distance>spawn**2||(!initial&&distance<90**2))continue;
+          if(!daeguWalkable(v))continue;
+          v.distance=distance;
+          candidates.push(v);
+        }
+      }
+    }
+  }
+  candidates.sort((a,b)=>a.distance-b.distance);
+  for(const v of candidates){
+    if(active.length>=limit)break;
+    if(active.some(q=>separation(q,v)<8**2)||drivers.some(q=>separation(q,v)<10**2))continue;
+    v.car={id:v.id};active.push(v);ids.add(v.id);
+  }
+}
+function avoid(v,p,player){
+  const dx=p.x-v.x,dz=p.z-v.z;
+  if(dx*dx+dz*dz>38**2||Math.abs(p.h-v.h)>2.6)return;
+  const ahead=dx*v.ux+dz*v.uz,across=dx*v.uz-dz*v.ux;
+  if(ahead<.01)return;
+  const ox=player?Math.sin((p.heading??0)*rad):p.ux,oz=player?-Math.cos((p.heading??0)*rad):p.uz;
+  const dot=ox*v.ux+oz*v.uz,det=v.ux*oz-v.uz*ox;
+  const speed=p.speed??0;
+  if(Math.abs(across)<(player?2.15:1.99)){
+    const safe=player?6.15:5.46,lead=Math.max(0,dot*speed);
+    v.room=Math.min(v.room,Math.max(0,ahead-safe+.45));
+    v.target=Math.min(v.target,Math.max(0,(ahead-safe)*.89+lead*.74));
+  }
+  // Vehicles approaching a common crossing yield by time-to-intersection.
+  // Drivers take priority, and NPC ties use a stable id in both directions.
+  if(Math.abs(det)<.24||speed<.65)return;
+  const a=(dx*oz-dz*ox)/det,b=across/det;
+  if(a<=1||b<0||a>32||b>32)return;
+  const wait=a/Math.max(v.speed,.75)-b/speed;
+  if(Math.abs(wait)>1.35||(!player&&(wait<-.09||Math.abs(wait)<=.09&&v.id<p.id)))return;
+  v.target=Math.min(v.target,Math.max(0,(a-4.9)*.94));
+}
+function plan(v,active,drivers,time){
+  v.target=v.edge.route.speed;v.room=Infinity;
+  const e=v.edge,left=e.len-v.at;
+  if(!e.next)v.target=Math.min(v.target,Math.max(0,left-2));
+  else if(left<18&&e.ux*e.next.ux+e.uz*e.next.uz<.86)v.target=Math.min(v.target,4.8+.39*left);
+  for(const p of drivers)avoid(v,p,true);
+  for(const p of active)if(p!==v)avoid(v,p,false);
+  if(v.car.impactUntil>time){v.target=0;v.room=0;}
+}
+// Some bridge approaches narrow, and a handful of building footprints
+// intrude on the outer lane. Ease towards the centre before the obstruction.
+const probe={};
+function clearLane(v,travel){
+  const x=v.x,z=v.z,ux=v.ux,uz=v.uz;
+  const side=v.edge.offset<0?-1:1;
+  let target=0;
+  if(!v.clearAt||separation(v,v.clearAt)>1){
+    for(let i=0;i<=4;i++){
+      const shift=i*side*.48;
+      probe.x=x+uz*shift;probe.z=z-ux*shift;
+      if(!daeguWalkable(probe))continue;
+      probe.x+=ux*3;probe.z+=uz*3;
+      if(!daeguWalkable(probe))continue;
+      target=shift;break;
+    }
+    const p=v.clearAt??={};
+    p.x=x;p.z=z;p.target=target;
+  }else target=v.clearAt.target;
+  const prev=v.shift??0,rate=travel*.32;
+  const offset=v.shift=prev+Math.max(-rate,Math.min(rate,target-prev));
+  v.x+=uz*offset;v.z-=ux*offset;
+}
+function advance(v,dt,active){
+  const previous=v.speed;
+  v.speed=Math.max(0,Math.min(v.room/Math.max(dt,.001),
+    previous+Math.max(-8.4*dt,Math.min(3.2*dt,v.target-previous))));
+  v.braking=v.speed<.45||v.target+.45<previous||v.speed+.06<previous;
+  if(v.speed===0)return;
+  const x=v.x,z=v.z,heading=v.heading,travel=v.speed*dt;
+  const edge=v.edge,at=v.at;
+  v.at+=travel;
+  while(v.at>v.edge.len&&v.edge.next){
+    v.at-=v.edge.len;v.edge=v.edge.next;
+  }
+  pose(v);
+  clearLane(v,travel);
+  // An input way may be shorter than the car. Bound displacement and yaw
+  // through merges, even when the next piece has a different cross section.
+  const dx=v.x-x,dz=v.z-z,dist=Math.hypot(dx,dz),cap=travel*1.085;
+  if(dist>cap){v.x=x+dx*cap/dist;v.z=z+dz*cap/dist;}
+  let blocked=!daeguWalkable(v);
+  for(const q of active){
+    if(q===v||Math.abs(q.h-v.h)>2.6)continue;
+    const d=separation(q,v);
+    if(d<2.65**2&&d<(q.x-x)**2+(q.z-z)**2){blocked=true;break;}
+  }
+  if(blocked){
+    v.x=x;v.z=z;v.heading=heading;v.speed=0;v.braking=true;
+    v.edge=edge;v.at=at;
+  }
+  v.h=surfaceAt(v.x,v.z);
+  const yaw=(v.heading-heading+540)%360-180,turn=dt*(111-2.4*v.speed);
+  v.heading=(heading+Math.max(-turn,Math.min(turn,yaw))+360)%360;
+  v.ux=Math.sin(v.heading*rad);v.uz=-Math.cos(v.heading*rad);
+}
+
+// Caller retains control of vehicle impact feedback. The per-car public
+// objects and result array stay allocated while in range. Simulation state
+// and the road graph never enter the network snapshot.
+export function createTraffic(){
+  network??=buildNetwork();
+  const active=[],ids=new Set(),visible=[];
+  let last=-Infinity,next=0,px=0,pz=0;
+  return (time,observer,dt,drivers=[])=>{
+    const reset=time<last||time-last>3200||(observer.x-px)**2+(observer.z-pz)**2>120**2;
+    if(reset){active.length=0;ids.clear();next=time;}
+    const seconds=reset?0:Math.max(0,Math.min(.35,dt??(time-last)*.001));
+    last=time;px=observer.x;pz=observer.z;
+    for(let i=active.length-1;i>=0;i--){
+      const v=active[i],distance=separation(v,observer);
+      v.wait=v.speed<.3?(v.wait??0)+seconds:0;
+      if(distance>despawn**2||distance>95**2&&(v.wait>7||!v.edge.next&&v.edge.len-v.at<3)){
+        ids.delete(v.id);active.splice(i,1);
+      }
+    }
+    if(time>=next){
+      if(active.length<limit)addNearby(active,ids,time,observer,drivers,reset);
+      next=time+420;
+    }
+    for(let left=seconds;left>1e-6;left-=.08){
+      for(const v of active)plan(v,active,drivers,time);
+      for(const v of active)advance(v,Math.min(left,.08),active);
+    }
+    visible.length=0;
+    for(const v of active){
+      const p=v.car;
+      p.x=v.x;p.z=v.z;p.h=v.h;p.heading=v.heading;p.braking=v.braking;p.speed=v.speed;
+      visible.push(p);
+    }
+    return visible;
+  };
+}

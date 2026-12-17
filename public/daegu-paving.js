@@ -137,7 +137,8 @@ export function pavingJoints(shader){
     float widthStreet=max(fwidth(pStreet.x),fwidth(pStreet.y));
     float finePaving=1.-smoothstep(.043,.21,widthStreet);
     bool terra=diffuseColor.r>1.41*diffuseColor.g;
-    bool grayStone=abs(diffuseColor.g-diffuseColor.r)<.075&&diffuseColor.r>.125;
+    // Cool dark asphalt shares neither sidewalk joints nor tile bevels.
+    bool grayStone=abs(diffuseColor.g-diffuseColor.r)<.075&&diffuseColor.r>.195;
     float laneCoord=pStreet.x+min(pStreet.y,61.2)*.105464+max(0.,pStreet.y-61.2)*.083+.846;
     bool lane=pStreet.y> -18.&&pStreet.y<110.&&abs(laneCoord)<5.24;
     if(lane&&pStreet.y> -16.6&&pStreet.y<109.8){

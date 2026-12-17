@@ -374,6 +374,13 @@ export function makeSound(){
         tone(hit?205:135,65,{gain:hit?.14:.045,attack:.003,decay:.105,delay:.09});
       }
     },
+    carImpact(strength){
+      const gain=.17+.83*fraction(strength);
+      tone(151,42,{gain:.21*gain,attack:.002,decay:.21});
+      burst({type:"bandpass",frequency:470,q:.86,gain:.28*gain,decay:.13});
+      burst({type:"highpass",frequency:1830,q:.6,gain:.074*gain,decay:.19});
+      tone(407,180,{gain:.058*gain,type:"triangle",attack:.002,decay:.12,delay:.025});
+    },
     basketImpact(kind,strength){
       const gain=fraction(strength);
       if(kind==="score"){

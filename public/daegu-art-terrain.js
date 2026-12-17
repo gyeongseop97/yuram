@@ -6,8 +6,10 @@ import {paintRail} from "./daegu-rail-details.js";
 import {paintCulture} from "./daegu-culture.js";
 import {paintStreets} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
+import {bankTile,splitBank} from "./daegu-embankment.js";
 import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
 import {SIZE} from "./daegu-art-grid.js";
+import {lanePlan,paintLanes} from "./daegu-lanes.js";
 import {distantCrown} from "./lowpoly-trees.js";
 import {randomSeed} from "./gyeongju-mesh.js";
 import {pondWater,tickWater} from "./water-shader.js";
@@ -92,33 +94,6 @@ function pavement(tile,px,samples){
     else if(type!=="walk")line(l,l.width,type==="trail"?wood:"#b3afa4");
   }
   for(const l of roads){
-    const {width,road}=l;
-    if(road.kind!=="street")continue;
-    line(l,Math.max(width*.65,width-4.4),asphalt);
-  }
-  if(scale>=1.5){
-    g.lineCap="butt";
-    for(const l of roads){
-      const {width,road,len}=l;
-      if(road.kind!=="street"||width<5)continue;
-      const h=Math.max(width*.65,width-4.4)*.5;
-      for(const s of [-1,1]){
-        if(close)line(l,.103,"#e7e5d9",s*(h-.226));
-        if(h>=3.4)line(l,.099,"#ffc858",s*.092);
-        if(h>5&&close){
-          g.setLineDash([2.58*scale,4.07*scale]);g.lineDashOffset=-l.start*scale;
-          line(l,.137,"#f8f4de",s*h*.53);g.setLineDash([]);
-        }
-      }
-      if(close&&len>14){
-        for(const [place,draw] of [[4.3,l.first],[len-4.3,l.last]]){
-          if(draw)for(let i=-Math.floor(h/.85)+1;i<h/.85;i++)line(l,.421,"#efedde",i*.85,place-1.36,place+1.36);
-        }
-      }
-    }
-    g.lineCap="round";
-  }
-  for(const l of roads){
     if(l.road.kind!=="walk")continue;
     line(l,l.width,paving);
     if(l.width<5||scale<1.5)continue;
@@ -130,10 +105,14 @@ function pavement(tile,px,samples){
     line(l,.65,"#777875");
     for(const s of [-1,1])line(l,.10,"#e4b64e",s*.43);
   }
-  // The plaza bridges the vehicle lanes below the station entrance.
-  for(const p of tile.parks)if(p.name==="동대구역 광장"){
-    boundary({...p,w:128,d:49});g.fillStyle=paving;g.fill();
+  // Carriageways cover paths that cross them. The same width drives both
+  // the dashed white lane markings and the traffic simulation.
+  for(const l of roads){
+    const plan=lanePlan(l.road);
+    if(plan)line(l,plan.width,asphalt);
   }
+  paintLanes(g,roads,u,v,scale);
+  // The east forecourt is painted by paintRail, clear of Dongdaegu-ro.
   paintDistrict(g,tile,u,v,scale);
   paintOutdoors(g,tile,u,v,scale);
   paintRail(g,tile,u,v,scale);
@@ -164,7 +143,9 @@ function pavement(tile,px,samples){
   return {water,map};
 }
 
-function terrain(tile,step){
+export function terrain(tile,step){
+  const raised=bankTile(tile.x-SIZE/2,tile.z-SIZE/2);
+  if(raised)step=step===3?1:step<=6?3:step<=12?6:12;
   const n=SIZE/step,s=n+1,count=s*s,worldU=tile.x-SIZE*.5,worldV=tile.z-SIZE*.5;
   const pos=new Float32Array((count+4*n)*3),uv=new Float32Array((count+4*n)*2),idx=[];
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
@@ -187,8 +168,9 @@ function terrain(tile,step){
     idx.push(a,b,c,c,b,d);
   }
   const g=new T.BufferGeometry();
-  g.setAttribute("position",new T.BufferAttribute(pos,3));
-  g.setAttribute("uv",new T.BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  const verts=raised?splitBank(pos,uv,idx,count):{pos,uv};
+  g.setAttribute("position",new T.BufferAttribute(verts.pos,3));
+  g.setAttribute("uv",new T.BufferAttribute(verts.uv,2));g.setIndex(idx);g.computeVertexNormals();
   const normal=g.attributes.normal;
   // Skirt normals must not darken the horizontal seams between ground tiles.
   for(const a of ring)normal.setXYZ(a,0,1,0);

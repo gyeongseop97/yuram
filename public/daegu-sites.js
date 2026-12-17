@@ -7,7 +7,9 @@ const point=(lat,lon,name,heading=0,district=name)=>({...project(lat,lon),name,h
 export const mast={x:-2639.38,z:1708.3};
 export const cableBase=project(35.82434,128.58699),cableTop=project(35.82227,128.57919);
 export const places={
- station:point(35.87867,128.62696,"동대구역"),
+ // The walkable east square faces the chamfered entrance. The road deck
+ // runs alongside the station, west of this point.
+ station:point(35.8788045,128.6281653,"동대구역",51),
  jungang:point(35.87074,128.59410,"중앙로역",90),
  dongseong:{x:-47,z:25,name:"동성로",heading:210,district:"동성로"},
  square:{x:-4.6,z:-25.9,name:"동성로28 아트스퀘어",heading:0,district:"동성로"},

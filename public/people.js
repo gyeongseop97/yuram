@@ -64,6 +64,7 @@ export function receivePeople(people,rows,self,serverTime){
 }
 
 function walkProjectionLimit(frame,avatar,clock,limit){
+  if(avatar.daeguRide?.kind==="car")return Math.min(limit,.12);
   if(avatar.daeguRide?.kind==="boat")return Math.min(limit,.28);
   if(frame.parkStair||avatar.up||avatar.sport||isCycling(avatar)||avatar.coast&&avatar.coast.mode!=="walk"||
      jumpLift(avatar,clock)>0||loftStair(frame.x,frame.y)!=null)return limit;
@@ -94,12 +95,12 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep,samp
     if(ride){
       Object.assign(position,ride,{parkStair:null});
       error.x=error.y=velocity.x=velocity.y=0;
-      person.fresh=person.stepping=person.running=false;
+      person.fresh=person.running=false;person.stepping=!!transit?.walking;
       continue;
     }
     person.drawnGlide=null;
     if(drawLiveMotion(person,serverTime,seconds,walkProjectionLimit)){
-      if(transit)person.stepping=person.running=false;
+      if(transit&&avatar.daeguRide.kind!=="platform")person.stepping=person.running=false;
       continue;
     }
     const a=sample.avatar,seated=avatar.groundSit||avatar.seat!=null;
@@ -122,6 +123,9 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep,samp
         if(a.parkStair){
           const stair=boardingStep(a,guess);
           if(stair!==false){goal={...guess,parkStair:stair};break;}
+        }else if(a.daeguRide?.kind==="car"){
+          const dt=Math.min(.15,lead);
+          goal={x:a.x+(a.vx??0)*dt,y:a.y+(a.vy??0)*dt};break;
         }else if(a.daeguRide?.kind==="boat"){
           const dt=Math.min(.28,lead);
           goal={x:a.x+a.vx*dt,y:a.y+a.vy*dt};break;

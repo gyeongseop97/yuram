@@ -1,26 +1,16 @@
 import * as T from "three";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
-import {places,railStops} from "./daegu-sites.js";
-import {marks,railPoint} from "./daegu-travel.js";
+import {places} from "./daegu-sites.js";
+import {railStations as stops} from "./daegu-railway.js";
+import {liftShafts} from "./daegu-lift-scene.js";
 import {transitText} from "./transport-signs.js";
 
 const pi=Math.PI,half=pi/2,stone=0xc1b49e,ivory=0xeeeae4,navy=0x263548,
   glass=0x75999c,steel=0x535f67,silver=0xb5bdc4,blue=0x225586,
   gold=0xffbb35,mint=0x7eacac,black=0x1c2228;
 const {station,daegu}=places;
-// Offset along and across the guideway, in metres. Fitted individually
-// between existing walls and the mapped edge of the nearest traffic lane.
-// The street door faces the original boarding and arrival point.
-const lifts=[
-  [5.5,-7],[4.5,-7],[1,-5.5],[2.5,-6.5],[6,7],[6,7],[5.5,7],[5,-7],[6,-6],[6,-6],
-  [4.5,-6],[5.5,-7],[5.5,-7],[6,-7],[6,-7],[6,-7],[6,-7],[4,7],[1,-5.5],[4,-7]
-];
-const stops=marks.map((d,i)=>{
-  const p=railPoint(d),yaw=pi-p.heading*pi/180;
-  const [u,v]=lifts[i],id=railStops[i],q=places[id],c=Math.cos(yaw),s=Math.sin(yaw);
-  const arrival=(q.x-p.x)*c-(q.z-p.z)*s;
-  return {...p,id,d,yaw,c,s,u,v,arrival};
-});
+// Street entrances, bridge offsets and platform landings come from the
+// same station records as the character movement and the route picker.
 const owns=(tile,x,z)=>Math.abs(tile.x-x)<SIZE/2&&Math.abs(tile.z-z)<SIZE/2;
 const stationTiles=(tile,p,r)=>Math.abs(tile.x-p.x)<SIZE/2+r&&Math.abs(tile.z-p.z)<SIZE/2+r;
 function localRail(x,z,p){
@@ -30,7 +20,8 @@ function localRail(x,z,p){
 export function railPlaza(x,z){
   return Math.abs(x-station.x)<98&&Math.abs(z-station.z)<66||
     Math.abs(x-daegu.x)<56&&Math.abs(z-daegu.z)<51||
-    stops.some(p=>Math.abs(x-p.x)<34&&Math.abs(z-p.z)<34&&localRail(x,z,p));
+    stops.some(p=>Math.abs(x-p.x)<82&&Math.abs(z-p.z)<82&&
+      (localRail(x,z,p)||p.entrances.some(e=>(x-e.x)**2+(z-e.z)**2<45)));
 }
 
 // These details are painted into the existing terrain, using metric space
@@ -38,13 +29,14 @@ export function railPlaza(x,z){
 export function paintRail(g,tile,u,v,scale){
   const dense=scale>=3;
   for(const p of stops){
-    if(!stationTiles(tile,p,19))continue;
+    const lifts=p.entrances.filter(e=>stationTiles(tile,e,7));
+    if(!lifts.length)continue;
     g.save();g.setTransform(scale,0,0,scale,-u*scale,-v*scale);
     // The platform apron must not overpaint asphalt, crossings or turns.
     for(const l of tile.roads??[]){
       if(l.road.kind==="walk"||l.road.kind==="trail")continue;
       const t=Math.max(0,Math.min(1,((p.x-l.a.x)*l.dx+(p.z-l.a.z)*l.dz)/(l.len*l.len)));
-      if(Math.hypot(l.a.x+l.dx*t-p.x,l.a.z+l.dz*t-p.z)>24)continue;
+      if(Math.hypot(l.a.x+l.dx*t-p.x,l.a.z+l.dz*t-p.z)>80)continue;
       const w=l.road.kind==="street"?Math.max(.65*l.width,l.width-4.4):l.width;
       const dx=l.dx/l.len,dz=l.dz/l.len;
       g.beginPath();g.rect(u-1,v-1,SIZE+2,SIZE+2);
@@ -55,20 +47,20 @@ export function paintRail(g,tile,u,v,scale){
       }
       g.closePath();g.clip("evenodd");
     }
-    g.translate(p.x,p.z);g.rotate(-p.yaw);
-    const x0=Math.min(p.u,p.arrival)-2.7,w=Math.abs(p.u-p.arrival)+5.4;
-    g.fillStyle="#888e8e";g.fillRect(x0,-12,w,24);
-    g.fillStyle="#c2c0b7";g.fillRect(x0+.19,-11.81,w-.38,23.62);
-    if(dense){
-      g.fillStyle="#939695";
-      for(let j=.8;j<w-.2;j+=.8)g.fillRect(x0+j,-11.81,.037,23.62);
-      for(let j=-14;j<=14;j++)g.fillRect(x0+.18,j*.8,w-.36,.042);
+    for(const e of lifts){
+      g.save();g.translate(e.x,e.z);g.rotate(-e.yaw);
+      g.fillStyle="#888e8e";g.fillRect(-2.41,-2.16,4.82,7.27);
+      g.fillStyle="#c2c0b7";g.fillRect(-2.26,-2.01,4.52,6.969);
+      if(dense){
+        g.fillStyle="#939695";
+        for(let j=-2;j<=2;j++)g.fillRect(j*.801,-2.01,.034,6.969);
+        for(let j=-2;j<=6;j++)g.fillRect(-2.26,j*.802,4.52,.035);
+      }
+      g.fillStyle="#e1b04a";
+      g.fillRect(-.173,2.148,.346,2.84);
+      g.fillRect(-.807,1.893,1.614,.518);
+      g.restore();
     }
-    g.fillStyle="#e1b04a";
-    const end=p.v-Math.sign(p.v)*2.14;
-    g.fillRect(p.u-.18,0,.36,end);
-    g.fillRect(p.u-.18,-.18,p.arrival-p.u+.18,.36);
-    g.fillRect(p.u-.81,end-.26,1.62,.52);
     g.restore();
   }
   function square(p,left,top,w,h){
@@ -84,25 +76,21 @@ export function paintRail(g,tile,u,v,scale){
     for(let i=0;i<w;i+=6)g.fillRect(left+i,top,.14,h);
     for(let j=0;j<h;j+=6)g.fillRect(left,top+j,w,.14);
   }
-  if(stationTiles(tile,station,104)){
-    square(station,-85,-22,178,81);
-    g.fillStyle="#798557";g.fillRect(4,9,75,27);
-    g.fillStyle="#a6af65";g.fillRect(4.3,9.3,74.4,26.4);
-    g.fillStyle="#d3ccc0";g.fillRect(4,21.6,75,3.1);g.fillRect(47,9,3.1,27);
-    g.fillStyle="#565d63";g.fillRect(-85,39,178,17);g.fillRect(-85,-.9,52,5.5);
-    g.fillStyle="#dfa83a";g.fillRect(-85,39.5,178,.14);g.fillRect(-85,55.5,178,.14);
-    g.fillRect(-.18,-19,.36,58);g.fillRect(-30,-6,83,.34);
-    g.fillStyle="#e6e4d8";
-    for(let i=-83;i<92;i+=7)for(const z of [44.7,50.2])g.fillRect(i,z,3.6,.145);
-    for(let i=-84;i<91;i+=49)for(let j=0;j<11;j++)g.fillRect(i,39.9+j*1.416,4.3,.63);
+  if(stationTiles(tile,station,102)){
+    // The roads are on the bridge deck, not under this square. Stop the
+    // paving east of the eastern taxi loop and north of the shopping mall.
+    square(station,-54,-59,99,83);
+    g.fillStyle="#798557";g.fillRect(-48,9,32,13);
+    g.fillStyle="#a6af65";g.fillRect(-47.7,9.3,31.4,12.4);
+    g.fillStyle="#d3ccc0";g.fillRect(-48,15,32,2.5);g.fillRect(-37,9,2.4,13);
+    g.fillStyle="#dfa83a";g.fillRect(-53,-6,63,.31);g.fillRect(-.18,-6,.36,29.8);
+    g.save();g.translate(9.1,-6);g.rotate(-.624);
+    g.fillRect(-.1,-.162,10.91,.324);g.restore();
     if(dense){
       g.fillStyle="#77766f";
-      for(let i=-76;i<82;i+=14)g.fillRect(i,-4,.76,.76);
-      g.fillStyle="#f6f5e9";
-      for(const x of [-67,-19,32,76])for(const z of [42.43,47.37,52.98]){
-        g.fillRect(x-1.43,z-.108,2.86,.216);
-        g.beginPath();g.moveTo(x+.7,z-.51);g.lineTo(x+1.92,z);g.lineTo(x+.7,z+.51);g.fill();
-      }
+      for(let i=-49;i<13;i+=14)g.fillRect(i,-4,.76,.76);
+      g.fillStyle="#eeeae4";
+      for(let j=-57;j<12;j+=4)g.fillRect(-53.8,j,.16,2.4);
     }
     g.restore();
   }
@@ -244,31 +232,25 @@ function bowGarden(k,f){
 }
 function forecourt(k){
   const f=k.frame(station.x,station.z,0);
-  arcade(k,f);bowGarden(k,f);
+  arcade(k,f);bowGarden(k,k.frame(station.x-51,station.z-3,0));
   marker(k,f.at(4.92,-5.52),"동대구역","DONGDAEGU",0,blue);
-  for(const x of [-69,-28,3,30,66])light(f,x,37.22,x%2?pi:0);
-  for(const x of [-59,-35,14,44,71])light(f,x,-3.86,half);
-  for(let i=0;i<27;i++){
-    const x=2.7+i*2.77,z=37.869;
+  for(const x of [-49,-12,19,36])light(f,x,22.34,x%2?pi:0);
+  for(const x of [-49,-29,-13])light(f,x,-3.86,half);
+  for(let i=0;i<13;i++){
+    const x=-49+i*2.77,z=22.39;
     f.pole(x,.457,z,.057,.965,steel);
-    if(i===26||i===15)continue;
+    if(i===12||i===5)continue;
     for(const h of [.54,.78]){
       f.beam([x,h,z],[x+1.385,h+.18,z],.036,steel);
       f.beam([x+1.385,h+.18,z],[x+2.77,h,z],.036,steel);
     }
   }
+  // Passenger queue on the east pavement, not in the service lane.
   for(let j=0;j<7;j++){
-    const x=-30+j*1.874;
-    f.pole(x,.358,36.7,.078,.744,0xce5538);
-    for(const h of [.421,.566])f.pole(x,h,36.7,.082,.072,ivory);
-    f.pole(x,.056,36.7,.177,.094,black);
-  }
-  for(const x of [-46,-31])f.pole(x,2.246,38.02,.108,4.518,steel);
-  f.mass(-38.5,4.51,38.02,15.297,.172,.185,steel);
-  for(let j=0;j<4;j++){
-    const x=-42.6+j*2.548;
-    f.box(x,4.021,38.04,2.45,1.38,.11,silver);
-    print(k,f,x,4.021,38.106,2.378,1.304,"택 시","T A X I    ↓",blue);
+    const z=-31+j*2.71,x=-54.2-(z+25)*.105;
+    f.pole(x,.358,z,.078,.744,0xce5538);
+    for(const h of [.421,.566])f.pole(x,h,z,.082,.072,ivory);
+    f.pole(x,.056,z,.177,.094,black);
   }
 }
 
@@ -408,49 +390,203 @@ function canopy(k,f){
     }
   }
 }
-function streetLift(k,p,i,trim,platform){
-  const q=platform.at(p.u,p.v),yaw=p.yaw+(p.v>0?pi:0),f=k.frame(q.x,q.z,yaw);
-  const top=p.h-f.base-2.76,name=places[p.id].name;
-  // Brushed-steel lift tower. The return walls run up into the station
-  // concourse and overlap the cladding even where the sidewalk slopes.
-  f.mass(0,top*.5-.16,0,2.916,top+.32,2.922,navy);
-  f.mass(0,.12,0,3.122,.651,3.117,steel);
-  f.mass(0,top,0,3.195,.31,3.191,trim);
-  const floors=Math.max(2,Math.ceil((top-3.61)/2.13)),step=(top-3.61)/floors;
-  for(const s of [-1,1]){
-    for(const t of [-1,1])f.mass(s*1.46,top*.5,t*1.46,.173,top,.173,silver);
-    f.panel(1.469*s,top*.5,0,2.741,top-.49,0x71a3b3,2,floors+2,s*half);
-    f.mass(1.493*s,top*.5,0,.089,top,.093,steel);
-    f.box(s*1.188,1.453,1.497,.397,2.362,.144,trim);
-    f.mass(s*.926,1.272,1.582,.103,2.547,.123,silver);
-    f.mass(s*.449,1.226,1.501,.885,2.396,.072,0xaab5bc);
-    f.box(s*.455,1.466,1.546,.727,1.358,.037,0x304657);
-    f.box(s*.455,1.478,1.569,.654,1.284,.018,0x68919b);
-    f.box(s*.451,1.157,1.589,.733,.07,.014,gold);
-    f.box(s*.04,1.218,1.574,.051,2.38,.063,silver);
-    f.mass(s*1.326,2.779,2.061,.102,.115,1.413,steel);
-    f.beam([s*1.326,2.259,1.582],[s*1.326,2.746,2.749],.063,steel);
-    f.lamp(s*1.4,3.022,1.552,.067,.68,.086,0xffe198);
+// A broad central hall and open bridge runs link the measured
+// sidewalk entrance to the raised station. Compute their *union* first:
+// otherwise an outside wall can cut across a short link or a lift opening.
+const soffit=-2.6,mid=-2.19;
+function hallPlan(p){
+  const runs=[[mid-6.71,mid+6.71,-25.97,25.97]];
+  for(const {u,v,bridgeZ} of p.entrances){
+    const z=bridgeZ??v-Math.sign(v)*3.1;
+    runs.push([mid-1.92,mid+1.92,Math.min(0,z)-1.92,Math.max(0,z)+1.92],
+      [Math.min(u,mid)-1.92,Math.max(u,mid)+1.92,z-1.92,z+1.92],
+      [u-1.92,u+1.92,Math.min(v,z)-1.92,Math.max(v,z)+1.92]);
   }
-  for(const s of [-1,1]){
-    f.panel(0,(top+3.61)*.5,s*1.47,2.783,top-3.61,0x91bcc7,2,floors,s<0?pi:0);
-    f.mass(0,(top+3.61)*.5,s*1.49,.103,top-3.61,.084,steel);
+  return runs;
+}
+function inside(rect,x,z){return x>rect[0]&&x<rect[1]&&z>rect[2]&&z<rect[3];}
+// Partition the plan on every corner. Consolidate adjacent cells into slabs,
+// and only place windows where the neighbour is outside the footprint.
+function hallShell(f,p,trim,shafts){
+  const plan=hallPlan(p),floor=p.hall-p.h;
+  const holes=shafts.map(({u,v,w,d})=>[u-w/2+.032,u+w/2-.032,v-d/2+.032,v+d/2-.032]);
+  const cuts=axis=>Array.from(new Set([...plan,...holes].flatMap(r=>[r[axis],r[axis+1]]))).sort((a,b)=>a-b);
+  const xs=cuts(0),zs=cuts(2);
+  const cells=zs.slice(1).map((z,j)=>xs.slice(1).map((x,i)=>{
+    const a=(xs[i]+x)*.5,b=(zs[j]+z)*.5;
+    if(!plan.some(r=>inside(r,a,b)))return 0;
+    const shaft=holes.findIndex(r=>inside(r,a,b))+1;
+    return 1|(inside(plan[0],a,b)?2:0)|(shaft<<2);
+  }));
+  const at=(i,j)=>cells[j]?.[i]??0;
+  for(const top of [false,true]){
+    const wanted=(i,j)=>{
+      const flags=at(i,j),shaft=shafts[(flags>>2)-1];
+      return top?(flags&2)&&!shaft?.sign:flags&&(!shaft||shaft.sign);
+    };
+    for(let j=0;j<zs.length-1;j++){
+      const z0=zs[j],z1=zs[j+1];
+      for(let i=0;i<xs.length-1;i++){
+        if(!wanted(i,j))continue;
+        const x0=xs[i];
+        while(wanted(i+1,j))i++;
+        const x1=xs[i+1];
+        f.mass((x0+x1)*.5,top?soffit+.191:floor-.242,(z0+z1)*.5,x1-x0,top?.382:.484,z1-z0,top?ivory:0xc2bbb1);
+      }
+    }
   }
-  for(let j=0;j<=floors;j++)f.mass(0,3.61+step*j,0,3.067,.094,3.067,silver);
-  f.box(1.166,1.126,1.613,.225,.428,.062,steel);
-  f.lamp(1.166,1.112,1.663,.049,.049,.024,0xffda84,0,true);
-  f.mass(0,2.604,1.585,2.1,.349,.215,black);
-  print(k,f,0,2.61,1.701,1.661,.299,"↑  승강기   2F","",black,ivory);
+  if(!p.entrances.length)return;
+  for(const side of [-1,1]){
+    for(let i=0;i<xs.length-1;i++)for(let j=0;j<zs.length-1;j++){
+      if(!at(i,j)||at(i+side,j))continue;
+      const z=zs[j],main=at(i,j)&2;
+      while(at(i,j+1)&&(at(i,j+1)&2)===main&&!at(i+side,j+1))j++;
+      hallGlazing(f,xs[i+(side>0?1:0)],(z+zs[j+1])*.5,zs[j+1]-z,side*half,trim,main,floor);
+    }
+    for(let j=0;j<zs.length-1;j++)for(let i=0;i<xs.length-1;i++){
+      if(!at(i,j)||at(i,j+side))continue;
+      const x=xs[i],main=at(i,j)&2;
+      while(at(i+1,j)&&(at(i+1,j)&2)===main&&!at(i+1,j+side))i++;
+      hallGlazing(f,(x+xs[i+1])*.5,zs[j+(side>0?1:0)],xs[i+1]-x,side<0?pi:0,trim,main,floor);
+    }
+  }
+}
+function hallGlazing(f,x,z,w,turn,trim,main,floor){
+  if(w<=.001)return;
+  const c=Math.cos(turn),s=Math.sin(turn),n=Math.max(1,Math.round(w/2.7));
+  if(!main){
+    f.mass(x,floor+.394,z,w,.906,.115,0x849fa3,turn);
+    f.mass(x,floor-.09,z,w,.523,.149,trim,turn);
+    f.mass(x,floor+1.166,z,w,.091,.118,silver,turn);
+    for(let i=0;i<n;i++){
+      const u=w*(i/n-.5);
+      f.mass(x+c*u,floor+.559,z-s*u,.083,1.127,.179,steel,turn);
+    }
+    return;
+  }
+  f.mass(x,-4.358,z,w,3.195,.085,0x738d98,turn);
+  f.panel(x+.059*s,-4.152,z+.059*c,w,2.421,0xa3c7cf,n,1,turn);
+  f.panel(x-.059*s,-4.152,z-.059*c,w,2.421,0x95b8bc,n,1,turn+pi);
+  f.mass(x,-2.693,z,w,.61,.23,trim,turn);
+  f.mass(x,-5.846,z,w,1.045,.207,ivory,turn);
+  f.mass(x,-2.348,z,w,.118,.25,gold,turn);
+  const cols=Math.max(1,Math.round(w/4.1));
+  for(let i=0;i<cols;i++){
+    const u=w*(i/cols-.5);
+    f.mass(x+c*u,-4.184,z-s*u,.155,2.675,.162,silver,turn);
+  }
+}
+function liftTower(k,p,i,s,trim){
+  const f=k.frame(s.x,s.z,s.yaw,s.low),rise=s.high-s.low,top=rise+2.83;
+  const r=s.w/2,d=s.d/2,name=places[p.id].name;
+  // The sides, back wall and lintels stay outside the passenger's path.
+  f.mass(0,top*.5-.159,-d,s.w,top+.318,.096,steel);
+  f.mass(0,top,0,s.w+.095,.148,s.d+.085,trim);
+  for(const side of [-1,1]){
+    f.mass(side*r,top*.5-.159,0,.091,top+.318,s.d,0x82949a);
+    f.panel(side*(r+.052),top*.5,0,s.d-.18,top-.23,0x71a3b3,2,Math.ceil(top/2.4),side*half);
+    for(const end of [-1,1])f.mass(side*r,top*.5,end*d,.148,top,.145,silver);
+    f.mass(side*(r+.771)*.5,top*.5,d,r-.771,top,.128,steel);
+  }
+  f.panel(0,top*.5,-d-.052,s.w-.2,top-.24,0x8eacb4,2,Math.ceil(top/2.4),pi);
+  f.mass(0,(rise+2.331)*.5,d,1.566,rise-2.331,.126,steel);
+  f.mass(0,rise+2.569,d,1.571,.479,.126,steel);
+  for(const y of [0,rise]){
+    for(const side of [-1,1]){
+      f.mass(side*.821,y+1.203,d+.102,.105,2.407,.134,silver);
+      f.box(side*.994,y+1.168,d+.089,.159,.398,.062,black);
+      f.lamp(side*.994,y+1.176,d+.132,.049,.049,.024,0xffda84,0,true);
+    }
+    const label=s.sign?(y?"↓  대합실  2F":s.sign>0?"↑  용지 방면  3F":"↑  공단 방면  3F"):
+      y?"↓  나가는 곳  1F":"↑  대합실  2F";
+    f.mass(0,y+2.531,d+.127,2.091,.369,.204,black);
+    print(k,f,0,y+2.534,d+.237,1.97,.338,label,"",black,gold);
+    f.lamp(0,y+2.351,d+.119,1.57,.035,.079,0xffebaf);
+    f.box(0,y,d+.014,1.53,.027,.277,trim);
+  }
+  if(s.sign)return;
+  const levels=Math.max(1,Math.floor((rise-3.2)/2.4));
+  for(let j=0;j<levels;j++){
+    const y=3.22+j*(rise-3.22)/levels;
+    for(const side of [-1,1]){
+      f.mass(side*(r+.071),y,0,.069,.135,s.d+.113,ivory);
+      f.mass(0,y,side*(d+.076),s.w+.077,.135,.073,ivory);
+    }
+  }
+  for(const side of [-1,1]){
+    f.mass(side*1.326,2.779,2.061,.102,.115,1.413,steel);
+    f.beam([side*1.326,2.259,1.582],[side*1.326,2.746,2.749],.063,steel);
+    f.lamp(side*1.4,3.022,1.552,.067,.68,.086,0xffe198);
+  }
   f.mass(0,2.89,2.192,3.662,.185,1.578,silver);
   f.lamp(0,2.789,2.8,3.18,.054,.131,0xfff3cb);
-  // The nameplate sits in front of all posts and canopy braces.
   f.mass(0,3.419,2.922,3.823,1.022,.187,navy);
   f.mass(0,3.935,2.922,3.843,.073,.224,gold);
   print(k,f,0,3.417,3.027,3.711,.931,"③  "+name,lineNames[i],gold,black);
-  if(p.u>4.5){
-    const span=p.u-3.92;
-    platform.mass(p.u-span/2,-4.663,p.v,span,3.391,2.839,steel);
-    platform.mass(p.u-span/2,-6.29,p.v,span,.316,3.108,trim);
+}
+function concourse(k,p,f,i,trim,shafts){
+  const h=p.hall-p.h;
+  hallShell(f,p,trim,shafts);
+  for(const shaft of shafts)liftTower(k,p,i,shaft,trim);
+  const strip=(x,z,w,d)=>f.box(x,h+.008,z,w,.015,d,0xe7ae39);
+  if(p.entrances.length){
+    for(const {u,v,bridgeZ} of p.entrances){
+      const z=bridgeZ??v-3.1*Math.sign(v);
+      const run=Math.max(.01,Math.abs(v-z)-1.55);
+      strip(u,z+run*.5*Math.sign(v),.301,run);
+      strip((u+mid)*.5,z,Math.abs(u-mid)+.344,.304);
+      strip(mid,z*.5,.305,Math.abs(z));
+      strip(u,z,.704,.705);strip(mid,z,.704,.705);
+    }
+    strip(mid,0,.292,34.012);
+    for(const j of [-2,-1,0,1,2]){
+      const z=j*10.302;
+      f.lamp(mid,soffit-.039,z,2.652,.065,.216,0xfff7dd);
+      for(const side of [-1,1])f.lamp(mid+side*4.97,soffit-.039,z,1.814,.065,.216,0xfff7dd);
+    }
+    // Suspended direction blades are above the player's head, with a clear
+    // path through the centre even where both street entrances converge.
+    for(const side of [-1,1]){
+      const z=side*11.6,turn=side>0?pi:0;
+      f.mass(mid,h+2.712,z,4.376,.594,.124,navy);
+      print(k,f,mid,h+2.716,z-side*.074,4.273,.547,side>0?"용지 방면   ↑":"공단 방면   ↑",
+        side>0?"YONGJI   •   3F":"GONGDAN   •   3F",navy,gold,turn);
+      print(k,f,mid,h+2.716,z+side*.074,4.273,.547,"나가는 곳   ↑","EXIT   •   1F",navy,ivory,turn+pi);
+      for(const x of [-1.733,1.733])f.pole(mid+x,h+3.133,z,.027,.336,steel);
+    }
+  }
+  for(const side of [-1,1]){
+    const u=mid+5.19*side,z=17*side;
+    if(p.entrances.length){
+      strip(mid+side*2.595,z,5.19,.303);
+      strip(u,z+side*.762,.303,1.524);
+      strip(u,z,.71,.715);
+    }
+    const turn=side*half;
+    const title=side>0?"용지 방면":"공단 방면";
+    // Recessed machine bank against the outer wall, clear of the lift halls.
+    if(p.entrances.length){
+      const x=mid+side*6.64;
+      for(const offset of [-8.5,0,8.5]){
+        if(p.entrances.some(e=>Math.sign(e.u-mid)===side&&Math.abs(e.v-offset)<6.7))continue;
+        f.mass(x-side*.296,h+1.043,offset,.468,2.069,2.546,navy);
+        for(const j of [-1,1]){
+          const v=offset+j*.618;
+          f.box(x-side*.553,h+.868,v,.136,1.65,1.136,silver);
+          f.box(x-side*.632,h+1.309,v,.079,.589,.818,black);
+          f.lamp(x-side*.679,h+1.333,v,.019,.471,.708,0xb9dee3);
+          f.box(x-side*.641,h+.783,v,.18,.108,.668,black);
+        }
+        print(k,f,x-side*.541,h+1.894,offset,2.214,.29,"승차권 발매","",navy,ivory,-turn);
+        break;
+      }
+    }
+    print(k,f,u+side*1.17,1.92,.01,4.761,.967,title,
+      side>0?"Y O N G J I":"G O N G D A N",navy,gold,-turn);
+    for(const j of [-1,1]){
+      const v=j*11.25;
+      print(k,f,u+side*1.175,1.92,v,4.426,.915,places[p.id].name,lineNames[i],navy,ivory,-turn);
+    }
   }
 }
 function monorail(k,p,i){
@@ -460,56 +596,67 @@ function monorail(k,p,i){
   canopy(k,f);
   // The concourse and braced piers span the intermediate level beneath
   // the rails. The top of the train and chase-camera corridor remain open.
-  for(let j=-2;j<=2;j++){
+  if(!p.entrances.length){
+    for(const x of [-8.55,4.17])for(const z of [-24,-11,0,11,24]){
+      const q=f.at(x,z),ground=surfaceAt(q.x,q.z)-p.h-.376;
+      f.mass(x,(ground+soffit)*.5,z,.51,soffit-ground,.664,silver);
+    }
+  }else for(let j=-2;j<=2;j++){
     const z=j*10.302,x=-2.19,at=f.at(x,z),base=surfaceAt(at.x,at.z)-p.h-.42;
+    if(p.entrances.some(e=>Math.abs(e.v-z)<2.87&&Math.abs(e.u-x)<2.86))continue;
     f.mass(x,(base-6.48)*.5,z,1.76,-6.48-base,2.216,0xa4a09a);
     f.mass(x,base+.827,z,2.112,1.691,2.58,steel);
-    f.mass(x,-6.68,z,11.74,.698,2.429,silver);
     for(const s of [-1,1]){
-      f.beam([x+s*.492,-9.572,z],[x+s*4.66,-6.74,z],.459,silver);
+      const reach=Math.min(5.87,...p.entrances.filter(e=>Math.abs(e.v-z)<2.89&&(e.u-x)*s>0)
+        .map(e=>Math.abs(e.u-x)-1.61));
+      f.mass(x+s*reach/2,-6.68,z,reach,.698,2.429,silver);
+      if(reach<2.1)continue;
+      f.beam([x+s*.492,-9.572,z],[x+s*(reach-1.21),-6.74,z],.459,silver);
       f.mass(x+s*.896,-10.258,z,.181,5.76,1.266,trim);
       if(Math.abs(j)!==1)continue;
       for(let h=0;h<3;h++)f.box(x+s*.992,-8.622-.25*h,z,.029,.092,1.086,gold);
     }
   }
-  f.mass(-2.19,-4.675,0,12.51,3.485,51.689,steel);
-  f.mass(-2.19,-2.62,0,12.975,.659,52.23,trim);
-  f.mass(-2.19,-6.39,0,12.901,.334,52.06,ivory);
-  for(const s of [-1,1]){
-    const x=-2.19+s*6.396,angle=s*half;
-    f.panel(x,-4.443,0,51.51,2.63,0x90acba,26,1,angle);
-    f.mass(x,-3.183,0,.26,.492,51.96,trim);
-    f.mass(x,-5.902,0,.257,.58,51.96,trim);
-    f.mass(x,-2.37,0,.341,.221,52.065,gold);
-    print(k,f,x+s*.217,-4.383,0,8.58,1.735,"③   "+name,lineNames[i],navy,gold,angle);
-    for(let j=-6;j<=6;j++){
-      if(!j)continue;
-      f.mass(x,-4.549,j*4.238,.353,3.082,.281,ivory);
+  const shafts=liftShafts(p);
+  concourse(k,p,f,i,trim,shafts);
+  // Both platforms are level with the stopped car and have an unbroken
+  // boarding edge. Keep the rear lift voids free through every deck layer.
+  for(const side of [-1,1]){
+    const u=mid+side*5.19,angle=side*half;
+    const z=side*20;
+    for(const [a,b] of [[-26,z-1.35],[z+1.35,26]]){
+      const len=b-a,center=(a+b)*.5;
+      f.mass(u,-1.018,center,2.894,1.998,len,trim);
+      f.mass(u,.03,center,2.894,.1,len,ivory);
     }
+    for(const edge of [-1,1])f.mass(u+edge*1.308,-.975,z,.293,2.11,2.703,ivory);
+    f.mass(u-side*1.182,.089,0,.198,.019,51.94,gold);
+    f.mass(u-side*1.391,.09,0,.074,.02,51.94,0x474e55);
+    f.mass(u+side*1.365,1.612,0,.113,3.161,51.98,glass);
+    for(const dir of [-1,1]){
+      f.panel(u+side*(1.364+dir*.081),1.829,0,51.94,2.411,0x95b5bd,26,1,angle*dir);
+    }
+    f.mass(u+side*1.357,.509,0,.249,.847,51.98,trim);
+    f.mass(u,3.31,0,3.013,.281,52.071,steel);
+    f.lamp(u-.698*side,3.139,0,.059,.034,51.921,0xfff3cf);
     for(let j=-5;j<=5;j++){
-      const q=railPoint(p.d+j*4.73),t=k.frame(q.x,q.z,p.yaw,q.h);
-      const u=-2.19+s*5.19;
-      t.mass(u,-1.062,0,2.871,2.002,4.749,trim);
-      t.mass(u,.027,0,2.891,.113,4.749,ivory);
-      t.box(u-s*1.163,.089,0,.184,.035,4.745,gold);
-      t.mass(u+s*1.28,1.61,0,.141,3.253,4.753,glass);
-      t.panel(u+s*1.37,1.78,0,4.746,2.546,0x97bec9,3,1,angle);
-      t.mass(u+s*1.337,.509,0,.226,.847,4.757,trim);
-      t.mass(u+s*1.254,1.778,-2.344,.262,3.698,.194,ivory);
-      t.mass(u,3.31,0,3.03,.281,4.771,steel);
-      t.lamp(u-.69*s,3.139,0,.054,.035,4.578,0xfff3cf);
-      if(j%2===0){
-        t.box(u-s*1.387,1.238,1.07,.108,2.3,.17,steel);
-        t.box(u-s*1.387,1.238,-1.07,.108,2.3,.17,steel);
-        t.box(u-s*1.387,2.319,0,.143,.209,2.26,navy);
-      }
+      f.mass(u+side*1.295,1.754,j*4.813,.211,3.271,.164,ivory);
+      f.box(u,.082,(j+.5)*4.66,2.211,.006,.021,0xa7afb1);
     }
-    f.mass(-2.19,-4.657,25.961*s,12.39,3.11,.281,ivory);
-    print(k,f,-2.19-3.873*s,-4.166,26.122*s,4.46,1.259,name,lineNames[i],ivory,navy,s>0?0:pi);
-    for(const j of [-1,1])
-      print(k,f,x-s*.132,1.878,14.18*j,4.426,.915,name,lineNames[i],navy,ivory,-angle);
+    for(const j of [-1,1]){
+      const q=j*25.945;
+      f.mass(u,-.421,q,2.94,3.066,.166,ivory);
+      print(k,f,u,.597,q+j*.109,2.74,.676,name,lineNames[i],navy,gold,j>0?0:pi);
+    }
+    // Face both sides of the road without blocking a bridge entrance.
+    const zLabel=[0,11,-11,19,-19].find(q=>!p.entrances.some(e=>
+      (e.u-mid)*side>0&&Math.abs((e.bridgeZ??e.v-3.1*Math.sign(e.v))-q)<6.6));
+    if(zLabel!=null&&p.entrances.length){
+      const x=mid+side*6.858;
+      f.mass(x,-4.344,zLabel,.153,1.652,8.26,navy);
+      print(k,f,x+side*.093,-4.344,zLabel,8.126,1.516,"③   "+name,lineNames[i],navy,gold,angle);
+    }
   }
-  streetLift(k,p,i,trim,f);
 }
 export function railDetails(k,tile){
   if(owns(tile,station.x,station.z))forecourt(k);

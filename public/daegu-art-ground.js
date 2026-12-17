@@ -90,10 +90,11 @@ function streetPlanting(k,tile){
     if(scheduledGarden(p.x,p.z)||railPlaza(p.x,p.z)||customStreet(p.x,p.z))return true;
     if(Math.abs(p.x-tile.x)>=SIZE/2||Math.abs(p.z-tile.z)>=SIZE/2||underCable(p))return true;
     for(const l of bins.get(index(Math.floor(p.x/18),Math.floor(p.z/18)))??[]){
-      if(l.road===own)continue;
+      if(l.road===own&&own.kind!=="street"&&own.kind!=="alley")continue;
       const x=p.x-l.a.x,z=p.z-l.a.z;
       const t=Math.max(0,Math.min(1,(x*l.dx+z*l.dz)/(l.len*l.len)));
-      if((x-t*l.dx)**2+(z-t*l.dz)**2<(l.width*.5+.68)**2)return true;
+      const clearance=l.road===own?carriageway(l)+.66:l.width*.5+.68;
+      if((x-t*l.dx)**2+(z-t*l.dz)**2<clearance**2)return true;
     }
     for(const {b,c,s} of tile.walls){
       if(b.points){if(insideParcel(p.x,p.z,b,1.2))return true;continue;}
@@ -103,6 +104,12 @@ function streetPlanting(k,tile){
     return tile.clear.some(q=>(p.x-q.x)**2+(p.z-q.z)**2<21)||
       occupied.some(q=>(p.x-q.x)**2+(p.z-q.z)**2<16)||
       tile.parks.some(q=>(q.kind==="river"||q.kind==="lake")&&contains(q,p.x,p.z));
+  }
+  // Same physical half-width as the asphalt pass in daegu-art-terrain.
+  // Check the whole street, including adjacent bends sharing the same way.
+  function carriageway({road,width}){
+    return road.kind==="street"?Math.max(.65*width,width-4.4)*.5:
+      road.kind==="alley"?width*.5:0;
   }
   function tree(p,i){
     k.tree(p.x,p.z,4.4+rng()*3.31,["cloud","branchy","cone","cloud","column"][i%5],
@@ -116,7 +123,8 @@ function streetPlanting(k,tile){
     const step=road.kind==="walk"?13:22;
     const axis=Math.atan2(dx,dz),at=localFrame(a.x,a.z,axis);
     for(let v=(8-start%step+step)%step;v<len;v+=step){
-      const sign=(Math.floor((v+start)/step)%2)?-1:1,p=at(sign*(width*.5-.82),v);
+      const sign=(Math.floor((v+start)/step)%2)?-1:1;
+      const p=at(sign*Math.max(width*.5-.82,carriageway(line)+.81),v);
       if(replacesPlanting(p.x,p.z)||blocked(p,road))continue;
       if(i++%3===0){streetLight(k,p.x,p.z,axis+(sign>0?Math.PI:0));occupied.push(p);}
       else tree(p,i);

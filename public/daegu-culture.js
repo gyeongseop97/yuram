@@ -2,6 +2,7 @@ import * as T from "three";
 import {SIZE} from "./daegu-art-grid.js";
 import {places} from "./daegu-sites.js";
 import {musicSegments,musicPath,musicPoint} from "./daegu-music.js";
+import {lowerGrade} from "./daegu-grade.js";
 
 const PI=Math.PI,half=PI/2,ink=0x222e34,mahogany=0x693927,bronze=0x8b654c,cream=0xe7dbc4;
 const sheets=new WeakMap();
@@ -392,7 +393,17 @@ function concert(k,f){
 }
 const paintings=[0,1,7,2,6,5,4,9,17,13,12,10,8,16,15,11,3,6,13,5,8,2,7,9,4,10,16,1,17,11,6,15,3,4,8,12,7,5,0];
 export function guitars(k,b,f,w,d){
+  // The artwork and its lighting sit on the west (street) face. The wall
+  // centre is exactly on a terrain break, never sample the upper slope here.
+  f=k.frame(b.x,b.z,f.yaw,lowerGrade(b.x,b.z));
   if(b.panel===-1){concert(k,f);return;}
+  if(b.panel===-2){
+    f.mass(0,1.415,0,w,3.24,d,0xa79b86);
+    f.mass(0,3,0,w+.09,.121,d+.18,0x695346);
+    f.mass(0,3.72,0,w,.076,.083,ink);
+    for(let j=0;j<=16;j++)f.box((j/16-.5)*w,3.357,0,.043,.714,.041,ink);
+    return;
+  }
   const atlas=sheet(k),v=d/2,h=b.h,i=b.panel??0;
   f.mass(0,h/2-.21,0,w,h+.42,d,0x928478);
   atlas.draw(f,atlas.music[paintings[i%paintings.length]],0,h*.521,v+.021,w-.025,h-.287);
@@ -412,7 +423,7 @@ export function guitars(k,b,f,w,d){
 }
 const spans=[21,36,56,78,103,129,155,183,211,238,253,280,335,350].map(d=>musicPoint(d,4.24));
 function garland(k,p){
-  const f=k.frame(p.x,p.z,p.yaw);
+  const f=k.frame(p.x,p.z,p.yaw,lowerGrade(p.x,p.z));
   const point=t=>[0,5.13-2.21*t*(1-t),8.22*t];
   for(const v of [0,8.22]){
     f.pole(0,2.5,v,.049,5.29,ink);

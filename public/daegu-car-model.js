@@ -1,17 +1,26 @@
 import * as T from "three";
 import {profile,cushion} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
+import {carSpecs,validCarModel} from "./daegu-car.js";
 
-// Local +Z is forward. The driver is on the left (+X facing forward).
-// Positions are measured from the ground, not the centre of the body.
-export const carSeat={x:.34,y:.58,z:.035};
-export const carEye={x:.34,y:1.37,z:.115};
-const tyreRadius=.296,axle=1.079,track=.702;
-const ink=0x17232e,rubber=0x1a2127,alloy=0xc9d7dc,chrome=0x92adb8,
-  grain=0x3e5263,ivory=0xf6f5e8,leather=0xae7552,trim=0x273643;
+// Local +Z is forward, +X driver's side. All hard points use the dimensions
+// shared by vehicle physics, seated characters and the first-person camera.
+export const carSeat={x:carSpecs.suv.seatX,y:carSpecs.suv.seatY,z:carSpecs.suv.frontZ};
+export const carEye={x:carSeat.x,y:carSeat.y+.79,z:carSeat.z+.08};
 const sides=[-1,1],pi=Math.PI;
+const ink=0x18222a,rubber=0x1b1e22,trim=0x293540,grain=0x455763,alloy=0xcdd5dc,
+  chrome=0x95acb9,ivory=0xf5efde,white=0xffffff,bronze=0xb98652,steel=0x697782;
 
-function strip(rows,loop=true){
+function design(model){
+  const v=carSpecs[model],sport=model==="sport",suv=model==="suv";
+  const belt=v.seatY+(sport?.289:.382),tyre=suv?.305:sport?.314:.298;
+  return {...v,sport,suv,axle:v.axle*.5,W:v.width*.5,L:v.length*.5,tyre,track:v.width*.5-.143,
+    belt,front:suv?1.035:sport?.816:1.054,rear:suv?-1.53:sport?-.756:-1.643,
+    roofY:v.seatY+(sport?.993:1.214),roofFront:suv?.532:sport?.286:.474,
+    roofRear:suv?-1.295:-1.135,hide:suv?0xaa6943:sport?0x9d3735:0xd4b595};
+}
+
+function strip(rows,loop=false){
   const n=rows[0].length,index=[],g=new T.BufferGeometry();
   for(let row=1;row<rows.length;row++)for(let i=0;i<(loop?n:n-1);i++){
     const a=(row-1)*n+i,b=(row-1)*n+(i+1)%n;
@@ -22,214 +31,350 @@ function strip(rows,loop=true){
   return g;
 }
 
-// The bottom two rings rise over the wheel openings. A return lip curls
-// inward to meet each wheel well instead of drawing a tyre through a slab.
-function bodyShell(body,details){
-  const flank=[[.631,1.751],[.71,1.713],[.766,1.65],[.798,1.544]];
-  for(const end of [axle,-axle]){
-    for(let j=0;j<=14;j++){
-      const t=j*pi/14;
-      flank.push([.812+.009*Math.sin(t),end+.353*Math.cos(t)]);
-    }
-  }
-  flank.push([.80,-1.54],[.774,-1.638],[.711,-1.711],[.634,-1.75]);
-  const rim=[[0,1.766],[.47,1.766],...flank,[.47,-1.766],[0,-1.766],[-.47,-1.766],
-    ...flank.slice().reverse().map(([x,z])=>[-x,z]),[-.47,1.766]];
-  function ring(xScale,zScale,height,weight=0){
-    return rim.map(([x,z])=>{
-      const u=Math.abs(Math.abs(z)-axle);
-      const rise=u>.35301?0:.082+Math.sqrt(Math.max(0,.353**2-u*u));
-      return [x*xScale,height+weight*rise,z*zScale];
-    });
-  }
-  details.add(strip([ring(.70,.954,.174,1),ring(.967,.984,.174,1),
-    ring(.996,1,.211,1),ring(1,1,.252,1),ring(1,1,.285,.979)]),trim);
-  // Dark wheel-well liners close the sightline through the chassis above
-  // the axles without obstructing the front wheels when steering.
-  const liner=profile(T,[[-.54,.348,.376],[.54,.348,.376]],{axis:"x",sides:20});
-  for(const end of sides)details.add(liner,ink,0,.497,end*axle);
-  body.add(strip([ring(1,1,.285,.979),ring(.999,1,.336,.88),
-    ring(.996,.995,.623,.30),ring(1,.991,.772,.08),
-    ring(.995,.985,.847),ring(.979,.969,.889),ring(.955,.946,.929),
-    ring(.929,.911,.941)]));
-  // Coloured sill below each door and the lower brightwork.
-  const w=profile(T,[[-.71,.012,.014],[-.634,.017,.03],[.643,.017,.03],[.71,.01,.016]],{axis:"z",sides:6});
-  for(const s of sides)details.add(w,chrome,s*.816,.262,0);
+function shop(){
+  const paint=parts(T),detail=parts(T),glass=parts(T),rear=parts(T),front=parts(T);
+  const cube=new T.BoxGeometry();
+  const pad=profile(T,[[-.5,.423,.42],[-.28,.5,.5],[.281,.5,.5],[.5,.425,.423]],{power:.288,sides:12});
+  const box=(color,...v)=>detail.add(cube,color,...v);
+  const soft=(color,...v)=>detail.add(pad,color,...v);
+  const skin=(...v)=>paint.add(pad,white,...v);
+  const lens=(kit,...v)=>kit.add(pad,white,...v);
+  const tube=(color,r,knots,n=6)=>detail.tube(color,r,knots,n,6);
+  return {paint,detail,glass,rear,front,box,soft,skin,lens,tube};
 }
 
-function wheels(){
-  const kit=parts(T);
-  const tire=profile(T,[[-.099,.206],[-.097,.251],[-.082,.284],[-.063,tyreRadius],[.063,tyreRadius],
-    [.082,.284],[.10,.245],[.104,.19]],{sides:24,axis:"x"});
-  kit.add(tire,rubber);
-  const rim=profile(T,[[.086,.18],[.104,.197],[.111,.19],[.1115,.172],[.114,.161]],
-    {axis:"x",sides:24,paint:j=>j<3?chrome:ink});
-  kit.add(rim);
-  const spoke=new T.BoxGeometry();
-  for(let i=0;i<6;i++){
-    const t=i*pi/3;
-    kit.add(spoke,alloy,.121,.111*Math.cos(t),.111*Math.sin(t),.017,.148,.045,t+.19);
-    kit.add(spoke,chrome,.122,.12*Math.cos(t+.285),.12*Math.sin(t+.285),.015,.122,.015,t+.113);
+// Each flank is a single loft. The arc samples describe both the rolled
+// fender lip and the return into the dark wheel well. Bonnet, rear deck
+// and the shorter belt sections use the same shoulder coordinates.
+function bodyShell(k,v){
+  const {W,L,axle,tyre,suv,sport,belt,rear,front}=v;
+  const end=L-.084,arch=tyre+.058,base=suv?.206:sport?.124:.153;
+  const zs=[-end,-end+.028,-end+.088,-end+.19,rear,front,end-.19,end-.088,end-.028,end,0];
+  for(const s of sides){
+    for(let j=0;j<=18;j++)zs.push(s*axle+arch*Math.cos(pi*j/18));
+    for(const t of sides)zs.push(s*axle+t*(arch+.065));
   }
-  kit.add(profile(T,[[.117,.063],[.132,.054],[.134,.034]],{axis:"x",sides:12,paint:j=>j<2?chrome:trim}));
+  zs.sort((a,b)=>a-b);
+  const section=z=>{
+    const gap=Math.abs(Math.abs(z)-axle);
+    const rise=gap<=arch+.00001?tyre+Math.sqrt(Math.max(0,arch*arch-gap*gap))+.019:base;
+    const bulge=Math.exp(-((gap/.348)**2)),tip=Math.max(0,1-(end-Math.abs(z))/.296)**3;
+    const half=W*(.973+.021*bulge-(suv?.172:.234)*tip);
+    const nose=Math.max(0,(z-front)/(end-front)),tail=Math.max(0,(rear-z)/(rear+end));
+    const top=belt-(suv?.079:sport?.145:.107)*nose**2+(sport?.083:.03)*tail-(suv?.085:.069)*tail**3;
+    const y=top+bulge*(sport?.089:.024)-tip*.039;
+    const r=half-.036;
+    const wall=[
+      [half-.26,rise-.025,z],[half-.044,rise-.025,z],[half-.014,rise-.002,z],
+      [half,rise+.023,z],[half-.014,rise+.046,z]
+    ];
+    const row=[
+      wall[4],[half-.031,rise*.67+y*.33,z],[half-.015,rise*.371+y*.629,z],
+      [half,rise*.157+y*.843,z],[half-.007,y-.043,z],[r,y-.009,z],
+      [r-.039,top,z]
+    ];
+    return {z,wall,row,top,tip};
+  };
+  const rows=zs.map(section);
+  for(const s of sides){
+    k.detail.add(strip(rows.map(p=>p.wall)),sport?ink:trim,0,0,0,s);
+    k.paint.add(strip(rows.map(p=>p.row)),white,0,0,0,s);
+    const seal=(z,c)=>k.tube(c,.0074,[[s*(W*.961),base+.107,z-.042],[s*(W*.955),belt*.597,z],[s*W*.973,belt-.106,z+.031],[s*W*.948,belt-.031,z+.061]],6);
+    seal(sport?-.67:-.342,trim);seal(sport?.601:.641,trim);
+    if(!sport)seal(-.826,trim);
+    k.tube(sport?ink:alloy,sport?.037:.012,[[s*W*.96,base+.063,-axle+arch],
+      [s*W*.98,base+.043,0],[s*W*.96,base+.078,axle-arch]],9);
+    for(const z of sport?[-.407]:[-.186,-.753]){
+      k.soft(ink,s*W*.973,belt-.134,z,.019,.051,.163);
+      k.soft(sport?steel:chrome,s*W*.989,belt-.126,z,.023,.029,.139);
+    }
+  }
+  // Bonnet character lines and flush rear deck taper into curved end caps.
+  for(const s of sides){
+    const deck=rows.filter(p=>s>0?p.z>=front:p.z<=rear);
+    k.paint.add(strip(deck.map(({z,row,top,tip})=>{
+      const r=row.at(-1)[0],crown=.031-tip*.018;
+      return [-1,-.872,-.774,-.694,-.593,0,.593,.694,.774,.872,1].map(a=>{
+        const h=Math.abs(a)===.774&&s>0?(sport?.031:.014):0;
+        return [a*r,top+crown*(1-a*a)+h,z];
+      });
+    })));
+    const {row,wall}=s>0?rows.at(-1):rows[0];
+    k.paint.add(strip([...wall.slice(1,4),...row].map(([w,y,z])=>
+      [[-w,y,z],[-.83*w,y,z+s*.025],[0,y,z+s*.039],[.83*w,y,z+s*.025],[w,y,z]])));
+  }
+  k.box(ink,0,base+.037,0,W*1.63,.102,L*1.79);
+  // Tubs at the rear axle flank the bench, never a solid tube through it.
+  const liner=profile(T,[[-.128,tyre+.022],[.128,tyre+.022]],{axis:"x",sides:24,
+    shape:(u,z,y)=>[Math.min(u,tyre-base+.031),z,y]});
+  for(const s of sides)for(const t of sides){
+    k.detail.add(liner,ink,s*(v.track-.036),tyre,t*axle);
+  }
+}
+
+// The closed cars share a continuous convex windscreen and a stitched roof
+// opening. A roadster ends at the front header and two padded rollover hoops.
+function glazing(k,v){
+  const {W,L,suv,sport,belt,roofY,front,rear,roofFront,roofRear}=v;
+  const w=W*.874,up=suv?.697:sport?.745:.71;
+  const y0=belt-.026,y1=roofY-.053;
+  function glassPoint(a,t,back){
+    const low=back?rear:front,high=back?roofRear:roofFront;
+    const z=low+(high-low)*t+(back?-1:1)*(.054-.017*t)*(1-a*a);
+    const y=y0+t*(y1-y0)+.027*(1-a*a);
+    return [a*(w+(up-w)*t+.012*Math.sin(t*pi)),y,z];
+  }
+  for(const back of sport?[false]:[false,true]){
+    const sections=[0,.33,.66,1].map(t=>Array.from({length:11},(_,i)=>glassPoint(i*.2-1,t,back)));
+    k.glass.add(strip(sections));
+    k.tube(ink,.026,sections[0],12);
+    k.tube(ink,sport?.046:.035,sections[3],12);
+    for(const s of sides){
+      const arc=[0,.311,.68,1].map(t=>glassPoint(s,t,back));
+      k.tube(ink,back?.059:.046,arc,9);
+      if(!sport)k.paint.tube(white,back?.043:.021,arc.map(([x,y,z])=>[x+s*.038,y,z]),8,7);
+    }
+  }
+  for(const s of sides){
+    const seal=[[s*w,y0,front],[s*(W*.92),belt,.469],[s*W*.921,belt,-.451],[s*w,y0,rear]];
+    k.tube(ink,.031,seal,12);
+    k.tube(sport?steel:chrome,.009,seal.map(([x,y,z])=>[x+.017*s,y-.018,z]),12);
+    if(sport){
+      const x=v.seatX*s;
+      const hoop=[[-.256,.467],[-.253,.756],[-.212,.87],[0,.93],[.212,.87],[.253,.756],[.256,.467]]
+        .map(([a,y])=>[x+a,v.seatY+y,rear-.018]);
+      k.tube(ink,.035,hoop,16);
+      k.tube(alloy,.015,hoop.map(([x,y,z])=>[x,y,z-.028]),16);
+      k.paint.add(profile(T,[[belt-.081,.304,.464,0,-1.18],[belt+.025,.285,.438,0,-1.177],
+        [belt+.133,.223,.32,0,-1.074],[belt+.197,.157,.216,0,-.977],
+        [belt+.216,.105,.128,0,-.932]],{sides:16}),white,x,0,0);
+      k.detail.add(strip([[seal[1],glassPoint(s,0,false)],[ [s*(W*.91),belt+.107,.466],glassPoint(s,.39,false)] ]),0x5d7880);
+    }else{
+      const top=[[s*up,y1,roofFront],[s*(up+.013),y1,.193],[s*(up+.013),y1,-.695],[s*up,y1,roofRear]];
+      k.glass.add(strip([seal,top]));
+      k.tube(ink,.036,top,10);
+      k.tube(ink,.042,[[s*W*.921,belt,-.338],[s*(up+.046),(belt+y1)*.5,-.35],[s*(up+.012),y1,-.391]]);
+      k.paint.add(strip([[glassPoint(s,0,true),[s*W*.92,belt,rear+.237]],
+        [glassPoint(s,1,true),[s*(up+.01),y1,roofRear+.132]]]));
+      if(suv){
+        k.tube(steel,.029,[[s*.569,roofY+.019,-1.13],[s*.568,roofY+.109,-.981],
+          [s*.568,roofY+.119,-.401],[s*.568,roofY+.11,.153],[s*.568,roofY+.02,.334]],14);
+      }
+    }
+    // Outboard mirror with a short stalk. The silver face looks aft.
+    const z=front-.322;
+    k.tube(trim,.024,[[s*W*.869,belt,z],[s*(W-.062),belt+.078,z-.058],[s*W,belt+.098,z-.035]]);
+    k.soft(ink,s*(W+.009),belt+.125,z,.178,.097,.123);
+    k.skin(s*(W+.009),belt+.146,z+.019,.179,.072,.111);
+    k.soft(chrome,s*(W+.009),belt+.131,z-.059,.144,.074,.015);
+  }
+  if(sport){
+    for(let j=-2;j<=2;j++)k.soft(ink,0,belt+.093,-1.555+j*.059,.502,.018,.028);
+    return;
+  }
+  const mid=(roofFront+roofRear)*.5,half=(roofFront-roofRear)*.5;
+  const rim=(y,a,d)=>[[a-.094,y,d],[a,y-.023,d-.094],[a,y-.023,-d+.094],[a-.094,y,-d],
+    [-a+.094,y,-d],[-a,y-.023,-d+.094],[-a,y-.023,d-.094],[-a+.094,y,d]];
+  const roof=strip([rim(-.061,up+.036,half+.047),rim(.018,up+.035,half+.053),
+    rim(.055,up+.009,half+.029),rim(.075,up-.082,half-.057),
+    rim(.081,up-.174,half-.224),rim(.041,up-.174,half-.224)],true);
+  (suv?k.detail:k.paint).add(roof,suv?ivory:white,0,roofY,mid);
+  k.soft(0x253942,0,roofY+.053,mid,(up-.15)*2,.045,(half-.19)*2);
+  k.soft(ink,0,roofY-.067,roofRear-.042,1.264,.084,.149);
+  k.lens(k.rear,0,roofY-.071,roofRear-.122,.512,.034,.021);
+  k.soft(ink,0,roofY-.146,roofFront+.04,.246,.091,.043);
+  k.box(chrome,0,roofY-.146,roofFront+.017,.216,.065,.008);
+}
+
+function fascia(k,v){
+  const {W,L,sport,suv,belt}=v;
+  const nose=L-.043,frontY=sport?.505:suv?.777:.626,rearY=sport?.632:suv?.793:.707;
+  const lip=sport?.157:suv?.247:.183;
+  k.soft(trim,0,lip,nose-.061,W*1.638,.119,.124);
+  k.soft(ink,0,lip+.146,nose-.031,W*(sport?1.405:1.18),sport?.19:.218,.089);
+  for(let j=0;j<3;j++)k.box(steel,0,lip+.087+j*.052,nose+.011,W*1.064,.013,.019);
+  k.soft(ink,0,rearY,-nose+.036,W*1.68,.14,.093);
+  k.soft(ink,0,lip+.028,-nose+.071,W*1.719,.162,.146);
+  if(suv){
+    k.soft(ink,0,frontY-.022,nose-.032,W*1.626,.209,.096);
+    for(let j=-3;j<=3;j++)k.soft(steel,j*.074,frontY-.037,nose+.014,.029,.108,.014);
+  }else if(sport){
+    k.soft(ink,0,rearY+.178,-L+.164,1.582,.058,.157);
+    for(const s of sides)k.soft(trim,s*.483,rearY+.127,-L+.152,.083,.122,.115);
+    for(let j=-2;j<=2;j++)k.box(steel,j*.139,lip-.011,-nose+.076,.035,.153,.213,.114);
+  }else{
+    k.soft(ink,0,frontY-.037,nose-.029,1.316,.138,.089);
+    k.soft(chrome,0,frontY+.036,nose-.009,1.202,.022,.031);
+    k.lens(k.front,0,frontY+.016,nose+.015,.712,.016,.011);
+  }
+  for(const s of sides){
+    const a=s*.56;
+    if(sport){
+      k.soft(ink,a,frontY,nose-.023,.312,.151,.065,0,s*.191,s*.147);
+      for(let j=0;j<2;j++)k.lens(k.front,a,frontY-.022+j*.064,nose+.008,.268,.025,.018,0,s*.191,s*.147);
+      k.soft(ink,s*.617,lip+.157,nose-.018,.267,.154,.061,0,s*.225);
+      k.soft(steel,s*.543,lip+.049,-nose+.047,.146,.108,.136);
+      k.soft(ink,s*.543,lip+.049,-nose-.017,.121,.083,.029);
+    }else{
+      k.lens(k.front,s*.499,frontY+.016,nose+.016,.293,.053,.021);
+      k.lens(k.front,s*.646,frontY-.036,nose+.004,.046,suv?.158:.091,.026,0,-s*.276);
+      k.soft(ink,s*.592,.41,nose-.036,.155,.117,.087);
+      k.lens(k.front,s*.594,.421,nose+.014,.117,.041,.021);
+    }
+    k.lens(k.rear,s*.503,rearY,-nose-.011,.329,sport?.044:.067,.028);
+    k.lens(k.rear,s*.651,rearY-.039,-nose,.041,suv?.17:.084,.039);
+    k.lens(k.rear,s*.55,lip+.139,-nose+.004,.146,.025,.029);
+    const y=sport?.391:.483;
+    k.soft(ink,0,y,s*(nose+.004),.427,.127,.026);
+    k.box(ivory,0,y,s*(nose+.019),.401,.103,.01);
+    k.box(0x187f91,-.179*s,y,s*(nose+.025),.042,.103,.004);
+    for(let j=-3;j<=3;j++)k.box(ink,j*.042+.019*s,y,s*(nose+.025),j%2?.027:.014,.046,.005);
+  }
+  k.lens(k.rear,0,rearY,-nose-.011,.697,.024,.019);
+  k.soft(chrome,0,rearY-.042,-nose-.028,.114,.042,.016);
+}
+
+function wheel(v){
+  const kit=parts(T),r=v.tyre,face=v.sport?.721:v.suv?.608:.662,hub=face*r;
+  const tire=profile(T,[[-.111,r*.616],[-.109,r*.805],[-.091,r*.951],[-.074,r],
+    [-.044,r],[-.041,r-.006],[-.037,r],[-.004,r],[0,r-.006],[.004,r],[.037,r],[.041,r-.006],
+    [.044,r],[.074,r],[.092,r*.951],[.106,r*.813],[.108,hub]],{sides:28,axis:"x"});
+  kit.add(tire,rubber);
+  kit.add(profile(T,[[.101,hub],[.114,hub+.007],[.123,hub-.004],[.119,hub-.015],[.111,hub-.023]],
+    {axis:"x",sides:32,paint:j=>j<3?alloy:ink}));
+  const spoke=new T.BoxGeometry(),count=v.sport?5:v.suv?6:9;
+  const metal=v.sport?bronze:alloy;
+  for(let j=0;j<count;j++){
+    const a=j*2*pi/count;
+    for(const side of sides){
+      const t=a+side*(v.suv?.112:.143);
+      kit.add(spoke,side===1?metal:v.suv?chrome:steel,.124,.541*hub*Math.cos(t),.541*hub*Math.sin(t),
+        .016,hub*.81,v.suv?.03:.018,t+side*.176);
+    }
+    kit.add(spoke,alloy,.138,.038*Math.cos(a),.038*Math.sin(a),.008,.009,.009,a);
+  }
+  kit.add(profile(T,[[.113,.066],[.131,.059],[.136,.042],[.137,.028]],
+    {axis:"x",sides:16,paint:j=>j<2?metal:trim}));
   return kit.finish();
 }
 
-// A clear open cabin, side windows, raked windshield and hatch. The pillars
-// follow the same section coordinates as the glass, including the roof inset.
-function greenhouse(body,details,windows){
-  const low=[[.58,.926,1.052],[.728,.933,.956],[.782,.947,.797],[.786,.938,-1.197],
-    [.749,.933,-1.415],[.621,.931,-1.527]];
-  const high=[[.558,1.678,.527],[.62,1.655,.503],[.67,1.629,.463],[.68,1.615,-1.124],
-    [.654,1.618,-1.232],[.582,1.629,-1.295]];
-  const reflect=points=>[...points,...points.slice().reverse().map(([x,y,z])=>[-x,y,z])];
-  const ring=m=>reflect(low.map(([x,y,z],j)=>[
-    x+(high[j][0]-x)*m+.018*Math.sin(pi*m),
-    y+(high[j][1]-y)*m,z+(high[j][2]-z)*m]));
-  windows.add(strip([ring(0),ring(.52),ring(1)]));
-  const line=(c,r,p,n=4)=>details.tube(c,r,p,n,6);
+function steering(sport){
+  const kit=parts(T),block=new T.BoxGeometry();
+  kit.add(new T.TorusGeometry(.153,.018,8,32),ink);
+  kit.add(new T.TorusGeometry(.131,.004,5,32),steel);
   for(const s of sides){
-    line(ink,.042,[[s*.729,.922,.965],[s*.704,1.27,.739],[s*.622,1.659,.507]]);
-    line(ink,.049,[[s*.782,.927,-.253],[s*.747,1.26,-.287],[s*.68,1.646,-.365]]);
-    line(ink,.037,[[s*.779,.92,-1.177],[s*.737,1.287,-1.102],[s*.681,1.634,-1.064]]);
-    line(trim,.065,[[s*.708,.915,-1.451],[s*.684,1.34,-1.372],[s*.625,1.651,-1.245]]);
-    line(ink,.031,[[s*.717,.936,1.019],[s*.779,.938,.782],[s*.79,.943,-.26],[s*.78,.943,-1.21],[s*.717,.925,-1.439]],10);
-    line(alloy,.011,[[s*.799,.919,.762],[s*.801,.91,-.234],[s*.785,.91,-1.193]]);
-    body.add(strip([[low[3],low[4],low[5]],[high[3],high[4],high[5]]],false),0xffffff,0,0,0,s,1,1);
+    kit.add(block,trim,s*.094,-.012,0,.125,.042,.029,0,0,s*.181);
+    kit.add(block,sport?bronze:alloy,s*.041,-.098,0,.02,.102,.022,0,0,s*.372);
+    for(let j=0;j<3;j++)kit.add(block,chrome,s*.099,-.015+.009*j,-.017,.02,.004,.006);
   }
-  // Ivory roof cap with a dark panoramic insert.
-  const rim=(y,w,d)=>[[w-.089,y,d],[w,y-.024,d-.094],[w,y-.024,-d+.094],[w-.089,y,-d],
-    [-w+.089,y,-d],[-w,y-.024,-d+.094],[-w,y-.024,d-.094],[-w+.089,y,d]];
-  const border=strip([rim(1.62,.714,.949),rim(1.702,.723,.966),rim(1.755,.694,.948),
-    rim(1.778,.62,.871),rim(1.789,.484,.626),rim(1.72,.475,.616)]);
-  details.add(border,ivory,0,0,-.402);
-  windows.add(strip([[[-.478,1.763,.211],[.478,1.763,.211]],[[-.478,1.763,-1.02],[.478,1.763,-1.02]]],false));
-  const lip=profile(T,[[-.5,.395,.423],[-.32,.496,.487],[.29,.496,.49],[.5,.38,.41]],{sides:12,power:.28});
-  details.add(lip,ink,0,1.624,-1.364,1.335,.071,.236);
+  kit.add(cushion(T,"pad"),grain,0,0,-.009,.138,.118,.072);
+  kit.add(block,alloy,0,.013,-.043,.046,.012,.006);
+  kit.add(block,sport?0xf85731:chrome,0,.151,-.001,.026,.038,.038);
+  return kit.finish();
 }
 
-function build(){
-  const paint=parts(T),detail=parts(T),glass=parts(T),rear=parts(T),front=parts(T);
-  const cube=new T.BoxGeometry();
-  const tile=profile(T,[[-.5,.438,.415],[-.348,.5,.5],[.348,.5,.5],[.5,.438,.415]],{power:.269,sides:12});
-  const box=(color,...v)=>detail.add(cube,color,...v);
-  const slab=(kit,color,...v)=>kit.add(tile,color,...v);
-  const round=(color,...v)=>slab(detail,color,...v);
-  bodyShell(paint,detail);
-  greenhouse(paint,detail,glass);
-
-  // Bonnet and hatch curve down towards the fascia.
-  const bonnet=profile(T,[[.80,.748,.387,0,1.293],[.87,.769,.376,0,1.297],
-    [.932,.747,.37,0,1.278],[.959,.68,.325,0,1.255],[.975,.56,.292,0,1.225]],
-    {power:.263,sides:24,shape:(x,z,y)=>[x,z,y-.118*(z-1.29)]});
-  paint.add(bonnet);
-  slab(paint,0xffffff,0,.908,-1.385,1.485,.097,.451);
-  round(ink,0,.749,1.73,1.405,.194,.102);
-  round(ink,0,.427,1.755,1.056,.202,.081);
-  round(ink,0,.754,-1.729,1.412,.155,.113);
-  round(chrome,0,.247,-1.748,1.23,.058,.08);
-  for(let j=0;j<3;j++)box(grain,0,.366+j*.053,1.793,.881,.011,.021);
-  for(const s of sides){
-    // Narrow daytime running lamps wrap the corners.
-    slab(front,0xffffff,s*.489,.779,1.788,.341,.049,.027);
-    slab(front,0xeaffff,s*.646,.721,1.785,.046,.129,.025);
-    slab(front,0xffebad,s*.594,.473,1.744,.146,.083,.059);
-    slab(rear,0xffffff,s*.499,.766,-1.791,.332,.076,.035);
-    slab(rear,0xfce4ad,s*.609,.413,-1.751,.15,.057,.035);
-    slab(rear,0xffffff,s*.647,.683,-1.777,.055,.178,.038);
-    round(alloy,0,.698,s*1.789,.109,.063,.023);
-    round(ink,0,.521,s*1.767,.473,.143,.039);
-    box(0xf2f0df,0,.521,s*1.789,.452,.114,.009);
-    box(0x1f7f91,s*.204,.521,s*1.796,.037,.113,.006);
-    for(let i=-3;i<=3;i++)box(0x293542,i*.041,.524,s*1.796,.012+(i%2?.007:0),.052,.006);
-    // Mirrors and exterior handle recesses.
-    detail.tube(ink,.03,[[s*.745,.957,.703],[s*.811,1.021,.679],[s*.869,1.046,.689]],4,6);
-    round(ink,s*.873,1.081,.665,.153,.116,.173);
-    round(chrome,s*.873,1.078,.588,.122,.089,.019);
-    slab(paint,0xffffff,s*.875,1.104,.711,.157,.083,.128);
-    for(const z of [-.927,-.112]){
-      round(trim,s*.812,.799,z,.026,.06,.199);
-      round(alloy,s*.827,.809,z,.025,.038,.164);
+function interior(k,v){
+  const {seatX,seatY,frontZ,rearZ,W,belt,hide,sport,suv}=v;
+  const seat=cushion(T),back=cushion(T,"back"),accent=sport?0xd76042:ivory;
+  for(const side of sides){
+    const x=side*seatX;
+    for(const z of sport?[frontZ]:[frontZ,rearZ]){
+      k.detail.add(seat,hide,x,seatY-.081,z,.559,.178,.476);
+      const backY=seatY+(sport?.168:.242);
+      k.detail.add(back,ink,x,backY,z-.294,.577,sport?.528:.676,.156,-.122);
+      k.detail.add(back,hide,x,backY,z-.241,.536,sport?.495:.643,.147,-.122);
+      for(const s of sides){
+        k.soft(sport?ink:hide,x+s*.208,backY+.045,z-.214,.106,sport?.391:.518,.124,-.163);
+        k.soft(steel,x+.084*s,seatY+(sport?.456:.594),z-.325,.023,.148,.024);
+        k.tube(accent,.0035,[[x+s*.176,seatY+.102,z-.129],[x+s*.189,seatY+.278,z-.15],
+          [x+s*.162,seatY+(sport?.392:.473),z-.191]]);
+      }
+      const restY=seatY+(sport?.503:.657);
+      k.soft(hide,x,restY,z-.348,.351,sport?.169:.207,.169);
+      k.soft(sport?ink:hide,x,restY+.008,z-.295,.258,.105,.089);
+      for(let j=0;j<4;j++)k.box(sport?trim:0x9f7b5e,x,seatY+.176+j*.056,z-.155-j*.008,.277,.008,.012,-.127);
     }
-    for(const [u,v] of [[-.256,-.289],[.763,.652],[-1.13,-.707]]){
-      detail.tube(grain,.006,[[s*.795,.903,u],[s*.819,.774,u],[s*.818,.643,(u+v)*.5],[s*.811,.298,v]],6,4);
-    }
+    k.soft(grain,side*(W-.106),seatY+.074,frontZ-.065,.065,.552,sport?1.12:1.72);
+    k.soft(trim,side*(W-.156),seatY+.089,frontZ-.011,.124,.079,.393);
+    k.soft(chrome,side*(W-.163),seatY+.209,frontZ+.121,.035,.03,.138);
   }
-  slab(rear,0xfafafa,0,.792,-1.789,.709,.024,.029);
-  slab(rear,0xffffff,0,1.623,-1.482,.546,.032,.021);
-  box(ink,0,.317,0,1.518,.066,2.185);
-  box(ink,0,.617,-1.303,1.47,.607,.246);
-  round(trim,0,.788,.867,1.477,.379,.401);
-  round(grain,0,.852,.657,1.418,.104,.157);
-  const seat=cushion(T),back=cushion(T,"back");
+  const y=seatY+.435,z=frontZ+.5;
+  k.soft(trim,0,y-.184,z+.329,1.62,.365,.376);
+  k.soft(grain,0,y-.094,z+.195,1.53,.133,.169);
+  k.soft(sport?bronze:chrome,0,y-.11,z+.102,1.453,.02,.026);
+  k.soft(ink,seatX,y+.042,z+.207,.415,.184,.141);
   for(const s of sides){
-    for(const z of [.035,-.733]){
-      const x=s*carSeat.x;
-      detail.add(seat,leather,x,.503,z,.533,.181,.462);
-      detail.add(back,leather,x,.812,z-.257,.545,.649,.158,-.122);
-      detail.add(back,0x694b3a,x,.827,z-.291,.559,.667,.177,-.122);
-      round(leather,x,1.193,z-.346,.351,.216,.168);
-    }
-    box(grain,s*.753,.668,.086,.069,.54,1.71);
-    round(trim,s*.696,.697,.114,.123,.075,.429);
+    const x=seatX+s*.095;
+    k.detail.add(new T.TorusGeometry(.053,.004,5,18),s>0?0x50c9ce:0xdbad65,x,y+.06,z+.131);
+    k.box(ivory,x,y+.06,z+.128,.044,.005,.005,0,0,.52*s);
+    k.soft(ink,s*.25,y-.084,z+.092,.206,.057,.041);
+    for(let i=0;i<3;i++)k.box(chrome,s*.25,y-.095+.014*i,z+.069,.177,.004,.007);
   }
-  // Digital dash, air vents and hand wheel at the driver's hand height.
-  round(ink,.341,.983,.772,.362,.177,.15);
-  box(0x69d5cb,.341,1.012,.69,.205,.027,.011);
-  round(ink,0,.984,.681,.275,.186,.035);
-  box(0x47829e,0,.984,.66,.242,.151,.009);
-  for(const x of [-.289,.288])box(ink,x,.868,.574,.214,.04,.03);
-  detail.add(new T.TorusGeometry(.153,.019,6,24),ink,carSeat.x,1.015,.535,1,1,1,.354);
-  box(ink,carSeat.x,1.015,.535,.30,.037,.048,.354);
-  round(grain,carSeat.x,1.015,.535,.117,.109,.083,.354);
-  round(trim,0,.556,.113,.138,.241,.501);
-  round(ink,0,1.55,.554,.238,.081,.051);
-  return {paint:paint.finish(),details:detail.finish(),glass:glass.finish(),rear:rear.finish(),front:front.finish(),wheel:wheels()};
+  k.soft(ink,-.033,y+.041,z+.16,.301,.199,.047);
+  k.box(0x1d435e,-.033,y+.044,z+.135,.267,.163,.008);
+  for(let i=0;i<4;i++)k.box(0x59bdca,-.117,y+.087-.022*i,z+.129,.063,.006,.005);
+  k.tube(0x74e1d1,.006,[[.004,y-.018,z+.13],[.041,y+.038,z+.13],[.036,y+.09,z+.13],[.079,y+.102,z+.13]],7);
+  k.soft(trim,0,seatY+.001,frontZ+.077,.171,.216,.636);
+  k.soft(ink,0,seatY+.092,frontZ+.185,.119,.092,.171);
+  k.soft(steel,0,seatY+.139,frontZ+.195,.071,.112,.062,-.244);
+  k.soft(ink,0,seatY+.195,frontZ+.17,.086,.065,.088);
+  k.soft(ink,seatX,y-.023,z+.085,.106,.104,.192,.294);
+  k.soft(ink,0,belt-.247,v.rear+.037,1.392,.542,.147);
 }
 
-// One set of indexed buffers for the parked fleet and every live driver.
-// Keep colours and lamp state per car. Distance is a signed frame delta.
-let shared;
-export function makeRentalCar(color=0x2984c9){
-  const geom=shared??=build();
-  const group=new T.Group();
-  group.name="유람 렌터카";
+function build(model){
+  const v=design(model),k=shop();
+  bodyShell(k,v);glazing(k,v);fascia(k,v);interior(k,v);
+  return {v,paint:k.paint.finish(),details:k.detail.finish(),glass:k.glass.finish(),
+    rear:k.rear.finish(),front:k.front.finish(),wheel:wheel(v),handWheel:steering(v.sport)};
+}
+
+// One set of indexed buffers per design. Materials and running lights are
+// per vehicle; the cached geometries survive culling and rental returns.
+const shared=new Map();
+export function makeRentalCar(color=0x2984c9,model="suv"){
+  if(!validCarModel(model))model="suv";
+  if(!shared.has(model))shared.set(model,build(model));
+  const geom=shared.get(model),{v}=geom;
+  const group=new T.Group();group.name="유람 렌터카 "+v.name;
   const standard=(roughness,metalness,extra)=>new T.MeshStandardMaterial({
     vertexColors:true,side:T.DoubleSide,roughness,metalness,...extra
   });
   function mesh(geometry,material,shadow=true){
     const m=new T.Mesh(geometry,material);
-    m.castShadow=shadow;
-    m.receiveShadow=shadow;
-    group.add(m);
+    m.castShadow=shadow;m.receiveShadow=shadow;group.add(m);
     return m;
   }
-  const palette=standard(.58,.21);
-  mesh(geom.paint,standard(.325,.26,{color}));
+  const palette=standard(.53,.19);
+  mesh(geom.paint,standard(.273,.245,{color}));
   mesh(geom.details,palette);
-  const glass=standard(.19,.14,{color:0x94c3d2,transparent:true,opacity:.245,depthWrite:false});
+  const glass=standard(.139,.085,{color:0x94c3d2,transparent:true,opacity:.207,depthWrite:false});
   glass.forceSinglePass=true;
   mesh(geom.glass,glass,false);
   const tail=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true,side:T.DoubleSide});
   const light=tail.clone();
   mesh(geom.front,light,false);
   mesh(geom.rear,tail,false);
+  const hand=mesh(geom.handWheel,palette);
+  hand.position.set(v.seatX,v.seatY+.435,v.frontZ+.5);
+  hand.rotation.x=.354;
   const tyres=[];
   for(const side of sides)for(const end of sides){
     const m=mesh(geom.wheel,palette);
-    m.position.set(side*track,tyreRadius,end*axle);
+    m.position.set(side*v.track,v.tyre,end*v.axle);
     m.rotation.order="YXZ";
     tyres.push({m,side,front:end>0});
   }
   let spin=0;
   function update(distanceMetres=0,steerRadians=0,braking=false,night=0){
-    spin=(spin+distanceMetres/tyreRadius)%(pi*2);
+    spin=(spin+distanceMetres/v.tyre)%(pi*2);
+    hand.rotation.z=steerRadians*2.21;
     for(const {m,side,front} of tyres){
       m.rotation.x=side*spin;
       m.rotation.y=(side===1?0:pi)+(front?steerRadians:0);
     }
-    tail.color.setHex(braking?0xff2d18:night>.4?0xea151e:0xa80d21);
-    light.color.setHex(night>.35?0xfff7dc:0xcadfea);
+    tail.color.setHex(braking?0xff371c:night>.4?0xe91b21:0x9f1222);
+    light.color.setHex(night>.35?0xfff7dc:0xdde8eb);
   }
   update();
   return {group,update};

@@ -31,9 +31,12 @@ assert.equal(northern.length,supplemental.length);
 assert.equal(new Set(supplemental.map(b=>b.id)).size,northern.length);
 let untouched=0;
 for(const b of parcels){
-  assert.ok(Number.isInteger(b.footprint)&&b.footprint>0);
+  assert.ok(Number.isInteger(b.footprint)&&b.footprint>=0);
   const original=footprints[b.footprint]??supplemental[b.footprint-footprints.length];
-  assert.equal(original.h,b.h);
+  if(b.footprint===0){
+    // The station retains its custom concourse height on the exact OSM ring.
+    assert.equal(b.kind,"station");assert.equal(b.points,original.points);assert.equal(b.h,21);
+  }else assert.equal(original.h,b.h);
   if(original.id)assert.equal(b.points,original.points);
   else if(b.points===original.points)untouched++;
   assert.ok(b.points.length>=3);

@@ -88,8 +88,12 @@ export function travelLight(renderer){
         }
         float z=depthAt(st);
         vec3 ray=rays*vec3((st-.5)/(pixel*focal),-1.);
-        vec3 world=eye+ray*z;
-        vec3 n=cross(dFdx(world),dFdy(world));
+        // Differentiate before adding the camera's large world offset. At
+        // regional map coordinates the rounded absolute positions otherwise
+        // produce crawling highlights as the camera follows a vehicle.
+        vec3 relative=ray*z;
+        vec3 world=eye+relative;
+        vec3 n=cross(dFdx(relative),dFdy(relative));
         n*=inversesqrt(max(dot(n,n),1.e-12));
         vec3 view=normalize(ray);
         float dist=length(ray)*z;
@@ -104,12 +108,12 @@ export function travelLight(renderer){
         float penumbra=smoothstep(.32,.74,shadeMap);
         vec3 tint=mix(vec3(.70,.81,.98),vec3(1.26,1.13,1.015),penumbra);
         color*=mix(vec3(1.),tint,direct*(1.-smoothstep(98.,270.,dist)));
-        // Fine ground variation fades into the mip chain along the horizon.
-        float grainValue=texture2D(grain,world.xz*.095).r-.5;
-        float ground=smoothstep(.76,.97,n.y)*outdoors*(1.-smoothstep(10.,36.,dist));
-        color*=1.+grainValue*.22*ground;
+        // The depth buffer has no material IDs: horizontal surfaces also
+        // include roofs, decks and handlebars. Leave surface detail to the
+        // original mesh UVs. Only illumination may move across the finish.
+        float wet=smoothstep(.76,.97,n.y)*outdoors*(1.-smoothstep(10.,36.,dist))*weather.w;
         float glint=pow(max(0.,dot(reflect(view,n),solar)),22.);
-        color+=ground*weather.w*vec3(.20,.29,.42)*(glint+.22);
+        color+=wet*vec3(.20,.29,.42)*(glint+.22);
         color+=vec3(1.,.79,.51)*direct*(.073*pow(facing,9.)+.18*pow(facing,64.))*smoothstep(2.,48.,dist);
         if(z<52.){
           float radius=clamp(z*.009,.035,.125);

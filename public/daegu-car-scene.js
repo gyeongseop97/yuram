@@ -1,5 +1,8 @@
+import {buildTraffic} from "./daegu-traffic-scene.js";
+import {createTraffic} from "./daegu-traffic.js";
+import {roadUsers} from "./daegu-contact.js";
 import {makeRentalCar} from "./daegu-car-model.js";
-import {carRentals} from "./daegu-car.js";
+import {carRentals,carSpec} from "./daegu-car.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {localDaegu} from "./region-coordinates.js";
 
@@ -9,13 +12,13 @@ const clampSlope=a=>Math.max(-.32,Math.min(.32,a));
 
 // Sample the same terrain triangles as the wheels. Cache these samples for
 // stationary cars, including the displays at the hire points.
-function align(car,x,z,heading,ride,night,dt){
+function align(car,x,z,heading,ride,night,dt,time){
   const {group}=car,angle=heading*Math.PI/180;
   const sx=Math.sin(angle),cz=Math.cos(angle);
   const dx=x-group.position.x,dz=z-group.position.z;
   const fresh=car.heading==null||dx*dx+dz*dz>16;
   if(fresh||dx||dz||heading!==car.heading){
-    const wheelbase=2.158,track=1.404;
+    const wheelbase=car.spec.axle,track=car.spec.width-.286;
     const front=surfaceAt(x+sx*wheelbase/2,z-cz*wheelbase/2);
     const rear=surfaceAt(x-sx*wheelbase/2,z+cz*wheelbase/2);
     const left=surfaceAt(x-cz*track/2,z-sx*track/2);
@@ -28,7 +31,9 @@ function align(car,x,z,heading,ride,night,dt){
   const blend=fresh?1:1-Math.exp(-dt*14);
   const pitch=group.rotation.x+(car.pitch-group.rotation.x)*blend;
   const bank=group.rotation.z+(car.bank-group.rotation.z)*blend;
-  group.rotation.set(pitch,Math.PI-angle,bank,"YXZ");
+  const age=time-ride?.impactAt;
+  const kick=age>=0&&age<500?Math.sin(age*.037)*Math.exp(-.009*age)*Math.min(1,ride.impact||0):0;
+  group.rotation.set(pitch+.07*kick,Math.PI-angle,bank+.036*kick,"YXZ");
   // Use the interpolated world position, even between remote snapshots.
   group.position.set(x,car.ground,z);
   // The model faces local +Z. Clockwise road steering and world yaw thus
@@ -38,6 +43,7 @@ function align(car,x,z,heading,ride,night,dt){
 
 export function drawCars(parent){
   const active=new Map(),spare=new Map(),claimed=new Set(),occupied=[];
+  const traffic=createTraffic(),draw=buildTraffic(parent);
   let previous;
   return (state,camera,night,quality)=>{
     const eye=camera.position;
@@ -45,28 +51,31 @@ export function drawCars(parent){
     previous=state.clock;
     const range=quality==="low"?85:quality==="medium"?126:172;
     const near=(x,z)=>(x-eye.x)**2+(z-eye.z)**2<range**2;
-    function show(key,id,x,z,heading,ride){
+    function show(key,id,x,z,heading,ride,model="suv"){
+      key+="/"+model;
       let car=active.get(key);
       if(!car){
-        const colour=colours.get(id)??paint[0];
-        car=spare.get(colour)??makeRentalCar(colour);
-        spare.delete(colour);
-        car.colour=colour;
+        const colour=model==="sport"?0xe74435:model==="sedan"?0x608eb4:colours.get(id)??paint[0];
+        const shell=model+"/"+colour;
+        car=spare.get(shell)??makeRentalCar(colour,model);
+        spare.delete(shell);
+        car.spec=carSpec(model);car.colour=shell;
         car.heading=null;
         active.set(key,car);
         parent.add(car.group);
       }
       car.group.visible=true;
-      align(car,x,z,heading,ride,night,dt);
+      align(car,x,z,heading,ride,night,dt,state.clock);
     }
     claimed.clear();
-    occupied.length=0;
+    occupied.length=0;roadUsers.length=0;
     for(const car of active.values())car.group.visible=false;
     const players=[state.me,...state.peers];
     // Draw occupied vehicles first. A driver leaving the rental bay must not
     // see a second showroom car appear inside the one they are driving.
     for(const driving of [true,false])for(const person of players){
       const ride=person.daeguRide?.kind==="car"?person.daeguRide:null;
+      if(ride?.driver)continue;
       if(!!ride!==driving)continue;
       const pos=ride?person:person.parkedCar;
       if(!pos)continue;
@@ -75,14 +84,22 @@ export function drawCars(parent){
       const q=localDaegu(pos);
       if(!near(q.x,q.z))continue;
       if(!ride&&occupied.some(p=>(q.x-p.x)**2+(q.z-p.z)**2<1.72**2))continue;
-      occupied.push(q);
-      show(person.id+"/"+id,id,q.x,q.z,pos.heading??0,ride);
+      const body={...q,h:ride?.h??surfaceAt(q.x,q.z),heading:pos.heading??0,
+        speed:Math.hypot(pos.vx??0,pos.vy??0),spec:carSpec((ride??pos).model)};
+      occupied.push(body);
+      if(person!==state.me)roadUsers.push(body);
+      show(person.id+"/"+id,id,q.x,q.z,pos.heading??0,ride,(ride??pos).model);
     }
     for(const lot of carRentals){
       if(claimed.has(lot.id)||!near(lot.x,lot.z))continue;
       if(occupied.some(p=>(lot.x-p.x)**2+(lot.z-p.z)**2<3.9**2))continue;
+      const body={...lot,h:surfaceAt(lot.x,lot.z),speed:0,spec:carSpec("suv")};
+      roadUsers.push(body);occupied.push(body);
       show(lot.id,lot.id,lot.x,lot.z,lot.heading,null);
     }
+    const vehicles=traffic(state.clock,eye,dt,occupied);
+    draw(vehicles,camera);
+    for(const q of vehicles){q.ambient=true;roadUsers.push(q);}
     // Retain at most one idle shell of each paint colour; shared geometry
     // remains live while a vehicle is visible elsewhere.
     for(const [key,car] of active){

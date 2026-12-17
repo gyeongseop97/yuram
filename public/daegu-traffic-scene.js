@@ -1,0 +1,178 @@
+import * as T from "three";
+import {profile} from "./model-profiles.js";
+import {parts} from "./travel-parts.js";
+
+// The traffic stream has its own compact, local-space meshes. Positive Z
+// points forward like the rental models. The taxi reuses the saloon shell.
+const styles=[
+  {length:4.19,axle:2.52,top:1.46,rear:-1.46,back:-.78,nose:.99},
+  {length:4.27,axle:2.58,top:1.72,rear:-1.96,back:-1.55,nose:1.09},
+  {length:3.68,axle:2.25,top:1.49,rear:-1.72,back:-1.33,nose:.92}
+];
+const paints=[0xe4e5df,0x45525a,0xbcc2c0,0x39546e,0x973e39,0x33403e,0xbdd6dc,0xf8f5ec,0x716b69,0x282e3a];
+const dark=0x202731,metal=0xa5b5bb,rubber=0x24272c,white=0xffffff;
+const tyre=.303;
+const box=new T.BoxGeometry();
+const sides=[-1,1];
+function stable(id){
+  const key=String(id);
+  let value=0x811c9dc5;
+  for(let i=0;i<key.length;i++)value=Math.imul(value^key.charCodeAt(i),16777619);
+  return (value^(value>>>16))>>>0;
+}
+
+function shell({length,top,rear,back,nose}){
+  const body=parts(T),trim=parts(T),end=length*.5,base=.897;
+  const loft=(kit,lines,color)=>kit.add(profile(T,lines,{sides:16,power:.245}),color);
+  loft(body,[[.216,.786,end-.106],[.355,.856,end],[.627,.876,end-.015],
+    [.783,.859,end-.071],[base,.802,end-.195]],white);
+  // Dark lower sill, glass shoulders, roof, swept front and rear pillars.
+  loft(trim,[[.174,.793,end-.11],[.238,.823,end-.083]],dark);
+  const cap=.402,h=top-base-.07;
+  const row=(y,w,a,b)=>[y,w,(b-a)*.5,0,(a+b)*.5];
+  loft(trim,[row(base-.024,.813,rear,nose),row(base+.058,.804,rear+.026,nose-.04),
+    row(top-.058,.673,back,cap)],0x354d5b);
+  loft(body,[row(top-.078,.689,back-.033,cap+.033),row(top-.015,.657,back,cap),
+    row(top,.557,back+.107,cap-.118)],white);
+  trim.add(box,dark,0,.524,end-.008,.862,.226,.052);
+  trim.add(box,metal,0,.633,end+.016,.888,.027,.028);
+  trim.add(box,dark,0,.326,end-.053,1.29,.092,.108);
+  trim.add(box,dark,0,.314,-end+.042,1.293,.078,.081);
+  for(const s of sides){
+    trim.add(box,0xfaf5da,s*.554,.633,end-.041,.252,.096,.062,0,s*.068);
+    trim.add(box,0xf3b84e,s*.723,.631,end-.091,.163,.077,.044,0,s*.821);
+    trim.add(box,dark,s*.749,base+h*.5,-.24,.054,h+.008,.067,0,0,s*.171);
+    trim.add(box,dark,s*.893,.912,nose-.267,.199,.087,.118);
+    trim.add(box,dark,s*.85,.245,0,.027,.067,1.651);
+    trim.add(box,metal,s*.861,.72,.004,.035,.028,.14);
+    trim.add(box,metal,s*.861,.72,-.963,.035,.028,.14);
+    for(const [a,b] of [[rear,back],[nose,cap]]){
+      body.add(box,white,s*.693,base+h*.5,(a+b)*.442,.083,Math.hypot(h,(a-b)*.896),.059,
+        Math.atan2((b-a)*.896,h),0,s*.219);
+    }
+    trim.add(box,0xe1e8e1,0,.456,s*(end+.012),.426,.112,.029);
+  }
+  return [body.finish(),trim.finish()];
+}
+
+function axle(){
+  const wheels=parts(T);
+  const wheel=profile(T,[[-.094,.253],[-.071,tyre],[.071,tyre],[.094,.266]],{axis:"x",sides:12});
+  const rim=new T.CylinderGeometry(.183,.183,.014,10);
+  for(const s of sides){
+    wheels.add(wheel,rubber,s*.797);
+    wheels.add(rim,0x55616a,s*.89,0,0,1,1,1,0,0,Math.PI*.5);
+    for(let k=0;k<3;k++)wheels.add(box,metal,s*.9,0,0,.013,.316,.043,k*Math.PI/3);
+  }
+  return wheels.finish();
+}
+
+function taxiSign(){
+  const sign=parts(T);
+  sign.add(box,dark,0,1.467,-.081,.477,.049,.222);
+  sign.add(box,0xfcbe37,0,1.539,-.081,.382,.117,.16);
+  sign.add(box,0x1f5244,0,1.537,.002,.21,.048,.018);
+  return sign.finish();
+}
+
+function brakes(){
+  const lamp=parts(T);
+  for(const s of sides){
+    lamp.add(box,white,s*.519,0,.039,.318,.103,.061,0,-s*.063);
+    lamp.add(box,white,s*.727,0,.095,.173,.085,.048,0,-s*.831);
+  }
+  lamp.add(box,white,0,.179,.089,.317,.033,.048);
+  return lamp.finish();
+}
+
+export function buildTraffic(group){
+  const lit=new T.MeshLambertMaterial({vertexColors:true});
+  const bulbs=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+  const sets=[];
+  // Batches grow only when a denser street comes into view. No arbitrary
+  // truncation, and no replacement mesh allocation in steady traffic.
+  function batch(geometry,material,coloured=false,cast=false){
+    let mesh,size=0;
+    function reserve(n){
+      if(size>=n)return;
+      size=Math.max(8,2**Math.ceil(Math.log2(n)));
+      const next=new T.InstancedMesh(geometry,material,size);
+      next.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      next.name="대구 도로 교통";
+      next.frustumCulled=false;
+      next.castShadow=cast;
+      next.receiveShadow=material===lit;
+      if(coloured){
+        next.setColorAt(0,color);
+        next.instanceColor.setUsage(T.DynamicDrawUsage);
+      }
+      next.count=mesh?.count??0;
+      if(mesh){
+        next.instanceMatrix.array.set(mesh.instanceMatrix.array);
+        if(coloured)next.instanceColor.array.set(mesh.instanceColor.array);
+        mesh.removeFromParent();mesh.dispose();
+      }
+      group.add(next);mesh=next;
+    }
+    sets.push({clear(){if(mesh)mesh.count=0;},finish(){
+      if(!mesh)return;
+      mesh.visible=mesh.count>0;
+      if(!mesh.visible)return;
+      mesh.instanceMatrix.needsUpdate=true;
+      if(coloured)mesh.instanceColor.needsUpdate=true;
+    }});
+    return (m,c)=>{
+      reserve((mesh?.count??0)+1);
+      const i=mesh.count++;
+      mesh.setMatrixAt(i,m);
+      if(coloured)mesh.setColorAt(i,color.setHex(c));
+    };
+  }
+  const color=new T.Color(),car=new T.Object3D(),part=new T.Matrix4();
+  const models=styles.map(style=>{
+    const [body,trim]=shell(style);
+    return {paint:batch(body,lit,true,true),details:batch(trim,lit)};
+  });
+  const wheels=batch(axle(),lit),taxi=batch(taxiSign(),lit),lights=batch(brakes(),bulbs,true);
+  const tracked=new Map();
+  let frame=0;
+  return (vehicles,camera)=>{
+    frame++;
+    for(const batch of sets)batch.clear();
+    const eye=camera.position;
+    for(const {id,x,z,h,heading,braking} of vehicles){
+      if((x-eye.x)**2+(z-eye.z)**2>140**2)continue;
+      let p=tracked.get(id);
+      if(!p){
+        const key=stable(id),cab=key%6===0;
+        p={cab,type:cab?0:(key>>>5)%3,paint:cab?0xe2e5e2:paints[(key>>>10)%paints.length],x,z,h,spin:0,pitch:0};
+        tracked.set(id,p);
+      }
+      const spec=styles[p.type],shape=models[p.type];
+      const theta=heading*Math.PI/180;
+      // Infer grade from actual travelled height, including bridges, without
+      // an extra set of four terrain probes per vehicle per frame.
+      const step=(x-p.x)*Math.sin(theta)-(z-p.z)*Math.cos(theta);
+      if(Math.abs(step)>.001){
+        const slope=Math.max(-.19,Math.min(.19,-Math.atan((h-p.h)/step)));
+        p.pitch+=Math.min(1,Math.abs(step)*.69)*(slope-p.pitch);
+        p.spin=(p.spin+step/tyre)%(2*Math.PI);
+      }
+      p.x=x;p.z=z;p.h=h;p.frame=frame;
+      car.position.set(x,h+.012,z);
+      car.rotation.set(p.pitch,Math.PI-theta,0,"YXZ");
+      car.updateMatrix();
+      shape.paint(car.matrix,p.paint);
+      shape.details(car.matrix);
+      if(p.cab)taxi(car.matrix);
+      for(const s of sides){
+        part.makeRotationX(p.spin).setPosition(0,tyre,s*spec.axle*.5);
+        wheels(part.premultiply(car.matrix));
+      }
+      part.makeTranslation(0,.642,-spec.length*.5);
+      lights(part.premultiply(car.matrix),braking?0xff3918:0x9e1c26);
+    }
+    for(const [id,p] of tracked)if(p.frame!==frame)tracked.delete(id);
+    for(const batch of sets)batch.finish();
+  };
+}

@@ -1,7 +1,8 @@
 import * as T from "three";
 import {grade,lakeSurface} from "./daegu-grade.js";
 import {moorings} from "./daegu-water.js";
-import {railPoint,railLength,railTrack,railMotion,railDuration,hubs,stops,launch,marks} from "./daegu-travel.js";
+import {railPoint,railLength,railTrack,eachTrain,hubs,stops,launch,marks} from "./daegu-travel.js";
+import {buildLifts} from "./daegu-lift-scene.js";
 import {localDaegu} from "./region-coordinates.js";
 import {railStops} from "./daegu-sites.js";
 import {drawSymbol} from "./sign-symbols.js";
@@ -250,7 +251,7 @@ function placeTrain(root,phase){
   for(let i=0;i<3;i++){
     const car=root.children[i],p=railTrack(d+sign*(1-i)*13.46,sign);
     car.position.set(p.x,p.h,p.z);car.rotation.set(p.pitch,-p.heading*Math.PI/180,0,"YXZ");
-    if(!i&&car.userData.doors)for(const {door,s} of car.userData.doors)
+    if(car.userData.doors)for(const {door,s} of car.userData.doors)
       door.position.set(-1.48,0,s*(.478+doors*.93));
   }
 }
@@ -258,7 +259,7 @@ function placeTrain(root,phase){
 function otherTrain(rider){
   const cars=[];
   for(const end of [-1,0,1]){
-    if(rider&&end===-1){cars.push(observationCar());continue;}
+    if(rider){cars.push(observationCar());continue;}
     const root=new T.Group(),{box,finish}=builder(root);
     const silver=0xc6d0d1,dark=0x203141;
     box(0,-.30,0,1.14,.79,11.88,dark);
@@ -356,6 +357,7 @@ export function drawTransit(parent,kit,walkerModels,nearBuses=[]){
   }
   for(const s of spans.values()){s.parts.finish();delete s.parts;}
   fixed.finish();
+  const updateLifts=buildLifts(group);
   const users=new Map(),display=new T.Group();
   // One set of instanced draws for the entire moored fleet. Children
   // oscillate as a single floating pontoon, independent of the player.
@@ -374,7 +376,7 @@ export function drawTransit(parent,kit,walkerModels,nearBuses=[]){
   }
   group.add(display);
   // Allocate only the sets visible from the current neighbourhood.
-  const passing=[];
+  const passing=[],nearby=[];
   const cityTransit=buildCityTransit(group,kit,walkerModels,builder,carriage,nearBuses);
   return (state,camera)=>{
     group.visible=camera.position.z> -3600;
@@ -384,40 +386,28 @@ export function drawTransit(parent,kit,walkerModels,nearBuses=[]){
     display.visible=camera.position.distanceToSquared(display.position)<227**2;
     if(display.visible)display.position.y=lakeSurface+.265+.028*Math.sin(state.clock/534);
     for(const sign of signs)sign.visible=camera.position.distanceToSquared(sign.position)<80**2;
-    let count=0;
-    const passengers=[];
-    for(const person of [state.me,...state.peers]){
-      const r=person.daeguRide;
-      if(r?.kind!=="rail")continue;
-      const phase=railMotion(r.from,r.to,state.clock-r.start);
-      if(phase)passengers.push(phase);
-    }
-    for(const sign of [1,-1]){
-      const from=sign>0?railStops[0]:railStops.at(-1),to=sign>0?railStops.at(-1):railStops[0];
-      const spacing=railDuration/9;
-      const offset=(state.clock+(sign>0?0:spacing*.53))%spacing;
-      for(let elapsed=offset;elapsed<railDuration;elapsed+=spacing){
-        const phase=railMotion(from,to,elapsed),p=railPoint(phase.d);
-        if((camera.position.x-p.x)**2+(camera.position.z-p.z)**2>465**2||
-          passengers.some(q=>q.sign===sign&&Math.abs(q.d-phase.d)<88))continue;
-        if(!passing[count]){passing[count]=trainSet(false);group.add(passing[count]);}
-        const train=passing[count++];train.visible=true;placeTrain(train,phase);
-      }
-    }
+    updateLifts(state,camera);
+    // A rider and a spectator see the same train and the same doors.
+    let count=0,nearCount=0;
+    eachTrain(state.clock,phase=>{
+      const p=railPoint(phase.d),r=(camera.position.x-p.x)**2+(camera.position.z-p.z)**2;
+      if(r>465**2)return;
+      const detail=r<108**2,pool=detail?nearby:passing,i=detail?nearCount++:count++;
+      if(!pool[i]){pool[i]=trainSet(detail);group.add(pool[i]);}
+      pool[i].visible=true;placeTrain(pool[i],phase);
+    });
     for(let i=count;i<passing.length;i++)passing[i].visible=false;
+    for(let i=nearCount;i<nearby.length;i++)nearby[i].visible=false;
     for(const car of users.values())car.visible=false;
     for(const person of [state.me,...state.peers]){
-      const r=person.daeguRide;if(!r||r.kind==="tower"||r.kind==="metro"||r.kind==="bus"||r.kind==="car")continue;
+      const r=person.daeguRide;if(r?.kind!=="cable"&&r?.kind!=="boat")continue;
       const q=localDaegu(person);if((q.x-camera.position.x)**2+(q.z-camera.position.z)**2>240**2)continue;
       let car=users.get(person.id);
       if(!car||car.name!==r.kind){
         if(car){car.traverse(m=>m.isInstancedMesh&&m.dispose());car.removeFromParent();}
-        car=r.kind==="rail"?trainSet(true):carriage(r.kind);car.name=r.kind;users.set(person.id,car);group.add(car);
+        car=carriage(r.kind);car.name=r.kind;users.set(person.id,car);group.add(car);
       }
-      if(r.kind==="rail"){
-        const phase=railMotion(r.from,r.to,state.clock-r.start);if(!phase)continue;
-        car.visible=true;placeTrain(car,phase);continue;
-      }
+
       car.visible=true;car.position.set(q.x,r.h,q.z);car.rotation.y=-person.heading*Math.PI/180;
       if(r.kind==="boat")car.rotation.z=.026*Math.sin(state.clock/350);
     }

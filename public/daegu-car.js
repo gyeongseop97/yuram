@@ -23,4 +23,19 @@ export const carRentals=lots.map(([place,label,x,z,heading,side=1])=>{
       directions:"차 옆에서 빌린 뒤 타세요. 앞뒤로 가속·제동하고 뒤로 계속 당기면 후진해요. 좌우로 방향을 바꿔 보세요."}};
 });
 export const rentalById=new Map(carRentals.map(r=>[r.id,r]));
-export const maxCarSpeed=15.8;
+// Metres in the vehicle frame, +Z forward, +X to the driver's left.
+// The same dimensions define occupant positions, clearance and speed limits.
+export const carSpecs={
+  suv:{name:"SUV",width:1.69,length:3.65,seatX:.34,seatY:.58,frontZ:.035,rearZ:-.76,capacity:4,kph:125,acceleration:7.4,brake:13.8,axle:2.21},
+  sedan:{name:"세단",width:1.78,length:4.16,seatX:.36,seatY:.45,frontZ:.09,rearZ:-.81,capacity:4,kph:145,acceleration:8.8,brake:15.6,axle:2.57},
+  sport:{name:"오픈 스포츠카",width:1.84,length:4.09,seatX:.385,seatY:.445,frontZ:-.15,rearZ:null,capacity:2,kph:200,acceleration:12.4,brake:19.5,axle:2.48}
+};
+export const validCarModel=model=>typeof model==="string"&&Object.hasOwn(carSpecs,model);
+export const carSpec=model=>validCarModel(model)?carSpecs[model]:carSpecs.suv;
+export const maxCarSpeed=carSpecs.sport.kph/3.6;
+export const carBoardDistance=3.65;
+export const carBoardSpeed=.45;
+export function cabinSeat(ride){
+  const spec=carSpec(ride.model),seat=ride.seat??0;
+  return {x:seat%2?-spec.seatX:spec.seatX,y:spec.seatY,z:seat>1?spec.rearZ:spec.frontZ};
+}

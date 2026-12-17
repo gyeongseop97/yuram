@@ -5,6 +5,12 @@
 - [Pretendard Bold v1.3.9](https://github.com/orioncactus/pretendard/tree/v1.3.9), Kil Hyung-jin. 배포용 한글 WOFF2 서브셋을 그대로 사용합니다. [SIL OFL 1.1](public/pretendard-license.txt)
 - [Lucide 0.468.0](https://github.com/lucide-icons/lucide/tree/0.468.0/icons), Lucide Contributors 및 Cole Bemis. SVG 16종을 캔버스 경로로 변환해 대구 교통 표지와 상가 간판에 사용합니다. [ISC 및 MIT 고지](public/lucide-license.txt)
 
+## 대구 도로와 모노레일
+
+[OpenStreetMap 기여자](https://www.openstreetmap.org/copyright)의 [대한민국 도로 자료](https://download.geofabrik.de/asia/south-korea.html)에서 [도로망](public/daegu-geography.js)과 [차로 속성](public/daegu-lane-data.js)을 추출했습니다. 두 자료는 ODbL 1.0을 따릅니다. 차로 수가 없는 구간은 도로 폭과 통행 방향에 따라 게임에서 추정합니다.
+
+[대구교통공사 지상 승강기 위치](https://www.data.go.kr/data/15152978/fileData.do)를 게임 좌표로 변환했습니다. 승강장과 대합실은 게임용으로 구성하며 일부 승강기 위치와 운행 간격을 조정했습니다.
+
 ## 대구 건물
 
 [Overture Maps Foundation](https://docs.overturemaps.org/attribution/#buildings) 2026-12-16.0 건물 타일에서 [동성로 북쪽](public/daegu-north.js), [광장과 클럽골목](public/daegu-centre.js), [교동·반월당](public/daegu-infill.js), [서문시장·삼덕동·계산성당·동대구역](public/daegu-quarters.js), [방천시장](public/daegu-bangcheon.js), [수성못](public/daegu-lake-footprints.js)의 빈 구역에 들어갈 윤곽을 선별하고 게임 좌표로 변환했습니다. [데이터베이스와 변환 데이터에 적용되는 ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 원본은 OpenStreetMap 기여자의 건물 자료와 [Qian Shi 외, 2023, Zenodo](https://doi.org/10.5281/zenodo.8174931)의 동아시아 건물 데이터이며 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)으로 제공됩니다. 위성 추정치로 높이 자료가 없는 건물에는 9m를 적용했습니다.

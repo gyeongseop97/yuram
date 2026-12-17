@@ -1442,6 +1442,7 @@ function scheduleSync(delay){
   syncTimer=setTimeout(()=>{clearSyncTimer();pendingRoomSync=sync();},delay);
 }
 function pendingRoomAction(){
+  if(daeguCar?.request())return true;
   return queuedRaft||queuedLift||queuedHand||queuedClink||queuedBus||queuedBike||queuedDining||queuedMinigame||
     queuedChat||queuedFeed||queuedPhoto||queuedPicnic||queuedShow||bagCommand||seatClaim||bungeoQueue.length||bowlingQueue.length||amusement.pending;
 }
@@ -1451,6 +1452,7 @@ function wakeSync(){
 }
 function syncCadence(){
   if(pendingRoomAction())return 100;
+  if(daeguCar?.driving())return people.size?420:950;
   if(homeVisit.active)return 4000;
   if(amusement.driving||isRaftBus(me.bus?.index)||bungeoMode||liftRide||arcade.kind==="bowling")return 350;
   if(!people.size)return 4000;
@@ -1469,7 +1471,7 @@ async function sync(){
   if(document.hidden)keepCrossingClear(gameTime());
   syncInFlight=visit;
   const sent=performance.now(),hand=queuedHand,claim=seatClaim,feed=queuedFeed,chat=queuedChat;
-  const bus=queuedBus,bike=queuedBike;
+  const bus=queuedBus,bike=queuedBike,carBoard=daeguCar?.request();
   const raft=queuedRaft??(isRaftBus(me.bus?.index)?drivePacket(gameTime(sent),!document.hidden):null);
   const raftWatch=inGyeongju&&(Boolean(raft)||isRaftBus(me.bus?.index)||watchesRaft(me));
   const dining=queuedDining,serviceVenue=dining?.venue??currentDining()?.id??(diningService?.self?diningService.venue:undefined);
@@ -1484,7 +1486,7 @@ async function sync(){
   const arcadeKey=arcadePacket?JSON.stringify(arcadePacket):"";
   const inventory=bagCommand;
   const lift=queuedLift;
-  const post=rideCommand||lift||inventory||dirty||hand||claim||feed||chat||bus||bike||show||clink||photo||minigame||picnicCommand||dining||bungeo||bowling||
+  const post=carBoard||rideCommand||lift||inventory||dirty||hand||claim||feed||chat||bus||bike||show||clink||photo||minigame||picnicCommand||dining||bungeo||bowling||
     sincePost>=3800||sincePost>=125&&arcadeKey!==lastArcadePost;
   const base={room:visit.room,id:visit.id,key:visit.key,
     ...(raftWatch?{raftWatch:true}:null),...(raft?{raft}:null),
@@ -1497,7 +1499,7 @@ async function sync(){
   if(avatar&&claim)Object.assign(avatar,{seat:claim.bench,seatSide:claim.side});
   if(avatar){if(chat)avatar.chat=chat;else delete avatar.chat;}
   if(avatar&&(avatar.wish===lastWishSynced||gameTime(sent)-avatar.wish>=WISH_FLIGHT_MS))delete avatar.wishArt;
-  const body=post?{...base,avatar,view:{...ownView},hand,feed,bus,bike,show,clink,photo,minigame,picnic:picnicCommand,dining,inventory,
+  const body=post?{...base,avatar,view:{...ownView},hand,feed,bus,bike,carBoard,show,clink,photo,minigame,picnic:picnicCommand,dining,inventory,
     ...(bungeo?{bungeo}:null),...(bowling?{bowling}:null),...(rideCommand?{amusement:rideCommand}:null)}:base;
   if(post)dirty=false;
   try{
@@ -1604,6 +1606,7 @@ async function sync(){
     }
     homeVisit.outside(data);
     receivePeople(people,data.walkers.filter(p=>!p.insideHome),visit.id,data.serverTime);
+    daeguCar?.receive(confirmed,carBoard);
     if(queuedPicnic===picnicCommand)queuedPicnic=null;
     picnic.receive(data.picnics??[],picnicCommand,data.picnicResult);
     if(claim)confirmSeat(claim,confirmed);
@@ -2940,6 +2943,7 @@ function seatTaken(index,seat){
   return [...people.values()].some(({avatar})=>avatar.bus?.index===index&&avatar.bus.seat===seat);
 }
 function transportReady(time){
+  if(daeguCar?.request())return false;
   return Boolean(session&&world&&!me.sport&&!riding&&!me.bus&&!me.daeguRide&&!queuedBus&&!queuedBike&&!myLink()&&!queuedHand&&
     me.seat==null&&!me.up&&!jumpInProgress(time)&&!feedingLocked(time)&&time-(me.pet?.at??0)>=PET_MS&&
     !sickLocked(time)&&!ITEM_SLOTS.some(slot=>itemAnimating(me[slot],time)));
@@ -4530,6 +4534,17 @@ function actors(now,stepping){
     if(peer.coast?.mode==="bus")Object.assign(peer,coastPlay.riderPose(peer.coast,time),{stepping:false,running:false});
   }
   function actor(id){return id===self.id?self:others.get(id);}
+  // All occupants are drawn from the same smoothed pose, including the
+  // local driver's view of riders whose room packets came in earlier.
+  if(inDaegu)for(const p of others.values()){
+    const ticket=p.daeguRide;
+    if(ticket?.kind!=="car"||!ticket.driver)continue;
+    const d=actor(ticket.driver);
+    if(d?.daeguRide?.kind!=="car"||d.daeguRide.start!==ticket.start){
+      delete p.daeguRide;continue;
+    }
+    Object.assign(p,{x:d.x,y:d.y,heading:d.heading,vx:d.vx,vy:d.vy,stepping:false,running:false});
+  }
   function alignBikePassenger(passenger){
     if(!isBikePassenger(passenger))return;
     const driver=actor(passenger.bikeRide.driver);
@@ -4719,7 +4734,7 @@ function frame(now){
   const carPaused=driving&&(photoMode.camera||document.hidden||document.querySelector("dialog[open]:not(#food-effects-dialog)"));
   const traveling=driving?daeguCar.tick(time,stepTime,keys,thumb,carPaused):daeguTravel?.tick(time,stepTime,keys,thumb);
   if(traveling)dirty=true;
-  const stepping=driving||traveling||studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
+  const stepping=traveling&&daeguTravel?.walking()?true:driving||daeguCar?.request()||traveling||studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
   foodHud.update(time);
   if(me.blushLevel&&time>=me.blushUntil){me.blushLevel=0;me.blushUntil=0;me.alcoholGlasses=0;me.sickAt=0;dirty=true;}
   faceFirstPersonView(time);
@@ -5627,13 +5642,13 @@ if(arrivalRegion){
 }else if(lastRoom&&!sessionStorage.getItem("palace-show-lobby")&&(!suppliedCode||suppliedCode===lastRoom.code)){
   enterRoom(lastRoom.code?"join":"open",lastRoom.code);
 }else if(document.documentElement.dataset.ktxTransfer)delete document.documentElement.dataset.ktxTransfer;
-const daeguHooks={me,movePlayerTo,toast,focusGame,resetInput,gameTime,session:()=>session,world:()=>world,lastScene:()=>lastScene,
+const daeguHooks={viewYaw:()=>ownView.pan,me,movePlayerTo,toast,focusGame,resetInput,gameTime,session:()=>session,world:()=>world,lastScene:()=>lastScene,
   savePhoto,openWardrobe:()=>openShop(null),wakeSync:()=>{dirty=true;wakeSync();},soundEnabled:()=>sound.volume,
   turnView:degrees=>{ownView.pan=normalize(ownView.pan+degrees);},
   look:(pan,tilt=0)=>{ownView={...ownView,pan,tilt};}};
 const daeguVenue=inDaegu?region.createVenueClient(daeguHooks):null;
 const daeguTravel=inDaegu?region.createDaeguTravel(daeguHooks):null;
-daeguCar=carModule?.createCarClient({...daeguHooks,cancelTravel:daeguTravel.cancel,
+daeguCar=carModule?.createCarClient({...daeguHooks,people,impactSound:strength=>sound.carImpact(strength),cancelTravel:daeguTravel.cancel,
   available:()=>transportReady(gameTime())&&!isCycling(me)&&!photoMode.camera&&!leavingByKtx&&!me.daeguShow});
 if(inDaegu)nearbyControls.collectButtons();
 function loadWorld(){

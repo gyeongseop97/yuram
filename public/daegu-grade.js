@@ -1,13 +1,14 @@
 import {elevation} from "./daegu-terrain.js";
 import {lake,shoreDistance} from "./daegu-water.js";
 import {places,mast,cableBase,cableTop} from "./daegu-sites.js";
+import {bankArea,bankSide,bankRise} from "./daegu-embankment.js";
 
 // The venue floor and its street entrances share this local zero.
 const datum=elevation(10,20),sample=(x,z)=>elevation(x,z)-datum;
 export const lakeSurface=sample(lake.x,lake.z)-.13;
 const pads=[];
 function pad(p,w,d,r=15,filter=0,power=2){pads.push({...p,w,d,r,filter,power,y:p.y??sample(p.x,p.z)});}
-pad(places.station,137,102,42);
+pad(places.station,178,167,71);
 pad(places.seomun,72,52,74);
 pad(places.gyesan,43,54);
 pad(places.daegu,77,68,66);
@@ -66,4 +67,8 @@ function direct(x,z){
   return h;
 }
 // Heights in the renderer and for gameplay are sampled at identical centres.
-export const grade=direct;
+export const lowerGrade=direct;
+export function grade(x,z){
+  const base=direct(x,z);
+  return bankArea(x,z)&&bankSide(x,z)>0?base+bankRise(x,z):base;
+}

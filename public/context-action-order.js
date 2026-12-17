@@ -4,7 +4,7 @@ import {daeguBoarding} from "./context-action-keys.js";
 // The order in each list is the default when several controls share a location.
 const categories={
   travel:{label:"이동·탈것",ids:[
-    "daegu-car","daegu-car-brake","daegu-car-return","daegu-car-rescue",
+    "daegu-car","daegu-car-brake","daegu-car-return","daegu-car-rescue","daegu-car-rent",
     "coast-disembark","coast-exitBus","raft-moor","ktx-destination","daegu-subway","daegu-citybus","daegu-ride","daegu-rail-skip","daegu-metro","raft-helm","bus-action","coast-embark",
     "coast-moor","coast-release","coast-helm","coast-return","coast-tour","gyeongju-train","coast-train","subway",
     "gyeongju-boardBus","coast-bus","coast-cityBus","bike-action","bike-park","bike-tandem",

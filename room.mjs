@@ -53,12 +53,21 @@ const finite = (value,min,max) => typeof value==="number" && value>=min && value
 const validPoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y) && inGameWorld(point);
 const validTime = (value) => finite(value,0,9999999999999);
 import {validCityTrip} from "./public/daegu-services.js";
-import {maxCarSpeed,rentalById} from "./public/daegu-car.js";
+import {carSpec,validCarModel,rentalById} from "./public/daegu-car.js";
+import {boardCar,positionPassengers} from "./server/daegu-car.mjs";
 function validDaeguRide(r){
   if(!finite(r.h,-100,1100)||!validTime(r.start))return false;
-  if(r.kind==="car")return rentalById.has(r.id)&&finite(r.steer,-.61,.61)&&typeof r.braking==="boolean";
+  if(r.kind==="car")return rentalById.has(r.id)&&finite(r.steer,-.61,.61)&&typeof r.braking==="boolean"&&
+    (r.impactAt===undefined&&r.impact===undefined||validTime(r.impactAt)&&finite(r.impact,0,1))&&
+    (r.model===undefined||validCarModel(r.model))&&(r.driver===undefined?r.seat===undefined:
+      validId(r.driver)&&Number.isInteger(r.seat)&&r.seat>0&&r.seat<carSpec(r.model).capacity);
   if(r.kind==="metro"||r.kind==="bus")return validCityTrip(r);
-  if(r.kind==="rail")return railStops.includes(r.from)&&railStops.includes(r.to)&&r.from!==r.to&&r.back===undefined;
+  if(r.kind==="lift"||r.kind==="platform")return railStops.includes(r.from)&&
+    (r.to===null||railStops.includes(r.to)&&r.from!==r.to)&&(r.sign===1||r.sign===-1)&&
+    (r.entry===0||r.entry===1)&&(r.kind==="platform"?r.back===undefined:typeof r.back==="boolean")&&
+    (r.approach===undefined||finite(r.approach,-18,18));
+  if(r.kind==="rail")return railStops.includes(r.from)&&railStops.includes(r.to)&&r.from!==r.to&&r.back===undefined&&
+    (r.car===undefined||[-1,0,1].includes(r.car))&&(r.boarded===undefined||validTime(r.boarded));
   if(r.from!==undefined||r.to!==undefined)return false;
   if(r.kind==="cable")return r.back===undefined||typeof r.back==="boolean";
   return (r.kind==="boat"||r.kind==="tower")&&r.back===undefined;
@@ -101,7 +110,9 @@ const validCoast=s=>s==null||coastModes.has(s.mode)&&typeof s.board==="boolean"&
   (s.mode!=="bus"||Number.isInteger(s.coach)&&finite(s.coach,0,coastBusCount-1)&&Number.isInteger(s.chair)&&finite(s.chair,0,7));
 function validVelocity(a){
   const downhill=a.sport==="sled"||a.sport==="luge";
-  const limit=downhill?Math.max(12,hillVelocityAllowance(a,a.sport)):a.coast?.mode==="glide"&&inCoastSpace(a)?maxGlideSpeed:a.daeguRide?.kind==="car"?maxCarSpeed:12;
+  if(a.daeguRide?.kind==="car")return [a.vx,a.vy].every(v=>v===undefined||Number.isFinite(v))&&
+    Math.hypot(a.vx??0,a.vy??0)<=carSpec(a.daeguRide.model).kph/3.6+.001;
+  const limit=downhill?Math.max(12,hillVelocityAllowance(a,a.sport)):a.coast?.mode==="glide"&&inCoastSpace(a)?maxGlideSpeed:12;
   return [a.vx,a.vy].every(v=>v===undefined||finite(v,-limit,limit));
 }
 const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkStair.id==="string"&&a.parkStair.id.length<32&&Number.isFinite(a.parkStair.at)&&a.parkStair.at>=0&&a.parkStair.at<=24) && validCoast(a.coast) && validFishingPose(a) && (a.coast?.mode!=="glide"||inCoastSpace(a)) && [a.groundSit,a.kissReady].every(v=>v===undefined||typeof v==="boolean") &&
@@ -119,9 +130,9 @@ const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkSta
   (a.kick===undefined || validTime(a.kick)) &&
   (a.gesture==null || Object.hasOwn(GESTURE_DURATIONS,a.gesture.kind)&&validTime(a.gesture.at)) &&
   (a.daeguRide==null || inDaeguSpace(a)&&validDaeguRide(a.daeguRide)) &&
-  (a.daeguRide?.kind!=="car"||(!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&!a.parkedCar)) &&
+  (a.daeguRide?.kind!=="car"||(!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&(!a.parkedCar||a.daeguRide.driver))) &&
   (a.parkedCar==null||inDaeguSpace(a)&&validPoint(a.parkedCar)&&inDaeguSpace(a.parkedCar)&&
-    rentalById.has(a.parkedCar.id)&&finite(a.parkedCar.heading,0,360)) &&
+    rentalById.has(a.parkedCar.id)&&finite(a.parkedCar.heading,0,360)&&(a.parkedCar.model===undefined||validCarModel(a.parkedCar.model))) &&
   (a.daeguShow==null || ["sing","dj","tambourine"].includes(a.daeguShow.mode)&&validTime(a.daeguShow.at)&&
     Number.isInteger(a.daeguShow.track)&&a.daeguShow.track>=0&&a.daeguShow.track<=2&&
     (a.daeguShow.shake==null || a.daeguShow.mode==="sing"&&validTime(a.daeguShow.shake))) &&
@@ -247,6 +258,7 @@ async function enterRoom(db,body){
   delete initialAvatar.bus;
   delete initialAvatar.bike;
   delete initialAvatar.bikeRide;
+  if(initialAvatar.daeguRide?.kind==="car"&&initialAvatar.daeguRide.driver)delete initialAvatar.daeguRide;
   delete initialAvatar.bikeFallAt;
   delete initialAvatar.picnicClaim;
   delete initialAvatar.bungeoClaim;
@@ -285,6 +297,10 @@ function avatarUpdate(db,room,id,key,avatar,view,now,active,pendingFeed="",bikeA
   const {feed,chat,bus,bike,bikeRide,bikeFallAt,picnicClaim,bungeoClaim,arcade,bag,parkLocker,plushHead,plushBack,bagClaim,...snapshotData}=avatar;
   const activity=key&&cleanArcadeActivity(avatar);
   if(activity)snapshotData.arcade=activity;
+  // Only an authenticated seat claim can set a passenger ticket. Normal
+  // updates preserve the server-assigned seat, never the seat in a packet.
+  const passenger=avatar.daeguRide?.kind==="car"&&avatar.daeguRide.driver;
+  if(passenger)delete snapshotData.daeguRide;
   const snapshot=JSON.stringify(snapshotData);
   const inheritWish=avatar.wishArt===undefined&&avatar.wish>now-WISH_FLIGHT_MS?avatar.wish:null;
   const acknowledgedFeed=validId(feed?.claim)?feed.claim:null;
@@ -316,6 +332,7 @@ function avatarUpdate(db,room,id,key,avatar,view,now,active,pendingFeed="",bikeA
         THEN json_object('coast',json_object('board',json(json_type(avatar,'$.coast.board')))) ELSE '{}' END`:"'{}'"})
     ELSE '{}' END`;
   const applySnapshot=base=>`json_set(json_patch(json_patch(json_patch(${base},${snapshotPatch}),${inventoryPatch}),${transportPatch}),
+    ${passenger?"'$.daeguRide',CASE WHEN json_extract(avatar,'$.daeguRide.driver') IS NOT NULL THEN json_extract(avatar,'$.daeguRide') END,":""}
     '$.parkLocker',coalesce(json_extract(avatar,'$.parkLocker'),json('[]')),'$.bag',coalesce(json_extract(avatar,'$.bag'),json('[]')),'$.bagClaim',json_extract(avatar,'$.bagClaim'),
     '$.plushHead',json_extract(avatar,'$.plushHead'),'$.plushBack',json_extract(avatar,'$.plushBack'))`;
   // A regular avatar packet cannot reserve or release a vehicle. A lease that
@@ -664,6 +681,11 @@ export async function api(request,env){
   if(bus!=null&&(!key||avatar===undefined||!validBus(bus)))return json({error:"버스 요청을 읽을 수 없어요."},400);
   if(raft!=null&&(!key||!validRaftCommand(raft)))return json({error:"뗏목 조종 요청을 확인해 주세요."},400);
   if(bike!=null&&(!key||avatar===undefined||!validBike(bike,id)))return json({error:"자전거 요청을 읽을 수 없어요."},400);
+  const carRequest=body.carBoard;
+  if(carRequest!=null&&(!key||!avatar||!validId(carRequest.driver)||carRequest.driver===id||
+    !validTime(carRequest.start)||!inDaeguSpace(avatar)||avatar.daeguRide||avatar.bus||avatar.bikeRide||
+    avatar.bike&&!avatar.bike.parked||avatar.jump||avatar.seat!=null||avatar.sport||bike||bus||hand))
+    return json({error:"차량 탑승 요청을 확인해 주세요."},400);
   if(show!=null&&(!key||avatar===undefined||!validShow(show)))return json({error:"분수 공연 요청을 읽을 수 없어요."},400);
   if(clink!=null&&(!key||avatar===undefined||!validClink(clink,id)))return json({error:"건배 요청을 읽을 수 없어요."},400);
   const photo=body.photo;
@@ -728,6 +750,7 @@ export async function api(request,env){
     }
   }
   if(currentFeed)operations.push(feedUpdate(db,room,id,key,feed,now));
+  if(carRequest)operations.push(boardCar(db,{room,id,key,driver:carRequest.driver,start:carRequest.start,online}));
   const bikeContext={room,id,key,bike,now,online,bikeCutoff,feedCutoff:now-FEED_MS,fallCutoff:now-BIKE_FALL_DURATION_MS};
   let bikeReplySelection=-1;
   if(bike?.action==="requestRide")operations.push(...requestBikeRide(db,bikeContext));
@@ -808,6 +831,7 @@ export async function api(request,env){
       avatar.vx=driver.vx??0;avatar.vy=driver.vy??0;
     }else delete avatar.bikeRide;
   }
+  positionPassengers(avatars,onlineRows);
   const receiver={id,avatar:avatars.get(id)};
   const amusementState=watchAmusement?await roomAmusement(db,{room,id,key,command:amusement,
     row:results[amusementSelection].results[0],rows}):{};
