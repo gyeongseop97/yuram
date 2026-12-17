@@ -1,5 +1,6 @@
 import * as T from "three";
 import * as layout from "./daegu-layout.js";
+import {parcelBuilding} from "./daegu-boulevard.js";
 import {artKit} from "./daegu-art-kit.js";
 import {groundDetails,skyline} from "./daegu-art-ground.js";
 import {waterside,shores} from "./daegu-art-water.js";
@@ -29,6 +30,7 @@ const qualityLevels={
 };
 
 function inside(x,z,{b,c,s},pad){
+  if(b.points)return layout.insideParcel(x,z,b,pad);
   const dx=x-b.x,dz=z-b.z;
   return Math.abs(dx*c-dz*s)<b.w*.5+pad&&Math.abs(dx*s+dz*c)<b.d*.5+pad;
 }
@@ -150,6 +152,7 @@ export function createDaeguScene(outdoors,origin,kit={}){
       let count=0;
       for(const b of tile.lots){
         if(landmark(k,b))continue;
+        if(b.points){parcelBuilding(k,b,grid,mode);continue;}
         const anonymous=!b.district&&b.yaw!=null;
         const compact=anonymous&&(!b.name||b.kind==="block"||++count>limit);
         if(anonymous&&!b.frontResolved){

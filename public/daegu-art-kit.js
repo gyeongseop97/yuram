@@ -120,13 +120,17 @@ export function artKit(root,kit){
   const geo=new Map();
   const profile=(id,builder)=>{if(!geo.has(id))geo.set(id,builder());return geo.get(id);};
   let ground=0,rand=randomSeed(2569);
-  const treeKit=makeTreeBuilder(T,null,{snapshotPart(m){
+  const treeKit=makeTreeBuilder(T,null,{faceted:true,snapshotPart(m){
     const saved=m.position.y;m.position.y+=ground;far.treePart(m);m.position.y=saved;
   },registerCrownLod:registerDistrictLod,rand:()=>rand(),clearance:{meshFits:()=>true,trim:()=>true}});
-  const tree=(x,z,h,style,palette)=>{
+  const shrub=(x,y,z,size,palette)=>{
+    ground=y;rand=randomSeed(1+Math.abs(Math.round(x*127+z*721)));
+    treeKit.shrub(x,z,size,palette);
+  };
+  const tree=(x,z,h,style,palette,spread)=>{
     ground=surfaceAt(x,z)-.039;
     rand=randomSeed(1+Math.abs(Math.round(x*113+z*711)));
-    treeKit.grow(x,z,{height:h,style,palette});
+    treeKit.grow(x,z,{height:h,style,palette,spread});
   };
   function frame(x,z,yaw=0,base=surfaceAt(x,z)){
     const at=localFrame(x,z,yaw);
@@ -199,5 +203,5 @@ export function artKit(root,kit){
       ready.length=0;
     }
   }
-  return {far,close,frame,profile,tree,flush,release,update,stamps,bulb,glass};
+  return {far,close,frame,profile,tree,shrub,flush,release,update,stamps,bulb,glass};
 }

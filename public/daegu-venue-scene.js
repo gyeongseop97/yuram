@@ -65,7 +65,7 @@ function flowerpot(b,x,z,y=.04,s=1){
 }
 function exterior(){
   const {b,g,label,finish}=makeRoom(-1);
-  b.box(0x30445d,0,11.55,0,21.84,13.8,21.84);
+  b.box(0xd6d6d4,0,11.55,0,21.84,13.8,21.84);
   for(let j=0;j<4;j++){
     const h=.05+j*4.58;
     b.box(navy,0,h+4.46,0,22.23,.49,22.22);
@@ -84,31 +84,52 @@ function exterior(){
         b.box(0xb26550,side*11.04,h+2.11,-side*(10.5-i*.32),.23,4.42,.18);
       }
     }
-    if(j>0){
-      b.box(navy,-11.12,h+1.76,5.84,.24,1.27,5.9);
-      label(levels[j].label+"   "+levels[j].title,-11.247,h+1.76,5.84,5.68,.99,-pi/2,navy,levels[j].hue);
+  }
+  // Folded pearl cladding around a two-storey glazed lobby. The west door
+  // stays at the original floor level, centred on the playable entrance.
+  const white=0xecebe6,frame=0x202629,leaf=0x407634;
+  b.box(white,-11.235,13.27,0,.147,10.26,22.12);
+  for(let j=-25;j<=25;j++)b.box(0xd3d8d5,-11.326,13.26,j*.425,.044,10.13,.04);
+  for(let j=0;j<5;j++)b.box(0xc1c5c2,-11.321,8.44+j*2.18,0,.04,.029,21.96);
+  b.box(frame,-11.348,18.44,0,.429,.235,22.39);
+  b.box(white,-11.364,10.54,0,.084,1.885,10.34);
+  label("반짝상가",-11.415,10.54,0,7.51,1.85,-pi/2,white,leaf);
+  for(const side of [-1,1]){
+    const end=side*10.56;
+    b.box(frame,-11.344,.117,side*6.033,.23,.154,8.02);
+    b.box(white,-11.222,4.33,end,.309,8.66,1.02);
+    b.box(frame,-11.323,4.116,side*10.02,.263,8.232,.21);
+    b.box(frame,-11.271,1.862,side*2.02,.272,3.724,.175);
+    b.box(0xbec9c9,-10.94,1.86,side*6,.169,3.68,7.95);
+    for(let j=0;j<4;j++){
+      const z=side*(3+2*j);
+      b.box(j%2?0x74909d:0x648696,-11.062,1.82,z,.095,3.59,1.991);
+      b.box(frame,-11.208,1.827,z+side*.971,.172,3.654,.072);
+      b.box(0xafd6dd,-11.119,2.53,z,.01,.041,1.9);
+      g.box(0xffeed3,-11.123,3.315,z,.032,.046,1.56);
+      b.box(0x3b5155,-11.124,.46,z,.02,.91,1.9);
+    }
+    for(let j=0;j<3;j++){
+      const z=side*(4.12+1.13*j);
+      b.box(0x222c32,-11.184,1.757,z,.09,2.08,.924);
+      label(levels[j+1].title,-11.245,2.293,z,.887,.307,-pi/2,frame,0xe8ecdc);
+      label(levels[j+1].label,-11.247,1.609,z,.835,.812,-pi/2,frame,levels[j+1].hue);
     }
   }
-  for(const side of [-1,1]){
-    b.box(0xffe6be,-10.94,2.08,side*6.52,.17,4.16,8.95);
-    b.box(0x3e5c6d,-11.12,1.67,side*5.59,.19,2.8,6.42);
-    for(let j=0;j<6;j++)b.box(oak,-11.26,1.67,side*(2.42+j*1.225),.11,2.95,.08);
-    b.box(navy,-11.11,1.71,side*2,.37,3.42,.32);
-    g.box(mint,-11.302,1.71,side*2,.033,3.36,.074);
-    b.box(0x30898a,-11.4,.46,side*6.52,.9,.8,4.26,.14);
-    for(let j=0;j<8;j++)b.oval(j%2?0x3f9166:0x74b77b,-11.4,.98,side*(4.8+j*.51),.87,.76+(j%3)*.13,.79);
+  for(let j=-5;j<5;j++){
+    const z=(j+.5)*2;
+    b.box(j%3?0x7694a2:0x648598,-11.228,5.917,z,.123,4.43,1.989);
+    b.box(0xb6c8c9,-11.299,6.21,z,.013,.065,1.964);
+    b.box(frame,-11.322,5.93,j*2,.129,4.43,.074);
   }
-  b.box(navy,-11.76,3.35,0,2,.23,7.04,.09);
-  g.box(0xffe8b4,-12.75,3.33,0,.06,.1,6.93);
-  b.box(0x078c91,-11.52,4.58,0,.75,2.22,8.73,.17);
-  label("반 짝 상 가",-11.914,4.79,0,8.13,1.46,-pi/2,0x078c91,0xfffbd6);
-  label("DONGSEONGRO   ✦   STUDIO",-11.914,3.94,0,5.66,.42,-pi/2,0x078c91,0xf8e9a1);
-  b.box(ink,-12.42,9.47,-7.49,2.88,10.4,.59,.23);
-  for(const side of [-1,1]){
-    g.box(pink,-13.82,9.47,-7.49+side*.28,.12,9.76,.11);
-    for(let j=0;j<4;j++)label("반짝상가"[j],-12.42,12.85-j*2.25,-7.49+side*.31,2.34,2.27,
-      side===1?0:pi,ink,[pink,amber,mint,0xcbdcfe][j]);
-  }
+  for(const y of [3.65,4.332,8.125])b.box(frame,-11.344,y,0,.23,.154,20.16);
+  b.box(frame,-11.651,3.673,0,1.43,.159,5.2);
+  g.box(0xfff3d5,-12.328,3.571,0,.039,.051,5.12);
+  label("반 짝 상 가",-11.478,3.983,0,3.94,.642,-pi/2,frame,white);
+  b.box(frame,-11.347,4.274,-3.42,.256,.136,1.539);
+  b.box(frame,-11.872,4.92,-3.42,1.221,1.22,.149);
+  for(const side of [-1,1])label("반짝",-11.872,4.92,-3.42+side*.083,1.15,1.15,
+    side===1?0:pi,white,leaf);
   for(let i=0;i<9;i++)flowerpot(b,-9.88,-8.8+i*2.2,18.56,1.3);
   return finish();
 }
@@ -136,7 +157,7 @@ function shell(room,n){
       g.box(club?tint:0xffe0ac,s*10.63,4.18,0,.066,.067,21.45);
     }
     for(let j=-4;j<=4&&!roof;j++){
-      if(!n&&s<0&&!j)continue;
+      if(!n&&s<0&&Math.abs(j)<=1)continue;
       const u=j*2.3;
       b.box(club?navy:0x658a9d,s*10.66,2.19,u,.16,2.33,2.12);
       b.box(club?0x38365b:0xffeacb,s*10.53,1.04,u,.24,.12,2.19);

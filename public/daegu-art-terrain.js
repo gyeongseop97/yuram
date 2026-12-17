@@ -1,7 +1,9 @@
 import * as T from "three";
 import {cableBase,cableTop} from "./daegu-sites.js";
 import {grade} from "./daegu-grade.js";
+import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
 import {SIZE} from "./daegu-art-grid.js";
+import {distantCrown} from "./lowpoly-trees.js";
 import {randomSeed} from "./gyeongju-mesh.js";
 import {pondWater,tickWater} from "./water-shader.js";
 
@@ -127,6 +129,7 @@ function pavement(tile,px,samples){
   for(const p of tile.parks)if(p.name==="동대구역 광장"){
     boundary({...p,w:128,d:49});g.fillStyle=paving;g.fill();
   }
+  paintDistrict(g,tile,u,v,scale);
   const map=new T.CanvasTexture(cv);
   map.anisotropy=close?8:2;map.colorSpace=T.SRGBColorSpace;
   return {water,map};
@@ -168,7 +171,7 @@ const scales={high:[1152,288,96,48],medium:[864,216,72,36],low:[576,144,72,36]};
 export function terrainTiles(parent,kit){
   const samples=tileset(),wetMaterial=pondWater(T),waterMats=[wetMaterial];
   const active=new Map(),todo=[];
-  const canopy=new T.IcosahedronGeometry(1),leaf=new T.MeshStandardMaterial({roughness:1,flatShading:true});
+  const canopy=distantCrown(T),leaf=new T.MeshStandardMaterial({roughness:1,flatShading:true,vertexColors:true});
   // Uninhabited ridges and large parks seen across the lake and from the lift.
   // Skip streets, structures and shorelines. Near trees have their own meshes.
   function grove(tile,m){
@@ -208,6 +211,7 @@ export function terrainTiles(parent,kit){
     const {map,water}=pavement(tile,px,samples);
     const g=terrain(tile,[3,6,12,24][level]);
     const mat=new T.MeshStandardMaterial({map,roughness:.94,alphaTest:.5,side:T.DoubleSide});
+    if(level===0&&downtown(tile))mat.onBeforeCompile=pavingJoints;
     const m=new T.Mesh(g,mat);m.matrixAutoUpdate=false;m.receiveShadow=true;
     m.userData.terrainDetail=px;
     if(level>=2)grove(tile,m);

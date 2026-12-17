@@ -56,7 +56,6 @@ function station(k,b,f,w,d){
   f.sign(0,4.934,v+4.415,10.76,1.426,"동대구역    ·    타는 곳","D O N G D A E G U     /     T R A I N S",9);
   // Deep planters beside the arrival path. Low flowers and fine-leaf shrubs
   // share the city's warm planting palette and keep the doors in clear view.
-  const shrub=k.profile("shrub",()=>new T.IcosahedronGeometry(1,1));
   for(const x of [-29,-18,12,23,33]){
     const z=v+10.02;
     f.box(x,.163,z,5.2,.391,1.53,0x958e84);
@@ -64,7 +63,8 @@ function station(k,b,f,w,d){
     f.box(x,.461,z,4.984,.055,1.239,0x695341);
     for(let j=-4;j<=4;j++){
       const u=x+j*.503,r=.31+.064*Math.sin(x+j);
-      f.shape(shrub,u,.614,z-.16,.493,r,.402,j%2?0x6d9540:0x568046,j*.52);
+      const p=f.point(u,.462,z-.16);
+      k.shrub(p.x,p.y,p.z,r*1.43,j%2?"fresh":"deep");
       for(let i=0;i<3;i++)f.lamp(u-.161+i*.16,.59+.043*Math.sin(j+i),z+.428,.117,.119,.121,
         [0xf2c74d,0xed805c,0xe47283][(i+j+6)%3],0,true);
     }

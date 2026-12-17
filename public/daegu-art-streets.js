@@ -87,6 +87,36 @@ function storefront(k,b,f,w,d,n){
   }
 }
 
+// Keep the player-facing shop windows and their actual doors clear. Frame
+// each with the finish of its stretch of 6-gil rather than a repeated awning.
+function upperShop(b,f,w,d){
+  const v=d/2,h=b.h,deck=3.436;
+  const blue=b.name==="반달 옷장",salon=b.name==="교차로 헤어";
+  const color=blue?0x234cc3:salon?0x29343e:0xcbb9a7;
+  const trim=blue?0x7796d2:salon?0x1c2533:0xe6dccc;
+  const top=h-deck;
+  f.mass(0,deck+top/2,v+.05,w,top,.108,color);
+  if(blue){
+    const rise=(h-5.82)/5;
+    for(let i=0;i<=5;i++)f.box(0,5.82+i*rise,v+.116,w,.025,.025,trim);
+    for(let j=-3;j<=3;j++)f.box(j*w/7,(5.82+h)/2,v+.113,.032,h-5.82,.03,trim);
+    f.mass(0,4.63,v+.137,w-.38,2.39,.12,0x807e80);
+    for(let j=-2;j<=2;j++)f.box(j*1.9,4.67,v+.2,.031,2.245,.048,0x626366);
+    f.sign(0,4.61,v+.245,3.99,1.068,"반 달","M O O N    /    S T U D I O",9);
+  }else if(salon){
+    f.panel(0,(h+deck)/2,v+.12,w-.54,top-.41,0x90b6c7,6,3);
+    for(let j=-3;j<=3;j++)f.mass(j*(w-.42)/6,(h+deck)/2,v+.18,.097,top,.158,trim);
+    for(let j=1;j<=3;j++)f.mass(0,deck+j*top/3-.079,v+.15,w,.189,.242,trim);
+  }else{
+    const fins=Math.floor(w/.51);
+    for(let j=0;j<fins;j++)f.mass(w*((j+.5)/fins-.5),(h+deck)/2,v+.136,.063,top,.131,trim);
+    f.sign(0,4.736,v+.227,4.28,.96,"나 무 집","FORM   /   LIVING",1);
+  }
+  for(const s of [-1,1])f.mass(s*(w/2-.088),h/2,v+.125,.176,h,.246,color);
+  f.mass(0,3.433,v+.238,w,.128,.493,trim);
+  f.lamp(0,3.366,v+.455,w-.18,.047,.051,light);
+}
+
 function block(k,b,f,w,d,n){
   const h=b.h,office=b.kind==="office",mall=b.kind==="mall",facade=walls[n%walls.length];
   const fill=mall?0xc8b097:office?[0xd7dbd8,0xb3b8b7,0x75858d,0xc1ad9b][n%4]:facade;
@@ -100,6 +130,9 @@ function block(k,b,f,w,d,n){
     for(let side=0;side<4;side++){
       const u=side%2?d:w,v=(side%2?w:d)*.5;
       const a=side===0?f:k.frame(b.x,b.z,f.yaw+side*Math.PI/2,f.base);
+      if(side===0&&b.kind==="shop"&&b.district==="동성로"&&b.front==="e"){
+        upperShop(b,f,w,d);continue;
+      }
       if(mall&&side===0)continue;
       const pane=Math.max(1,Math.round((u-.8)/(flush?1.6:2.4)));
       if(flush||floors>7){

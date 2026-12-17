@@ -1,5 +1,6 @@
 import {grade} from "./daegu-grade.js";
 import {kiosks} from "./daegu-art-kiosks.js";
+import {insideParcel} from "./daegu-parcels.js";
 
 // A multiple of every terrain resolution, so neighboring tiles always share
 // the same sampling locations, including west/south of the map origin.
@@ -16,15 +17,9 @@ export function surfaceAt(x,z){
   return s>t?h*(1-s)+grade(u+3,v)*(s-t)+top*t:h*(1-t)+grade(u,v+3)*(t-s)+top*s;
 }
 export function contains(p,x,z){
+  if(p.points?.length&&!p.has)return insideParcel(x,z,p);
   if(Math.abs(x-p.x)>p.w*.5||Math.abs(z-p.z)>p.d*.5)return false;
-  if(p.has)return p.has(x,z);
-  if(!p.points?.length)return true;
-  let inside=false;
-  for(let i=0,j=p.points.length-1;i<p.points.length;j=i++){
-    const a=p.points[i],b=p.points[j];
-    if((a.z>z)!==(b.z>z)&&x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x)inside=!inside;
-  }
-  return inside;
+  return p.has?p.has(x,z):true;
 }
 
 export function cityGrid({buildings,roads,parks,benches,places,bounds}){

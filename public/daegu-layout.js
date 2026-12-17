@@ -1,12 +1,35 @@
 import {venueFloor,venueWalkable} from "./daegu-venue.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {roadLines,footprints} from "./daegu-geography.js";
-import {places,bounds,nearestPlace,coffee,spot,mast,stage} from "./daegu-sites.js";
+import {northFootprints} from "./daegu-north.js";
+import {places,bounds,nearestPlace,coffee,spot,mast,stage,plaza} from "./daegu-sites.js";
+import {insideParcel,inDongseong,parcelRings} from "./daegu-parcels.js";
 import {lake,river,lakePoint} from "./daegu-water.js";
-export {places,bounds,nearestPlace,lakePoint};
+export {places,bounds,nearestPlace,lakePoint,insideParcel};
 
+// Four alleys brush surveyed wall corners or end exactly at a door.
+// Keep the full buildings and move the walking line <0.7 m
+// within the same 4–5.4 m lane. Do not edit the source geometry or junctions.
+function walkingLine(road){
+  if(road.kind!=="alley")return road;
+  const {points}=road;
+  for(let i=0;i<points.length;i++){
+    const {x,z}=points[i];
+    let p;
+    if(x===351&&z===315.4)p={x:350.38,z}; // 동성로5길
+    else if(x===-59.7&&z===301.7)p={x:-60.21,z}; // 달구벌대로
+    else if(x===-145.7&&z===-734.8)p={x:-145.84,z:-734.14}; // station approach
+    else if(x===-104.3&&z===86.7&&points[i+1]?.x===-82){
+      const copy=points.slice();
+      copy.splice(i+1,0,{x:-86.45,z:91.09}); // 중앙대로
+      return {...road,points:copy};
+    }
+    if(p){const copy=points.slice();copy[i]=p;return {...road,points:copy};}
+  }
+  return road;
+}
 // Coordinates, widths, building dimensions and the camera all use metres.
-export const roads=roadLines;
+export const roads=roadLines.map(walkingLine);
 export const buildings=[],benches=[],parks=[river,lake];
 const park=(name,kind,p,w,d)=>parks.push({name,kind,x:p.x,z:p.z,w,d});
 function house(name,kind,front,p,w,d,h,district="동성로",yaw=0){
@@ -44,6 +67,9 @@ for(const s of [-1,1]){
   seat(places.suseong,12*s,-5,0);seat(dureau,-10,6*s,1.57);
   seat(places.seomun,22*s,6,Math.PI);seat(stage,7,10+4*s,-Math.PI/2);
 }
+// Backless teak benches along the bend beside the northern shopping junction.
+benches.push({x:14.1,z:-116.15,yaw:.45,teak:true},
+  {x:16.45,z:-117.26,yaw:.45,teak:true},{x:18.9,z:-117.7,yaw:.093,teak:true});
 const cells=new Map(),bridges=new Map(),frontages=new Map();
 const cell=(x,z)=>Math.floor(x/32)*1024+Math.floor(z/32);
 function cover(index,item,x,z,w,d){
@@ -60,7 +86,8 @@ function register(b){
 }
 function insideBox(p,b,c,s,r){
   const x=p.x-b.x,z=p.z-b.z;
-  return Math.abs(x*c-z*s)<b.w/2+r&&Math.abs(x*s+z*c)<b.d/2+r;
+  if(Math.abs(x*c-z*s)>b.w/2+r||Math.abs(x*s+z*c)>b.d/2+r)return false;
+  return !b.points||insideParcel(p.x,p.z,b,r);
 }
 function onBridge(x,z){
   for(const {a,dx,dz,len,r} of bridges.get(cell(x,z))??[]){
@@ -139,16 +166,17 @@ function clearLanes(b,c,s,bw,bd){
   b.x+=u*c+v*s;b.z+=-u*s+v*c;b.w=right-left;b.d=front-back;
   return true;
 }
-// Fit each footprint to its own longest wall, never the global axes. Irregular
-// footprints use an inscribed approximation to avoid sealing narrow streets.
-function lot({points,h}){
+// The oriented frame is a broad-phase bound for exact ring lots. Only the
+// older peripheral blocks still use their fitted rectangle as the mesh.
+function lot(points,h,footprint){
+  const exact=footprint!==undefined;
   let longest=0,angle=0,area=0;
   for(let i=0,j=points.length-1;i<points.length;j=i++){
     const a=points[i],b=points[j],dx=b.x-a.x,dz=b.z-a.z;
     area+=a.x*b.z-b.x*a.z;
     if(dx*dx+dz*dz>longest){longest=dx*dx+dz*dz;angle=Math.atan2(-dz,dx);}
   }
-  if(longest<6)return;
+  if(!exact&&longest<6)return;
   const c=Math.cos(angle),s=Math.sin(angle);
   let x1=Infinity,z1=Infinity,x2=-Infinity,z2=-Infinity;
   for(const p of points){
@@ -157,17 +185,32 @@ function lot({points,h}){
   }
   const u=(x1+x2)*.5,v=(z1+z2)*.5;
   const x=u*c+v*s,z=-u*s+v*c;
-  const scale=Math.min(.99,Math.max(.42,Math.sqrt(Math.abs(area)*.5/((x2-x1)*(z2-z1)))));
-  const w=(x2-x1)*scale-.29,d=(z2-z1)*scale-.29;
-  if(!(w>=2.4&&d>=2.4)||w>265||d>265)return;
+  let w=x2-x1,d=z2-z1;
+  if(!exact){
+    const scale=Math.min(.99,Math.max(.42,Math.sqrt(Math.abs(area)*.5/(w*d))));
+    w=w*scale-.29;d=d*scale-.29;
+    if(!(w>=2.4&&d>=2.4)||w>265||d>265)return;
+  }
   const bw=Math.abs(c*w)+Math.abs(s*d),bd=Math.abs(c*d)+Math.abs(s*w);
-  for(const p of reserved)if(Math.abs(p.x-x)<(bw+p.w)*.5+.2&&Math.abs(p.z-z)<(bd+p.d)*.5+.2)return;
+  if(!exact)for(const p of reserved)if(Math.abs(p.x-x)<(bw+p.w)*.5+.2&&Math.abs(p.z-z)<(bd+p.d)*.5+.2)return;
   const n=Math.abs((Math.round(x*10)*6151+Math.round(z*10)*523)|0);
   const kind=h>19||w>29||w<5?"office":n%8===2?"arcade":n%3?"shop":"cafe";
   const b={x,z,w,d,h:Math.max(4,h||9),kind,name:kind==="office"?"":signs[n%signs.length],front:n%2?"s":"n",yaw:angle};
-  if(clearLanes(b,c,s,bw,bd)){buildings.push(b);register(b);}
+  if(exact)Object.assign(b,{points,footprint,h});
+  else if(!clearLanes(b,c,s,bw,bd))return;
+  buildings.push(b);register(b);
 }
-for(const footprint of footprints)lot(footprint);
+const gameLots=[...buildings,...kiosks].filter(b=>inDongseong(b)||b.name==="대구역");
+const gameAccess=[places.daegu,plaza];
+for(const [i,source] of footprints.entries()){
+  if(source.points.some(inDongseong)){
+    for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,i);
+  }else lot(source.points,source.h);
+}
+// Preserve original source indices used for individual shopfronts.
+for(const [i,source] of northFootprints.entries()){
+  for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,footprints.length+i);
+}
 frontages.clear();
 export function daeguWalkable(p){
   const {x,z}=p;

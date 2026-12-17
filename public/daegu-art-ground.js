@@ -1,6 +1,9 @@
 import * as T from "three";
 import {randomSeed,localFrame} from "./gyeongju-mesh.js";
 import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
+import {dongseongFurniture,replacesPlanting} from "./daegu-dongseong-furniture.js";
+import {insideParcel} from "./daegu-parcels.js";
+import {distantParcels} from "./daegu-boulevard.js";
 import {grade} from "./daegu-grade.js";
 import {cableBase,cableTop} from "./daegu-sites.js";
 
@@ -47,6 +50,7 @@ function streetPlanting(k,tile){
       if((x-t*l.dx)**2+(z-t*l.dz)**2<(l.width*.5+.68)**2)return true;
     }
     for(const {b,c,s} of tile.walls){
+      if(b.points){if(insideParcel(p.x,p.z,b,1.2))return true;continue;}
       const x=p.x-b.x,z=p.z-b.z;
       if(Math.abs(x*c-z*s)<b.w*.5+1.2&&Math.abs(z*c+x*s)<b.d*.5+1.2)return true;
     }
@@ -55,7 +59,7 @@ function streetPlanting(k,tile){
       tile.parks.some(q=>(q.kind==="river"||q.kind==="lake")&&contains(q,p.x,p.z));
   }
   function tree(p,i){
-    k.tree(p.x,p.z,4.4+rng()*3.31,["round","cloud","branchy","column"][i%4],
+    k.tree(p.x,p.z,4.4+rng()*3.31,["cloud","branchy","cone","cloud","column"][i%5],
       ["fresh","deep","olive","ginkgo","fresh","pine","deep"][i%7]);
     occupied.push(p);
   }
@@ -67,7 +71,7 @@ function streetPlanting(k,tile){
     const axis=Math.atan2(dx,dz),at=localFrame(a.x,a.z,axis);
     for(let v=(8-start%step+step)%step;v<len;v+=step){
       const sign=(Math.floor((v+start)/step)%2)?-1:1,p=at(sign*(width*.5-.82),v);
-      if(blocked(p,road))continue;
+      if(replacesPlanting(p.x,p.z)||blocked(p,road))continue;
       if(i++%3===0){streetLight(k,p.x,p.z,axis+(sign>0?Math.PI:0));occupied.push(p);}
       else tree(p,i);
       if(occupied.length>=48)break;
@@ -83,9 +87,11 @@ function streetPlanting(k,tile){
 }
 
 export function groundDetails(k,tile){
+  dongseongFurniture(k,tile);
   streetPlanting(k,tile);
   const benches=tile.seats;
   for(const bench of benches){
+    if(bench.teak)continue;
     const f=k.frame(bench.x,bench.z,bench.yaw);
     for(const side of [-1,1]){
       f.box(side*.704,.217,0,.082,.417,.542,dark);
@@ -129,14 +135,25 @@ function distantWalls(){
   return mat;
 }
 export function skyline(root){
-  const box=new T.BoxGeometry(),material=distantWalls();
+  const box=new T.BoxGeometry(),material=distantWalls(),farWalls=material.clone();
+  farWalls.vertexColors=true;
   const shapes=new Map(),q=new T.Object3D(),tint=new T.Color();
   const colors=[0xbcaf9d,0xc7bcaf,0x96a3ac,0xadbab9,0xd2b8a1,0xb09c8d];
   const display=(tile,show)=>{
     const old=shapes.get(tile.key);
-    if(!show){if(old){root.remove(old);old.dispose();shapes.delete(tile.key);}return;}
+    if(!show){
+      if(old){
+        root.remove(old);
+        old.traverse(m=>{if(m.isInstancedMesh)m.dispose();else if(m.isMesh)m.geometry.dispose();});
+        shapes.delete(tile.key);
+      }
+      return;
+    }
     if(old||!tile.lots.length)return;
-    const lots=tile.lots.filter(b=>b.h>4);
+    const lots=tile.lots.filter(b=>b.h>4&&!b.points);
+    const group=new T.Group();
+    if(tile.lots.some(b=>b.points))group.add(distantParcels(tile.lots,farWalls));
+    root.add(group);shapes.set(tile.key,group);
     if(!lots.length)return;
     const mesh=new T.InstancedMesh(box,material,lots.length);
     for(let i=0;i<lots.length;i++){
@@ -147,8 +164,8 @@ export function skyline(root){
       mesh.setMatrixAt(i,q.matrix);
       mesh.setColorAt(i,tint.set(colors[Math.abs(Math.floor(b.x+b.z))%colors.length]));
     }
-    mesh.matrixAutoUpdate=false;mesh.computeBoundingSphere();root.add(mesh);shapes.set(tile.key,mesh);
+    mesh.matrixAutoUpdate=false;mesh.computeBoundingSphere();group.add(mesh);
   };
-  display.update=night=>{material.emissiveIntensity=night*.83;};
+  display.update=night=>{material.emissiveIntensity=farWalls.emissiveIntensity=night*.83;};
   return display;
 }

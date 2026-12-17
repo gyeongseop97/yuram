@@ -26,6 +26,10 @@ function treeGeometry(T,type,positions,colors,indices){
   return geometry;
 }
 
+// Use the same five-sided foliage at the distant ridge LOD as for small
+// branches up close. Other cities retain their existing material settings.
+export function distantCrown(T){return canopy(T,5,2);}
+
 function canopy(T,sides,rows){
   const positions=[0,-.98,0],colors=[.44,.55,.65],indices=[];
   for(let row=0;row<rows;row++){
@@ -66,7 +70,7 @@ function taperedWood(T){
   return treeGeometry(T,"TreeLimbGeometry",positions,colors,indices);
 }
 
-export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPart,registerCrownLod}){
+export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPart,registerCrownLod,faceted=false}){
   const small=canopy(T,5,2),medium=canopy(T,8,4),large=canopy(T,12,5);
   const wood=taperedWood(T);
   if(registerCrownLod){
@@ -78,7 +82,7 @@ export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPa
   function facet(color,kind=""){
     const key=`${color}/${kind}`;
     if(!materials.has(key)){
-      const material=new T.MeshStandardMaterial({color,roughness:.86,flatShading:false,vertexColors:true});
+      const material=new T.MeshStandardMaterial({color,roughness:.86,flatShading:faceted,vertexColors:true});
       material.userData.treeTint=true;
       if(kind){material.userData.seasonFoliage=kind;shadeCrown(T,material);}
       materials.set(key,material);
@@ -184,7 +188,11 @@ export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPa
         if(!limb(parts,from,to,height*.016,palette.wood))continue;
         cluster(to.x,to.y+spread*.05,to.z,spread*(.26-t*.05),a,.25+t*.5);
       }
-      cluster(tip.x,height*.90,tip.z,spread*.24,rand()*6.283,.85);
+      // The upper crown sits above the fork. Connect it to the stem even
+      // on narrow trees whose leaf clusters stop short of the trunk.
+      const leader={x:tip.x,y:height*.90,z:tip.z};
+      limb(parts,tip,leader,height*.014,palette.wood);
+      cluster(leader.x,leader.y,leader.z,spread*.24,rand()*6.283,.85);
       return true;
     },
     cone(parts,state,palette,x,z,height,spread){

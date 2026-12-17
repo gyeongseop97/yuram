@@ -117,7 +117,7 @@ function drawBlock(svg,g,block){
   for(const b of block.lots){
     const color=b.kind==="venue"?"#b68493":b.kind==="market"?"#c89672":b.kind==="office"?"#aba69b":"#c6b69c";
     const c=Math.cos(b.yaw),s=Math.sin(b.yaw),w=b.w/2,d=b.d/2;
-    const pts=[[-w,-d],[w,-d],[w,d],[-w,d]].map(([u,v])=>({x:Math.round(b.x+c*u+s*v),z:Math.round(b.z-s*u+c*v)}));
+    const pts=b.points??[[-w,-d],[w,-d],[w,d],[-w,d]].map(([u,v])=>({x:Math.round(b.x+c*u+s*v),z:Math.round(b.z-s*u+c*v)}));
     shapes[color]=(shapes[color]??"")+line(pts)+"Z";
   }
   for(const [fill,d] of Object.entries(shapes))svg(g,"path",{d,fill});

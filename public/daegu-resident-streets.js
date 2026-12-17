@@ -36,10 +36,32 @@ function streets(){
   }
   const portals=[];
   for(const k of landings.slice(1)){nodes[0][2].push(k);nodes[k][2].push(0);portals.push([0,k]);}
+  // Spread walkers along the two high streets instead of stacking every
+  // arrival at the same shop entrance. Keep the existing simulation budget.
+  const promenade=[];
+  for(const road of roads){
+    if(!(road.name==="동성로"&&road.kind==="walk"&&road.points[0].z>180||
+      road.name==="동성로6길"&&road.points[0].z>100))continue;
+    let step=3,side=1;
+    for(let j=1;j<road.points.length;j++){
+      const a=road.points[j-1],b=road.points[j],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
+      if(!d)continue;
+      for(;step<d;step+=9.7){
+        const p={x:a.x+(dx*step+side*1.38*dz)/d,z:a.z+(dz*step-side*1.38*dx)/d};
+        const k=add(p,promenade.length%6===2?"photo":undefined);
+        if(k!=null&&nodes[k][2].length&&!promenade.includes(k))promenade.push(k);
+        side=-side;
+      }
+      step-=d;
+    }
+  }
+  let shopper=0;
   const homes=Array.from({length:STALL_SITES.daegu.count},(_,i)=>{
     const k=landings[i%landings.length];
-    const local=nodes[k][2].filter(n=>n!==0);
-    return i%3&&local.length?local[(i*5)%local.length]:k;
+    if(promenade.length&&(Math.abs(local[k].x)<75&&Math.abs(local[k].z)<88||
+      i>=landings.length*3&&i%4===1))return promenade[shopper++*17%promenade.length];
+    const nearby=nodes[k][2].filter(n=>n!==0);
+    return i%3&&nearby.length?nearby[(i*5)%nearby.length]:k;
   });
   return {homes,nodes,portals};
 }
