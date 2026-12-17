@@ -1,4 +1,4 @@
-import {coastPoint,gyeongjuPoint} from "./region-coordinates.js";
+import {coastPoint,gyeongjuPoint,daeguPoint} from "./region-coordinates.js";
 
 // The doorway and the public interaction point are computed from the very same
 // outward normal. The six regional edges are in their original surveyed metres.
@@ -29,6 +29,11 @@ export const shops={
   ],
   // Two facing façades and a third along Poseok-ro 1095beon-gil. Their
   // opposite elevations keep their existing entrances onto the main streets.
+  daegu:[
+    place("fashion","반달 옷장","동성로",daeguPoint({x:-7,z:12}),1,0),
+    place("hair","교차로 헤어","동성로",daeguPoint({x:-8,z:28}),1,0),
+    place("furniture","나무집 가구","동성로",daeguPoint({x:-9.5,z:46}),1,0)
+  ],
   gyeongju:[
     alley("fashion","달빛 옷장",[-223.4,-352],[-208.3,-355.9]),
     alley("hair","소담 헤어",[-208.1,-345.8],[-219.8,-341.6]),

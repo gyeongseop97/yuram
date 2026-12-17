@@ -1,0 +1,154 @@
+import * as T from "three";
+import {randomSeed,localFrame} from "./gyeongju-mesh.js";
+import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
+import {grade} from "./daegu-grade.js";
+import {cableBase,cableTop} from "./daegu-sites.js";
+
+const cableX=cableTop.x-cableBase.x,cableZ=cableTop.z-cableBase.z;
+function underCable(p){
+  const dx=p.x-cableBase.x,dz=p.z-cableBase.z;
+  const t=Math.max(0,Math.min(1,(dx*cableX+dz*cableZ)/(cableX*cableX+cableZ*cableZ)));
+  return (dx-t*cableX)**2+(dz-t*cableZ)**2<64;
+}
+const dark=0x31434c,gold=0xebbd57,pale=0xeae1cd;
+
+function streetLight(k,x,z,yaw){
+  const f=k.frame(x,z,yaw);
+  f.pole(0,.32,0,.124,.61,dark);
+  f.pole(0,1.984,0,.069,3.918,dark);
+  f.beam([0,3.82,0],[.73,4.07,0],.054,dark);
+  f.box(.77,4.038,0,.638,.097,.36,dark);
+  f.lamp(.792,3.974,0,.533,.075,.266,0xffe3a3);
+  f.box(0,2.873,0,.186,.175,.19,gold);
+  f.box(-.334,2.436,0,.589,.919,.069,0x1a7280);
+  for(const s of [-1,1])f.lamp(-.337,2.381+s*.144,0,.345,.09,.071,pale,0);
+}
+
+function streetPlanting(k,tile){
+  const rng=randomSeed(Math.abs(tile.key)+3911);
+  const bins=new Map(),occupied=[];
+  const index=(i,j)=>i*4096+j;
+  for(const seg of tile.roads){
+    const {a,b,width}=seg,pad=width*.5+1.7;
+    const minX=Math.floor((Math.min(a.x,b.x)-pad)/18),maxX=Math.floor((Math.max(a.x,b.x)+pad)/18);
+    const minZ=Math.floor((Math.min(a.z,b.z)-pad)/18),maxZ=Math.floor((Math.max(a.z,b.z)+pad)/18);
+    for(let i=minX;i<=maxX;i++)for(let j=minZ;j<=maxZ;j++){
+      const key=index(i,j);
+      if(!bins.has(key))bins.set(key,[]);
+      bins.get(key).push(seg);
+    }
+  }
+  function blocked(p,own){
+    if(Math.abs(p.x-tile.x)>=SIZE/2||Math.abs(p.z-tile.z)>=SIZE/2||underCable(p))return true;
+    for(const l of bins.get(index(Math.floor(p.x/18),Math.floor(p.z/18)))??[]){
+      if(l.road===own)continue;
+      const x=p.x-l.a.x,z=p.z-l.a.z;
+      const t=Math.max(0,Math.min(1,(x*l.dx+z*l.dz)/(l.len*l.len)));
+      if((x-t*l.dx)**2+(z-t*l.dz)**2<(l.width*.5+.68)**2)return true;
+    }
+    for(const {b,c,s} of tile.walls){
+      const x=p.x-b.x,z=p.z-b.z;
+      if(Math.abs(x*c-z*s)<b.w*.5+1.2&&Math.abs(z*c+x*s)<b.d*.5+1.2)return true;
+    }
+    return tile.clear.some(q=>(p.x-q.x)**2+(p.z-q.z)**2<21)||
+      occupied.some(q=>(p.x-q.x)**2+(p.z-q.z)**2<16)||
+      tile.parks.some(q=>(q.kind==="river"||q.kind==="lake")&&contains(q,p.x,p.z));
+  }
+  function tree(p,i){
+    k.tree(p.x,p.z,4.4+rng()*3.31,["round","cloud","branchy","column"][i%4],
+      ["fresh","deep","olive","ginkgo","fresh","pine","deep"][i%7]);
+    occupied.push(p);
+  }
+  let i=0;
+  for(const line of tile.roads){
+    const {a,dx,dz,len,width,road,start}=line;
+    if(road.bridge||width<5.4||len<3)continue;
+    const step=road.kind==="walk"?13:22;
+    const axis=Math.atan2(dx,dz),at=localFrame(a.x,a.z,axis);
+    for(let v=(8-start%step+step)%step;v<len;v+=step){
+      const sign=(Math.floor((v+start)/step)%2)?-1:1,p=at(sign*(width*.5-.82),v);
+      if(blocked(p,road))continue;
+      if(i++%3===0){streetLight(k,p.x,p.z,axis+(sign>0?Math.PI:0));occupied.push(p);}
+      else tree(p,i);
+      if(occupied.length>=48)break;
+    }
+    if(occupied.length>=48)break;
+  }
+  const forest=tile.parks.filter(p=>p.kind==="park"||p.kind==="hill"||p.kind==="forest");
+  if(!forest.length)return;
+  for(let j=0;j<128&&occupied.length<68;j++){
+    const p={x:tile.x+(rng()-.5)*SIZE,z:tile.z+(rng()-.5)*SIZE};
+    if(forest.some(b=>contains(b,p.x,p.z))&&!blocked(p))tree(p,++i);
+  }
+}
+
+export function groundDetails(k,tile){
+  streetPlanting(k,tile);
+  const benches=tile.seats;
+  for(const bench of benches){
+    const f=k.frame(bench.x,bench.z,bench.yaw);
+    for(const side of [-1,1]){
+      f.box(side*.704,.217,0,.082,.417,.542,dark);
+      f.pole(side*.704,.663,-.239,.038,.686,dark);
+      f.beam([side*.704,.276,.201],[side*.704,.702,.201],.024,dark);
+      f.beam([side*.704,.702,.201],[side*.704,.702,-.239],.029,dark);
+    }
+    for(let j=-2;j<=2;j++)f.box(0,.44,j*.106,1.886,.076,.095,j%2===0?0xb07646:0x995d38);
+    for(let j=0;j<3;j++)f.box(0,.616+j*.137,-.274-j*.015,1.886,.111,.073,0x95613a,0,-.136);
+  }
+}
+
+// Lightweight distant buildings retain the same real footprints, orientation
+// and height as the near geometry. No skyline is attached to the camera.
+// A single set of mipmapped panes for the whole skyline. Repeat by metres
+// rather than stretching the same number of floors over every apartment.
+function distantWalls(){
+  function panes(glow){
+    const cv=document.createElement("canvas");cv.width=cv.height=128;
+    const ctx=cv.getContext("2d"),rng=randomSeed(285);
+    ctx.fillStyle=glow?"#000":"#fff";ctx.fillRect(0,0,128,128);
+    for(let x=0;x<128;x+=16)for(let y=0;y<128;y+=16){
+      const f=rng();
+      ctx.fillStyle=glow?(f<.33?"#ffc076":f<.5?"#fff5dc":"#000"):(f<.5?"#7394a7":"#658095");
+      ctx.fillRect(x+2,y+3,12,9);
+      if(!glow){ctx.fillStyle="#394e62";ctx.fillRect(x+2,y+3,12,1);}
+    }
+    const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;
+    map.wrapS=map.wrapT=T.RepeatWrapping;return map;
+  }
+  const mat=new T.MeshStandardMaterial({roughness:.91,map:panes(false),emissiveMap:panes(true),emissive:0xffffff});
+  mat.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace("#include <uv_vertex>",`#include <uv_vertex>
+      #ifdef USE_INSTANCING
+        float span = abs(normal.z) > .5 ? length(instanceMatrix[0].xyz) : length(instanceMatrix[2].xyz);
+        vec2 facade = floor(max(vec2(1.),vec2(span/2.8,length(instanceMatrix[1].xyz)/3.2)+.5));
+        vMapUv = abs(normal.y) > .5 ? vec2(.003) : (uv-vec2(0.,1.))*facade*.125;
+        vEmissiveMapUv = vMapUv;
+      #endif`);
+  };
+  return mat;
+}
+export function skyline(root){
+  const box=new T.BoxGeometry(),material=distantWalls();
+  const shapes=new Map(),q=new T.Object3D(),tint=new T.Color();
+  const colors=[0xbcaf9d,0xc7bcaf,0x96a3ac,0xadbab9,0xd2b8a1,0xb09c8d];
+  const display=(tile,show)=>{
+    const old=shapes.get(tile.key);
+    if(!show){if(old){root.remove(old);old.dispose();shapes.delete(tile.key);}return;}
+    if(old||!tile.lots.length)return;
+    const lots=tile.lots.filter(b=>b.h>4);
+    if(!lots.length)return;
+    const mesh=new T.InstancedMesh(box,material,lots.length);
+    for(let i=0;i<lots.length;i++){
+      const b=lots[i],depth=tile.key===Infinity?37:Math.max(2.4,Math.min(22,(b.w+b.d)*.2));
+      q.position.set(b.x,grade(b.x,b.z)+(b.h-depth)*.5,b.z);
+      q.rotation.set(0,b.yaw??0,0);
+      q.scale.set(b.w,b.h+depth,b.d);q.updateMatrix();
+      mesh.setMatrixAt(i,q.matrix);
+      mesh.setColorAt(i,tint.set(colors[Math.abs(Math.floor(b.x+b.z))%colors.length]));
+    }
+    mesh.matrixAutoUpdate=false;mesh.computeBoundingSphere();root.add(mesh);shapes.set(tile.key,mesh);
+  };
+  display.update=night=>{material.emissiveIntensity=night*.83;};
+  return display;
+}

@@ -5,6 +5,7 @@ export const quotePeriod=15*60_000;
 export const properties={
   seoul:{city:"서울",name:"정동 전망 하우스",address:"세종대로 · 아침결호텔 정문",price:155000,style:"indigo"},
   pohang:{city:"포항",name:"영일대 바닷집",address:"영일대 해안로 · 영일 눈꽃다방 남쪽",price:135000,style:"sea"},
+  daegu:{city:"대구",name:"동성로 스튜디오",address:"동성로 남길 · 나무집 가구 맞은편",price:135000,style:"indigo"},
   gyeongju:{city:"경주",name:"황리단길 별채",address:"황리단길 포석로 · 소담뜰 쌈밥 북쪽",price:120000,style:"clay"}
 };
 // Pavement in front of the hotel, the seaward face of coastal block 250,
@@ -12,6 +13,7 @@ export const properties={
 export const homeSites={
   seoul:{name:properties.seoul.name+" 입구",x:469,y:-47.8},
   pohang:{name:properties.pohang.name+" 입구",x:9998.45,y:5762},
+  daegu:{name:properties.daegu.name+" 입구",x:49998,y:40043},
   gyeongju:{name:properties.gyeongju.name+" 입구",x:29801.5,y:21684}
 };
 export const furnishings=[
@@ -31,6 +33,8 @@ export const specialties=[
   {kind:"gwamegi",name:"구룡포 과메기",origin:"pohang",base:4300,minutes:30},
   {kind:"crab",name:"포항 대게",origin:"pohang",base:6700,minutes:12},
   {kind:"bread",name:"월성 팥빵",origin:"gyeongju",base:3200,minutes:40},
+  {kind:"apple",name:"대구 사과즙",origin:"daegu",base:2900,minutes:36},
+  {kind:"dumpling",name:"서문시장 납작만두",origin:"daegu",base:3900,minutes:20},
   {kind:"barley",name:"경주 찰보리빵",origin:"gyeongju",base:4400,minutes:22}
 ];
 

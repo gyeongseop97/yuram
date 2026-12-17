@@ -1,4 +1,5 @@
 import {cityOf,cities} from "../public/economy.js";
+import {restPlaces} from "../public/home-layout.js";
 
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const fail=(error,status=400)=>json({error},status);
@@ -44,7 +45,7 @@ export function pruneHomes(db,now){
 function cleanPose(p){
   if(!p||!Number.isFinite(p.x)||Math.abs(p.x)>5||!Number.isFinite(p.z)||Math.abs(p.z)>4||
      !Number.isFinite(p.heading)||typeof p.moving!=="boolean"||
-     (p.seat!=null&&p.seat!=="left"&&p.seat!=="right"))return null;
+     (p.seat!=null&&!restPlaces.includes(p.seat)))return null;
   return {x:p.x,z:p.z,heading:(p.heading%360+360)%360,moving:p.seat?false:p.moving,seat:p.seat??null};
 }
 function cleanMessage(chat,at){
@@ -83,7 +84,8 @@ function payload(rows,id,now,seat){
       chat:chat?.at>now-chatLifetime?chat:undefined};
   });
   const seatTaken=seat&&JSON.parse(me.pose).seat!==seat;
-  return json({host:owner.id,city:owner.city,now,home:{style,furniture,layout},walkers,seatTaken:seatTaken||undefined});
+  const lampOn=Boolean(JSON.parse(owner.pose).lamp);
+  return json({host:owner.id,city:owner.city,now,lampOn,home:{style,furniture,layout},walkers,seatTaken:seatTaken||undefined});
 }
 
 export async function homeRequest(db,{room,id,key,homeVisit:cmd},now){
@@ -147,7 +149,7 @@ export async function homeRequest(db,{room,id,key,homeVisit:cmd},now){
     }
     case "sync":{
       const pose=cleanPose(cmd.pose),chat=cleanMessage(cmd.chat,now);
-      if(!pose||cmd.chat!=null&&!chat)return fail("위치와 채팅 내용을 확인해 주세요.");
+      if(!pose||cmd.chat!=null&&!chat||cmd.lampOn!=null&&typeof cmd.lampOn!=="boolean")return fail("위치와 채팅 내용을 확인해 주세요.");
       seat=pose.seat;
       const data=JSON.stringify(pose);
       // Stationary polls avoid rewriting identical poses until the next heartbeat.
@@ -156,12 +158,25 @@ export async function homeRequest(db,{room,id,key,homeVisit:cmd},now){
         WHERE other.room=home_visits.room AND other.visit=home_visits.visit
           AND other.player<>home_visits.player AND other.updated>=? AND json_extract(other.pose,'$.seat')=?
       )`:"";
+      // The lamp belongs to this visit. Preserve the host's switch state
+      // across movement heartbeats, without changing the saved house.
+      const ownedChair=seat==="chair"?`AND EXISTS (
+        SELECT 1 FROM home_visits h JOIN travel_accounts a ON a.owner=h.owner
+        JOIN json_each(a.snapshot,'$.homes.'||h.city||'.furniture') chair
+        WHERE h.room=home_visits.room AND h.visit=home_visits.visit AND h.player=h.host AND chair.value='chair'
+      )`:"";
       ops.push(db.prepare(`
-        UPDATE home_visits SET pose=?,updated=?${chat?",chat=?":""}
+        UPDATE home_visits SET pose=json_patch(?,json_object('lamp',json_extract(pose,'$.lamp'))),updated=?${chat?",chat=?":""}
         WHERE room=? AND player=? AND updated BETWEEN ? AND ? AND EXISTS (${authenticated})
-          ${chat?"":"AND (pose<>? OR updated<=?)"} ${seatCheck}
+          ${chat?"":"AND (json_remove(pose,'$.lamp')<>? OR updated<=?)"} ${seatCheck} ${ownedChair}
       `).bind(data,now,...(chat?[JSON.stringify(chat)]:[]),room,id,active,now,...auth,
         ...(chat?[]:[data,now-4000]),...(seat?[active,seat]:[])));
+      if(cmd.lampOn!=null)ops.push(db.prepare(`
+        UPDATE home_visits SET pose=json_set(pose,'$.lamp',?)
+        WHERE room=? AND player=host AND updated>=? AND EXISTS (${authenticated})
+          AND EXISTS (SELECT 1 FROM home_visits v WHERE v.room=home_visits.room AND v.visit=home_visits.visit
+            AND v.host=home_visits.player AND v.player=? AND v.updated>=?)
+      `).bind(Number(cmd.lampOn),room,active,...auth,id,active));
       break;
     }
     default:return fail("방문 요청을 확인해 주세요.");

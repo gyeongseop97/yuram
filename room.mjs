@@ -20,7 +20,8 @@ import {HEADWEAR,KEEPSAKES} from "./public/wearable-options.js";
 import {LOOK_OPTIONS} from "./public/look-options.js";
 import {GITHUB_PAGES_ORIGIN} from "./public/hosting.js";
 import {inGameWorld} from "./public/world-extent.js";
-import {gyeongjuBounds,inGyeongjuSpace} from "./public/region-coordinates.js";
+import {gyeongjuBounds,inGyeongjuSpace,inDaeguSpace} from "./public/region-coordinates.js";
+import {railStops} from "./public/daegu-sites.js";
 import {exchangeMotion} from "./server/motion.mjs";
 import {ensureLiftTables,readLifts,roomLifts,validLift} from "./server/station-lifts.mjs";
 import {ensureSocialTables} from "./database/social-schema.mjs";
@@ -32,7 +33,7 @@ import {getRoomWeather} from "./server/room-weather.mjs";
 import {arcadeSnapshotLifetime,cleanArcadeActivity} from "./server/room-arcade.mjs";
 import {ensureRoomBowling,pruneRoomBowling,roomBowling,selectRoomBowling,validBowling} from "./server/room-bowling.mjs";
 import {ensureAmusement,pruneAmusement,roomAmusement,selectAmusement,validAmusement} from "./server/room-amusement.mjs";
-import {cleanupSocial,clinkStatement,leaveClinks,selectSocial,socialPayload,startFountainShow} from "./server/social.mjs";
+import {carryActorsReady,cleanupSocial,clinkStatement,leaveClinks,selectSocial,socialPayload,startFountainShow} from "./server/social.mjs";
 import {ensureMinigameTables} from "./database/minigame-schema.mjs";
 import {cleanupMinigames,leaveMinigames,minigamePayload,minigameStatements,selectMinigames,validMinigame} from "./server/minigames.mjs";
 import {ensureUmbrellaPairs,umbrellaWeather,umbrellaActorsReady,umbrellaPairMarked,umbrellaPairJoin,
@@ -50,6 +51,13 @@ const finite = (value,min,max) => typeof value==="number" && value>=min && value
 // The shared map keeps Deoksugung's original origin. The route and palace extend north of it.
 const validPoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y) && inGameWorld(point);
 const validTime = (value) => finite(value,0,9999999999999);
+function validDaeguRide(r){
+  if(!finite(r.h,-100,1100)||!validTime(r.start))return false;
+  if(r.kind==="rail")return railStops.includes(r.from)&&railStops.includes(r.to)&&r.from!==r.to&&r.back===undefined;
+  if(r.from!==undefined||r.to!==undefined)return false;
+  if(r.kind==="cable")return r.back===undefined||typeof r.back==="boolean";
+  return (r.kind==="boat"||r.kind==="tower")&&r.back===undefined;
+}
 const reactions = new Set(["😊","😂","❤️","👍","😮","😢","😠","✨"]);
 // Hair, eyes and outfit are required; choices added later are optional so older clients still pass.
 const requiredLook = ["hair","eyes","outfit"];
@@ -105,8 +113,12 @@ const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkSta
   (a.wave===undefined || finite(a.wave,0,9999999999999)) &&
   (a.kick===undefined || validTime(a.kick)) &&
   (a.gesture==null || Object.hasOwn(GESTURE_DURATIONS,a.gesture.kind)&&validTime(a.gesture.at)) &&
+  (a.daeguRide==null || inDaeguSpace(a)&&validDaeguRide(a.daeguRide)) &&
+  (a.daeguShow==null || ["sing","dj","tambourine"].includes(a.daeguShow.mode)&&validTime(a.daeguShow.at)&&
+    Number.isInteger(a.daeguShow.track)&&a.daeguShow.track>=0&&a.daeguShow.track<=2&&
+    (a.daeguShow.shake==null || a.daeguShow.mode==="sing"&&validTime(a.daeguShow.shake))) &&
   (a.jump===undefined || validTime(a.jump)) &&
-  (a.jumpOriginY==null || finite(a.jumpOriginY,-100,150)) &&
+  (a.jumpOriginY==null || finite(a.jumpOriginY,-100,inDaeguSpace(a)?1100:150)) &&
   (a.vaultBase==null || a.jump>0 && finite(a.vaultBase,0,.65)) &&
   (a.emote==null || reactions.has(a.emote.emoji) && finite(a.emote.at,0,9999999999999)) &&
   validVelocity(a) &&
@@ -135,10 +147,10 @@ const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkSta
   (a.pet==null || typeof a.pet.id==="string" && /^[a-z0-9-]{1,32}$/.test(a.pet.id) && validTime(a.pet.at));
 const validView = (v) => v && finite(v.pan,-720,720) && finite(v.tilt,-90,90) &&
   finite(v.zoom,-3,3) && (v.night===undefined || typeof v.night==="boolean");
-const validHand = (h) => h && validId(h.id) && (h.kind===undefined||h.kind==="umbrella") && (h.action==="release" ||
+const validHand = (h) => h && typeof h.id==="string" && validId(h.id.replace(/^carry-/,"")) && (h.kind===undefined||h.kind==="umbrella"&&!h.id.startsWith("carry-")) && (h.action==="release" ||
   (h.side===-1 || h.side===1) && (h.action==="accept" || h.action==="offer" && validId(h.peer)));
 const validShow=show=>validId(show?.id)&&show.fountain==="myeongnyang";
-const validClink=(clink,id)=>validId(typeof clink?.id==="string"?clink.id.replace(/^kiss-/,""):null)&&(clink.action==="invite"?
+const validClink=(clink,id)=>validId(typeof clink?.id==="string"?clink.id.replace(/^(?:kiss|five|shoulder|hug|duet)-/,""):null)&&(clink.action==="invite"?
   validId(clink.target)&&clink.target!==id:clink.action==="accept"||clink.action==="decline"||clink.action==="cancel");
 const validFeed = (feed) => feed && validId(feed.claim) && validTime(feed.at) &&
   (feed.slot===undefined||validItemSlot(feed.slot)) &&
@@ -341,8 +353,8 @@ function avatarUpdate(db,room,id,key,avatar,view,now,active,pendingFeed="",bikeA
         WHERE peer.room=? AND peer.id<>? AND peer.updated>=?
         AND json_extract(peer.avatar,'$.seat')=?
         AND (json_type(peer.avatar,'$.coast.mode') IS NOT NULL)=?
-        AND (json_extract(peer.avatar,'$.x') BETWEEN ${gyeongjuBounds.minX} AND ${gyeongjuBounds.maxX}
-          AND json_extract(peer.avatar,'$.y') BETWEEN ${gyeongjuBounds.minY} AND ${gyeongjuBounds.maxY})=?
+        AND (CASE WHEN json_extract(peer.avatar,'$.x') BETWEEN 44000 AND 56000 THEN 2 ELSE (json_extract(peer.avatar,'$.x') BETWEEN ${gyeongjuBounds.minX} AND ${gyeongjuBounds.maxX}
+          AND json_extract(peer.avatar,'$.y') BETWEEN ${gyeongjuBounds.minY} AND ${gyeongjuBounds.maxY}) END)=?
         AND COALESCE(json_extract(peer.avatar,'$.seatSide'),0)=slot
       ) ORDER BY slot=? DESC LIMIT 1
     ), json_set(?, '$.seat', NULL, '$.seatSide', NULL))`;
@@ -351,7 +363,7 @@ function avatarUpdate(db,room,id,key,avatar,view,now,active,pendingFeed="",bikeA
     view=?
     WHERE room=? AND id=? AND player_key IS ?
       AND json_extract(avatar,'$.feed.claim') IS NOT ? ${picnicGuard} ${bungeoGuard}
-  `).bind(now,snapshot,preferred,1-preferred,room,id,active,avatar.seat,Number(Boolean(avatar.coast)),Number(inGyeongjuSpace(avatar)),preferred,snapshot,inheritWish,now-chatLifetime,
+  `).bind(now,snapshot,preferred,1-preferred,room,id,active,avatar.seat,Number(Boolean(avatar.coast)),inDaeguSpace(avatar)?2:Number(inGyeongjuSpace(avatar)),preferred,snapshot,inheritWish,now-chatLifetime,
     bagClaim??null,acknowledgedFeed,picnicClaim??null,bungeoClaim??null,bikeCutoff,active,JSON.stringify(view),room,id,key,pendingFeed,...picnicArgs,...bungeoArgs);
 }
 
@@ -541,7 +553,9 @@ function handStatements(db,room,id,key,hand,now,online,wet){
   `).bind(room,hand.id,id,id,room,id,key),clearUmbrellaMarkers(db,room)];
   const umbrella=hand.kind==="umbrella";
   if(umbrella&&!wet)return [];
-  const eligiblePair=umbrella?`${readyPair} AND ${umbrellaActorsReady}`:readyPair;
+  const carry=hand.id.startsWith("carry-");
+  const eligiblePair=umbrella?`${readyPair} AND ${umbrellaActorsReady}`:carry?`${readyPair} AND ${carryActorsReady}`:readyPair;
+  const args=carry?[online,online,now,now,now]:[online,online];
   const matchingKind=umbrella?umbrellaPairMarked:`NOT ${umbrellaPairMarked}`;
   if(hand.action==="accept")return [db.prepare(`
     UPDATE handholds SET accepted=?, side=?
@@ -551,7 +565,7 @@ function handStatements(db,room,id,key,hand,now,online,wet){
       WHERE a.room=handholds.room AND a.id=handholds.leader AND b.id=handholds.follower
         AND b.player_key=? AND ${eligiblePair}
     )
-  `).bind(now,hand.side,room,hand.id,id,now-15000,key,online,online)];
+  `).bind(now,hand.side,room,hand.id,id,now-15000,key,...args)];
   return [
     db.prepare(`
       DELETE FROM handholds WHERE room=? AND (
@@ -567,7 +581,7 @@ function handStatements(db,room,id,key,hand,now,online,wet){
       AND NOT EXISTS (SELECT 1 FROM handholds h WHERE h.room=a.room
         AND (h.leader IN (a.id,b.id) OR h.follower IN (a.id,b.id)))
       ON CONFLICT(room,id) DO NOTHING
-    `).bind(room,hand.id,id,hand.peer,hand.side,now,room,id,key,hand.peer,online,online),
+    `).bind(room,hand.id,id,hand.peer,hand.side,now,room,id,key,hand.peer,...args),
     ...(umbrella?[markUmbrellaPair(db,room,hand.id)]:[])
   ];
 }

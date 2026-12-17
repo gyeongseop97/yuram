@@ -12,6 +12,13 @@ html[data-ktx-transfer="pohang"] #ktx-transfer-loading {
   --journey-gif: url("./art/loading-pohang.gif");
   --journey-still: url("./art/loading-pohang.png");
 }
+html[data-loading-city="daegu"],
+html[data-ktx-transfer="daegu"] #ktx-transfer-loading {
+  --journey-paper: #ecebff;
+  --journey-ink: #372d69;
+  --journey-gif: url("./art/loading-daegu.svg");
+  --journey-still: url("./art/loading-daegu.svg");
+}
 html[data-loading-city="gyeongju"],
 html[data-ktx-transfer="gyeongju"] #ktx-transfer-loading {
   --journey-paper: #d8e8f9;
@@ -29,6 +36,7 @@ html[data-ktx-transfer] #ktx-transfer-loading {
   z-index: 10000;
   display: grid;
 }
+html[data-ktx-transfer="daegu"] #ktx-transfer-loading .ktx-to-daegu,
 html[data-ktx-transfer="seoul"] #ktx-transfer-loading .ktx-to-seoul,
 html[data-ktx-transfer="pohang"] #ktx-transfer-loading .ktx-to-pohang,
 html[data-ktx-transfer="gyeongju"] #ktx-transfer-loading .ktx-to-gyeongju { display: block; }

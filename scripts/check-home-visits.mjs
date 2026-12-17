@@ -97,6 +97,20 @@ try{
   const seatRace=await Promise.all([owner,guest].map(p=>tick(p,{pose:chair})));
   assert.equal(seatRace.filter(r=>r.seatTaken).length,1);
 
+  const resting={...pose,seat:"bed-left"};
+  const sleeping=await Promise.all([owner,guest].map(p=>tick(p,{pose:resting})));
+  assert.equal(sleeping.filter(r=>r.seatTaken).length,1);
+  await tick(owner);await tick(guest);
+  const armchair={...pose,seat:"chair"};
+  assert((await tick(owner,{pose:armchair})).seatTaken);
+  await trade(owner,{type:"homeFurnish",city,kind:"chair"});
+  assert(!(await tick(guest,{pose:armchair})).seatTaken);
+  assert((await tick(owner,{pose:armchair})).seatTaken);
+  assert((await tick(guest,{lampOn:true})).lampOn);
+  assert((await tick(owner,{pose:{...pose,x:2}})).lampOn);
+  assert(!(await tick(owner,{lampOn:false})).lampOn);
+  assert(!(await tick(guest)).lampOn);
+  await tick(guest,{lampOn:"on"},400);
   const purchased=await trade(owner,{type:"homeFurnish",city,kind:"plant"});
   const layout=defaultLayout(purchased);
   layout.find(p=>p.kind==="plant").z=0;

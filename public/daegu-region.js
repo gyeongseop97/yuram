@@ -1,0 +1,163 @@
+import {addLandmarks,addZone} from "./layout.js";
+import {daeguPoint,inDaeguSpace,localDaegu} from "./region-coordinates.js";
+import {buildings,daeguWalkable,nearestPlace,parks,places,roads} from "./daegu-layout.js";
+import {venueFloor,levels} from "./daegu-venue.js";
+import {shops} from "./shopping-street.js";
+import {route} from "./daegu-path.js";
+import {stands} from "./daegu-counters.js";
+import {railLine} from "./daegu-travel.js";
+import {railStops} from "./daegu-sites.js";
+import {homeSites} from "./economy-trade.js";
+export {counters} from "./daegu-counters.js";
+export {daeguOrigin,localDaegu} from "./region-coordinates.js";
+export {createVenueClient} from "./daegu-venue-client.js";
+export {createDaeguTravel} from "./daegu-travel.js";
+
+const notes={
+ station:"동대구역 광장에서 여행을 시작해요. 역 앞 도시철도 표지에서 중앙로로 이동하면 동성로가 가까워요. 다른 도시로 갈 때는 이곳에서 KTX를 선택하세요.",
+ jungang:"동쪽으로 한 블록만 걸으면 동성로예요. 남쪽 큰길은 반월당으로 이어집니다.",
+ dongseong:"야외무대와 작은 상점이 이어지는 보행자 거리예요. 남쪽으로 걸어서 오른편 상점을 구경하고 맞은편 반짝상가에도 들어가 보세요.",
+ venue:"네컷사진을 찍고 카페에서 잠시 쉬어 가세요. 계단과 엘리베이터로 노래방, 클럽과 옥상 정원에 갈 수 있어요.",
+ banwoldang:"큰길을 따라 서쪽으로 가면 근대골목, 동쪽으로 가면 삼덕동과 신천이에요.",
+ park:"교동과 동성로 사이의 녹지예요. 벤치에서 친구와 만나 산책을 시작해 보세요.",
+ gyodong:"골목의 간판에 불이 들어오는 저녁, 심야식당에서 친구와 한잔해 보세요.",
+ samdeok:"작은 가게를 지나 동남쪽으로 가면 방천시장과 김광석길이 나와요.",
+ kim:"벽화와 음악이 있는 산책길이에요. 방천 다방에서 음료를 사서 동쪽 신천까지 걸어 보세요.",
+ sincheon:"물길을 따라 남북으로 이어진 둔치예요. 강 건너로 가는 길은 다리를 따라 안내해요.",
+ seomun:"간식을 골라 보고 꿀떡 배달도 맡아 보세요. 동쪽 서문시장역에서 명덕역으로 가는 모노레일을 탈 수 있어요.",
+ gyesan:"성당의 두 첨탑과 낮은 한옥을 지나 서쪽 서문시장으로 이어지는 골목이에요.",
+ suseong:"북쪽 선착장에서 오리배를 빌릴 수 있어요. 호숫가 길은 한 바퀴 걸어서 돌아오기 좋아요.",
+ apsan:"케이블카에서 대구의 하늘과 도시를 내려다보세요. 도착 후에도 반대편으로 돌아올 수 있어요.",
+ dureau:"호젓한 숲길을 따라 북동쪽으로 걸으면 83타워가 보여요.",
+ tower:"전망대로 올라가 도시를 360도로 둘러보세요. 해 질 녘과 밤의 풍경이 달라요.",
+ daegu:"역 광장에서 남쪽으로 걸으면 교동과 동성로가 나와요. 다른 도시로 가는 KTX는 동대구역에서 타세요.",
+ myeongdeok:"모노레일에서 내려 도심으로 환승하거나 신천 방면으로 이동해 보세요."
+};
+const groups={station:"동대구역",daegu:"동성로",jungang:"동성로",dongseong:"동성로",venue:"동성로",park:"동성로",banwoldang:"동성로",gyodong:"교동·삼덕동",samdeok:"교동·삼덕동",kim:"김광석길·신천",sincheon:"김광석길·신천",seomun:"서문시장·근대골목",gyesan:"서문시장·근대골목",myeongdeok:"서문시장·근대골목",suseong:"수성못",apsan:"앞산",dureau:"두류공원",tower:"두류공원"};
+const category=id=>railStops.includes(id)||["station","daegu","jungang","banwoldang","myeongdeok"].includes(id)?"bus":["park","dureau","sincheon"].includes(id)?"park":["gyesan","tower","kim"].includes(id)?"heritage":"activity";
+for(const key of railStops){
+  groups[key]??=["beom","daebong","geondeul"].includes(key)?"김광석길·신천":"서문시장·근대골목";
+  notes[key]??="대구 3호선 역이에요. 모노레일을 타면 도심을 내려다보며 서문시장역과 수성시장역 사이를 이동할 수 있어요.";
+}
+const main=Object.entries(places).map(([id,p])=>({...daeguPoint(p),id,name:p.name,label:p.name,district:groups[id],heading:p.heading,guide:{title:p.name,id,description:notes[id]}}));
+export const platformArrival=main[0];
+export const destinations=[...main,...shops.daegu.map(s=>({...s,district:"동성로"})),{...homeSites.daegu,district:"동성로"}];
+export const travelDistricts={};
+for(const p of destinations)(travelDistricts[p.district]??=[]).push(p);
+function locate(p){
+  const local=localDaegu(p);return venueFloor(local)>-1?places.venue:nearestPlace(local);
+}
+const byPlace=new Map(Object.values(places).map((p,i)=>[p,main[i]]));
+export const coastDistrict=p=>byPlace.get(locate(p)).district;
+export const coastName=p=>levels[venueFloor(localDaegu(p))]?.title??locate(p).name;
+export function nearbyGuide(p){
+  if(venueFloor(localDaegu(p))!==-1)return null;
+  const site=byPlace.get(locate(p));return Math.hypot(p.x-site.x,p.y-site.y)<11?site.guide:null;
+}
+export const coastWalkable=(x,y,passage)=>daeguWalkable(localDaegu({x,y}),passage?.from&&localDaegu(passage.from));
+export const coastDrySpot=coastWalkable;
+export const spaceWalkRoute=route;
+export function registerDaegu(){
+  addZone({contains:(x,y)=>inDaeguSpace({x,y}),walkable:coastWalkable});
+  addLandmarks(destinations);
+}
+let worker,serial=0,failed=false;
+const pending=new Map();
+export function requestCoastWalkingRoute(a,b){
+  if(!worker&&!failed){
+    try{
+      worker=new Worker(new URL("./daegu-route-worker.js",import.meta.url),{type:"module"});
+      worker.onmessage=({data})=>{pending.get(data.id)?.(data.steps);pending.delete(data.id);};
+      worker.onerror=()=>{failed=true;worker.terminate();worker=null;for(const done of pending.values())done();pending.clear();};
+    }catch{failed=true;}
+  }
+  const start={x:a.x,y:a.y},end={x:b.x,y:b.y};
+  if(!worker)return Promise.resolve(route(start,end));
+  const id=++serial;
+  return new Promise(resolve=>{pending.set(id,steps=>resolve(steps??route(start,end)));worker.postMessage({start,end,id});});
+}
+export const mapGround="#dfd9c4",cityMapBox="44000 37000 12000 12000";
+const panes=[],width=256,cells=new Map();
+const key=(x,z)=>x*1024+z,bin=x=>Math.floor(x/width);
+function groupAt(p){
+  const id=key(bin(p.x),bin(p.z));
+  if(!cells.has(id))cells.set(id,{roads:[],lots:[]});
+  return cells.get(id);
+}
+// Keep each run in its own map cell. Long ways can span the entire city.
+for(const r of roads){
+  let last,points;
+  for(let i=1;i<r.points.length;i++){
+    const a=r.points[i-1],b=r.points[i],dx=b.x-a.x,dz=b.z-a.z;
+    const parts=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/width));
+    let p=a;
+    for(let j=1;j<=parts;j++){
+      const g=groupAt(p);
+      if(g!==last){
+        points=[p];g.roads.push({kind:r.kind,width:r.width,points});last=g;
+      }
+      p=j===parts?b:{x:a.x+dx*j/parts,z:a.z+dz*j/parts};
+      points.push(p);
+    }
+  }
+}
+for(const b of buildings)groupAt(b).lots.push(b);
+const line=points=>"M"+points.map(p=>p.x+" "+p.z).join("L");
+function drawStreets(svg,g,paths,overview=false){
+  const lines=new Map();
+  for(const r of paths){
+    if(overview&&r.kind!=="street")continue;
+    const w=overview?16:Math.round(r.width),c=(r.kind==="street"?1:-1)*w;
+    lines.set(c,(lines.get(c)??"")+line(r.points));
+  }
+  for(const [w,d] of lines)svg(g,"path",{d,fill:"none",stroke:w>0?"#fff8dd":"#fbebc4","stroke-width":Math.abs(w),"stroke-linejoin":"round","stroke-linecap":"round"});
+}
+function drawBlock(svg,g,block){
+  const shapes={};
+  for(const b of block.lots){
+    const color=b.kind==="venue"?"#b68493":b.kind==="market"?"#c89672":b.kind==="office"?"#aba69b":"#c6b69c";
+    const c=Math.cos(b.yaw),s=Math.sin(b.yaw),w=b.w/2,d=b.d/2;
+    const pts=[[-w,-d],[w,-d],[w,d],[-w,d]].map(([u,v])=>({x:Math.round(b.x+c*u+s*v),z:Math.round(b.z-s*u+c*v)}));
+    shapes[color]=(shapes[color]??"")+line(pts)+"Z";
+  }
+  for(const [fill,d] of Object.entries(shapes))svg(g,"path",{d,fill});
+  drawStreets(svg,g,block.roads);
+}
+export function refreshMap(self,view,open){
+  for(const pane of panes){
+    if(!pane.mini&&(!open||!view))continue;
+    const {x,y,w,h}=pane.mini?{x:self.x-55,y:self.y-55,w:110,h:110}:view;
+    const left=bin(x-50000)-1,top=bin(y-40000)-1,right=bin(x+w-50000)+1,bottom=bin(y+h-40000)+1;
+    const over=Math.max(w,h)>1500;
+    const stamp=[left,top,right,bottom,over].join("/");
+    if(pane.current===stamp)continue;
+    pane.current=stamp;
+    pane.over.setAttribute("display",over?"inline":"none");
+    const wanted=new Set();
+    if(!over)for(let i=left;i<=right;i++)for(let j=top;j<=bottom;j++){
+      const id=key(i,j);if(!cells.has(id))continue;
+      wanted.add(id);
+      if(pane.drawn.has(id))continue;
+      const g=pane.svg(pane.detail,"g",{});drawBlock(pane.svg,g,cells.get(id));pane.drawn.set(id,g);
+    }
+    for(const [id,g] of pane.drawn)if(!wanted.has(id)){g.remove();pane.drawn.delete(id);}
+  }
+}
+export function drawCoastMap(base,svg,drawMarker,mini){
+  const group=svg(base,"g",{transform:"translate(50000 40000)"});
+  for(const p of [...parks].sort((a,b)=>Number(!!a.points)-Number(!!b.points))){
+    const fill=p.points?"#83bccb":p.kind==="plaza"?"#eadbb8":"#afc69b";
+    if(p.points)svg(group,"path",{d:line(p.points)+"Z",fill});
+    else svg(group,"rect",{x:p.x-p.w/2,y:p.z-p.d/2,width:p.w,height:p.d,fill,rx:5});
+  }
+  const over=svg(group,"g",{display:"none"}),detail=svg(group,"g",{});
+  if(!mini)drawStreets(svg,over,roads,true);
+  panes.push({mini,over,svg,detail,drawn:new Map()});
+  svg(group,"path",{d:line(railLine),fill:"none",stroke:"#cb8929","stroke-width":3});
+  for(const [i,l] of levels.entries())if(i>0){
+    svg(group,"rect",{x:2,y:l.z-11,width:22,height:22,fill:"#b8a780"});
+    svg(group,"text",{x:13,y:l.z-13,"text-anchor":"middle","font-size":3,fill:"#394054"},l.title);
+  }
+  for(const p of destinations)drawMarker(base,p,p.id?category(p.id):"shop",mini);
+  for(const p of stands)drawMarker(base,{...daeguPoint(p),name:p.name},"shop",mini);
+}

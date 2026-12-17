@@ -46,6 +46,8 @@ import {chapels,chapelById,registerChapelObstacles} from "./chapel-layout.js";
 import { buildDiningFacade } from "./dining-world.js";
 import { PET_MS, FEED_MS, ITEMS, diningTray, jumpLift, renderedJumpLift } from "./activities.js";
 import { bikeFallAt } from "./avatar-gestures.js";
+import {eyeContact} from "./life-actions.js";
+import {footWeather,strideSlope} from "./life-weather.js";
 import { FOOT_BATH_PERIOD,footBathSeatBase,footKickAge,makeWalkerModels } from "./walker-model.js";
 import { addMinigameMarkers, registerMinigameProps } from "./minigame-markers.js";
 import { makeMinigameWorld } from "./minigame-world.js";
@@ -97,10 +99,10 @@ import {pavingContact} from "./paving-contact.js";
 import {createRideWind} from "./ride-wind.js";
 import {glideWindSpeed} from "./glide-pose.js";
 
-export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=null,gyeongju=null,residentStreets={homes:[],nodes:[],portals:[]}}={}) {
+export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=null,gyeongju=null,daegu=null,residentStreets={homes:[],nodes:[],portals:[]}}={}) {
   let outsideGliderPose,gliderModelLoading;
-  const regional=coast??gyeongju;
-  const city=coast?"pohang":gyeongju?"gyeongju":"seoul";
+  const regional=daegu??coast??gyeongju;
+  const city=daegu?"daegu":coast?"pohang":gyeongju?"gyeongju":"seoul";
   let residentRoom=catSeed,residents=createResidentLife(residentStreets,catSeed,city);
   const scene=new T.Scene();
   let rideWind;
@@ -213,6 +215,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       {minX:45,maxX:560,minY:30,maxY:420}]
   });
   const drawPrecipitation=addSeoulPrecipitation(T,outdoors),foliage=makeSeasonFoliage(T);
+  const drawFootWeather=footWeather(T,outdoors);
   const randomFrom=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const rand=randomFrom(220621);
   const mat=new Map(),cylinders=new Map(),unit=new T.BoxGeometry(1,1,1);
@@ -286,6 +289,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     mesh.layers.disableAll();
     pending.then(()=>{mesh.layers.mask=layers;preparingScenery.delete(mesh);shadowDirty=true;});
   }
+  let shadowDirty=true;
+  const daeguCity=daegu?.create(outdoors,daegu.origin,{...kit,chatTexture,prepareScenery,refreshShadows:()=>{shadowDirty=true;}},walkerModels);
   const historicCity=gyeongju?.create(outdoors,gyeongju.origin,{...kit,chatTexture,loadGltf,prepareScenery,refreshShadows:()=>{shadowDirty=true;}},walkerModels);
   if(seaside){heavens.visible=false;camera.far=3900;camera.updateProjectionMatrix();}
   const outdoorWalkers={...walkerModels,create(...args){
@@ -296,7 +301,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const bungeoCustomer=makeBungeoCustomer(outdoorWalkers,{floorHeight,labelSprite,chatTexture});
   const busInBukchon=point=>point.x>=680&&point.y< -890;
   const busGround=point=>gyeongju?0:busInBukchon(point)?sampleMeshHeight(bukchonSurfaceGrade,point):southWorldSurfaceHeight(point);
-  const buses=gyeongju?buildGyeongjuBuses(T,transportRoot,{...kit,prepareScenery},walkerModels):coast?null:buildSejongBusModels(T,transportRoot,kit,walkerModels,busGround,
+  const buses=gyeongju?buildGyeongjuBuses(T,transportRoot,{...kit,prepareScenery},walkerModels):regional?null:buildSejongBusModels(T,transportRoot,kit,walkerModels,busGround,
     point=>busInBukchon(point)?bukchonGroundHeight(point)??busGround(point):busGround(point));
   registerPlazaNavigation(benches);
   const drawWater=regional?null:addWater(T,deoksExtras,fountains,{...makeKit(deoksExtras),terrain:southWorldSurfaceHeight});
@@ -317,7 +322,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const drawFromEyes=makeEyeMask(T);
   let firstPersonView,firstPersonUmbrella;
   // Gyeongju has three local lights of its own. The Seoul lights are outside their range there.
-  const spotLights=(historicCity?[]:[gate,middle,stoneHall]).map((point,i)=>{
+  const spotLights=(historicCity||daeguCity?[]:[gate,middle,stoneHall]).map((point,i)=>{
     const light=new T.PointLight(0xffc47f,0,i===2?55:30,2);
     light.position.set(wx(point.x)+(i===0?7:0),(i===2?4.5:2.6)+outsideGroundOffset(point),wz(point.y)+(i===0?2:i===2?22:9));
     scene.add(light);
@@ -410,7 +415,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   benches.push(...cheonggyeSeats);
   registerDiningNavigation(benches,[stationDining]);
   registerRailFurniture(addObstacle,benches);
-  if(regional)benches.splice(0,benches.length,...(seaside??historicCity).benches);
+  if(regional)benches.splice(0,benches.length,...(seaside??historicCity??daeguCity).benches);
   const museum={outsideDoor:museumOutsideDoor,insideDoor:museumInsideDoor,insideSpawn:museumInsideSpawn,
     id:"museum",name:"덕수궁 전시관",outsideName:"석조전 서관",isInside:isInsideMuseum,floorAt:stairHeight,exhibits:[]};
   const amenity=(point,label)=>({...point,kind:"activity",label});
@@ -1010,6 +1015,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   }
   const helmStroke=makeRaftStroke();
   function seatAt(position,clock){
+    if(daegu&&position.daeguRide?.kind==="boat")return {x:position.x,y:position.y,heading:position.heading,base:footBathSeatBase(position.daeguRide.h+.46)};
     if(seaside&&position.coast?.mode==="deck"&&position.coast.deckSeat){
       const seat=seaside.cruiseSeatPose(position.coast.deckSeat);
       if(seat)return {...seat,base:footBathSeatBase(seat.top)};
@@ -1034,6 +1040,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   }
   // Low kerbs, benches and ledges can be stood on after a jump, so they raise the floor too.
   function floorHeight(position){
+    if(daeguCity)return daeguCity.surface(position);
     if(historicCity)return Math.max(sportFloor(position),historicCity.surface(position));
     if(!seaside&&onRink(position))return outsideGroundOffset(position)+.13;
     if(seaside)return seaside.surface(position);
@@ -1112,6 +1119,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     });
   }
   function groundHeight(position) {
+    if(daeguCity)return daeguCity.surface(position);
     if(historicCity)return historicCity.surface(position);
     if(seaside)return seaside.surface(position);
     const rail=railHeight(position.x,position.y);
@@ -1172,7 +1180,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const coach=railRoomById["ktx-coach"];
   let cameraAnchor=null,cameraOnBridge=false,lowerStream=false,cameraDistance=0,prevTime=0,governedAt=0,cullAt=0;
   let visibleRoot=outdoors,visibleInterior=null;
-  let shadowDirty=true,shadowTime=-Infinity,shadowFrame=-Infinity,shadowX=Infinity,shadowY=Infinity;
+  let shadowTime=-Infinity,shadowFrame=-Infinity,shadowX=Infinity,shadowY=Infinity;
   const shadowDirection=new T.Vector3();
   let streamX=Infinity,streamY=Infinity,streamInterior,streamReleaseAt=Infinity;
   // Only the selected low preset reduces the wildlife population.
@@ -1286,7 +1294,15 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     scene.background=sameStation(insideId,"station-hall")||insideId==="ktx-coach"?skyUniforms.horizon.value:null;
     scene.fog.density=indoors?.0039:.0039+cloud*.00065+fog*.016;
     if(seaside)scene.fog.density=.00049+fog*.002+seaStorm*.009;
-    if(historicCity)scene.fog.density=.00145+fog*.006;
+    if(historicCity||daeguCity)scene.fog.density=.00145+fog*.006;
+    if(daeguCity){
+      const high=me.daeguRide?.kind==="tower"||me.daeguRide?.kind==="cable";
+      const range=high?4550:1290;
+      if(camera.far!==range){camera.far=range;camera.updateProjectionMatrix();}
+      // The sky is drawn last. Keep its shell behind the visible ground.
+      sky.scale.setScalar(range*.96/705);
+      if(high)scene.fog.density=.00044+fog*.006;
+    }
     hemi.color.copy(ambientDay).lerp(overcastAmbient,cloud*.58).lerp(ambientNight,night);
     hemi.groundColor.copy(season==="winter"?winterGround:ordinaryGround);
     sun.color.copy(sunlightDay).lerp(sunlightWarm,twilight*.84);
@@ -1408,6 +1424,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const passengers=seaside?.passengers(clock,anchor,roster,residentRoom,quality.sparse?2:4)??[];
     const guests=historicCity?.visitors(clock,anchor,quality.sparse?5:10,state.amusementSessions)??[];
     const locals=passengers.concat(guests,residents.visible(clock,anchor,insideId,roster,(quality.sparse?7:14)-passengers.length-guests.length,interiorAt,coast?.residentActivity));
+    if(city==="daegu")for(let i=locals.length-1;i>=0;i--){
+      const npc=locals[i];
+      if((npc.x-me.x)**2+(npc.y-me.y)**2<.94**2)locals.splice(i,1);
+    }
     const visibleWalkers=roster.concat(locals),present=new Set(visibleWalkers.map(player=>player.id));
     if(!indoors&&Math.abs(anchor.x-20)<95&&Math.abs(anchor.y-1424)<95)updateEscalators?.(clock*.001);
     minigameWorld.begin(clock,indoors?null:anchor,state.minigames,state.minigameAction,state.minigameFree);
@@ -1436,7 +1456,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     parkLife.update(clock,indoors?null:anchor,roster,season==="autumn");
     if(!regional)palacePeople.update(clock,now,delta,indoors?null:anchor,roster,Boolean(quality.sparse));
     if(!regional)streetPeople.update(clock,now,delta,indoors?null:anchor,Boolean(quality.sparse));
-    if(!gyeongju)cityVisitors.update(clock,now,delta,anchor,insideId,roster,Boolean(quality.sparse));
+    if(!gyeongju&&!daegu)cityVisitors.update(clock,now,delta,anchor,insideId,roster,Boolean(quality.sparse));
     for(const [id,model] of models){
       if(present.has(id))continue;
       minigameWorld.remove(model);
@@ -1504,6 +1524,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       walkerModels.update(model,onRide?{...player,rideHands:player===me?state.amusementRide?.raised:raisedRiders.has(player.id)}:diningPose(player),{now,clock,delta:animationDelta,seat:tableSeat,floor,jump:renderedJumpLift(player,clock,floor),emojiTexture,chatTexture,
         paving:!onRide&&!tableSeat&&!player.bus&&!player.sport&&(!player.coast||player.coast.mode==="walk")
           &&Math.abs(player.x-anchor.x)<18&&Math.abs(player.y-anchor.y)<18?paving:null,
+        look:player===me&&firstPerson||tableSeat?0:eyeContact(player,me,visibleWalkers),
+        slope:player===me&&!tableSeat?strideSlope(player,model,footing,floor,now):0,
+        wind:indoors||reducedMotion.matches||quality.sparse?0:Math.max(-1,Math.min(1,
+          (atmosphere.windX*Math.cos((player.heading??0)*Math.PI/180)+atmosphere.windZ*Math.sin((player.heading??0)*Math.PI/180))*.64)),
         detailHands:player===me&&quality.mode==="high"&&!quality.sparse,
         turnEase:player===me?1-Math.exp(-delta*22):1,steeringGrips:player===pilot?rowing?.hands:null});
       if(player.sport||model.sportKind)poseSport(model,player,clock,floor);
@@ -1687,7 +1711,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         // Seats do not stop the lens there. Only the car body and the luggage shelves do.
         const coachHit=coachSeat&&(Math.abs(point.x-coach.center.x)>1.72||Math.abs(point.y-coach.center.y)>11.55||
           y>1.9&&Math.abs(point.x-coach.center.x)>1.05);
-        if(roofCollision||streamWall||(coachSeat?coachHit:historicCity?historicCity.cameraBlocked(point,y):seaside?seaside.cameraBlocked(point,y):solidAt(point.x,point.y,y-.17-terrain))){
+        if(roofCollision||streamWall||(coachSeat?coachHit:daeguCity?daeguCity.cameraBlocked(point,y,anchor):historicCity?historicCity.cameraBlocked(point,y):seaside?seaside.cameraBlocked(point,y):solidAt(point.x,point.y,y-.17-terrain))){
           available=Math.max(.34,step-.24);break;
         }
       }
@@ -1874,7 +1898,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       walkerX:wx(shelter?.x??anchor.x),walkerZ:wz(shelter?.y??anchor.y),walkerFloor,clock,atmosphere,
       sheltered:Boolean(shelter||anchor.umbrella),sharedShelter:Boolean(shelter),inside:indoors||Boolean(bus&&firstPerson&&!firstPersonRaft),
       sparse:quality.sparse,pixelRatio:quality.pinned?quality.max:quality.ratio,night});
+    drawFootWeather(anchor,anchorModel,indoors,clock,atmosphere,quality.sparse||quality.mode==="low"||reducedMotion.matches);
     const effects=quality.sparse?"low":quality.mode;
+    daeguCity?.update(state,night,camera,effects,models);
     seaside?.update(state,night,camera,renderer.domElement.height,effects==="low"||quality.ratio<.8,locals,effects);
     const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models,season,fog,effects)??0;
     // A ride camera and its seats move after the regular walker pass. Use

@@ -1,0 +1,36 @@
+dialog.dv-dialog{
+  box-sizing:border-box;width:min(386px,calc(100vw - 20px));max-height:calc(100dvh - 24px);
+  border:1px solid #a9d7f171;background:linear-gradient(155deg,#183f60f7,#0e2039fa 80%);
+  border-radius:22px;padding:20px;color:#eef8ff;box-shadow:0 20px 72px #02102375;
+  overflow:auto;overscroll-behavior:contain;word-break:keep-all;
+}
+.dv-dialog::backdrop{background:#07172983}
+.dv-dialog .dv-head{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.dv-dialog .dv-tag{font-size:.88rem;color:#92e6ea;font-weight:700;letter-spacing:.03em}
+.dv-dialog h2{margin:5px 0;font-size:1.45rem;color:#fff}
+.dv-dialog .dv-description{margin:.55rem 0 1rem;font-size:.92rem;line-height:1.55;color:#c2d9e9}
+.dv-dialog .dv-list{display:flex;flex-direction:column;gap:8px}
+.dv-dialog .dv-action,.dv-dialog .dv-close{
+  display:flex;align-items:center;justify-content:center;gap:14px;
+  min-height:50px;padding:9px 13px;font-size:.99rem;font-weight:700;
+  border:1px solid #b8e1ff45;background:#82c3ff1f;color:#f4faff;
+  border-radius:13px;box-shadow:inset 0 1px 1px #c7e3ff11;
+}
+.dv-dialog .dv-close{border-radius:50%;padding:0;min-height:36px;width:36px;font-size:1.45rem}
+.dv-dialog .dv-action:is(:hover,:focus-visible),.dv-dialog .dv-close:is(:hover,:focus-visible){background:#2878ad}
+.dv-dialog .dv-action:disabled{background:#202d41;color:#9bb9ce}
+.dv-dialog .dv-action strong{font-size:1.05rem;color:var(--dv-tint);width:2ch}
+.dv-dialog .dv-action small{margin-left:auto;color:#b1def9;font-weight:600}
+.dv-dot{background:var(--dv-tint);border:1px solid #b4deff99;border-radius:50%;width:19px;aspect-ratio:1}
+.dv-dialog .dv-sheet{display:block;border-radius:10px;margin:auto;width:auto;max-width:100%;max-height:49dvh}
+.dv-badge:not([hidden]){
+  position:absolute;z-index:65;left:50%;transform:translateX(-50%);top:clamp(70px,18%,165px);
+  pointer-events:none;white-space:pre;text-align:center;line-height:1.55;font-weight:650;
+  font-size:clamp(12px,3.25vw,15px);border-radius:20px;padding:8px 16px;
+  background:#0f253ae0;box-shadow:0 4px 20px #0003;color:#d9f8fc;border:1px solid #b2e3f069;
+}
+@media(max-height:450px){
+  dialog.dv-dialog{padding:13px;width:min(calc(100vw - 18px),620px)}
+  .dv-dialog .dv-list:not(:has(.dv-sheet)){display:grid;grid-template-columns:1fr 1fr}
+  .dv-dialog .dv-action{font-size:.9rem;gap:7px;min-height:44px}
+}

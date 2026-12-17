@@ -5,7 +5,9 @@ import {walkable,planWalk,spawn} from "../public/layout.js";
 import {coastWalkable as coastal,coastWalkingRoute,destinations} from "../public/coast-region.js";
 import {coastWalkable as historic,spaceWalkRoute,travelStops} from "../public/gyeongju-region.js";
 
+import {coastWalkable as daegu,spaceWalkRoute as cityWalk,platformArrival} from "../public/daegu-region.js";
 const maps={
+  daegu:[daegu,cityWalk,platformArrival],
   seoul:[walkable,planWalk,spawn],
   pohang:[coastal,coastWalkingRoute,destinations[2]],
   gyeongju:[historic,spaceWalkRoute,travelStops.townBus]

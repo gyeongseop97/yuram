@@ -43,6 +43,8 @@ async function atCounter(p,city,kind){
   if(city==="pohang"){
     if(kind==="coffee"&&(await import("../public/coast-cafe.js")).inCafeBounds(seaPoint(p)))return true;
     counters=(await import("../public/coast-shops.js")).coastCounters;
+  }else if(city==="daegu"){
+    counters=(await import("../public/daegu-counters.js")).counters;
   }else if(city==="gyeongju"){
     const {marketRooms,marketCounters}=await import("../public/gyeongju-market.js");
     if(kind==="coffee"){

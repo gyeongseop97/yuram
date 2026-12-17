@@ -6,6 +6,7 @@ import {jobTarget} from "./economy-jobs.js";
 // Short, walkable approaches ending beside the destination, leaving the
 // route endpoint free for the courier. Directions use player-map axes.
 const deliveries={
+ dagSnack:[1,0,"riceCake"],dagCafe:[-1,0,"icedAmericano"],
  latte:[1,0,"coffee"],crepe:[-1,0,"crepe"],fishbun:[0,1,"bungeoppang"],
  ice:[0,-1,"bingsu"],bread:[0,-1,"hwangnamBread"],lunch:[1,0,"ssambap"]
 };
@@ -127,7 +128,7 @@ export function createResidentLife(graph,room,city){
  const platforms=graph.nodes.flatMap((n,i)=>n[3]==="station"&&n[2].length?[i]:[]);
  const homes=graph.homes.slice();
  for(let i=0;i<12&&platforms.length;i++)homes.push(platforms[i%platforms.length]);
- const cities=["seoul","pohang","gyeongju"];
+ const cities=["seoul","pohang","gyeongju","daegu"];
  const people=homes.map((home,i)=>{
   const visitor=i>=graph.homes.length,serial=visitor?i-graph.homes.length:i;
   const random=generator(seed^Math.imul(serial+1,2246822519));
@@ -140,7 +141,7 @@ export function createResidentLife(graph,room,city){
  let nearby=[],updated=-Infinity,lastAnchor={x:Infinity,y:Infinity},lastRoom,lastLimit;
  function sample(person,clock){
   const seconds=clock/1000+person.offset,epoch=Math.floor(seconds/period),t=seconds-epoch*period;
-  if(person.visitor&&(cities[(epoch+person.serial)%3]!==city||t<2||t>=period-2))return null;
+  if(person.visitor&&(cities[(epoch+person.serial)%cities.length]!==city||t<2||t>=period-2))return null;
   if(person.epoch!==epoch){person.legs=outing(graph.nodes,person,epoch,isPortal);person.epoch=epoch;person.index=0;}
   let i=person.index;
   if(person.legs[i].start>t)i=0;
@@ -173,7 +174,7 @@ export function createResidentLife(graph,room,city){
    else if(customer?.order!==order.at){
     const target=STALL_SITES[city],person=people[order.serial];
     if(!person?.profile)return null;
-    customer={target,person,order:order.at,path:[-1,0,target.kind]};
+    customer={target,person,order:order.at,path:[city==="daegu"?1:-1,0,target.kind]};
    }
   }
   if(!customer)return null;

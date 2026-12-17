@@ -14,6 +14,14 @@ const pohang={
   cafe:["영일 눈꽃다방",10002.91,5747.45],tavern:["바다야장",10054.04,5630.02],
   mart:["해안로 편의점",9975.25,5828.44],stand:["야시장 호떡",10020.75,5802.8]
 };
+import {places} from "./daegu-sites.js";
+import {daeguPoint} from "./region-coordinates.js";
+function stopAt(p){const {x,y}=daeguPoint(p);return [p.name,x,y];}
+const daegu={
+  gate:stopAt(places.seomun),alley:stopAt(places.gyesan),stage:["동성로 무대",49957,39982],
+  counter:stopAt(places.venue),park:stopAt(places.park),gyodong:stopAt(places.gyodong),
+  kim:stopAt(places.kim),samdeok:stopAt(places.samdeok)
+};
 const gyeongju={
   cafe:["달잎 한옥카페",29768.99,21690.69],table:["소담뜰 쌈밥",29798.75,21711],
   bikes:["포석로 타실라",29807.48,21625.78],gate:["대릉원 후문",29897.65,21603.55],
@@ -38,6 +46,12 @@ export const localJobs={
     delivery("ice","팥빙수 두 그릇",5100,pohang.cafe,pohang.tavern,"야장 직원",55,1200),
     shift("market","야시장 재료 채우기",5400,[pohang.mart,"재료 싣기"],[pohang.fish,"팥소 채우기"],[pohang.stand,"반죽 채우기"],[pohang.mart,"상자 반납"]),
     shift("shore","영일대 해변 정리",6600,[pohang.surf,"수거망 받기"],[pohang.rod,"폐낚싯줄 줍기"],[pohang.piano,"빈 캔 줍기"],[pohang.surf,"수거망 반납"])
+  ],
+  daegu:[
+    delivery("dagSnack","서문시장 꿀떡 배달",4100,daegu.gate,daegu.alley,"공연 기획자",186,900),
+    delivery("dagCafe","사진관에 아이스 커피 배달",3600,daegu.gyodong,daegu.counter,"사진가",178,850),
+    shift("concert","동성로 거리공연 준비",5400,[daegu.stage,"포스터 받기"],[daegu.park,"공연 안내"],[daegu.counter,"포스터 붙이기"],[daegu.stage,"무대 점검"]),
+    shift("busk","김광석길 야간 순찰",6900,[daegu.samdeok,"지도 받기"],[daegu.kim,"벽화 점검"],[daegu.samdeok,"순찰 보고"])
   ],
   gyeongju:[
     delivery("bread","월성 팥빵 한 상자",3600,gyeongju.cafe,gyeongju.bikes,"자전거 정비사",40,800),
@@ -101,7 +115,7 @@ export function applyJob(state,cmd,{city,now,position,credit}){
     job.ready=now+Math.max(900,Math.floor((distance(point,next)-2*radius)*1000/13));
     if(job.step===0){
       job.started=now;
-      job.until=now+(offer.role?3:5)*60000;
+      job.until=now+(city==="daegu"?9:offer.role?3:5)*60000;
     }
     job.step++;
     if(offer.role)return next.name+"에서 "+residentProfile(city,job.serial).name+" 님이 기다려요.";

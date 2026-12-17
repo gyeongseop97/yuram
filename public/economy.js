@@ -1,9 +1,9 @@
 import {ITEMS} from "./activities.js";
 import {fishSpecies} from "./sea-fishing.js";
-import {inCoastSpace,inGyeongjuSpace} from "./region-coordinates.js";
+import {inCoastSpace,inGyeongjuSpace,inDaeguSpace} from "./region-coordinates.js";
 
-export const cities={seoul:"서울",pohang:"포항",gyeongju:"경주"};
-export const cityOf=p=>inCoastSpace(p)?"pohang":inGyeongjuSpace(p)?"gyeongju":"seoul";
+export const cities={seoul:"서울",pohang:"포항",gyeongju:"경주",daegu:"대구"};
+export const cityOf=p=>inDaeguSpace(p)?"daegu":inCoastSpace(p)?"pohang":inGyeongjuSpace(p)?"gyeongju":"seoul";
 const currency=new Intl.NumberFormat("ko-KR");
 export const won=value=>currency.format(value)+"원";
 export const initialCash=30000;

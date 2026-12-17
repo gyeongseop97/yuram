@@ -1,0 +1,12 @@
+import {daeguPoint} from "./region-coordinates.js";
+import {places,spot,coffee,plaza} from "./daegu-sites.js";
+import {venueCounters} from "./daegu-venue.js";
+export const stands=[
+  {...spot(places.seomun,0,-6),name:"서문시장 간식",stock:["hotteok","sikhye","riceCake"]},
+  {...plaza,name:"무대 앞 매점",stock:["sikhye","coffee","churros"]},
+  {...places.gyodong,name:"교동 심야식당",stock:["highball","beer","yakgwa"]},
+  {...places.kim,name:"방천 다방",stock:["icedAmericano","cake","bingsu"]},
+  {...spot(places.station,0,-10),name:"역전 편의점",stock:["coffee","triangleRice","stationBurger"]},
+  {...coffee,name:"호수정",stock:["greenLatte","coffee","parfait"]}
+];
+export const counters=[...venueCounters,...stands.map(p=>({...daeguPoint(p),kind:p.stock[0],name:p.name,stock:p.stock,actionLabel:p.name+" 메뉴"}))];

@@ -1,0 +1,180 @@
+import {venueFloor,venueWalkable} from "./daegu-venue.js";
+import {kiosks} from "./daegu-art-kiosks.js";
+import {roadLines,footprints} from "./daegu-geography.js";
+import {places,bounds,nearestPlace,coffee,spot,mast,stage} from "./daegu-sites.js";
+import {lake,river,lakePoint} from "./daegu-water.js";
+export {places,bounds,nearestPlace,lakePoint};
+
+// Coordinates, widths, building dimensions and the camera all use metres.
+export const roads=roadLines;
+export const buildings=[],benches=[],parks=[river,lake];
+const park=(name,kind,p,w,d)=>parks.push({name,kind,x:p.x,z:p.z,w,d});
+function house(name,kind,front,p,w,d,h,district="동성로",yaw=0){
+  buildings.push({name,kind,front,x:p.x,z:p.z,w,d,h,district,yaw});
+}
+const {station,seomun,gyesan,dureau,kim}=places;
+park("두류공원","park",dureau,730,615);
+park("동대구역 광장","plaza",station,164,68);
+park("동성로 야외무대","plaza",spot(stage,2,6),28,24);
+park("동성로 상점가","plaza",{x:-2,z:22},16,66);
+park("2·28기념중앙공원","park",places.park,104,85);
+park("서문시장","plaza",seomun,74,40);
+park("대구역 광장","plaza",places.daegu,102,49);
+park("앞산공원","hill",places.apsan,920,720);
+house("동대구역","station","s",spot(station,0,-56),162,72,21,"동대구역");
+house("하늘백화점","mall","w",spot(station,142,72),98,134,72,"동대구역");
+house("대구역","mall","s",spot(places.daegu,1,-67),105,43,27,"대구역");
+house("반짝상가","venue","w",{x:13,z:20},22,22,20);
+house("동성로 야외무대","stage","s",stage,8,4,4);
+house("반달 옷장","shop","e",{x:-12.5,z:12},11,10.7,15);
+house("교차로 헤어","shop","e",{x:-13.5,z:28},11,11,13.5);
+house("나무집 가구","shop","e",{x:-15,z:46},11,10.8,16);
+house("동성로 스튜디오","shop","w",{x:7,z:43},14,12,18);
+house("83타워","tower","s",mast,32,32,147,"두류공원");
+house("서문시장","market","s",spot(seomun,3,-26),49,32,13,"서문시장");
+house("서문야시장","market","n",spot(seomun,-14,23),62,20,9,"서문시장");
+house("계산성당","church","s",spot(gyesan,0,-31),27,42,29,"근대골목");
+house("약령시","hanok","s",spot(gyesan,37,-16),28,16,7,"근대골목");
+house("방천시장","market","e",spot(kim,-31,5),34,18,11,"김광석길");
+house("호수정","pavilion","s",spot(coffee,0,-7),12,9,6,"수성못");
+house("두류정","pavilion","e",spot(dureau,-37,-10),13,13,7,"두류공원");
+const seat=(p,dx,dz,yaw)=>benches.push({...spot(p,dx,dz),yaw});
+for(const s of [-1,1]){
+  seat(places.park,12*s,-12,0);seat(station,14*s,-8,0);
+  seat(places.suseong,12*s,-5,0);seat(dureau,-10,6*s,1.57);
+  seat(places.seomun,22*s,6,Math.PI);seat(stage,7,10+4*s,-Math.PI/2);
+}
+const cells=new Map(),bridges=new Map(),frontages=new Map();
+const cell=(x,z)=>Math.floor(x/32)*1024+Math.floor(z/32);
+function cover(index,item,x,z,w,d){
+  for(let i=Math.floor((x-w)/32);i<=Math.floor((x+w)/32);i++)for(let j=Math.floor((z-d)/32);j<=Math.floor((z+d)/32);j++){
+    const k=i*1024+j;
+    if(!index.has(k))index.set(k,[]);
+    index.get(k).push(item);
+  }
+}
+function register(b){
+  if(b.kind==="venue"||b.kind==="pavilion")return;
+  const c=Math.cos(b.yaw??0),s=Math.sin(b.yaw??0);
+  cover(cells,{b,c,s},b.x,b.z,(Math.abs(c*b.w)+Math.abs(s*b.d))/2+1,(Math.abs(s*b.w)+Math.abs(c*b.d))/2+1);
+}
+function insideBox(p,b,c,s,r){
+  const x=p.x-b.x,z=p.z-b.z;
+  return Math.abs(x*c-z*s)<b.w/2+r&&Math.abs(x*s+z*c)<b.d/2+r;
+}
+function onBridge(x,z){
+  for(const {a,dx,dz,len,r} of bridges.get(cell(x,z))??[]){
+    const u=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/len));
+    if((x-a.x-u*dx)**2+(z-a.z-u*dz)**2<r*r)return true;
+  }
+  return false;
+}
+for(const r of roads){
+  for(let i=1;i<r.points.length;i++){
+    const a=r.points[i-1],b=r.points[i],dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
+    const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
+    if(len<.02)continue;
+    cover(frontages,{a,b,pad:Math.max(.62,Math.min(1.7,r.width*.25))},x,z,
+      Math.abs(dx)*.5+2,Math.abs(dz)*.5+2);
+    if(Math.abs(x-river.x)>river.w*.5+Math.abs(dx)*.5+30)continue;
+    if(!r.bridge&&(!river.has(x,z)||r.kind!=="street"))continue;
+    const radius=r.width*.5;
+    cover(bridges,{a,dx,dz,len,r:radius},x,z,Math.abs(dx)*.5+radius,Math.abs(dz)*.5+radius);
+  }
+}
+// The wall follows the eastern edge of the music walk, past the northern
+// pedestrian connection. Leave both the crossing and the full footway open.
+const musicWalk=roads.find(r=>r.name==="달구벌대로450길"&&r.kind==="walk"&&
+  r.points.some(p=>Math.hypot(p.x-kim.x,p.z-kim.z)<28));
+if(musicWalk){
+  const panels=["기타와 노래","골목의 오후","한 장의 음반","김광석길"];
+  let index=0;
+  for(let i=1;i<musicWalk.points.length;i++){
+    const a=musicWalk.points[i-1],b=musicWalk.points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+    if(Math.min(a.z,b.z)<kim.z+16||len<7)continue;
+    const count=Math.max(1,Math.floor(len/10)),outside=musicWalk.width*.5+1.4;
+    const yaw=Math.atan2(-dz,dx);
+    for(let j=0;j<count;j++){
+      const t=(j+.5)/count;
+      const p={x:a.x+dx*t+dz*outside/len,z:a.z+dz*t-dx*outside/len};
+      house(panels[index%panels.length],"mural","s",p,len/count-.39,.74,3.51,"김광석길",yaw);
+      index++;
+    }
+  }
+}
+const reserved=[...buildings,...kiosks,...Object.values(places).map(p=>({...p,w:9,d:9})),
+ ...benches.map(p=>({...p,w:5,d:5}))];
+for(const b of [...buildings,...kiosks])register(b);
+const signs=["모퉁이","이월","느린 오후","단추","푸른달","소리","하루","달빛정원","보름","드로잉","오렌지","일기장","다락","정원","들꽃","구름","파동","밀크티","고요","토스트"];
+// A rectangle fitted to a nonrectangular building may cut across a lane.
+// Clip protruding walls in local axes before publishing geometry or collision.
+function clearLanes(b,c,s,bw,bd){
+  let left=-b.w/2,right=-left,back=-b.d/2,front=-back;
+  for(let i=Math.floor((b.x-bw/2)/32);i<=Math.floor((b.x+bw/2)/32);i++){
+    for(let j=Math.floor((b.z-bd/2)/32);j<=Math.floor((b.z+bd/2)/32);j++){
+      const lines=frontages.get(i*1024+j);
+      if(!lines)continue;
+      for(const {a,b:end,pad} of lines){
+        const ax=(a.x-b.x)*c-(a.z-b.z)*s,az=(a.x-b.x)*s+(a.z-b.z)*c;
+        const bx=(end.x-b.x)*c-(end.z-b.z)*s,bz=(end.x-b.x)*s+(end.z-b.z)*c;
+        if(Math.min(ax,bx)>=right+pad||Math.max(ax,bx)<=left-pad||
+          Math.min(az,bz)>=front+pad||Math.max(az,bz)<=back-pad)continue;
+        const dx=bx-ax,dz=bz-az;
+        const inX=dx>0?left-pad:right+pad,outX=dx>0?right+pad:left-pad;
+        const inZ=dz>0?back-pad:front+pad,outZ=dz>0?front+pad:back-pad;
+        const t=Math.max(0,dx?(inX-ax)/dx:0,dz?(inZ-az)/dz:0);
+        const u=Math.min(1,dx?(outX-ax)/dx:1,dz?(outZ-az)/dz:1);
+        if(u<=t+1e-7)continue;
+        const x1=ax+Math.min(t*dx,u*dx)-pad,x2=ax+Math.max(t*dx,u*dx)+pad;
+        const z1=az+Math.min(t*dz,u*dz)-pad,z2=az+Math.max(t*dz,u*dz)+pad;
+        const w=Math.max(x1-left,right-x2),d=Math.max(z1-back,front-z2);
+        if(w*(front-back)>d*(right-left)){
+          if(x1-left>right-x2)right=x1;else left=x2;
+        }else if(z1-back>front-z2)front=z1;else back=z2;
+        if(right-left<2.4||front-back<2.4)return false;
+      }
+    }
+  }
+  const u=(left+right)/2,v=(front+back)/2;
+  b.x+=u*c+v*s;b.z+=-u*s+v*c;b.w=right-left;b.d=front-back;
+  return true;
+}
+// Fit each footprint to its own longest wall, never the global axes. Irregular
+// footprints use an inscribed approximation to avoid sealing narrow streets.
+function lot({points,h}){
+  let longest=0,angle=0,area=0;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+    const a=points[i],b=points[j],dx=b.x-a.x,dz=b.z-a.z;
+    area+=a.x*b.z-b.x*a.z;
+    if(dx*dx+dz*dz>longest){longest=dx*dx+dz*dz;angle=Math.atan2(-dz,dx);}
+  }
+  if(longest<6)return;
+  const c=Math.cos(angle),s=Math.sin(angle);
+  let x1=Infinity,z1=Infinity,x2=-Infinity,z2=-Infinity;
+  for(const p of points){
+    const x=p.x*c-p.z*s,z=p.x*s+p.z*c;
+    x1=Math.min(x1,x);x2=Math.max(x2,x);z1=Math.min(z1,z);z2=Math.max(z2,z);
+  }
+  const u=(x1+x2)*.5,v=(z1+z2)*.5;
+  const x=u*c+v*s,z=-u*s+v*c;
+  const scale=Math.min(.99,Math.max(.42,Math.sqrt(Math.abs(area)*.5/((x2-x1)*(z2-z1)))));
+  const w=(x2-x1)*scale-.29,d=(z2-z1)*scale-.29;
+  if(!(w>=2.4&&d>=2.4)||w>265||d>265)return;
+  const bw=Math.abs(c*w)+Math.abs(s*d),bd=Math.abs(c*d)+Math.abs(s*w);
+  for(const p of reserved)if(Math.abs(p.x-x)<(bw+p.w)*.5+.2&&Math.abs(p.z-z)<(bd+p.d)*.5+.2)return;
+  const n=Math.abs((Math.round(x*10)*6151+Math.round(z*10)*523)|0);
+  const kind=h>19||w>29||w<5?"office":n%8===2?"arcade":n%3?"shop":"cafe";
+  const b={x,z,w,d,h:Math.max(4,h||9),kind,name:kind==="office"?"":signs[n%signs.length],front:n%2?"s":"n",yaw:angle};
+  if(clearLanes(b,c,s,bw,bd)){buildings.push(b);register(b);}
+}
+for(const footprint of footprints)lot(footprint);
+frontages.clear();
+export function daeguWalkable(p){
+  const {x,z}=p;
+  if(venueFloor(p)>=0)return venueWalkable(p);
+  if(!(x>=bounds.minX&&x<=bounds.maxX&&z>=bounds.minZ&&z<=bounds.maxZ)||lakePoint(p))return false;
+  if(river.has(x,z)&&!onBridge(x,z))return false;
+  const near=cells.get(cell(x,z));
+  if(near)for(const {b,c,s} of near)if(insideBox(p,b,c,s,.28))return false;
+  return true;
+}

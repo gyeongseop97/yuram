@@ -1,5 +1,5 @@
 import {properties} from "./economy-trade.js";
-import {pieces} from "./home-layout.js";
+import {pieces,inBed} from "./home-layout.js";
 
 const paths={
   house:"M2 11 12 3l10 8 M5 10v11h14V10 M10 21v-7h4v7",
@@ -85,7 +85,8 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
   function context(){
     const action=current?.play?.action(),button=$("context");
     button.hidden=!action;
-    const label=action==="exit"?"나가기":action==="stand"?"일어나기":"앉기";
+    const label=action==="exit"?"나가기":action==="stand"?"일어나기":inBed(action)?"눕기":
+      action==="lamp"?(current.play.lampOn?"조명 끄기":"조명 켜기"):"앉기";
     if(button.textContent!==label)button.textContent=label;
   }
   function resetPad(){
@@ -122,15 +123,17 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
     const now=performance.now();
     if(now<room.next&&!room.chat)return;
     room.busy=true;
-    const chat=room.chat;
+    const chat=room.chat,lamp=room.lamp;
     room.next=now+(document.hidden?3800:room.changed?160:room.walkers.length>1?300:1150);
     room.changed=false;
     try{
-      const data=await post({type:"sync",pose:room.pose,chat});
+      const data=await post({type:"sync",pose:room.pose,chat,lampOn:lamp});
       if(current!==room)return;
       if(data.closed){finish(data.error);return;}
       if(chat===room.chat)room.chat=null;
       if(data.error){notify(data.error);return;}
+      if(lamp===room.lamp)room.lamp=undefined;
+      else data.lampOn=room.lamp;
       room.failures=0;receive(room,data);
     }catch{
       if(current!==room)return;
@@ -161,10 +164,11 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
       room.viewport=world().homeViewport($("viewport"));
       room.play=createHomePlay({surface:$("viewport"),city:data.city,home:data.home,viewport:room.viewport,
         own:owner(),id:visit.id,walkers:data.walkers,notify,changeSelection,
+        sendLamp:value=>{room.lamp=value;room.changed=true;room.next=0;},
         sendPose:pose=>{room.pose=pose;room.changed=true;room.next=Math.min(room.next,performance.now()+155);}});
       receive(room,data);
       room.interval=setInterval(()=>poll(room),85);
-      if(!$("pad").offsetWidth)notify("WASD로 이동 · 드래그로 시점 회전 · F로 앉기");
+      if(!$("pad").offsetWidth)notify("WASD로 이동 · 드래그로 시점 회전 · F로 가구 사용");
       joining=false;
     }catch(err){
       console.error("Home visit",err);

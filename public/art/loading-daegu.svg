@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="768" height="512" viewBox="0 0 768 512">
+  <title>대구의 83타워, 도시철도 3호선과 수성못</title>
+  <style>
+    @media (prefers-reduced-motion:no-preference){
+      .skyrail { animation: pass 9s linear infinite }
+      .cloud { animation: drift 12s ease-in-out infinite alternate }
+      .cloud.east { animation-delay: -7s }
+      .boat { animation: rock 2.8s ease-in-out infinite alternate; transform-origin: 559px 410px }
+      .ripples { animation: drift 3s ease-in-out infinite alternate }
+      .beacon { animation: flash 1.9s ease-in-out infinite }
+    }
+    @keyframes pass {
+      from { transform: translateX(0) }
+      54.99% { transform: translateX(388px) }
+      55% { transform: translateX(-318px) }
+      to { transform: translateX(0) }
+    }
+    @keyframes drift { from { transform: translateX(-7px) } to { transform: translateX(9px) } }
+    @keyframes rock { from { transform: translateY(-1px) rotate(-2deg) } to { transform: translateY(1px) rotate(2deg) } }
+    @keyframes flash { 0%,45%,100% { opacity: .1 } 18% { opacity: 1 } }
+  </style>
+  <defs>
+    <g id="cloud" fill="#fffdf2">
+      <path d="M0 0h9a11 11 0 0 1 15-9 15 15 0 0 1 27 1A13 13 0 0 1 68 0h9v3H0z"/>
+    </g>
+    <g id="tree">
+      <path stroke="#443a72" stroke-width="3" d="M0-8V1"/>
+      <path fill="#588a93" d="M0-31l7 12H4l6 10H7l5 5h-24l5-5h-3l6-10h-3z"/>
+      <path fill="#387284" d="M0-31L7-19H4l6 10H7l5 5H0z"/>
+    </g>
+    <g id="support">
+      <path fill="#9696be" d="M-6 0h12v40H-6z"/>
+      <path fill="#675e91" d="M-13 0h26v5L6 10v30H2V10H-6l-7-5z"/>
+    </g>
+    <g id="windows" fill="#413a70">
+      <rect x="0" width="10" height="9" rx="1.6"/>
+      <rect x="13" width="10" height="9" rx="1.6"/>
+      <path d="M26-1h10v16H26z"/>
+      <rect x="39" width="10" height="9" rx="1.6"/>
+      <rect x="52" width="10" height="9" rx="1.6"/>
+      <path fill="#c1d9ee" d="M27.5.6h3v8h-3zM32.5.6h2v8h-2z"/>
+    </g>
+    <clipPath id="line"><path d="M124 298H657V352H124Z"/></clipPath>
+    <pattern id="glass" width="8" height="9" patternUnits="userSpaceOnUse">
+      <path fill="#cac8ee" d="M2 0h3v5H2Z"/>
+    </pattern>
+  </defs>
+
+  <path fill="#ecebff" d="M0 0h768v512H0z"/>
+  <use xlink:href="#cloud" class="cloud" x="78" y="146"/>
+  <g transform="translate(576 121) scale(1.17)"><use xlink:href="#cloud" class="cloud east"/></g>
+  <circle fill="#ffc87c" cx="126" cy="242" r="30"/>
+  <path fill="none" stroke="#8781bf" stroke-width="2.2" stroke-linecap="round" d="M571 257q5-4 10 1 1-6 8-6m8 16q5-4 10 0 2-5 7-5m-5-18q5-4 9 0 2-5 7-5"/>
+
+  <!-- The ridgeline stays below the central progress indicator. -->
+  <path fill="#d2d1f1" d="M42 389Q103 373 149 341T268 316Q330 337 386 344T528 317Q576 282 610 296Q650 306 681 329L719 341 728 392Z"/>
+  <path fill="#b6b4df" d="M68 379Q159 304 247 341L311 364Q406 326 474 353Q521 362 567 334Q603 318 646 342L724 380V398H62Z"/>
+  <path fill="#9a97cb" d="M238 384v-49h21v28h19v-18h16v39h144v-30h28v-22h22v52h25v-54h24v-20h6v-5h11v5h6v51h9v-29h16v-16h16v12h7v-32h19v60h32v28Z"/>
+  <path fill="#736fa9" d="M497 384v-31h20v-14h18v22h17v-28h18v8h22v-37l13-5v85h9v-70h20v-10h7v-7h17v67h8v-36h17v53z"/>
+  <path fill="url(#glass)" d="M594 308h9v50h-9zM616 318h16v37h-16zM644 301h12v55h-12zM554 337h13v20h-13z"/>
+  <path fill="#8481bc" d="M395 383v-19h22v-14h17v10h18v-4h21v12h17v-10h27v25z"/>
+
+  <!-- The yellow monorail passes behind both wooded shores. -->
+  <g clip-path="url(#line)">
+    <g fill="#68638f">
+      <use xlink:href="#support" x="244" y="350"/>
+      <use xlink:href="#support" x="316" y="350"/>
+      <use xlink:href="#support" x="388" y="350"/>
+      <use xlink:href="#support" x="460" y="350"/>
+      <use xlink:href="#support" x="532" y="350"/>
+      <use xlink:href="#support" x="604" y="350"/>
+      <path d="M118 345h565v8H118z"/>
+      <path fill="#c8cbeb" d="M118 345h565v3H118z"/>
+    </g>
+    <g class="skyrail">
+      <path fill="#393367" d="M290 323h200v18H290zM292 338h38v7h-38zM348 338h26v7h-26zM404 338h26v7h-26zM450 338h38v7h-38z"/>
+      <path fill="#777aa8" d="M304 313h31v6h-31zM376 313h30v6h-30zM446 313h30v6h-30z"/>
+      <path fill="#fff8df" d="M283 336l6-15q2-5 9-5h52v26h-63q-6 0-4-6ZM353 316h69v26h-69zM425 316h54q9 0 13 7l7 12q3 7-5 7h-69Z"/>
+      <path fill="#f5ac37" d="M284 334h66v8h-63q-6 0-3-8Zm69 0h69v8h-69zm72 0h73q5 8-4 8h-69z"/>
+      <use xlink:href="#windows" x="287" y="322"/>
+      <use xlink:href="#windows" x="357" y="322"/>
+      <use xlink:href="#windows" x="428" y="322"/>
+      <path fill="#42396d" d="M287 329l4-8h7l-3 10h-9ZM484 321h6l7 10h-9Z"/>
+      <path fill="#fff9ed" d="M492 335h5v3h-5z"/>
+    </g>
+  </g>
+  <path fill="#7394ad" d="M39 404Q90 359 132 349Q207 315 253 361Q289 386 349 373T469 377Q510 377 554 358Q579 345 610 354Q677 326 728 387L718 411H52Z"/>
+  <path fill="#4b7e91" d="M43 398Q95 379 141 349L193 353Q251 372 277 394L367 401L148 417Z"/>
+  <path fill="#4b7988" d="M467 394Q523 383 569 368Q599 355 627 360Q689 342 728 387L718 401Z"/>
+
+  <!-- 83 Tower's terraced observation decks and flared concrete shaft. -->
+  <g transform="translate(162 0)">
+    <path stroke="#484173" stroke-width="3" d="M0 191v29"/>
+    <path fill="#f27c61" d="M-2 194h4v5h-4zm0 10h4v5h-4z"/>
+    <circle class="beacon" fill="#ff9e6c" cy="190" r="6"/>
+    <circle fill="#eb7057" cy="190" r="2.7"/>
+    <path fill="#534c83" d="M-5 211H5v11H-5zM-15 222H15v3H-15zM-10 225H10v13H-10z"/>
+    <path fill="#fff4dc" d="M-8 225H8v4H-8z"/>
+    <path fill="#f28d62" d="M-11 231H11v4H-11z"/>
+    <path fill="#efe4cd" d="M-12 258H12L17 352L28 370H-28L-17 352Z"/>
+    <path fill="#b3a1a0" d="M4 258H12L17 352L28 370H7Z"/>
+    <path fill="#565886" d="M-12 261H-7L-10 350L-21 368H-26L-17 350ZM-2 264H2V351H-2Z"/>
+    <path fill="#3f396a" d="M-34 243L-15 235H15L34 243Z"/>
+    <path fill="#ffbd71" d="M-30 243H30V248H-30z"/>
+    <path fill="#393664" d="M-34 247H34L28 255H-28ZM-28 256H28L18 267H-18Z"/>
+    <path fill="#7bb8cd" d="M-27 249h11v4h-9Zm14 0h11v4h-11Zm15 0h11v4H2Zm14 0h11l-2 4h-9Z"/>
+    <path fill="#ed7957" d="M-29 255H29L26 258H-26Z"/>
+    <path fill="#3e386c" d="M-17 350H17v5H-17zM-32 366H32v9H-32z"/>
+  </g>
+  <path fill="#395d79" d="M41 403Q90 384 114 370Q158 360 223 378L278 408L49 416Z"/>
+  <use xlink:href="#tree" x="90" y="390"/>
+  <use xlink:href="#tree" x="107" y="386"/>
+  <use xlink:href="#tree" x="224" y="385"/>
+  <use xlink:href="#tree" x="242" y="392"/>
+  <use xlink:href="#tree" x="650" y="376"/>
+  <use xlink:href="#tree" x="667" y="371"/>
+
+  <!-- Suseong Lake and a swan pedal boat. -->
+  <path fill="#7ec7cf" d="M39 402Q158 411 247 395Q343 379 476 388Q605 397 729 386L701 421L645 435L418 438L288 442L133 433L69 425Z"/>
+  <path fill="#529fb8" d="M53 413Q111 422 189 413T379 414Q491 425 621 410Q682 400 720 398L703 421L646 435L437 437L295 441L110 432L69 425Z"/>
+  <path fill="#3e739d" d="M69 425Q175 429 252 423Q307 420 378 429Q511 435 600 422Q658 413 704 420L676 435L536 438L431 443L257 438L153 441L103 435Z"/>
+  <g fill="none" stroke-linecap="round" stroke-width="3">
+    <path stroke="#faf0cb" d="M139 398h40m-53 8h63m-47 8h29"/>
+    <path class="ripples" stroke="#c5edeb" d="M252 408h45m23-11h31m57 11h66m124-9h34m-112 21h75"/>
+    <path stroke="#87b6d2" d="M145 447h84m246 2h116"/>
+  </g>
+  <g class="boat">
+    <path fill="#3c567d" d="M519 407h77q-4 12-23 12h-36q-13-1-18-12Z"/>
+    <path fill="#fff8e5" d="M519 400q15 1 28-7 12-5 29 5-6-12-2-21 4-10 14-8 9 1 10 11l-6 3q-2-7-6-5-5 3-1 12 10 11 7 19h-66Z"/>
+    <path fill="#eb9052" d="M596 377l9 5-11 2Z"/>
+    <circle cx="590" cy="375" r="1.8" fill="#383568"/>
+    <path fill="#c3dcec" d="M530 402q22-12 43 0-12 8-35 4Z"/>
+    <path fill="#e88768" d="M542 394q3-8 14-8 11 0 13 8Z"/>
+  </g>
+</svg>

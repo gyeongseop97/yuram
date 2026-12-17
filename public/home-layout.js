@@ -1,6 +1,45 @@
 // Same floor coordinates in the scene, editor and server. r counts quarter turns
 // around +Y, so the front of a chair at r=0 points toward the entrance (+Z).
 export const playerRadius=.26;
+export const restPlaces=["left","right","chair","bed-left","bed-right"];
+export const inBed=side=>side==="bed-left"||side==="bed-right";
+function furniturePoint(p,lateral,forward){
+  const angle=p.r*Math.PI/2,c=Math.cos(angle),s=Math.sin(angle);
+  return {x:p.x+lateral*c+forward*s,z:p.z-lateral*s+forward*c,heading:180-p.r*90};
+}
+export function restPoint(layout,side){
+  const bed=inBed(side),chair=side==="chair";
+  const p=layout.find(item=>item.kind===(bed?"bed":chair?"chair":"sofa"));
+  if(!p)return null;
+  const left=side==="left"||side==="bed-left";
+  return furniturePoint(p,chair?0:(left?-1:1)*(bed?.36:.51),bed?.59:chair?.11:.14);
+}
+export function homeAction(layout,me,busy){
+  if(me.seat)return "stand";
+  if(Math.abs(me.x)<1.22&&me.z>3.05)return "exit";
+  let best=null,dist=Infinity;
+  function choice(id,point,range){
+    const d=Math.hypot(point.x-me.x,point.z-me.z);
+    if(d<range&&d<dist&&!busy.has(id)){best=id;dist=d;}
+  }
+  for(const p of layout){
+    const angle=p.r*Math.PI/2;
+    const forward=(me.x-p.x)*Math.sin(angle)+(me.z-p.z)*Math.cos(angle);
+    if(p.kind==="sofa"&&forward>.15){
+      choice("left",furniturePoint(p,-.51,.52),1.55);
+      choice("right",furniturePoint(p,.51,.52),1.55);
+    }else if(p.kind==="chair"&&forward>-.47){
+      choice("chair",furniturePoint(p,0,.32),1.24);
+    }else if(p.kind==="bed"){
+      for(const sign of [-1,1]){
+        const side=sign<0?"bed-left":"bed-right";
+        choice(side,furniturePoint(p,.78*sign,Math.max(-.8,Math.min(.92,forward))),.94);
+        choice(side,furniturePoint(p,.36*sign,1.045),.95);
+      }
+    }else if(p.kind==="lamp")choice("lamp",p,1.18);
+  }
+  return best;
+}
 export const baseKinds=["sofa","table","bed","lamp"];
 export const pieces={
   sofa:{name:"소파",w:2.6,d:1.05,x:-.35,z:-2.25,r:0},

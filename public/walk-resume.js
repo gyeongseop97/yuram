@@ -9,10 +9,10 @@ const positionPrefix="pohang-walk-position:v1:";
 // visit still uses the normal room admission and gets its own player key.
 export function rememberRegion(storage,name,code,region){
   try{
-    if(region===true||region==="pohang"||region==="gyeongju"){
+    if(region===true||region==="pohang"||region==="gyeongju"||region==="daegu"){
       const city=region===true?"pohang":region;
       storage.setItem(roomKey(name,code),city);
-      storage.setItem(lastKey(name),JSON.stringify({code:code||null,...(city==="gyeongju"?{region:city}:{})}));
+      storage.setItem(lastKey(name),JSON.stringify({code:code||null,...(city!=="pohang"?{region:city}:{})}));
     }else{
       if(storage.getItem(positionPrefix+JSON.stringify([nameKey(name),code||"open"])))storage.setItem(roomKey(name,code),"seoul");
       else storage.removeItem(roomKey(name,code));
@@ -23,7 +23,7 @@ export function rememberRegion(storage,name,code,region){
 export function savedRegion(storage,name,code){
   try{
     const city=storage.getItem(roomKey(name,code));
-    return city==="pohang"||city==="gyeongju"?city:"seoul";
+    return city==="pohang"||city==="gyeongju"||city==="daegu"?city:"seoul";
   }catch{return "seoul";}
 }
 export function savedInPohang(storage,name,code){

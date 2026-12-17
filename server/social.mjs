@@ -2,10 +2,10 @@ import {isCycling} from "../public/sejong-bike.js";
 import {JUMP_MS} from "../public/activities.js";
 import {ITEM_SLOTS} from "../public/held-items.js";
 import {museumBounds} from "../public/visit-layout.js";
-import {CLINK_DRINKS,CLINK_DURATION_MS,CLINK_INVITE_MS,CLINK_LEAD_MS,CLINK_REACH,TAVERN_CLINK_REACH} from "../public/social-events.js";
+import {CLINK_DRINKS,buddyKind,pairDuration,CLINK_INVITE_MS,CLINK_LEAD_MS,CLINK_REACH,TAVERN_CLINK_REACH} from "../public/social-events.js";
 import {plazaShowSpot,PLAZA_SHOW_DURATION_MS,PLAZA_SHOW_LEAD_MS,PLAZA_SHOW_REACH} from "../public/plaza-show.js";
 
-const onFoot=field=>`json_extract(${field},'$.bus') IS NULL AND json_extract(${field},'$.bikeRide') IS NULL AND (
+const onFoot=field=>`json_extract(${field},'$.bus') IS NULL AND json_extract(${field},'$.daeguRide') IS NULL AND json_extract(${field},'$.bikeRide') IS NULL AND (
   json_extract(${field},'$.bike') IS NULL OR json_type(${field},'$.bike.parked') IS 'object')`;
 const squared=term=>`(${term})*(${term})`;
 const coordinate=(field,axis)=>`json_extract(${field},'$.${axis}')`;
@@ -40,6 +40,17 @@ const inMuseum=field=>`(${coordinate(field,"x")}>${museumBounds.minX} AND ${coor
 const readyKiss=field=>`COALESCE(json_extract(${field},'$.kissReady'),0)=1 AND json_extract(${field},'$.seat') IS NULL
   AND COALESCE(json_extract(${field},'$.groundSit'),0)=0 AND json_extract(${field},'$.arcade') IS NULL
   AND COALESCE(json_extract(${field},'$.jump'),0)<=? - ${JUMP_MS} AND ${onFoot(field)}`;
+const readyBuddy=field=>`${readyKiss(field)} AND json_extract(${field},'$.buddyReady')=1
+  AND json_extract(${field},'$.item') IS NULL AND json_extract(${field},'$.secondItem') IS NULL
+  AND json_extract(${field},'$.parkStair') IS NULL AND json_extract(${field},'$.sport') IS NULL
+  AND COALESCE(json_extract(${field},'$.coast.mode'),'walk')='walk'
+  AND NOT COALESCE(json_extract(${field},'$.coast.board'),0)
+  AND json_extract(${field},'$.coast.paraglider') IS NOT TRUE
+  AND NOT COALESCE(json_extract(${field},'$.umbrella'),0)`;
+export const carryActorsReady=`${readyBuddy("a.avatar")} AND ${readyBuddy("b.avatar")}
+  AND COALESCE(json_extract(a.avatar,'$.up'),0)=COALESCE(json_extract(b.avatar,'$.up'),0)
+  AND NOT EXISTS (SELECT 1 FROM clink_requests c WHERE c.room=a.room AND c.expires>?
+    AND c.state IN ('pending','active') AND (c.sender IN (a.id,b.id) OR c.recipient IN (a.id,b.id)))`;
 const readyClinkPair=ready=>`
   a.player_key IS NOT NULL AND b.player_key IS NOT NULL AND a.updated>=? AND b.updated>=?
   AND ${ready("a.avatar")} AND ${ready("b.avatar")}
@@ -59,9 +70,9 @@ const readyClinkPair=ready=>`
 
 export function clinkStatement(db,{room,id,key,now,online,clink}){
   const drinkArguments=[now,...ITEM_SLOTS.flatMap(()=>[now,drinkDurations]),now];
-  const kiss=clink.id.startsWith("kiss-"),requirements=kiss?[now]:drinkArguments;
+  const kiss=clink.id.startsWith("kiss-"),buddy=buddyKind(clink.id),requirements=kiss||buddy?[now]:drinkArguments;
   const pairArguments=[online,online,...requirements,...requirements,online,online];
-  const ready=readyClinkPair(kiss?readyKiss:readyDrink);
+  const ready=readyClinkPair(buddy?readyBuddy:kiss?readyKiss:readyDrink);
   if(clink.action==="invite")return db.prepare(`
     INSERT INTO clink_requests (room,id,sender,recipient,state,created,expires)
     SELECT ?,?,?,?,'pending',?,? FROM walkers a JOIN walkers b ON b.room=a.room
@@ -82,7 +93,7 @@ export function clinkStatement(db,{room,id,key,now,online,clink}){
           WHERE a.room=clink_requests.room AND a.id=clink_requests.sender AND b.id=clink_requests.recipient
             AND b.player_key=? AND ${ready}
         )
-    `).bind(started,started+CLINK_DURATION_MS,room,clink.id,id,now,key,...pairArguments);
+    `).bind(started,started+pairDuration(clink.id),room,clink.id,id,now,key,...pairArguments);
   }
   const decline=clink.action==="decline";
   return db.prepare(`
@@ -146,7 +157,9 @@ function clinkOutcome(request,event,id,now){
 
 export function socialPayload(row,{id,now,show,clink,avatar}){
   const fountainShow=JSON.parse(row.fountainShow),clinks=JSON.parse(row.clinks);
-  if(!avatar?.kissReady)for(let i=clinks.length-1;i>=0;i--)if(clinks[i].id.startsWith("kiss-"))clinks.splice(i,1);
+  for(let i=clinks.length-1;i>=0;i--){
+    if(!avatar?.kissReady&&clinks[i].id.startsWith("kiss-")||!avatar?.buddyReady&&buddyKind(clinks[i].id))clinks.splice(i,1);
+  }
   const social=show||clink?{}:undefined;
   if(show){
     const atFountain=Math.hypot(avatar.x-plazaShowSpot.x,avatar.y-plazaShowSpot.y)<=PLAZA_SHOW_REACH;

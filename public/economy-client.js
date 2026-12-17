@@ -8,8 +8,10 @@ import {renderStalls} from "./economy-stalls.js";
 import {renderWork} from "./economy-work.js";
 import {renderTrade,renderHome} from "./economy-property.js";
 
-// The station entrance or concourse doubles as a trading post.
-const stations={seoul:[[1659,690],[21.3,1491.9]],pohang:[[6765,4085],[6746,4139]],gyeongju:[[23478,26181]]};
+import {places as daeguSites} from "./daegu-sites.js";
+import {daeguPoint} from "./region-coordinates.js";
+const daeguStation=daeguPoint(daeguSites.station);
+const stations={seoul:[[1659,690],[21.3,1491.9]],pohang:[[6765,4085],[6746,4139]],gyeongju:[[23478,26181]],daegu:[[daeguStation.x,daeguStation.y]]};
 function nearStation(city,p){
   return stations[city].some(([x,y])=>Math.hypot(x-p.x,y-p.y)<12);
 }

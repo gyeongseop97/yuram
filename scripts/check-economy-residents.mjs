@@ -8,7 +8,8 @@ import {coastWalkable as coastal} from "../public/coast-region.js";
 import {coastWalkable as historic} from "../public/gyeongju-region.js";
 
 const base=1_800_000_000_000;
-const canStand={seoul:walkable,pohang:coastal,gyeongju:historic};
+import {coastWalkable as daegu} from "../public/daegu-region.js";
+const canStand={daegu,seoul:walkable,pohang:coastal,gyeongju:historic};
 function session(city,cash=250000){
   const state={cash,stalls:{},residentSince:base};
   const ctx={city,now:base,credit:n=>{state.cash+=n;},debit:n=>{
@@ -145,4 +146,4 @@ for(const [city,site] of Object.entries(STALL_SITES)){
     setResidentEconomy(null);
   }
 }
-console.log(population,"individual resident budgets, six delivery approaches, commissioned and manual sales, offline settlement and shops passed.");
+console.log(population,"individual resident budgets, delivery approaches, commissioned and manual sales, offline settlement and shops passed.");

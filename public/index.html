@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <script>
     const requestedCity = new URLSearchParams(location.search).get("region");
-    const regionalCity = requestedCity === "pohang" || requestedCity === "gyeongju";
+    const regionalCity = requestedCity === "pohang" || requestedCity === "gyeongju" || requestedCity === "daegu";
     document.documentElement.dataset.loadingCity = regionalCity ? requestedCity : "seoul";
     try {
       const ticket = JSON.parse(sessionStorage.getItem("palace-coast-ticket"));
@@ -75,7 +75,7 @@
 <body>
   <div id="ktx-transfer-loading" class="city-loading" role="status" aria-live="polite" aria-atomic="true">
     <div class="city-loading-center">
-      <strong class="ktx-to-pohang">포항으로 이동 중</strong><strong class="ktx-to-gyeongju">경주로 이동 중</strong><strong class="ktx-to-seoul">서울로 이동 중</strong>
+      <strong class="ktx-to-daegu">대구로 이동 중</strong><strong class="ktx-to-pohang">포항으로 이동 중</strong><strong class="ktx-to-gyeongju">경주로 이동 중</strong><strong class="ktx-to-seoul">서울로 이동 중</strong>
       <i class="city-loading-track" aria-hidden="true"></i>
     </div>
   </div>
@@ -871,6 +871,9 @@
   <dialog id="credits-dialog" aria-labelledby="credits-title">
     <div class="dialog-top"><span class="tag" lang="en">Yuram</span><button type="button" class="quiet close" aria-label="닫기">×</button></div>
     <h2 id="credits-title">자료 출처</h2>
+    <p>대구 도로·건물·수계 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://download.geofabrik.de/asia/south-korea.html" target="_blank" rel="noopener">Geofabrik</a> · <a href="./daegu-geography.js" download>대구 지리 데이터 (ODbL 1.0)</a></p>
+    <p><a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM" target="_blank" rel="noopener">대구 지형</a> · produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+    <p>대구 거리 참고 · <a href="https://map.kakao.com/link/roadview/35.8689,128.5955" target="_blank" rel="noopener">카카오맵 로드뷰</a> · 공개 지리·표고 자료를 바탕으로 건물 외관과 이동 시간을 게임에 맞게 재구성했습니다.</p>
     <p>경주 도로·유적지 지형 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="./gyeongju-geography.js" download>경주 지리 데이터</a> · <a href="./gyeongju-southern-geography.js" download>계림·월정교 지리 데이터</a></p>
     <p>국가유산청이 제공한 3D 실측 자료를 웹에서 볼 수 있도록 경량화했습니다.</p>
     <ul class="credits">
@@ -1133,6 +1136,7 @@
     <div class="dialog-actions">
       <button id="seoul-trip" type="button" hidden>서울역으로 이동</button>
       <button id="pohang-trip" type="button">포항행 KTX 출발</button>
+      <button id="daegu-trip" type="button">동대구행 KTX 출발</button>
       <button id="gyeongju-trip" type="button">경주행 KTX 출발</button>
       <button id="ktx-destinations-close" type="button" class="quiet">닫기</button>
     </div>

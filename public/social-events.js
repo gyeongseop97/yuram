@@ -19,6 +19,15 @@ export const CLINK_INVITE_MS=15_000;
 export const CLINK_LEAD_MS=500;
 export const CLINK_DURATION_MS=2_200;
 
+// Namespaced IDs let short, consent-based interactions use the same invitation
+// transaction and server clock as a toast. A carry uses the persistent walking link.
+export const BUDDY_ACTIONS=Object.freeze({five:"하이파이브",shoulder:"어깨동무",hug:"안아주기",duet:"함께 춤추기"});
+export const buddyKind=id=>typeof id==="string"?/^(five|shoulder|hug|duet)-/.exec(id)?.[1]??null:null;
+export const isCarry=link=>Boolean(link?.id?.startsWith("carry-"));
+export const pairDuration=id=>({duet:3600,shoulder:4400,hug:2900})[buddyKind(id)]??CLINK_DURATION_MS;
+export const canBuddy=(avatar,time)=>canKiss(avatar,time)&&avatar.buddyReady===true&&!avatar.umbrella&&!avatar.item&&!avatar.secondItem&&
+  !avatar.parkStair&&!avatar.sport&&(!avatar.coast||avatar.coast.mode==="walk"&&!avatar.coast.board&&!avatar.coast.paraglider);
+
 export const CLINK_DRINKS=Object.fromEntries(Object.entries(ITEMS)
   .filter(([,item])=>item.verb==="마시기").map(([kind,item])=>[kind,item.duration]));
 

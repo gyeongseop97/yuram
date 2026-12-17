@@ -75,7 +75,9 @@ import {bindDiningMenu} from "./dining-menu.js";
 import {bindGuestbook} from "./guestbook.js";
 import {plazaShowSpot,PLAZA_SHOW_REACH,PLAZA_SHOW_HEARING_METRES} from "./plaza-show.js";
 import {createMotionStream,currentArcade} from "./motion-stream.js";
-import {canKiss,isKiss,KISS_SPACING,canClink,clinkItemSlot,clinkReach,CLINK_REACH,CLINK_LEAD_MS} from "./social-events.js";
+import {canKiss,isKiss,KISS_SPACING,canClink,clinkItemSlot,clinkReach,CLINK_REACH,CLINK_LEAD_MS,
+  BUDDY_ACTIONS,canBuddy,buddyKind,isCarry} from "./social-events.js";
+import {poseBuddies,stereoPosition} from "./life-actions.js";
 import {gameApiUrl,isGitHubPages} from "./hosting.js";
 import {resolveSeoulEnvironment} from "./seoul-environment.js";
 import {HEADWEAR,KEEPSAKES} from "./wearable-options.js";
@@ -114,22 +116,22 @@ import {appendFoodHint} from "./food-preview.js";
 import {bindExpressionWheel} from "./expression-wheel.js";
 import {BIKE_FALL_DURATION_MS,GESTURE_DURATIONS,SICK_DURATION_MS,alcoholGait,bikeFallChance,finishAlcoholSip,staggeredStep} from "./avatar-gestures.js";
 
-import {inCoastSpace,inGyeongjuSpace,coastOrigin,seaPoint} from "./region-coordinates.js";
+import {inDaeguSpace,inCoastSpace,inGyeongjuSpace,coastOrigin,seaPoint} from "./region-coordinates.js";
 import {rememberRegion,savedRegion,lastCoastRoom} from "./walk-resume.js";
 let travelTicket=null;
 try{travelTicket=JSON.parse(sessionStorage.getItem("palace-coast-ticket"));}catch{}
 const requestedCity=new URL(location.href).searchParams.get("region");
-const activeCity=requestedCity==="pohang"||requestedCity==="gyeongju"?requestedCity:"seoul";
-const onCoast=activeCity==="pohang",inGyeongju=activeCity==="gyeongju",regional=activeCity!=="seoul";
+const activeCity=requestedCity==="daegu"||requestedCity==="pohang"||requestedCity==="gyeongju"?requestedCity:"seoul";
+const inDaegu=activeCity==="daegu",onCoast=activeCity==="pohang",inGyeongju=activeCity==="gyeongju",regional=activeCity!=="seoul";
 const bikeName=inGyeongju?"타실라":"따릉이";
-function pointCity(p){return inCoastSpace(p)?"pohang":inGyeongjuSpace(p)?"gyeongju":"seoul";}
+function pointCity(p){return inDaeguSpace(p)?"daegu":inCoastSpace(p)?"pohang":inGyeongjuSpace(p)?"gyeongju":"seoul";}
 const arrivalRegion=travelTicket?.room&&travelTicket.id&&travelTicket.key&&travelTicket.nickname&&
   (regional?travelTicket.region==="boarding"&&(travelTicket.destination??"pohang")===activeCity:travelTicket.region==="returning")?activeCity:null;
 let awaitingMapFrame=false,inviteAfterArrival=false,leavingByKtx=false,waitForShipUntil=0;
-const region=inGyeongju?await import("./gyeongju-region.js"):onCoast?await import("./coast-region.js"):null;
+const region=inDaegu?await import("./daegu-region.js"):inGyeongju?await import("./gyeongju-region.js"):onCoast?await import("./coast-region.js"):null;
 const coastModule=onCoast?await import("./coast-play.js"):null;
 const gyeongjuModule=inGyeongju?await import("./gyeongju-activities.js"):null;
-if(inGyeongju)region.registerGyeongju();else region?.registerCoast();
+if(inDaegu)region.registerDaegu();else if(inGyeongju)region.registerGyeongju();else region?.registerCoast();
 let coastPlay=null;
 let gyeongjuActivities=null;
 let studioMonitor=null;
@@ -160,7 +162,7 @@ function initialAvatar(){
     }
   }catch{}
   return {x:ticketApproach.x+1,y:ticketApproach.y-2.4,heading:entranceHeading,vx:0,vy:0,wish:0,wishOrigin:null,wishHeading:0,wishArt:null,wave:0,kick:0,jump:0,jumpOriginY:null,vaultBase:null,emote:null,chat:null,
-    groundSit:false,kissReady:true,seat:null,seatSide:null,bus:null,bike:null,bikeRide:null,item:null,secondItem:null,itemUse:null,picnicClaim:null,bungeoReady:true,bungeoClaim:null,umbrella:false,umbrellaReady:false,
+    groundSit:false,kissReady:true,buddyReady:true,seat:null,seatSide:null,bus:null,bike:null,bikeRide:null,item:null,secondItem:null,itemUse:null,picnicClaim:null,bungeoReady:true,bungeoClaim:null,umbrella:false,umbrellaReady:false,
     blushUntil:0,blushLevel:0,alcoholGlasses:0,sickAt:0,bikeFallAt:0,gesture:null,pet:null,feed:null,
     running:false,blocked:false,up:false,character,look};
 }
@@ -302,6 +304,9 @@ for(const id of gyeongjuButtons){
  };
  $("context-actions").append(button);
 }
+const buddyButton=document.createElement("button");
+buddyButton.type="button";buddyButton.id="buddy";buddyButton.className="quiet";buddyButton.hidden=true;
+$("peer-actions").append(buddyButton);
 const nearbyControls=bindNearbyControls($("nearby-controls"),focusGame,"nearby",()=>me);
 const peerControls=bindNearbyControls($("peer-controls"),focusGame,"peer",()=>me);
 function closeActionMenus(){
@@ -438,7 +443,7 @@ $("bike-fall-tip-dismiss").addEventListener("click",()=>{
 });
 
 const mobileHeader=matchMedia("(max-width:810px), (pointer:coarse)");
-$("header-region").textContent=inGyeongju?"경주":onCoast?"포항":"서울";
+$("header-region").textContent=inDaegu?"대구":inGyeongju?"경주":onCoast?"포항":"서울";
 bindPlayViewport(gameShell,chatInput,mobileHeader);
 const fullscreenToggle=$("fullscreen-toggle");
 const graphicsOptions=$("graphics-quality");
@@ -628,6 +633,7 @@ function updateEnvironment(time){
 }
 $("umbrella").addEventListener("click",()=>{umbrellaFolded=me.umbrella;updateEnvironment(gameTime());focusGame();});
 function myLink(){return session&&links.find(link=>link.leader===session.id||link.follower===session.id);}
+const pairSide=link=>isCarry(link)?0:link.side;
 const isUmbrellaLink=link=>link?.kind==="umbrella";
 function sharingUmbrella(){const link=myLink();return Boolean(isUmbrellaLink(link)&&link.active);}
 function amFollowingHands(){const link=myLink();return Boolean(link?.active&&link.follower===session.id);}
@@ -907,7 +913,7 @@ function updateBusSound(time,indoors){
   if(!source){sound.bus(null);return;}
   const ahead=source.traveling&&busAt(source.index,time+150);
   const speed=ahead?near(ahead,source.x,source.y)/.15:0;
-  sound.bus({distance,moving:source.traveling,inside:Boolean(bus),speed});
+  sound.bus({distance,moving:source.traveling,inside:Boolean(bus),speed,pan:stereoPosition(source,me,ownView.pan)});
 }
 // How close the walker is to the Cheonggyecheon water (0 to 1) and to the waterfall at its head.
 const streamFalls={x:625,y:-151};
@@ -933,7 +939,7 @@ function soundscape(time,travelled,running=false){
   if(!indoors&&!document.hidden){
     const distance=near(buskingSpot,me.x,me.y),cue=buskingBeat(time);
     if(distance<BUSKING_HEARING_METRES&&cue.beat!==lastBuskingBeat){
-      lastBuskingBeat=cue.beat;sound.busking(cue.note,1-distance/BUSKING_HEARING_METRES);
+      lastBuskingBeat=cue.beat;sound.busking(cue.note,1-distance/BUSKING_HEARING_METRES,stereoPosition(buskingSpot,me,ownView.pan));
     }
   }
   if(time>=nextShowAudio){
@@ -948,7 +954,9 @@ function soundscape(time,travelled,running=false){
     if(strideLeft<=0&&time>=nextStep){
       strideLeft=running?3.25:1.55;
       nextStep=time+440;
-      sound.step(me.up||loftStair(me.x,me.y)!=null?"wood":"stone");
+      const surface=!indoors&&currentEnvironment.snow>.12?"snow":!indoors&&currentEnvironment.rain>.12?"wet":
+        me.up||loftStair(me.x,me.y)!=null?"wood":"stone";
+      if(!me.onBack&&!amFollowingHands())sound.step(surface);
     }
   }
   if(sound.enabled&&!document.hidden){
@@ -966,12 +974,12 @@ function soundscape(time,travelled,running=false){
       if(time>=nextBird){
         const bird=world.birds.soundSource(me,22);
         nextBird=time+(bird?4800+Math.random()*4300:900);
-        if(bird)sound.chirp((1-bird.distance/24)*(ownView.night?.55:.95));
+        if(bird)sound.chirp((1-bird.distance/24)*(ownView.night?.55:.95),stereoPosition(bird,me,ownView.pan));
       }
       if(time>=nextCat){
         const cat=world.parkLife.soundSource(me,10);
         nextCat=time+(cat?8800+Math.random()*6000:1100);
-        if(cat)sound.meow((1-cat.distance/11)*.7);
+        if(cat)sound.meow((1-cat.distance/11)*.7,stereoPosition(cat,me,ownView.pan));
       }
       if(ownView.night&&time>=nextCricket){
         nextCricket=time+13500+Math.random()*10000;sound.cricket();
@@ -1154,6 +1162,7 @@ const trackPins=[$("track-pin"),$("mini-track-pin")];
 function setText(node,value){if(node.textContent!==value)node.textContent=value;}
 function outdoorMap(position){
   if(inCoastSpace(position))return "포항";
+  if(inDaeguSpace(position))return "대구";
   if(inGyeongjuSpace(position))return "경주";
   const {x,y}=position;
   const indoors=venueById[interiorAt(x,y)];
@@ -1294,22 +1303,25 @@ function handCandidates(kind){
 function updateHandControls(){
   const link=myLink(),umbrella=isUmbrellaLink(link),incoming=link&&!link.active&&link.follower===session.id;
   const other=link&&people.get(link.leader===session.id?link.follower:link.leader);
-  const status=$("hand-status"),request=$("hand-offer");
-  setActivity("hand",link&&!umbrella&&!incoming?(link.active?"손 놓기":"요청 취소"):
+  const status=$("hand-status"),request=$("hand-offer"),carry=isCarry(link);
+  const carrying=carry&&link.leader===session.id;
+  const finish=carry?(carrying?"내려주기":"내리기"):"손 놓기";
+  setActivity("hand",link&&!umbrella&&!incoming?(link.active?finish:"요청 취소"):
     handCandidates().length?"손잡기":null,Boolean(queuedHand));
   setActivity("share-umbrella",link&&umbrella&&!incoming?(link.active?"같이 쓰기 끝내기":"우산 요청 취소"):
     handCandidates("umbrella").length?"우산 같이 쓰기":null,Boolean(queuedHand));
   request.hidden=!incoming;
   $("hand-accept").disabled=$("hand-decline").disabled=Boolean(queuedHand);
   if(incoming){
-    attr(request,"aria-label",umbrella?"우산 같이 쓰기 요청":"손잡기 요청");
-    setText($("hand-message"),(other?.nickname||"친구")+(umbrella?" 님이 우산을 같이 쓰자고 했어요.":" 님이 손을 내밀었어요."));
+    attr(request,"aria-label",carry?"업어주기 요청":umbrella?"우산 같이 쓰기 요청":"손잡기 요청");
+    setText($("hand-message"),(other?.nickname||"친구")+(carry?" 님이 업어주겠다고 해요.":umbrella?" 님이 우산을 같이 쓰자고 했어요.":" 님이 손을 내밀었어요."));
   }
   status.hidden=!link||Boolean(incoming);
   if(link&&!incoming){
-    const active=link.leader===session.id?(umbrella?"우산 같이 쓰는 중 · 내가 앞장서요":"손잡고 함께 걷는 중 · 내가 앞장서요"):
+    const active=carry?(carrying?(other?.nickname||"친구")+" 님을 업었어요.":(other?.nickname||"친구")+" 님의 등에 업혔어요."):
+      link.leader===session.id?(umbrella?"우산 같이 쓰는 중 · 내가 앞장서요":"손잡고 함께 걷는 중 · 내가 앞장서요"):
       (other?.nickname||"친구")+" 님의 걸음에 맞추는 중";
-    setText(status,link.active?active:umbrella?"우산 같이 쓰기 요청을 보냈어요.":"손잡기 요청을 보냈어요.");
+    setText(status,link.active?active:carry?"업어주기 요청을 보냈어요.":umbrella?"우산 같이 쓰기 요청을 보냈어요.":"손잡기 요청을 보냈어요.");
   }
   const follower=amFollowingHands();
   sceneWrap.classList.toggle("hand-following",follower);
@@ -1342,7 +1354,8 @@ $("hand").addEventListener("click",()=>openPairOffer("hand"));
 $("share-umbrella").addEventListener("click",()=>openPairOffer("umbrella"));
 function offerHand(person,kind){
   if(!person){toast("친구에게 조금 더 가까이 가 주세요.");return;}
-  queuedHand={action:"offer",id:token(),peer:person.id,side:handSide(me,{...person.avatar,...person.position}),
+  queuedHand={action:"offer",id:(kind==="carry"?"carry-":"")+token(),peer:person.id,
+    side:kind==="carry"?1:handSide(me,{...person.avatar,...person.position}),
     ...(kind==="umbrella"?{kind}:{})};
   wakeSync();
 }
@@ -1353,7 +1366,11 @@ $("hand-accept").addEventListener("click",()=>{
   const link=myLink(),leader=link&&people.get(link.leader);
   const time=gameTime();
   if(!leader||link.active||link.follower!==session.id||queuedHand||feedingLocked(time)||sickLocked(time))return;
-  const side=handSide(leader.avatar,me);
+  const side=isCarry(link)?1:handSide(leader.avatar,me);
+  if(isCarry(link)&&(!canBuddy(me,time)||!canBuddy(leader.avatar,time)||!pairFits(leader.avatar,leader.avatar,0)||
+    !clearSegment(me,handPosition(leader.avatar,0))||near(me,leader.avatar.x,leader.avatar.y)>2.4)){
+    toast("양손을 비우고 친구 뒤에 설 수 있는 곳에서 다시 시도해 주세요.");return;
+  }
   const umbrella=isUmbrellaLink(link);
   if(!side||umbrella&&!me.umbrellaReady){toast(umbrella?"우산을 든 친구에게 조금 더 가까이 가 주세요.":"서로 가까운, 걸을 수 있는 곳에서 손을 잡아 주세요.");return;}
   queuedHand={action:"accept",id:link.id,side,...(umbrella?{kind:"umbrella"}:{})};
@@ -1374,7 +1391,7 @@ function changeLinks(next){
 function pairedPose(link,leader,follower,now){
   if(pointCity(leader)!==pointCity(follower))return follower;
   if(!formations.has(link.id))formations.set(link.id,{x:follower.x,y:follower.y,started:now});
-  const origin=formations.get(link.id),hand=handPosition(leader,link.side);
+  const origin=formations.get(link.id),hand=handPosition(leader,pairSide(link));
   const target=leader.parkStair?handStep(leader,hand):{...hand,parkStair:null};
   if(!target)return follower;
   const age=Math.min(1,(now-origin.started)/410),blend=age*age*(3-2*age);
@@ -1393,6 +1410,7 @@ function gameTime(now=performance.now()){
 setStationClock(gameTime);
 function placeName(point){
   if(inCoastSpace(point))return onCoast?region.coastName(point):"포항";
+  if(inDaeguSpace(point))return inDaegu?region.coastName(point):"대구";
   if(inGyeongjuSpace(point))return inGyeongju?region.coastName(point):"경주";
   const inside=interiorAt(point.x,point.y);
   if(inside==="museum")return museumGalleryAt(point.x,point.y)?.name??"덕수궁 전시관";
@@ -1434,7 +1452,7 @@ function syncCadence(){
   if(amusement.driving||isRaftBus(me.bus?.index)||bungeoMode||liftRide||arcade.kind==="bowling")return 350;
   if(!people.size)return 4000;
   if(me.fishing||[...people.values()].some(p=>p.avatar.fishing&&near(p.position,me.x,me.y)<70))return 300;
-  if(myLink()||minigames.active()||roomPhoto||amusement.rides.some(ride=>ride.kind==="bumper"))return 350;
+  if(myLink()||myClink()||minigames.active()||roomPhoto||amusement.rides.some(ride=>ride.kind==="bumper"))return 350;
   if(motionStream.healthy(performance.now()))return 1200;
   if(moving(me)||me.blocked||arcade.kind)return 350;
   for(const {avatar} of people.values())if(moving(avatar)||avatar.blocked)return 350;
@@ -1646,6 +1664,7 @@ function readWalkPosition(name,code){
   return null;
 }
 function walkPositionHeight(point){
+  if(inDaegu)return region.coastWalkable(point.x,point.y)?world?.floorHeight(point)??0:null;
   if(inGyeongju&&world)return boardingHeight(point)??(region.coastWalkable(point.x,point.y,{from:point})?world.floorHeight(point):null);
   const loft=loftHeight(point);
   if(point.up&&loft<=0)return null;
@@ -1653,6 +1672,7 @@ function walkPositionHeight(point){
   return walkable(point.x,point.y,height)?height:null;
 }
 function rememberWalkPosition(){
+  if(me.daeguRide)return;
   if(!session||!world||riding||me.bus||isCycling(me)||me.seat!=null||
     jumpInProgress(gameTime()))return;
   const deck=coastPlay?.deckCheckpoint();
@@ -1688,7 +1708,7 @@ function showServers(showCode=false){
   summary.hidden=false;
   const resumeRoom=lastCoastRoom(localStorage,nickname.value.trim(),true,suppliedCode);
   $("resume-coast").hidden=!resumeRoom;
-  if(resumeRoom)setText($("resume-coast"),resumeRoom.region==="gyeongju"?"경주에서 이어하기":"포항에서 이어하기");
+  if(resumeRoom)setText($("resume-coast"),resumeRoom.region==="daegu"?"대구에서 이어하기":resumeRoom.region==="gyeongju"?"경주에서 이어하기":"포항에서 이어하기");
   $("server-title").focus({preventScroll:true});
   toggleInviteForm(showCode);
 }
@@ -1758,7 +1778,7 @@ async function enterRoom(action,code){
   try{ticket=JSON.parse(sessionStorage.getItem("palace-coast-ticket"));}catch{}
   const returning=ticket&&ticket.nickname===name&&(action==="open"?ticket.mode==="open":action==="join"&&ticket.code===code);
   const transferring=Boolean(arrivalRegion&&returning&&ticket.region===(regional?"boarding":"returning"));
-  const destinationCity=action==="create"?"seoul":returning&&["pohang","gyeongju"].includes(ticket.region)?ticket.region:savedRegion(localStorage,name,code);
+  const destinationCity=action==="create"?"seoul":returning&&["pohang","gyeongju","daegu"].includes(ticket.region)?ticket.region:savedRegion(localStorage,name,code);
   const resumeRegion=!transferring&&destinationCity!=="seoul";
   if(!transferring&&destinationCity!==activeCity){
     sessionStorage.setItem("palace-map-entry",JSON.stringify({name,action,code}));
@@ -2006,6 +2026,7 @@ function bufferableJump(time){
   return feet!=null&&feet<=world.floorHeight(me)+.005;
 }
 function canJump(time){
+  if(me.daeguRide)return false;
   if(seaFishing.active)return false;
   if(sports.active)return me.sport==="skate";
   if(!session||!world||bungeoMode||arcade.kind||riding||me.bus||isCycling(me)||queuedBus||queuedBike||sharingUmbrella()||feedingLocked(time)||clinkLocked(time)||sickLocked(time)||carryingDiningTray(time)||mealBiteLocked(time)||jumpInProgress(time))return false;
@@ -2174,6 +2195,7 @@ function leaveWater(){
   }
 }
 function canWalkTo(){
+  if(me.daeguRide)return false;
   if(seaFishing.active)return false;
   const time=gameTime();
   return Boolean(session&&!bungeoMode&&!amusement.active&&!arcade.frozen&&!riding&&!me.bus&&!isBikePassenger(me)&&!queuedBus&&!queuedBike&&!amFollowingHands()&&
@@ -2184,7 +2206,7 @@ async function walkTo(target,seat=null){
   stand();
   const request=++coastalWalkRequest,started={x:me.x,y:me.y},input=manualInputAt;
   let steps;
-  if(inGyeongju){
+  if(inGyeongju||inDaegu){
     course=[];pendingSeat=null;
     steps=await coastalMapSteps(target);
     if(request!==coastalWalkRequest||input!==manualInputAt||near(started,me.x,me.y)>.4||!canWalkTo())return;
@@ -2234,7 +2256,7 @@ const localDestinations={"덕수궁":mapDestinations,"광화문광장":plazaDest
   "정동길":[...westSites.slice(1,3),busShortcut("history-west","박물관 정류장")],"경희궁":[...westSites.slice(2),busShortcut("heunghwa-west","흥화문 정류장")]};
 const shortcutRegion=$("shortcut-region"),shortcutPlace=$("shortcut-place"),teleportGo=$("map-teleport-go");
 const quickDistrict=$("quick-travel-district"),quickPlace=$("quick-travel-place"),quickGo=$("quick-travel-go");
-const shortcutDistricts=inGyeongju?region.travelDistricts:onCoast?{}:localDestinations;
+const shortcutDistricts=inGyeongju||inDaegu?region.travelDistricts:onCoast?{}:localDestinations;
 if(onCoast){
   for(const site of region.destinations){
     const district=region.coastDistrict(site);
@@ -2708,7 +2730,7 @@ function move(x,y){
   const aim=normalize(Math.atan2(x-me.x,me.y-y)*180/Math.PI);
   const link=myLink();
   const heading=freeLookHeading(time)??(link?.active?normalize(me.heading+angleDelta(me.heading,aim)*.26):aim);
-  if(link?.active&&!loft&&!pairFits(me,{x,y,heading,parkStair:stair},link.side))return false;
+  if(link?.active&&!loft&&!pairFits(me,{x,y,heading,parkStair:stair},pairSide(link)))return false;
   const from=coastPlay&&{x:me.x,y:me.y};
   const highEdge=!me.jump&&!isCycling(me)&&(regional?inGyeongju||Number.isFinite(me.coast?.railY)||coastPlay?.onLaunchDeck():me.up||platformAt(me.x,me.y,true)>.3||inCheonggye(me.x,me.y));
   const oldFloor=highEdge?world?.floorHeight(me):null;
@@ -3372,7 +3394,7 @@ function openVisitorGuide(){
 }
 $("visitor-guide").addEventListener("click",openVisitorGuide);
 function nearbyLandmarkGuide(){
-  return inGyeongju?region.nearbyGuide(me):onCoast?null:nearbyPalaceGuide(me);
+  return inGyeongju||inDaegu?region.nearbyGuide(me):onCoast?null:nearbyPalaceGuide(me);
 }
 $("landmark-guide").addEventListener("click",()=>{
   const guide=session&&world&&nearbyLandmarkGuide();
@@ -3380,7 +3402,7 @@ $("landmark-guide").addEventListener("click",()=>{
   resetInput();
   $("landmark-guide-dialog").dataset.place=guide.id;
   $("landmark-guide-title").textContent=guide.title;
-  $("landmark-guide-area").textContent=inGyeongju?"경주 / "+region.coastDistrict(me):"서울 / "+outdoorMap(me);
+  $("landmark-guide-area").textContent=inDaegu?"대구 / "+region.coastDistrict(me):inGyeongju?"경주 / "+region.coastDistrict(me):"서울 / "+outdoorMap(me);
   $("landmark-guide-description").textContent=guide.description;
   $("landmark-guide-walk").open=false;
   $("landmark-guide-walk").hidden=!guide.directions;
@@ -3453,6 +3475,7 @@ function useHeldItem(slot){
 }
 ITEM_SLOTS.forEach((slot,index)=>$(useItemButtons[index]).addEventListener("click",()=>useHeldItem(slot)));
 function movePlayerTo(destination,place){
+  if(inDaegu)daeguTravel?.cancel();
   seaFishing.stop();
   if(denyBeachEntry(destination)){destination=beachRentalPoint;place="종합대여소";}
   delete me.parkStair;
@@ -3476,6 +3499,7 @@ const destinationDialog=$("ktx-destinations");
 function atTrainDeparture(){
   if(!session||leavingByKtx)return false;
   if(onCoast)return coastPlay?.menu().actions.has("train");
+  if(inDaegu)return daeguTravel.atTrain();
   if(inGyeongju)return gyeongjuMenu().has("train");
   return interiorAt(me.x,me.y)==="ktx-coach";
 }
@@ -3487,7 +3511,7 @@ $("ktx-destination").addEventListener("click",chooseTrainDestination);
 $("ktx-destinations-close").addEventListener("click",()=>destinationDialog.close());
 destinationDialog.addEventListener("close",focusGame);
 if(regional)setText($("ktx-destinations-title"),"도착역 선택");
-for(const [destination,station] of Object.entries({seoul:"서울역",pohang:"포항역",gyeongju:"경주역"})){
+for(const [destination,station] of Object.entries({seoul:"서울역",pohang:"포항역",gyeongju:"경주역",daegu:"동대구역"})){
   const button=$(destination+"-trip");
   button.hidden=destination===activeCity;
   if(regional)setText(button,station+"으로 이동");
@@ -4016,16 +4040,18 @@ function clinkLocked(time){
   return Boolean(clink?.startedAt&&clink.endsAt>time);
 }
 function clinkCandidate(time,kind="clink"){
-  const ready=kind==="kiss"?canKiss:canClink;
+  const ready=kind==="buddy"?canBuddy:kind==="kiss"?canKiss:canClink;
+  if(kind==="buddy"&&(carryingDiningTray(time)||jumpInProgress(time)||me.fishing||queuedBike||queuedBus))return null;
   if(!ready(me,time)||myLink()||queuedHand||picnicInventoryBusy()||feedingLocked(time)||sickLocked(time)||riding||jumpInProgress(time))return null;
   let best=null,closest=Infinity;
   const inside=interiorAt(me.x,me.y);
   for(const person of people.values()){
+    if(kind==="buddy"&&(!person.available||person.avatar.fishing||diningTray(person.avatar,time)))continue;
     if(!ready(person.avatar,time)||links.some(link=>link.leader===person.id||link.follower===person.id))continue;
     if(!sameStation(interiorAt(person.position.x,person.position.y),inside)||Math.abs((railHeight(me.x,me.y)??0)-(railHeight(person.position.x,person.position.y)??0))>1.7||Boolean(person.avatar.up)!==Boolean(me.up))continue;
     const distance=near(person.position,me.x,me.y);
-    const reach=kind==="kiss"?CLINK_REACH:clinkReach(me,person.avatar);
-    if(reach>0&&distance<=reach&&distance<=closest&&(kind!=="kiss"||clearSegment(me,person.position))){best=person;closest=distance;}
+    const reach=kind!=="clink"?CLINK_REACH:clinkReach(me,person.avatar);
+    if(reach>0&&distance<=reach&&distance<=closest&&(kind==="clink"||clearSegment(me,person.position))){best=person;closest=distance;}
   }
   return best;
 }
@@ -4038,7 +4064,7 @@ function confirmSocial(data,show,clink){
   if(current?.startedAt&&(current.id!==previous?.id||!previous?.startedAt)){
     resetInput();
     const peer=people.get(current.from===session.id?current.to:current.from)?.position;
-    if(peer&&me.coast?.mode!=="table"){
+    if(peer&&me.coast?.mode!=="table"&&!buddyKind(current.id)){
       me.heading=normalize(Math.atan2(peer.x-me.x,me.y-peer.y)*180/Math.PI);
       dirty=true;
     }
@@ -4050,7 +4076,7 @@ function confirmSocial(data,show,clink){
   }
   if(clink&&queuedClink===clink){
     queuedClink=null;
-    if(data.social?.clink==="unavailable")toast(isKiss(clink.id)?"서로 가까이 서서 다시 요청해 주세요.":"서로 음료를 들고 가까이에서 다시 건배를 요청해 주세요.");
+    if(data.social?.clink==="unavailable")toast(isKiss(clink.id)||buddyKind(clink.id)?"서로 가까이 서서 다시 요청해 주세요.":"서로 음료를 들고 가까이에서 다시 건배를 요청해 주세요.");
     else if(!data.social?.clink)toast("요청을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   }
 }
@@ -4063,31 +4089,70 @@ function updateSocial(time,eligible){
   const clink=myClink(),clinking=clink?.startedAt&&clink.endsAt>time;
   const waiting=clink&&!clink.startedAt;
   const incoming=waiting&&clink.to===session.id;
-  const kiss=isKiss(clink?.id);
+  const kiss=isKiss(clink?.id),buddy=buddyKind(clink?.id);
+  const companion=eligible&&!clink?clinkCandidate(time,"buddy"):null;
+  setActivity("buddy",buddy&&clinking?BUDDY_ACTIONS[buddy]+" 중":buddy&&waiting&&!incoming?"요청 취소":
+    companion?"함께하기 · "+companion.nickname:null,Boolean(clinking||queuedClink));
   for(const [kind,label] of [["clink","건배"],["kiss","뽀뽀"]]){
     const candidate=eligible&&!clink?clinkCandidate(time,kind):null;
-    const mine=clink&&kiss===(kind==="kiss");
+    const mine=clink&&!buddy&&kiss===(kind==="kiss");
     setActivity(kind,mine&&clinking?label+" 중":candidate?label+"하기 · "+candidate.nickname:
       mine&&waiting&&!incoming?label+" 요청 취소":null,Boolean(clinking||queuedClink));
   }
   $("clink-offer").hidden=!incoming;
   $("clink-accept").disabled=$("clink-decline").disabled=Boolean(queuedClink);
   if(incoming){
-    const label=kiss?"뽀뽀":"건배";
+    const label=buddy?BUDDY_ACTIONS[buddy]:kiss?"뽀뽀":"건배";
     attr($("clink-offer"),"aria-label",label+" 요청");
-    setText($("clink-accept"),label+"하기");
+    setText($("clink-accept"),buddy?"수락":label+"하기");
     setText($("clink-message"),(people.get(clink.from)?.nickname??"친구")+" 님이 "+label+"를 제안했어요.");
   }
   for(const event of clinks){
-    if(isKiss(event.id)||!event.startedAt||heardClinks.has(event.id)||time<event.startedAt+790||time>event.startedAt+1100)continue;
+    if(isKiss(event.id)||!event.startedAt||heardClinks.has(event.id))continue;
+    const kind=buddyKind(event.id);
+    if(kind&&kind!=="five"||time<event.startedAt+(kind?910:790)||time>event.startedAt+1100)continue;
     const actor=event.from===session.id||event.to===session.id?me:people.get(event.from)?.position;
     if(!actor||near(actor,me.x,me.y)>7)continue;
-    heardClinks.add(event.id);sound.clink();
+    heardClinks.add(event.id);
+    if(kind==="five")sound.highFive(1-near(actor,me.x,me.y)/8,stereoPosition(actor,me,ownView.pan));
+    else sound.clink();
   }
 }
 $("fountain-show").addEventListener("click",()=>{
   if(!session||!world||!atShowControls()||queuedShow||fountainShow?.endsAt>gameTime())return;
   sound.wake();queuedShow={id:token(),fountain:"myeongnyang"};wakeSync();focusGame();
+});
+buddyButton.addEventListener("click",()=>{
+  if(!session||queuedClink||queuedHand)return;
+  const clink=myClink();
+  if(clink){
+    if(!clink.startedAt&&clink.from===session.id){queuedClink={action:"cancel",id:clink.id};wakeSync();}
+    return;
+  }
+  const peer=clinkCandidate(gameTime(),"buddy");
+  if(!peer)return;
+  resetInput();closeActionMenus();
+  setText($("hand-title"),peer.nickname+" 님과 함께하기");
+  $("hand-list").replaceChildren(...Object.entries({...BUDDY_ACTIONS,carry:"업어주기"}).map(([kind,title])=>{
+    const button=document.createElement("button");
+    button.type="button";button.className="quiet";button.textContent=title;
+    button.style.setProperty("--player-color",hexCoat(peer.coat));
+    button.addEventListener("click",()=>{
+      $("hand-people").close();
+      const other=clinkCandidate(gameTime(),"buddy");
+      if(!session||queuedClink||myClink()||other?.id!==peer.id){toast("친구 가까이에서 다시 시도해 주세요.");return;}
+      if(kind==="carry"){
+        if(!pairFits(me,me,0)){toast("등 뒤에 조금 더 여유가 있는 곳으로 이동해 주세요.");return;}
+        offerHand(other,kind);
+      }else{
+        queuedClink={action:"invite",id:kind+"-"+token(),target:peer.id};
+        wakeSync();
+      }
+      focusGame();
+    });
+    return button;
+  }));
+  $("hand-people").showModal();
 });
 for(const kind of ["clink","kiss"])$(kind).addEventListener("click",()=>{
   if(!session||queuedClink)return;
@@ -4152,7 +4217,7 @@ function updateActivities(time,guideNearby,coastMarkers){
   setText($("ground-sit"),me.groundSit?"일어나기":"앉기");
   if(!$("gesture-menu").hidden||expressionWheel.showingGestures)syncGestureButtons(time);
   expressionWheel.refresh();
-  const eligible=world&&session&&!me.sport&&!me.bus&&me.coast?.mode!=="glide"&&!isCycling(me)&&!queuedBus&&!queuedBike;
+  const eligible=world&&session&&!me.daeguRide&&!me.sport&&!me.bus&&me.coast?.mode!=="glide"&&!isCycling(me)&&!queuedBus&&!queuedBike;
   updateSocial(time,eligible);
   economy.update(time,eligible&&me.seat==null&&!riding&&!seaFishing.active&&!arcade.kind);
   updateBungeoControls(time);
@@ -4189,7 +4254,7 @@ function updateActivities(time,guideNearby,coastMarkers){
   setActivity("landmark-guide",landmark?"설명 읽기":null);
   if(landmark)attr($("landmark-guide"),"aria-label",landmark.title+" 설명 읽기");
   $("jump").disabled=!canJump(time)&&!bufferableJump(time);
-  $("jump").hidden=Boolean(me.bus||isCycling(me)||onCoast&&!coastPlay?.canJumpHere());
+  $("jump").hidden=Boolean(me.daeguRide||me.bus||isCycling(me)||onCoast&&!coastPlay?.canJumpHere());
   const atFountain=nearWishFountain();
   if($("wish").hidden===Boolean(atFountain))$("wish").hidden=$("wish").disabled=!atFountain;
   const cat=eligible&&me.seat==null&&!myLink()?.active&&world.parkLife.nearestCat(me.x,me.y);
@@ -4203,7 +4268,7 @@ function updateActivities(time,guideNearby,coastMarkers){
     ITEMS[station.kind].name+" · "+won(shopPrice(station.kind)):"손이나 가방을 비워 주세요");
   setActivity("take-item",pickup,busy||bagLocked()||!free&&!packAtCounter);
   if(coastMarkers&&pickup&&!busy&&(free||packAtCounter)){
-    const local=inGyeongju?{x:station.x-region.gyeongjuOrigin.x,z:station.y-region.gyeongjuOrigin.y}:seaPoint(station);
+    const local=inDaegu?region.localDaegu(station):inGyeongju?{x:station.x-region.gyeongjuOrigin.x,z:station.y-region.gyeongjuOrigin.y}:seaPoint(station);
     coastMarkers.set("take-item",{...local,h:world.floorHeight(station),label:pickup});
   }
   if(station)attr($("take-item"),"data-action-target",station.kind);
@@ -4232,7 +4297,7 @@ function updateActivities(time,guideNearby,coastMarkers){
   setActivity("subway",stop?"지하철 타기":null,riding||feeding||Boolean(myLink()?.active));
   const portal=eligible&&portalNearby();
   const entrance=portal?.venue===ARCADE_SITE?"오락실 입장":[mmcaVenue,semaVenue].includes(portal?.venue)?"미술관 입장":diningById[portal?.venue?.id]?"식당 입장":"입장하기";
-  setActivity("ktx-destination",interiorAt(me.x,me.y)==="ktx-coach"?"KTX 목적지 선택":null);
+  setActivity("ktx-destination",inDaegu?daeguTravel.atTrain()?"KTX 목적지 선택":null:interiorAt(me.x,me.y)==="ktx-coach"?"KTX 목적지 선택":null);
   setActivity("museum-door",portal?(portal.label??(portal.inside?portal.venue.exitLabel??"나가기":portal.venue.enterLabel??entrance)):null,feeding||(!portal?.inside&&!portal?.boarding&&Boolean(myLink()?.active)));
   attr(venueDoorButton,"data-action-target",venueAction(portal));
   setActivity("venue-guestbook",eligible&&guestbookVenue()?"방명록":null);
@@ -4260,10 +4325,11 @@ function freeLookHeading(time){
   return normalize(ownView.pan);
 }
 function faceFirstPersonView(time){
+  if(me.daeguRide)return;
   const heading=freeLookHeading(time);
   if(heading==null||heading===me.heading)return;
   const link=myLink();
-  if(link?.active&&!pairFits(me,{...me,heading},link.side))return;
+  if(link?.active&&!pairFits(me,{...me,heading},pairSide(link)))return;
   me.heading=heading;dirty=true;wakeSync();
 }
 function moveWithInput(dx,dy,speed,link,cameraRelative,gait,slide=false){
@@ -4282,7 +4348,7 @@ function moveWithInput(dx,dy,speed,link,cameraRelative,gait,slide=false){
     if(Math.abs(dx)>Math.abs(dy)?alongX()||alongY():alongY()||alongX())return false;
   }
   const heading=freeLookHeading(gameTime())??normalize(Math.atan2(dx,-dy)*180/Math.PI);
-  if(me.heading!==heading&&(!link?.active||pairFits(me,{...me,heading},link.side))){
+  if(me.heading!==heading&&(!link?.active||pairFits(me,{...me,heading},pairSide(link)))){
     me.heading=heading;dirty=true;
   }
   return true;
@@ -4468,6 +4534,11 @@ function actors(now,stepping){
         near(leader,follower.x,follower.y)>1.55||interiorAt(leader.x,leader.y)||interiorAt(follower.x,follower.y))continue;
       leader.sharedUmbrella=-link.side;follower.umbrella=false;
       leader.umbrellaShelter=follower.umbrellaShelter={x:(leader.x+follower.x)/2,y:(leader.y+follower.y)/2};
+    }else if(isCarry(link)){
+      if(near(leader,follower.x,follower.y)>1.6)continue;
+      leader.carrying=follower.onBack=true;
+      follower.stepping=follower.running=false;
+      continue;
     }else{
       leader.hand=-link.side;follower.hand=link.side;
     }
@@ -4477,6 +4548,7 @@ function actors(now,stepping){
     if(!clink.startedAt||time<clink.startedAt||time>=clink.endsAt)continue;
     const first=actor(clink.from),second=actor(clink.to);
     if(!first||!second)continue;
+    if(buddyKind(clink.id)){poseBuddies(first,second,clink,time);continue;}
     if(isKiss(clink.id)){
       const dx=second.x-first.x,dy=second.y-first.y,span=Math.hypot(dx,dy);
       const t=Math.max(0,Math.min(1,(time-clink.startedAt)/650,(clink.endsAt-time)/650));
@@ -4612,7 +4684,7 @@ function frame(now){
     const paused=queuedRaft||photoMode.camera||document.hidden||document.querySelector("dialog[open]");
     if(setRaftAxes(paused?0:-back,paused?0:right,time))wakeSync();
   }
-  smoothPeople(people,elapsed,time,roundTrip,clearAirStep);
+  smoothPeople(people,elapsed,time,roundTrip,clearAirStep,daeguTravel?.sample);
   if(coastPlay){
     const axis=Array.from(keys,key=>vectors[key]).reduce(([x,y],[u,v])=>[x+u,y+v],thumb);
     coastPlay.tick(elapsed,photoMode.camera?[0,0]:axis);
@@ -4628,7 +4700,9 @@ function frame(now){
       seaFishing.tick(time,thumb[0],foodEffects);me.heading=me.fishing.bearing;
     }
   }
-  const stepping=studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
+  const traveling=daeguTravel?.tick(time,stepTime,keys,thumb);
+  if(traveling)dirty=true;
+  const stepping=traveling||studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
   foodHud.update(time);
   if(me.blushLevel&&time>=me.blushUntil){me.blushLevel=0;me.blushUntil=0;me.alcoholGlasses=0;me.sickAt=0;dirty=true;}
   faceFirstPersonView(time);
@@ -4637,7 +4711,10 @@ function frame(now){
   if(arcade.kind==="pump"&&near(ARCADE_PUMP,me.x,me.y)>3.3)arcade.stop();
   if(arcade.kind==="mole"&&near(ARCADE_MOLE,me.x,me.y)>2.8)arcade.stop();
   const arcadeStepping=arcade.update(now,elapsed);
-  if(!document.hidden)motionStream.tick({visit:session,people,me,now,clock:time,active:stepping||moving(me),
+  // A pedal boat can turn on the spot without ever taking a step.
+  const watchBoat=inDaegu&&people.size&&(me.daeguRide?.kind==="boat"||
+    [...people.values()].some(p=>p.avatar.daeguRide?.kind==="boat"&&near(p.position,me.x,me.y)<108));
+  if(!document.hidden)motionStream.tick({visit:session,people,me,now,clock:time,active:stepping||moving(me)||watchBoat,
     arcadePacket:()=>arcade.kind&&arcade.kind!=="bowling"?arcadeSnapshot(arcade.state(now)):null});
   if(now>=walkPositionAt){
     walkPositionAt=now+1000;
@@ -4659,11 +4736,17 @@ function frame(now){
     updateTransport(time,coastMarkers);
     if(coastPlay)updateCoastActivities(coastMarkers);
     if(inGyeongju)updateGyeongjuActivities(coastMarkers);
+    if(inDaegu){
+      const free=Boolean(world&&session&&me.seat==null&&!myLink()?.active&&!photoMode.camera&&!riding&&!me.jump);
+      daeguVenue.update(free&&!me.daeguRide);
+      daeguTravel.update(free);
+      setText($("location"),daeguTravel.title()||region.coastName(me));
+    }
     if(world&&!regional)passport.visit(me);
     const tutorialPaused=Boolean(photoMode.camera||riding||amusement.active||minigames.active()||document.hidden||document.querySelector("dialog[open]"));
     if(tutorial.needsStart&&world&&!tutorialPaused)tutorial.start();
     tutorial.update(now,tutorialPaused);
-    const seatEnabled=world&&session&&!me.sport&&!me.bus&&(!onCoast||me.coast?.mode==="walk")&&!isCycling(me)&&!queuedBus&&!queuedBike&&!myLink()?.active&&!feedingLocked(time);
+    const seatEnabled=world&&session&&!me.daeguRide&&!me.sport&&!me.bus&&(!onCoast||me.coast?.mode==="walk")&&!isCycling(me)&&!queuedBus&&!queuedBike&&!myLink()?.active&&!feedingLocked(time);
     const bench=seatEnabled&&me.seat==null&&!pendingSeat&&!seatClaim?benchNearby():null;
     const eating=mealBiteLocked(time);
     const seatLabel=me.seat!=null?(eating?"식사 중":"일어나기"):seatClaim?"자리 확인 중":pendingSeat?
@@ -4672,7 +4755,7 @@ function frame(now){
     setActivity("sit",seatEnabled?seatLabel:null,eating||me.seat==null&&!bench?.choice);
     if(coastMarkers&&bench?.choice&&!eating){
       const point=bench.choice.approach;
-      const local=inGyeongju?{x:point.x-region.gyeongjuOrigin.x,z:point.y-region.gyeongjuOrigin.y}:seaPoint(point);
+      const local=inDaegu?region.localDaegu(point):inGyeongju?{x:point.x-region.gyeongjuOrigin.x,z:point.y-region.gyeongjuOrigin.y}:seaPoint(point);
       coastMarkers.set("sit",{...local,h:world.floorHeight({...point,coast:me.coast}),label:seatLabel});
     }
     const seatTarget=me.seat!=null?"leave-"+me.seat:bench?.choice?"sit-"+bench.choice.bench:"pending";
@@ -5390,7 +5473,7 @@ function updateMaps(self,others){
   const coat=hexCoat(self.coat??0xe5b672);
   if(panelVisible){
     const district=indoors?(inside==="museum"?"전시관":venueById[inside].name):regional?region.coastDistrict(self):outdoorMap(self);
-    const city=inGyeongju?"경주":onCoast?"포항":"서울";
+    const city=inDaegu?"대구":inGyeongju?"경주":onCoast?"포항":"서울";
     setText($("map-heading"),city+" 지도");
     setText($("map-area"),district);
     attr($("map-heading"),"title",city+" / "+district);
@@ -5418,6 +5501,7 @@ function updateMaps(self,others){
   attr($("mini-my"),"transform","translate("+self.x+" "+self.y+") rotate("+self.heading+") scale("+(indoors?.47:1.5)+")");
   for(const {id,layer} of indoorMaps)attr(layer,"visibility",id===inside?"visible":"hidden");
   $("mini-world").classList.toggle("museum-map",indoors);
+  if(inDaegu)region.refreshMap(self,mapViewport?.view,fullMap);
   if(fullMap){
     const scale=mapFormat.playerScale*mapViewport.units;
     attr($("my-avatar"),"transform","translate("+self.x+" "+self.y+") scale("+scale+")");
@@ -5525,9 +5609,15 @@ if(arrivalRegion){
 }else if(lastRoom&&!sessionStorage.getItem("palace-show-lobby")&&(!suppliedCode||suppliedCode===lastRoom.code)){
   enterRoom(lastRoom.code?"join":"open",lastRoom.code);
 }else if(document.documentElement.dataset.ktxTransfer)delete document.documentElement.dataset.ktxTransfer;
+const daeguHooks={me,movePlayerTo,toast,focusGame,resetInput,gameTime,session:()=>session,world:()=>world,lastScene:()=>lastScene,
+  savePhoto,openWardrobe:()=>openShop(null),wakeSync:()=>{dirty=true;wakeSync();},soundEnabled:()=>sound.volume,
+  look:(pan,tilt=0)=>{ownView={...ownView,pan,tilt};}};
+const daeguVenue=inDaegu?region.createVenueClient(daeguHooks):null;
+const daeguTravel=inDaegu?region.createDaeguTravel(daeguHooks):null;
+if(inDaegu)nearbyControls.collectButtons();
 function loadWorld(){
   if(world||worldLoading)return worldLoading;
-  worldLoading=Promise.all([import("./world3d.js"),onCoast?import("./coast-scene.js"):inGyeongju?import("./gyeongju-scene.js"):import("./seoul-resident-streets.js")]).then(([{makeWorld},stage])=>{
+  worldLoading=Promise.all([import("./world3d.js"),inDaegu?import("./daegu-world.js"):onCoast?import("./coast-scene.js"):inGyeongju?import("./gyeongju-scene.js"):import("./seoul-resident-streets.js")]).then(([{makeWorld},stage])=>{
     if(onCoast&&!coastPlay)coastPlay=coastModule.createCoastPlay({
       me,visit:()=>session,view:()=>ownView,request,now:gameTime,surfaceHeight:point=>world?.floorHeight(point),
       changed:()=>{dirty=true;},reset:resetInput,notice:toast,openMonitor:openStudioMonitor,chooseTrainDestination,manageGlider:action=>bagRequest({action,kind:"paraglider"}),
@@ -5539,6 +5629,7 @@ function loadWorld(){
     if(inGyeongju&&!gyeongjuActivities)gyeongjuActivities=gyeongjuModule.createGyeongjuActivities({me,now:gameTime,environment:()=>currentEnvironment,takeItem:takeCoastFood,notice:toast,movePlayer:movePlayerTo,
       say:text=>{if(queuedChat||chatInput.value.trim())return false;chatInput.value=text;$("chat-form").requestSubmit();return true;}});
     world=makeWorld($("game"),{onCatFlee,catSeed:session?.room,graphics:graphicsMode,residentStreets:stage.residentStreets??stage.default,
+      daegu:inDaegu?{origin:region.daeguOrigin,create:stage.createDaeguWorld,stations:region.counters}:null,
       coast:onCoast?{origin:coastOrigin,create:stage.createCoastScene,visitors:stage.coastVisitors,residentActivity:stage.residentActivity,play:coastPlay,stations:region.counters}:null,
       gyeongju:inGyeongju?{origin:region.gyeongjuOrigin,create:stage.createGyeongjuScene,stations:region.counters??[]}:null});worldFailed=false;
     if(!regional)drawDestinations(world);$("loading-game").hidden=!inGyeongju;
