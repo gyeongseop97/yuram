@@ -1,6 +1,7 @@
 import * as T from "three";
 import {grade,lakeSurface} from "./daegu-grade.js";
-import {railPoint,railLength,hubs,stops,launch,marks} from "./daegu-travel.js";
+import {moorings} from "./daegu-water.js";
+import {railPoint,railLength,railTrack,railMotion,railDuration,hubs,stops,launch,marks} from "./daegu-travel.js";
 import {localDaegu} from "./region-coordinates.js";
 import {railStops} from "./daegu-sites.js";
 import {drawSymbol} from "./sign-symbols.js";
@@ -48,14 +49,29 @@ function carriage(kind){
       ball(s*.71,-.08,0,.63,.55,3.12,ivory);
       ball(s*.77,.08,-.02,.58,.46,2.66,yellow);
       box(s*.64,.25,.08,.1,.36,1.8,ivory);
-      ball(s*.68,.82,-1.15,.056,.079,.075,navy);
-      ball(s*.66,.53,-1.12,.34,.69,.45,yellow,0,-.26);
-      ball(s*.66,.76,-1.24,.45,.48,.54,yellow);
-      ball(s*.66,.74,-1.55,.33,.14,.29,0xe76835);
-      for(const k of [-1,1])ball(s*.66+k*.185,.805,-1.35,.079,.085,.085,navy);
+      ball(s*.762,.12,.22,.625,.107,2.05,teal);
+      ball(s*.73,.39,.86,.48,.29,.71,ivory,0,-.28);
+      box(s*.58,.355,-.1,.067,.06,.64,teal);
+      box(s*.58,.4,-.39,.054,.218,.06,navy,0,.31);
+      box(s*.58,.5,-.355,.24,.06,.06,navy);
+      box(s*.26,.169,-.71,.34,.066,.246,navy,0,-.32);
+      box(s*.51,.2,1.013,.363,.305,.076,yellow);
+    }
+    ball(0,.186,-1.056,1.48,.437,.74,ivory);
+    ball(0,.535,-1.258,.503,.94,.625,ivory,0,-.286);
+    ball(0,1.023,-1.426,.699,.743,.745,ivory);
+    ball(0,.954,-1.828,.525,.165,.44,0xe76835);
+    ball(0,.895,-1.826,.465,.114,.398,yellow);
+    for(const s of [-1,1]){
+      ball(s*.244,1.092,-1.654,.123,.145,.123,navy);
+      ball(s*.244,1.126,-1.705,.045,.042,.037,ivory);
+      ball(s*.334,.977,-1.492,.057,.093,.145,0xe76835);
     }
     box(0,-.05,0,1.36,.22,2.12,teal);box(0,.36,.02,1.28,.17,.57,ivory);box(0,.63,.31,1.36,.62,.15,teal);
-    for(const x of [-.58,.58])box(x,1.12,.49,.044,1.94,.044,navy);
+    for(const x of [-.58,.58]){
+      box(x,1.12,.49,.044,1.94,.044,navy);
+      box(x,1.798,.206,.043,.754,.043,navy,0,.798);
+    }
     ball(0,2.12,.04,2.08,.24,1.9,teal);
     for(const s of [-1,0,1])box(s*.51,2.136,.04,.19,.18,s?1.49:1.81,ivory);
   }else{
@@ -159,16 +175,90 @@ function carriage(kind){
 
 // The travel curve is the player track. Offset the opposing track using
 // its averaged tangent at the join so a tight turn cannot open a gap.
-const gauge=4.38,returnStart=marks[0]-210,returnEnd=marks.at(-1)+210;
+const returnStart=0,returnEnd=railLength;
 function parallel(d){
-  const a=railPoint(d-7),p=railPoint(d),b=railPoint(d+7);
-  const yaw=Math.atan2(b.x-a.x,b.z-a.z);
-  return {x:p.x-gauge*Math.cos(yaw),z:p.z+gauge*Math.sin(yaw),h:p.h,yaw};
+  const p=railTrack(d,-1);
+  return {...p,yaw:-p.heading*Math.PI/180};
+}
+// The observation window stays clear at seated and standing eye level.
+// Each sliding leaf moves in the local frame, on the platform side only.
+function observationCar(){
+  const root=new T.Group(),{box,ball,finish}=builder(root);
+  const alloy=0xd8dfdd,trim=0x384658,cloth=0x227b91;
+  function pane(x,y,z,w,h,d){
+    const g=new T.Mesh(cube,glass);g.position.set(x,y,z);g.scale.set(w,h,d);root.add(g);
+  }
+  box(0,-.27,0,1.23,.83,11.91,navy);
+  box(0,-.14,0,2.93,.27,12.87,alloy);
+  box(0,.01,0,1.97,.018,12.78,0xadb7b8);
+  box(0,2.74,0,2.98,.22,12.96,alloy);
+  box(0,2.94,0,1.89,.18,7.56,trim);
+  for(const s of [-1,1]){
+    const x=s*1.45;
+    box(x,2.48,0,.11,.34,12.94,yellow);
+    box(s*.81,2.583,0,.16,.075,11.74,0xfff5da);
+    box(s*.7,2.212,0,.044,.045,9.59,alloy);
+    for(let j=-5;j<=5;j++){
+      const z=j*.836;
+      box(s*.7,2.09,z,.019,.254,.026,trim);
+      box(s*.7,1.94,z,.026,.038,.214,yellow);
+      for(const side of [-1,1])box(s*.7,1.99,z+side*.09,.023,.101,.021,yellow);
+    }
+    for(const j of [-1,1]){
+      const length=s===1?6.41:5.46,z=j*(6.41-length*.5);
+      pane(x,1.53,z,.014,1.63,length);
+      box(x,.36,z,.111,.73,length,alloy);
+      box(x,.49,z,.13,.38,length,yellow);
+      box(x,2.29,z,.12,.14,length,navy);
+      for(const d of [.99,2.58,4.21,5.63,6.38])box(x,1.51,d*j,.12,1.65,.108,trim);
+      box(s*1.16,.24,j*3.37,.47,.39,4.19,alloy);
+      box(s*1.34,.729,j*3.37,.129,.49,4.19,cloth);
+      for(let i=0;i<8;i++)box(s*1.15,.45,j*(1.55+i*.52),.49,.093,.506,cloth);
+      box(s*.925,1.26,j*1.24,.053,2.55,.053,alloy);
+    }
+    box(s*1.37,1.53,-6.415,.133,1.91,.126,navy);
+    ball(s*.94,.523,-6.562,.59,.138,.067,ivory);
+  }
+  box(1.45,1.55,0,.092,1.62,.067,trim);
+  box(0,.404,-6.395,2.88,.83,.318,yellow);
+  box(0,.849,-6.19,2.71,.092,.517,navy);
+  box(0,2.415,-6.407,2.88,.436,.198,navy);
+  box(0,2.476,-6.528,2.53,.106,.044,yellow);
+  pane(0,1.532,-6.399,2.75,1.49,.014);
+  box(0,1.264,6.388,2.89,2.53,.123,alloy);
+  box(0,1.19,6.305,1.53,2.38,.1,trim);
+  box(0,1.39,6.248,1.31,1.45,.023,0x577684);
+  root.userData.doors=[];
+  for(const s of [-1,1]){
+    const door=new T.Group(),part=builder(door);
+    part.box(0,.398,0,.084,.79,.951,alloy);
+    part.box(0,.478,0,.097,.36,.952,yellow);
+    part.box(0,2.196,0,.079,.254,.951,alloy);
+    for(const j of [-1,1])part.box(0,1.422,j*.444,.076,1.36,.049,trim);
+    const window=new T.Mesh(cube,glass);
+    window.scale.set(.012,1.33,.866);window.position.y=1.433;door.add(window);
+    part.finish();root.add(door);root.userData.doors.push({door,s});
+  }
+  finish();return root;
+}
+function trainSet(rider){
+  const root=new T.Group(),cars=otherTrain(rider);
+  root.name="rail";root.add(...cars);return root;
+}
+function placeTrain(root,phase){
+  const {sign,d,doors}=phase;
+  for(let i=0;i<3;i++){
+    const car=root.children[i],p=railTrack(d+sign*(1-i)*13.46,sign);
+    car.position.set(p.x,p.h,p.z);car.rotation.set(p.pitch,-p.heading*Math.PI/180,0,"YXZ");
+    if(!i&&car.userData.doors)for(const {door,s} of car.userData.doors)
+      door.position.set(-1.48,0,s*(.478+doors*.93));
+  }
 }
 // One instance batch per paint finish for the three articulated cars.
-function otherTrain(){
+function otherTrain(rider){
   const cars=[];
   for(const end of [-1,0,1]){
+    if(rider&&end===-1){cars.push(observationCar());continue;}
     const root=new T.Group(),{box,finish}=builder(root);
     const silver=0xc6d0d1,dark=0x203141;
     box(0,-.30,0,1.14,.79,11.88,dark);
@@ -266,36 +356,67 @@ export function drawTransit(parent,kit,walkerModels,nearBuses=[]){
   }
   for(const s of spans.values()){s.parts.finish();delete s.parts;}
   fixed.finish();
-  const users=new Map(),display=carriage("boat");
-  display.position.set(launch.x+3,lakeSurface+.265,launch.z);display.rotation.y=Math.PI;group.add(display);
-  const train=otherTrain();group.add(...train);
+  const users=new Map(),display=new T.Group();
+  // One set of instanced draws for the entire moored fleet. Children
+  // oscillate as a single floating pontoon, independent of the player.
+  display.position.set(launch.x,lakeSurface+.265,launch.z);
+  const sample=carriage("boat"),matrix=new T.Matrix4(),base=new T.Matrix4();
+  for(const part of sample.children){
+    const batch=new T.InstancedMesh(part.geometry,part.material,part.count*moorings.length);
+    let index=0;
+    for(const b of moorings){
+      base.makeRotationY(Math.PI).setPosition(b.x-launch.x,0,b.z-launch.z);
+      for(let i=0;i<part.count;i++){
+        part.getMatrixAt(i,matrix);batch.setMatrixAt(index++,matrix.premultiply(base));
+      }
+    }
+    batch.receiveShadow=true;display.add(batch);part.dispose();
+  }
+  group.add(display);
+  // Allocate only the sets visible from the current neighbourhood.
+  const passing=[];
   const cityTransit=buildCityTransit(group,kit,walkerModels,builder,carriage,nearBuses);
   return (state,camera)=>{
     group.visible=camera.position.z> -3600;
     for(const s of spans.values())s.root.visible=(s.x-camera.position.x)**2+(s.z-camera.position.z)**2<680**2;
     if(!group.visible)return;
     cityTransit(state,camera);
+    display.visible=camera.position.distanceToSquared(display.position)<227**2;
+    if(display.visible)display.position.y=lakeSurface+.265+.028*Math.sin(state.clock/534);
     for(const sign of signs)sign.visible=camera.position.distanceToSquared(sign.position)<80**2;
-    // An opposing train runs between the playable stops. The lead and tail
-    // follow their own curve samples, rather than swinging off the rail.
-    const phase=state.clock/78%(returnEnd-returnStart),p=parallel(returnEnd-phase);
-    const show=(camera.position.x-p.x)**2+(camera.position.z-p.z)**2<380**2;
-    for(let i=0;i<3;i++){
-      const car=train[i],d=returnEnd-phase+(i-1)*13.46;
-      car.visible=show&&d>=returnStart+7&&d<=returnEnd-7;
-      if(!car.visible)continue;
-      const q=i===1?p:parallel(d);
-      car.position.set(q.x,q.h,q.z);car.rotation.y=q.yaw;
-      car.rotateX(-Math.atan2(railPoint(d+6).h-railPoint(d-6).h,12));
+    let count=0;
+    const passengers=[];
+    for(const person of [state.me,...state.peers]){
+      const r=person.daeguRide;
+      if(r?.kind!=="rail")continue;
+      const phase=railMotion(r.from,r.to,state.clock-r.start);
+      if(phase)passengers.push(phase);
     }
+    for(const sign of [1,-1]){
+      const from=sign>0?railStops[0]:railStops.at(-1),to=sign>0?railStops.at(-1):railStops[0];
+      const spacing=railDuration/9;
+      const offset=(state.clock+(sign>0?0:spacing*.53))%spacing;
+      for(let elapsed=offset;elapsed<railDuration;elapsed+=spacing){
+        const phase=railMotion(from,to,elapsed),p=railPoint(phase.d);
+        if((camera.position.x-p.x)**2+(camera.position.z-p.z)**2>465**2||
+          passengers.some(q=>q.sign===sign&&Math.abs(q.d-phase.d)<88))continue;
+        if(!passing[count]){passing[count]=trainSet(false);group.add(passing[count]);}
+        const train=passing[count++];train.visible=true;placeTrain(train,phase);
+      }
+    }
+    for(let i=count;i<passing.length;i++)passing[i].visible=false;
     for(const car of users.values())car.visible=false;
     for(const person of [state.me,...state.peers]){
-      const r=person.daeguRide;if(!r||r.kind==="tower"||r.kind==="metro"||r.kind==="bus")continue;
+      const r=person.daeguRide;if(!r||r.kind==="tower"||r.kind==="metro"||r.kind==="bus"||r.kind==="car")continue;
       const q=localDaegu(person);if((q.x-camera.position.x)**2+(q.z-camera.position.z)**2>240**2)continue;
       let car=users.get(person.id);
       if(!car||car.name!==r.kind){
         if(car){car.traverse(m=>m.isInstancedMesh&&m.dispose());car.removeFromParent();}
-        car=carriage(r.kind);car.name=r.kind;users.set(person.id,car);group.add(car);
+        car=r.kind==="rail"?trainSet(true):carriage(r.kind);car.name=r.kind;users.set(person.id,car);group.add(car);
+      }
+      if(r.kind==="rail"){
+        const phase=railMotion(r.from,r.to,state.clock-r.start);if(!phase)continue;
+        car.visible=true;placeTrain(car,phase);continue;
       }
       car.visible=true;car.position.set(q.x,r.h,q.z);car.rotation.y=-person.heading*Math.PI/180;
       if(r.kind==="boat")car.rotation.z=.026*Math.sin(state.clock/350);

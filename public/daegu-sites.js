@@ -26,13 +26,27 @@ export const places={
  dureau:point(35.84741,128.55881,"두류공원",35),
  tower:{...mast,z:mast.z+29,name:"83타워",heading:0,district:"두류공원"},
  daegu:point(35.87565,128.59709,"대구역"),
- myeongdeok:point(35.85694,128.59001,"명덕역"),
- marketRail:point(35.8697,128.5823,"서문시장역",270),
- cheongna:point(35.86438,128.58236,"청라언덕역"),
- namsan:point(35.85667,128.58343,"남산역"),
- geondeul:point(35.85539,128.59965,"건들바위역"),
- daebong:point(35.855005,128.60636,"대봉교역"),
- beom:point(35.85433,128.61603,"수성시장역",270)
+ myeongdeok:point(35.85694,128.59001,"명덕역",297),
+ marketRail:point(35.8697,128.5823,"서문시장역",193),
+ cheongna:point(35.86438,128.58236,"청라언덕역",12),
+ namsan:point(35.85667,128.58343,"남산역",333),
+ geondeul:point(35.85539,128.59965,"건들바위역",307),
+ daebong:point(35.855005,128.60636,"대봉교역",283),
+ beom:point(35.85433,128.61603,"수성시장역",289),
+ // Street entrances alongside the station footprints on the in-map part of Line 3.
+ gongdan:{x:-3779.8,z:-2563.6,name:"공단역",heading:324,district:"공단역"},
+ manpyeong:{x:-3106.9,z:-2328.2,name:"만평역",heading:273,district:"만평역"},
+ paldal:{x:-2494.3,z:-2220.5,name:"팔달시장역",heading:242,district:"팔달시장역"},
+ wondae:{x:-1911.6,z:-2109.9,name:"원대역",heading:257,district:"원대역"},
+ bukgu:{x:-1267.8,z:-1653.8,name:"북구청역",heading:191,district:"북구청역"},
+ dalseong:{x:-1209,z:-752.4,name:"달성공원역",heading:174,district:"달성공원역"},
+ stadium:{x:2683.4,z:1833.8,name:"수성구민운동장역",heading:8,district:"수성구민운동장역"},
+ children:{x:2619.4,z:2635.3,name:"어린이세상역",heading:9,district:"어린이세상역"},
+ hwanggeum:{x:2570.6,z:3310.5,name:"황금역",heading:9,district:"황금역"},
+ lakeRail:{x:2505,z:4170,name:"수성못역",heading:10,district:"수성못역"},
+ jisan:{x:3292.3,z:4845.1,name:"지산역",heading:136,district:"지산역"},
+ beommul:{x:4033,z:5323.5,name:"범물역",heading:269,district:"범물역"},
+ yongji:{x:4595.3,z:5613.8,name:"용지역",heading:247,district:"용지역"}
 };
 // The same entrance coordinates drive the 3D canopy and travel prompt.
 export const metroEntrances={
@@ -47,7 +61,11 @@ export const stagePillars=[[-2.45,1.65],[2.45,1.65],[0,-2.35]].map(([u,v])=>{
 });
 export const plaza=cafe.access;
 export const coffee=spot(places.suseong,-31,-8);
-export const railStops=["marketRail","cheongna","namsan","myeongdeok","geondeul","daebong","beom"];
+export const railStops=[
+ "gongdan","manpyeong","paldal","wondae","bukgu","dalseong",
+ "marketRail","cheongna","namsan","myeongdeok","geondeul","daebong","beom",
+ "stadium","children","hwanggeum","lakeRail","jisan","beommul","yongji"
+];
 export function nearestPlace(p){
  let best=places.dongseong,min=Infinity;
  for(const q of Object.values(places)){

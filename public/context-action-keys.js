@@ -1,5 +1,5 @@
 // daegu-metro is the instant-travel menu, not an actual boarding point.
-export const daeguBoarding=new Set(["daegu-subway","daegu-citybus","daegu-ride"]);
+export const daeguBoarding=new Set(["daegu-car","daegu-subway","daegu-citybus","daegu-ride"]);
 const boarding=new Set([
   ...daeguBoarding,
   "sport-ride","bike-action","bike-park","bike-tandem","bus-action","subway",

@@ -8,15 +8,24 @@ const pi=Math.PI,half=pi/2,stone=0xc1b49e,ivory=0xeeeae4,navy=0x263548,
   glass=0x75999c,steel=0x535f67,silver=0xb5bdc4,blue=0x225586,
   gold=0xffbb35,mint=0x7eacac,black=0x1c2228;
 const {station,daegu}=places;
+// Offset along and across the guideway, in metres. Fitted individually
+// between existing walls and the mapped edge of the nearest traffic lane.
+// The street door faces the original boarding and arrival point.
+const lifts=[
+  [5.5,-7],[4.5,-7],[1,-5.5],[2.5,-6.5],[6,7],[6,7],[5.5,7],[5,-7],[6,-6],[6,-6],
+  [4.5,-6],[5.5,-7],[5.5,-7],[6,-7],[6,-7],[6,-7],[6,-7],[4,7],[1,-5.5],[4,-7]
+];
 const stops=marks.map((d,i)=>{
   const p=railPoint(d),yaw=pi-p.heading*pi/180;
-  return {...p,id:railStops[i],d,yaw,c:Math.cos(yaw),s:Math.sin(yaw)};
+  const [u,v]=lifts[i],id=railStops[i],q=places[id],c=Math.cos(yaw),s=Math.sin(yaw);
+  const arrival=(q.x-p.x)*c-(q.z-p.z)*s;
+  return {...p,id,d,yaw,c,s,u,v,arrival};
 });
 const owns=(tile,x,z)=>Math.abs(tile.x-x)<SIZE/2&&Math.abs(tile.z-z)<SIZE/2;
 const stationTiles=(tile,p,r)=>Math.abs(tile.x-p.x)<SIZE/2+r&&Math.abs(tile.z-p.z)<SIZE/2+r;
 function localRail(x,z,p){
   const dx=x-p.x,dz=z-p.z;
-  return Math.abs(dx*p.c-dz*p.s+2.19)<9.45&&Math.abs(dx*p.s+dz*p.c)<31;
+  return Math.abs(dx*p.c-dz*p.s+2.19)<12.4&&Math.abs(dx*p.s+dz*p.c)<31;
 }
 export function railPlaza(x,z){
   return Math.abs(x-station.x)<98&&Math.abs(z-station.z)<66||
@@ -28,6 +37,40 @@ export function railPlaza(x,z){
 // so the joints and taxi lanes continue across both tile and LOD boundaries.
 export function paintRail(g,tile,u,v,scale){
   const dense=scale>=3;
+  for(const p of stops){
+    if(!stationTiles(tile,p,19))continue;
+    g.save();g.setTransform(scale,0,0,scale,-u*scale,-v*scale);
+    // The platform apron must not overpaint asphalt, crossings or turns.
+    for(const l of tile.roads??[]){
+      if(l.road.kind==="walk"||l.road.kind==="trail")continue;
+      const t=Math.max(0,Math.min(1,((p.x-l.a.x)*l.dx+(p.z-l.a.z)*l.dz)/(l.len*l.len)));
+      if(Math.hypot(l.a.x+l.dx*t-p.x,l.a.z+l.dz*t-p.z)>24)continue;
+      const w=l.road.kind==="street"?Math.max(.65*l.width,l.width-4.4):l.width;
+      const dx=l.dx/l.len,dz=l.dz/l.len;
+      g.beginPath();g.rect(u-1,v-1,SIZE+2,SIZE+2);
+      for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+        const h=x>0?l.len+.21:-.21,b=y*(w*.5+.18);
+        const a=l.a.x+dx*h-dz*b,c=l.a.z+dz*h+dx*b;
+        if(x===-1&&y===-1)g.moveTo(a,c);else g.lineTo(a,c);
+      }
+      g.closePath();g.clip("evenodd");
+    }
+    g.translate(p.x,p.z);g.rotate(-p.yaw);
+    const x0=Math.min(p.u,p.arrival)-2.7,w=Math.abs(p.u-p.arrival)+5.4;
+    g.fillStyle="#888e8e";g.fillRect(x0,-12,w,24);
+    g.fillStyle="#c2c0b7";g.fillRect(x0+.19,-11.81,w-.38,23.62);
+    if(dense){
+      g.fillStyle="#939695";
+      for(let j=.8;j<w-.2;j+=.8)g.fillRect(x0+j,-11.81,.037,23.62);
+      for(let j=-14;j<=14;j++)g.fillRect(x0+.18,j*.8,w-.36,.042);
+    }
+    g.fillStyle="#e1b04a";
+    const end=p.v-Math.sign(p.v)*2.14;
+    g.fillRect(p.u-.18,0,.36,end);
+    g.fillRect(p.u-.18,-.18,p.arrival-p.u+.18,.36);
+    g.fillRect(p.u-.81,end-.26,1.62,.52);
+    g.restore();
+  }
   function square(p,left,top,w,h){
     g.save();g.setTransform(scale,0,0,scale,(p.x-u)*scale,(p.z-v)*scale);
     g.lineCap="butt";g.setLineDash([]);
@@ -85,30 +128,31 @@ export function paintRail(g,tile,u,v,scale){
 
 const atlases=new WeakMap();
 const hex=c=>"#"+c.toString(16).padStart(6,"0");
-// Station markers remain rigidly attached to their piers. A single page
-// covers the whole system and does not evict district shop signs.
+// Keep the original atlas size and open a second page only when needed.
+// A fixed 64-label cap silently dropped later stops on a long journey.
 function print(k,f,x,y,z,w,h,caption,small="",bg=blue,fg=ivory,turn=0){
-  let a=atlases.get(k);
-  if(!a){
-    const cv=document.createElement("canvas");cv.width=2048;cv.height=1536;
-    const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-    const material=new T.MeshBasicMaterial({map,toneMapped:false,vertexColors:true});
-    material.userData.daeguRange=180;
-    a={cv,ctx:cv.getContext("2d"),material,labels:new Map()};atlases.set(k,a);
-  }
-  const {cv,ctx:g,material,labels}=a,key=[caption,small,bg,fg,Math.round(w/h*10)].join("/");
+  if(!atlases.has(k))atlases.set(k,{labels:new Map(),pages:[]});
+  const {labels,pages}=atlases.get(k),key=[caption,small,bg,fg,Math.round(w/h*10)].join("/");
   if(!labels.has(key)){
-    const i=labels.size,u=(i%4)*512,v=Math.floor(i/4)*96;
-    if(i>=64)return;
+    const page=Math.floor(labels.size/64),i=labels.size%64,u=(i%4)*512,v=Math.floor(i/4)*96;
+    if(!pages[page]){
+      const cv=document.createElement("canvas");cv.width=2048;cv.height=1536;
+      const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+      const material=new T.MeshBasicMaterial({map,toneMapped:false,vertexColors:true});
+      material.userData.daeguRange=180;
+      pages.push({cv,ctx:cv.getContext("2d"),material});
+    }
+    const {cv,ctx:g,material}=pages[page];
     g.save();g.translate(u,v);g.fillStyle=hex(bg);g.fillRect(0,0,512,96);
     const span=96*w/h;
     g.scale(512/span,1);
     transitText(g,caption,span*.5,small?34:46,span*.91,small?49:62,hex(fg),.025);
     if(small)transitText(g,small,span*.5,75,span*.911,21,hex(fg),.062);
     g.restore();material.map.needsUpdate=true;
-    labels.set(key,[(u+3)/cv.width,1-(v+93)/cv.height,(u+509)/cv.width,1-(v+3)/cv.height]);
+    labels.set(key,{material,uv:[(u+3)/cv.width,1-(v+93)/cv.height,(u+509)/cv.width,1-(v+3)/cv.height]});
   }
-  const p=f.point(x,y,z);k.stamps.quad(material,p.x,p.y,p.z,f.yaw+turn,w,h,0xffffff,labels.get(key));
+  const p=f.point(x,y,z),label=labels.get(key);
+  k.stamps.quad(label.material,p.x,p.y,p.z,f.yaw+turn,w,h,0xffffff,label.uv);
 }
 function gate(k,f,u,v,text,bg=blue){
   const w=6.4;
@@ -127,7 +171,7 @@ function gate(k,f,u,v,text,bg=blue){
 }
 function marker(k,p,name,roman,turn,bg){
   const f=k.frame(p.x,p.z,turn);
-  f.mass(0,1.443,0,.36,2.957,.272,steel);
+  f.mass(0,1.018,0,.36,2.119,.161,steel);
   f.mass(0,.21,0,.52,.535,.394,navy);
   f.box(0,2.438,0,2.241,.739,.182,silver);
   for(const s of [-1,1]){
@@ -329,8 +373,10 @@ export function stationMall(k,b,f,w,d,n,base){
   return true;
 }
 
-const lineNames=["SEOMUN MARKET","CHEONGNA HILL","NAMSAN","MYEONGDEOK",
-  "GEONDEULBAWI","DAEBONG BRIDGE","SUSEONG MARKET"];
+const lineNames=["GONGDAN","MANPYEONG","PALDAL MARKET","WONDAE","BUK-GU OFFICE","DALSEONG PARK",
+  "SEOMUN MARKET","CHEONGNA HILL","NAMSAN","MYEONGDEOK",
+  "GEONDEULBAWI","DAEBONG BRIDGE","SUSEONG MARKET","SUSEONG STADIUM","CHILDREN'S WORLD",
+  "HWANGGEUM","SUSEONGMOT","JISAN","BEOMMUL","YONGJI"];
 // Seomun Market has curved metal eaves with a blue glazed parapet. Keep
 // an open strip over the player line for the overhead travelling camera.
 function canopy(k,f){
@@ -362,10 +408,55 @@ function canopy(k,f){
     }
   }
 }
+function streetLift(k,p,i,trim,platform){
+  const q=platform.at(p.u,p.v),yaw=p.yaw+(p.v>0?pi:0),f=k.frame(q.x,q.z,yaw);
+  const top=p.h-f.base-2.76,name=places[p.id].name;
+  // Brushed-steel lift tower. The return walls run up into the station
+  // concourse and overlap the cladding even where the sidewalk slopes.
+  f.mass(0,top*.5-.16,0,2.916,top+.32,2.922,navy);
+  f.mass(0,.12,0,3.122,.651,3.117,steel);
+  f.mass(0,top,0,3.195,.31,3.191,trim);
+  const floors=Math.max(2,Math.ceil((top-3.61)/2.13)),step=(top-3.61)/floors;
+  for(const s of [-1,1]){
+    for(const t of [-1,1])f.mass(s*1.46,top*.5,t*1.46,.173,top,.173,silver);
+    f.panel(1.469*s,top*.5,0,2.741,top-.49,0x71a3b3,2,floors+2,s*half);
+    f.mass(1.493*s,top*.5,0,.089,top,.093,steel);
+    f.box(s*1.188,1.453,1.497,.397,2.362,.144,trim);
+    f.mass(s*.926,1.272,1.582,.103,2.547,.123,silver);
+    f.mass(s*.449,1.226,1.501,.885,2.396,.072,0xaab5bc);
+    f.box(s*.455,1.466,1.546,.727,1.358,.037,0x304657);
+    f.box(s*.455,1.478,1.569,.654,1.284,.018,0x68919b);
+    f.box(s*.451,1.157,1.589,.733,.07,.014,gold);
+    f.box(s*.04,1.218,1.574,.051,2.38,.063,silver);
+    f.mass(s*1.326,2.779,2.061,.102,.115,1.413,steel);
+    f.beam([s*1.326,2.259,1.582],[s*1.326,2.746,2.749],.063,steel);
+    f.lamp(s*1.4,3.022,1.552,.067,.68,.086,0xffe198);
+  }
+  for(const s of [-1,1]){
+    f.panel(0,(top+3.61)*.5,s*1.47,2.783,top-3.61,0x91bcc7,2,floors,s<0?pi:0);
+    f.mass(0,(top+3.61)*.5,s*1.49,.103,top-3.61,.084,steel);
+  }
+  for(let j=0;j<=floors;j++)f.mass(0,3.61+step*j,0,3.067,.094,3.067,silver);
+  f.box(1.166,1.126,1.613,.225,.428,.062,steel);
+  f.lamp(1.166,1.112,1.663,.049,.049,.024,0xffda84,0,true);
+  f.mass(0,2.604,1.585,2.1,.349,.215,black);
+  print(k,f,0,2.61,1.701,1.661,.299,"↑  승강기   2F","",black,ivory);
+  f.mass(0,2.89,2.192,3.662,.185,1.578,silver);
+  f.lamp(0,2.789,2.8,3.18,.054,.131,0xfff3cb);
+  // The nameplate sits in front of all posts and canopy braces.
+  f.mass(0,3.419,2.922,3.823,1.022,.187,navy);
+  f.mass(0,3.935,2.922,3.843,.073,.224,gold);
+  print(k,f,0,3.417,3.027,3.711,.931,"③  "+name,lineNames[i],gold,black);
+  if(p.u>4.5){
+    const span=p.u-3.92;
+    platform.mass(p.u-span/2,-4.663,p.v,span,3.391,2.839,steel);
+    platform.mass(p.u-span/2,-6.29,p.v,span,.316,3.108,trim);
+  }
+}
 function monorail(k,p,i){
   const f=k.frame(p.x,p.z,p.yaw,p.h);
   const name=places[p.id].name;
-  const trim=[0xe6dbbe,0xb2bdb1,0xc5b6ac,0xbaad98,0xa6b8bc,0xb9a796,0xd0c2ad][i];
+  const trim=[0xe6dbbe,0xb2bdb1,0xc5b6ac,0xbaad98,0xa6b8bc,0xb9a796,0xd0c2ad][i%7];
   canopy(k,f);
   // The concourse and braced piers span the intermediate level beneath
   // the rails. The top of the train and chase-camera corridor remain open.
@@ -418,8 +509,7 @@ function monorail(k,p,i){
     for(const j of [-1,1])
       print(k,f,x-s*.132,1.878,14.18*j,4.426,.915,name,lineNames[i],navy,ivory,-angle);
   }
-  const entry=f.at(4.14,-3.7);
-  marker(k,entry,"③  "+name,lineNames[i],p.yaw,gold);
+  streetLift(k,p,i,trim,f);
 }
 export function railDetails(k,tile){
   if(owns(tile,station.x,station.z))forecourt(k);

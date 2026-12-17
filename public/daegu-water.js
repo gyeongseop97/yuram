@@ -25,4 +25,40 @@ export function waterOutline(points,kind,name){
 }
 export const lake=waterOutline(suseong,"lake","수성못"),river=waterOutline(sincheon,"river","신천");
 export const lakePoint=p=>lake.has(p.x,p.z);
-export const openWater=(p,margin=2)=>lakePoint(p)&&lake.has(p.x-margin,p.z)&&lake.has(p.x+margin,p.z)&&lake.has(p.x,p.z-margin)&&lake.has(p.x,p.z+margin);
+// Distance to the surveyed rim. Orthogonal probes missed diagonal corners
+// on the south-west bank and the recessed viewing deck. Terrain and boats
+// use the same edges. A cell contains only nearby segments.
+const band=72,edges=new Map(),cell=(x,z)=>Math.floor(x/band)*128+Math.floor(z/band);
+for(let i=0;i<suseong.length;i++){
+  const a=suseong[i],b=suseong[(i+1)%suseong.length],dx=b.x-a.x,dz=b.z-a.z;
+  const edge={a,dx,dz,k:1/(dx*dx+dz*dz||1)};
+  for(let u=Math.floor(Math.min(a.x,b.x)/band)-1;u<=Math.floor(Math.max(a.x,b.x)/band)+1;u++)
+    for(let v=Math.floor(Math.min(a.z,b.z)/band)-1;v<=Math.floor(Math.max(a.z,b.z)/band)+1;v++){
+      const id=u*128+v;
+      if(!edges.has(id))edges.set(id,[]);
+      edges.get(id).push(edge);
+    }
+}
+export function shoreDistance(x,z){
+  let d=band*band;
+  for(const {a,dx,dz,k} of edges.get(cell(x,z))??[]){
+    const u=x-a.x,v=z-a.z,t=Math.max(0,Math.min(1,(u*dx+v*dz)*k));
+    d=Math.min(d,(u-t*dx)**2+(v-t*dz)**2);
+  }
+  return Math.sqrt(d);
+}
+// Floating berths follow the stepped shoreline. The middle fairway remains
+// open for departing and returning pedal boats, even at a full steering lock.
+export const moorings=Array.from({length:12},(_,i)=>{
+  const x=2076.2+(i<6?-1:1)*(4.35+(i%6)*2.45);
+  return {x,z:x<2076?4488.15+.024*(x-2076):4485.55+.065*(x-2076)};
+});
+export const rookery={x:2090,z:4650,rx:23,rz:12.5};
+export function openWater(p,margin=2){
+  if(!lakePoint(p)||shoreDistance(p.x,p.z)<margin)return false;
+  if(((p.x-rookery.x)/(rookery.rx+margin))**2+((p.z-rookery.z)/(rookery.rz+margin))**2<=1)return false;
+  if(((p.x-lake.x)/(17+margin))**2+((p.z-lake.z-7)/(11+margin))**2<=1)return false;
+  if(p.z<4494&&Math.abs(p.x-2076)<24)
+    for(const q of moorings)if(Math.abs(q.x-p.x)<1.06+margin&&Math.abs(q.z-p.z)<1.58+margin)return false;
+  return true;
+}

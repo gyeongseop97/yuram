@@ -8,6 +8,7 @@ import {stands} from "./daegu-counters.js";
 import {railLine} from "./daegu-travel.js";
 import {transitStops,stopFor,linesAt,lineNames,destinations as trips} from "./daegu-transit.js";
 import {cityLines} from "./daegu-services.js";
+import {carRentals} from "./daegu-car.js";
 import {daeguBikeDocks} from "./daegu-bike.js";
 import {railStops} from "./daegu-sites.js";
 import {homeSites} from "./economy-trade.js";
@@ -42,8 +43,12 @@ const notes={
 const groups={square:"동성로",club:"동성로",station:"동대구역",daegu:"동성로",jungang:"동성로",dongseong:"동성로",venue:"동성로",park:"동성로",banwoldang:"동성로",gyodong:"교동·삼덕동",samdeok:"교동·삼덕동",kim:"김광석길·신천",sincheon:"김광석길·신천",seomun:"서문시장·근대골목",gyesan:"서문시장·근대골목",myeongdeok:"서문시장·근대골목",suseong:"수성못",apsan:"앞산",dureau:"두류공원",tower:"두류공원"};
 const category=id=>id==="station"||id==="daegu"?"railway":railStops.includes(id)||["jungang","banwoldang"].includes(id)?"subway":["park","dureau","sincheon"].includes(id)?"park":["gyesan","tower","kim"].includes(id)?"heritage":"activity";
 for(const key of railStops){
+  const n=railStops.indexOf(key);
+  if(n<6)groups[key]="3호선 북부";
+  else if(n>=13)groups[key]=key==="lakeRail"?"수성못":"3호선 수성구";
   groups[key]??=["beom","daebong","geondeul"].includes(key)?"김광석길·신천":"서문시장·근대골목";
-  notes[key]??="대구 3호선 역이에요. 모노레일을 타면 도심을 내려다보며 서문시장역과 수성시장역 사이를 이동할 수 있어요.";
+  notes[key]??=key==="lakeRail"?"3호선에서 내린 뒤 남서쪽으로 걸으면 수성못이 나와요. 지도에서 북쪽 선착장까지 길을 안내받을 수 있어요.":
+    "3호선 "+(322+n)+"번 역이에요. 공단역과 용지역 사이를 오가는 모노레일을 타고 원하는 역에서 내려 보세요.";
 }
 const main=Object.entries(places).map(([id,p])=>({...daeguPoint(p),id,name:p.name,label:p.name,district:groups[id],heading:p.heading,guide:{title:p.name,id,description:notes[id]}}));
 export const platformArrival=main[0];
@@ -51,16 +56,19 @@ export const platformArrival=main[0];
 // station pin per platform, even at line interchanges and KTX concourses.
 const services=transitStops.filter(stop=>trips(stop).length).map(stop=>{
   const bus=stop.kind==="bus",direction=stop.sign>0?"김광석길":"서문시장";
+  const interchange=railStops.includes(stop.id);
   const title=bus?stop.name+" 정류장 · "+direction+" 방면":
-    stop.name+" · "+linesAt(stop.id).map(key=>lineNames[key]).join("·");
+    stop.name+" · "+linesAt(stop.id).map(key=>lineNames[key]).join("·")+(interchange?"·3호선":"");
   return {...daeguPoint(stop),heading:stop.heading,name:title,category:bus?"bus":"subway",district:bus?"시내버스":"도시철도",
-    guide:{title,description:bus?"유람 01번 "+direction+" 방면입니다. 정류장에서 목적지를 고르고 버스를 기다리세요.":"역 입구에서 지하철 타기를 선택하고 노선과 도착역을 골라 주세요."}};
+    guide:{title,description:bus?"유람 01번 "+direction+" 방면입니다. 정류장에서 목적지를 고르고 버스를 기다리세요.":interchange?"환승역이에요. 3호선은 모노레일 타기, 다른 노선은 지하철 타기를 선택하세요.":"역 입구에서 지하철 타기를 선택하고 노선과 도착역을 골라 주세요."}};
 });
 const rentals=daeguBikeDocks.map(p=>({...p.access,heading:(p.heading+180)%360,name:p.name,guide:p.guide,category:"bike",district:"유람자전거"}));
+const carStops=carRentals.map(r=>({...r.access,id:r.id,heading:(r.heading-90*r.side+360)%360,
+  name:r.name,guide:r.guide,category:"activity",district:"렌터카"}));
 const byPlace=new Map(Object.values(places).map((p,i)=>[p,main[i]]));
 const food=stands.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading??0,category:"shop",district:byPlace.get(nearestPlace(p)).district}));
 export const destinations=[...main,...shops.daegu.map(s=>({...s,district:"동성로",category:"shop"})),
-  {...homeSites.daegu,district:"동성로",category:"activity"},...food,...services,...rentals];
+  {...homeSites.daegu,district:"동성로",category:"activity"},...food,...services,...rentals,...carStops];
 export const travelDistricts={};
 for(const p of destinations)(travelDistricts[p.district]??=[]).push(p);
 function locate(p){
@@ -70,7 +78,7 @@ function locate(p){
 export const coastDistrict=p=>byPlace.get(locate(p)).district;
 // A nearby landmark can be a block away. Show the place the player is
 // actually facing at a shopfront, rack or stop instead of an unrelated mall.
-const doorstep=[...shops.daegu,homeSites.daegu,...food,...rentals,...services];
+const doorstep=[...shops.daegu,homeSites.daegu,...food,...carStops,...rentals,...services];
 export function coastName(p){
   const room=levels[venueFloor(localDaegu(p))];
   if(room)return room.title;

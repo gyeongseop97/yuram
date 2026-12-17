@@ -1,7 +1,7 @@
 import * as T from "three";
 import {transitStops} from "./daegu-transit.js";
 import {stage,cableBase,cableTop} from "./daegu-sites.js";
-import {paintOutdoors} from "./daegu-outdoors.js";
+import {paintOutdoors,bankCanopies} from "./daegu-outdoors.js";
 import {paintRail} from "./daegu-rail-details.js";
 import {paintCulture} from "./daegu-culture.js";
 import {paintStreets} from "./daegu-districts.js";
@@ -205,11 +205,20 @@ export function terrainTiles(parent,kit){
   // Skip streets, structures and shorelines. Near trees have their own meshes.
   function grove(tile,m){
     const park=tile.parks.find(p=>p.kind==="hill"||p.kind==="park");
-    if(!park&&(tile.lots.length>=6||grade(tile.x,tile.z)<62))return;
+    const bank=bankCanopies(tile);
+    if(!bank?.length&&!park&&(tile.lots.length>=6||grade(tile.x,tile.z)<62))return;
     const rng=randomSeed(Math.abs(tile.key)+918),obj=new T.Object3D(),tint=new T.Color();
-    const trees=new T.InstancedMesh(canopy,leaf,96);
+    const trees=new T.InstancedMesh(canopy,leaf,bank?.length||96);
     let n=0;
-    for(let i=0;i<96;i++){
+    // Opposite-bank silhouettes use the very same tree anchors as the
+    // nearby meshes. No random background trees on the deck or in water.
+    if(bank?.length)for(const {x,z} of bank){
+      obj.position.set(x,grade(x,z)+2.21,z);
+      obj.rotation.y=rng()*6;
+      obj.scale.set(2.7,3.1+rng()*1.1,2.7);obj.updateMatrix();
+      trees.setMatrixAt(n,obj.matrix);
+      trees.setColorAt(n++,tint.setHSL(.239+rng()*.081,.39,.135+rng()*.114));
+    }else for(let i=0;i<96;i++){
       const x=tile.x+(rng()-.5)*SIZE,z=tile.z+(rng()-.5)*SIZE;
       if(park&&(Math.abs(x-park.x)>park.w*.5||Math.abs(z-park.z)>park.d*.5))continue;
       const t=(x-cableBase.x)/(cableTop.x-cableBase.x);

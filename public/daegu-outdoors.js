@@ -3,6 +3,8 @@ import {places,cableTop} from "./daegu-sites.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
 import {lake,river} from "./daegu-water.js";
 import {insideParcel} from "./daegu-parcels.js";
+import {onBank,paintLake,bankSites} from "./daegu-lakeside.js";
+import {parkDetails} from "./daegu-lake-park.js";
 
 const {park,dureau,apsan,suseong,sincheon,tower}=places;
 const iron=0x283c41,brass=0xaf894f,oak=0xa47048,walnut=0x71412d,stone=0xd7cbb6,
@@ -18,7 +20,7 @@ const owns=(tile,p)=>p.x>=tile.x-SIZE/2&&p.x<tile.x+SIZE/2&&p.z>=tile.z-SIZE/2&&
 export function scheduledGarden(x,z){
   return near(park,x,z,34,34)||near(tower,x,z+9,22,20)||near(apsan,x,z,14,15)||
     near(apsan,x+25,z-1,6,6)||
-    near(dureau,x,z,24,20)||near(suseong,x,z,80,10);
+    near(dureau,x,z,24,20)||onBank(x,z);
 }
 
 // Draw road surfaces directly onto the terrain. Fractional alpha from
@@ -102,20 +104,7 @@ export function paintOutdoors(g,tile,u,v,scale){
     g.fillStyle="#bbb4a7";g.fillRect(-7.15,-8.47,16.83,16.94);
     if(close)for(let i=-8;i<=8;i++)path("#9f988c",.089,[[-7.1,i],[9.6,i]]);
   });
-  local(suseong,258,33,()=>{
-    const walk=[[-152,-10],[-20,-2.85],[69,2],[177,8],[258,13.3]];
-    path("#a88161",5.3,walk);path("#dec6a2",4.96,walk);
-    // The northern bank has a broad, pale packed-earth path. Timber starts
-    // at the viewing platform west of the boarding point.
-    const bank=[[-101,-1.24],[-67,.13],[-38,1.18],[1,-.04],[69,4.19],[177,11.32],[252,15.98]];
-    path("#cbb598",11.98,bank);path("#d7bf99",10.76,bank);
-    if(close){
-      g.setLineDash([.046,.855]);g.lineCap="butt";
-      path("#d0b68f",10.81,bank);g.setLineDash([]);
-    }
-    g.fillStyle="#8c6450";g.fillRect(-65,2,27,26);
-    if(close)for(let i=3;i<28;i+=.37)path("#63483a",.063,[[-65,i],[-38,i]]);
-  });
+  paintLake(g,tile,u,v,scale);
   local(sincheon,190,220,()=>{
     // The walk from the river meets the service road at an oblique angle.
     // Its two banks of white stripes end at the kerbs, clear of the flyover.
@@ -318,6 +307,8 @@ function renderSite(k,p){
       if(near(park,p.x,p.z,44,34)&&p.n%3!==0)braces(f);
       break;
     case "parkLight":parkLight(f);break;
+    case "arcLamp":lakeLamp(f);break;
+    case "parking":gardenSign(f,"주차장","PARKING",9);break;
     case "signal":
       f.pole(0,.27,0,.158,.632,slate);
       f.pole(0,2.966,0,.079,6.11,slate);
@@ -406,6 +397,7 @@ for(let i=0;i<37;i++){
   place(suseong,x,z,"canopy",0,i);
   if(i%4!==1)place(suseong,x+2.4,z+.53,"shrub",0,i);
 }
+bankSites(place);
 place(suseong,4.51,2.88,"dock",pi-.066);
 place(suseong,-5.28,3.48,"rescue",pi-.056);
 place(suseong,-52,17.95,"shade",-.031);
@@ -495,7 +487,13 @@ for(const p of sites){
   siteIndex.get(id).push(p);
 }
 
+export function bankCanopies(tile){
+  if(!reaches(tile,lake,355,196))return null;
+  return siteIndex.get(tile.key)?.filter(p=>p.kind==="canopy"&&clear(tile,p));
+}
+
 export function outdoorDetails(k,tile){
   for(const p of siteIndex.get(tile.key)??[])if(clear(tile,p))renderSite(k,p);
   lakeWalk(k,tile);
+  parkDetails(k,tile);
 }

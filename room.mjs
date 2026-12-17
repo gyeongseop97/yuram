@@ -53,8 +53,10 @@ const finite = (value,min,max) => typeof value==="number" && value>=min && value
 const validPoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y) && inGameWorld(point);
 const validTime = (value) => finite(value,0,9999999999999);
 import {validCityTrip} from "./public/daegu-services.js";
+import {maxCarSpeed,rentalById} from "./public/daegu-car.js";
 function validDaeguRide(r){
   if(!finite(r.h,-100,1100)||!validTime(r.start))return false;
+  if(r.kind==="car")return rentalById.has(r.id)&&finite(r.steer,-.61,.61)&&typeof r.braking==="boolean";
   if(r.kind==="metro"||r.kind==="bus")return validCityTrip(r);
   if(r.kind==="rail")return railStops.includes(r.from)&&railStops.includes(r.to)&&r.from!==r.to&&r.back===undefined;
   if(r.from!==undefined||r.to!==undefined)return false;
@@ -99,7 +101,7 @@ const validCoast=s=>s==null||coastModes.has(s.mode)&&typeof s.board==="boolean"&
   (s.mode!=="bus"||Number.isInteger(s.coach)&&finite(s.coach,0,coastBusCount-1)&&Number.isInteger(s.chair)&&finite(s.chair,0,7));
 function validVelocity(a){
   const downhill=a.sport==="sled"||a.sport==="luge";
-  const limit=downhill?Math.max(12,hillVelocityAllowance(a,a.sport)):a.coast?.mode==="glide"&&inCoastSpace(a)?maxGlideSpeed:12;
+  const limit=downhill?Math.max(12,hillVelocityAllowance(a,a.sport)):a.coast?.mode==="glide"&&inCoastSpace(a)?maxGlideSpeed:a.daeguRide?.kind==="car"?maxCarSpeed:12;
   return [a.vx,a.vy].every(v=>v===undefined||finite(v,-limit,limit));
 }
 const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkStair.id==="string"&&a.parkStair.id.length<32&&Number.isFinite(a.parkStair.at)&&a.parkStair.at>=0&&a.parkStair.at<=24) && validCoast(a.coast) && validFishingPose(a) && (a.coast?.mode!=="glide"||inCoastSpace(a)) && [a.groundSit,a.kissReady].every(v=>v===undefined||typeof v==="boolean") &&
@@ -117,6 +119,9 @@ const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkSta
   (a.kick===undefined || validTime(a.kick)) &&
   (a.gesture==null || Object.hasOwn(GESTURE_DURATIONS,a.gesture.kind)&&validTime(a.gesture.at)) &&
   (a.daeguRide==null || inDaeguSpace(a)&&validDaeguRide(a.daeguRide)) &&
+  (a.daeguRide?.kind!=="car"||(!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&!a.parkedCar)) &&
+  (a.parkedCar==null||inDaeguSpace(a)&&validPoint(a.parkedCar)&&inDaeguSpace(a.parkedCar)&&
+    rentalById.has(a.parkedCar.id)&&finite(a.parkedCar.heading,0,360)) &&
   (a.daeguShow==null || ["sing","dj","tambourine"].includes(a.daeguShow.mode)&&validTime(a.daeguShow.at)&&
     Number.isInteger(a.daeguShow.track)&&a.daeguShow.track>=0&&a.daeguShow.track<=2&&
     (a.daeguShow.shake==null || a.daeguShow.mode==="sing"&&validTime(a.daeguShow.shake))) &&

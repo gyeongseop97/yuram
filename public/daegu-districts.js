@@ -1,4 +1,5 @@
-import {metroEntrances,places} from "./daegu-sites.js";
+import {metroEntrances} from "./daegu-sites.js";
+import {musicSegments} from "./daegu-music.js";
 import {bicycle,scooter} from "./daegu-dongseong-furniture.js";
 import {SIZE} from "./daegu-art-grid.js";
 
@@ -9,8 +10,13 @@ const steel=0x838e99,rail=0xb7c1c5,stone=0x858484,navy=0x193665,
   white=0xe6e8e4,metal=0x404c54,yellow=0xf3ba40,ash=0x474846;
 const here=(t,x,z)=>Math.floor(x/SIZE)===t.u&&Math.floor(z/SIZE)===t.v;
 export function customStreet(x,z){
-  // Leave the mural street entrance and its sight line clear of random trees.
-  if(Math.abs(x-places.kim.x-5.68)<6.3&&Math.abs(z-places.kim.z-11.99)<6)return true;
+  // The music walk has its own line of trees behind the murals and cord lights.
+  if(x>945&&x<1130&&z>769&&z<1128){
+    for(const {a,len,ux,uz} of musicSegments){
+      const dx=x-a.x,dz=z-a.z,t=dx*ux+dz*uz;
+      if(t>=-2&&t<=len+2&&Math.abs(dx*uz-dz*ux)<6.3)return true;
+    }
+  }
   return x> -192&&x< -159&&z>393&&z<428||
     x> -139&&x< -126&&z> -209&&z< -186||
     x>384&&x<414&&z> -556&&z< -501;

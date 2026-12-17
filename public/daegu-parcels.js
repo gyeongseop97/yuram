@@ -34,6 +34,11 @@ function subtractShop(points,shop){
   const w=shop.w/2+.025,d=shop.d/2+.025;
   const rect=[{x:shop.x-w,z:shop.z-d},{x:shop.x+w,z:shop.z-d},
     {x:shop.x+w,z:shop.z+d},{x:shop.x-w,z:shop.z+d}];
+  const c=Math.cos(shop.yaw??0),s=Math.sin(shop.yaw??0);
+  if(shop.yaw)for(const p of rect){
+    const u=p.x-shop.x,v=p.z-shop.z;
+    p.x=shop.x+c*u+s*v;p.z=shop.z-s*u+c*v;
+  }
   if(signedArea(points)>0)rect.reverse();
   const edges=ring=>ring.map((a,i)=>({a,b:ring[(i+1)%ring.length],cuts:[]}));
   const boundary=edges(points),mask=edges(rect);
@@ -49,7 +54,7 @@ function subtractShop(points,shop){
     const p={x:a.x+t*dx,z:a.z+t*dz};
     edge.cuts.push({p,t});side.cuts.push({p,t:s});crosses=true;
   }
-  const inShop=(x,z)=>Math.abs(x-shop.x)<w&&Math.abs(z-shop.z)<d;
+  const inShop=(x,z)=>Math.abs((x-shop.x)*c-(z-shop.z)*s)<w&&Math.abs((x-shop.x)*s+(z-shop.z)*c)<d;
   if(!crosses)return inShop(points[0].x,points[0].z)||insideParcel(shop.x,shop.z,{points})?[]:[points];
   const next=new Map();
   function retain(edges,keep){
@@ -88,7 +93,9 @@ export function parcelRings(source,shops,access){
     minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);
   }
   for(const b of shops){
-    if(b.x+b.w/2<minX||b.x-b.w/2>maxX||b.z+b.d/2<minZ||b.z-b.d/2>maxZ)continue;
+    const half=b.yaw?Math.hypot(b.w,b.d)/2:0;
+    const u=half||b.w/2,v=half||b.d/2;
+    if(b.x+u<minX||b.x-u>maxX||b.z+v<minZ||b.z-v>maxZ)continue;
     rings=rings.flatMap(ring=>subtractShop(ring,b));
   }
   return rings;

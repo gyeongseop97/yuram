@@ -2,8 +2,12 @@ import {venueFloor,venueWalkable} from "./daegu-venue.js";
 import {insideDaeguBikeRack} from "./daegu-bike.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {roadLines,footprints} from "./daegu-geography.js";
+import {musicSegments,musicPoint} from "./daegu-music.js";
 import {infillFootprints} from "./daegu-infill.js";
 import {centreFootprints} from "./daegu-centre.js";
+import {quarterFootprints} from "./daegu-quarters.js";
+import {musicFootprints} from "./daegu-bangcheon.js";
+import {lakeFootprints} from "./daegu-lake-footprints.js";
 import {northFootprints} from "./daegu-north.js";
 import {places,bounds,nearestPlace,coffee,spot,mast,stage,plaza,stagePillars} from "./daegu-sites.js";
 import {insideParcel,inDongseong,parcelRings} from "./daegu-parcels.js";
@@ -120,24 +124,24 @@ for(const r of roads){
 }
 // The wall follows the eastern edge of the music walk, past the northern
 // pedestrian connection. Leave both the crossing and the full footway open.
-const musicWalk=roads.find(r=>r.name==="달구벌대로450길"&&r.kind==="walk"&&
-  r.points.some(p=>Math.hypot(p.x-kim.x,p.z-kim.z)<28));
-if(musicWalk){
-  const panels=["기타와 노래","골목의 오후","한 장의 음반","김광석길"];
-  let index=0;
-  for(let i=1;i<musicWalk.points.length;i++){
-    const a=musicWalk.points[i-1],b=musicWalk.points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
-    if(Math.min(a.z,b.z)<kim.z+16||len<7)continue;
-    const count=Math.max(1,Math.floor(len/10)),outside=musicWalk.width*.5+1.4;
-    const yaw=Math.atan2(-dz,dx);
+const panels=["기타와 노래","골목의 오후","한 장의 음반","김광석길"];
+let panel=0;
+for(const {start,len} of musicSegments){
+  const end=Math.min(start+len,354);
+  const a=Math.max(start,12),b=Math.min(end,305);
+  for(const [l,r] of [[a,b],[Math.max(318,a),end]]){
+    if(r-l<1.5)continue;
+    const count=Math.max(1,Math.round((r-l)/9)),width=(r-l)/count;
     for(let j=0;j<count;j++){
-      const t=(j+.5)/count;
-      const p={x:a.x+dx*t+dz*outside/len,z:a.z+dz*t-dx*outside/len};
-      house(panels[index%panels.length],"mural","s",p,len/count-.39,.74,3.51,"김광석길",yaw);
-      index++;
+      const p=musicPoint(l+(j+.5)*width,4.24);
+      house(panels[panel%panels.length],"mural","s",p,width-.06,.51,3,"김광석길",p.yaw);
+      buildings.at(-1).panel=panel++;
     }
   }
 }
+const stageSite=musicPoint(311.5,9);
+house("골목 야외공연장","mural","s",stageSite,11,6,3,"김광석길",stageSite.yaw);
+buildings.at(-1).panel=-1;
 const reserved=[...buildings,...kiosks,...Object.values(places).map(p=>({...p,w:9,d:9})),
  ...benches.map(p=>({...p,w:5,d:5}))];
 for(const b of [...buildings,...kiosks])register(b);
@@ -211,19 +215,35 @@ function lot(points,h,footprint){
 }
 const gameLots=[...buildings,...kiosks].filter(b=>inDongseong(b)||b.name==="대구역");
 const gameAccess=[places.daegu,plaza];
+// Preserve the building outlines on the market side of the river walk.
+// A few polygons include the sidewalk. Reserve the full walking width,
+// as well as the game service counters and the recessed performance stage.
+const bangcheon=p=>p.x>889&&p.x<1130&&p.z>755&&p.z<1120;
+const marketLots=[...buildings,...kiosks].filter(b=>bangcheon(b)&&b.kind!=="mural");
+marketLots.push({...stageSite,w:11.4,d:6.3});
+for(const {start,len} of musicSegments){
+  marketLots.push({...musicPoint(start+len/2,.72),w:len+1.2,d:8.26});
+}
 for(const [i,source] of footprints.entries()){
   if(source.points.some(inDongseong)){
     for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,i);
+  }else if(source.points.some(bangcheon)){
+    for(const ring of parcelRings(source,marketLots,[kim]))lot(ring,source.h,i);
   }else lot(source.points,source.h);
 }
 // Preserve original source indices used for individual shopfronts.
 for(const [i,source] of [...northFootprints,...infillFootprints,...centreFootprints].entries()){
   for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,footprints.length+i);
 }
+for(const list of [lakeFootprints,quarterFootprints,musicFootprints])for(const f of list)lot(f.points,f.h);
 frontages.clear();
 export function daeguWalkable(p){
   const {x,z}=p;
   if(venueFloor(p)>=0)return venueWalkable(p);
+  if(x>1399&&x<1461&&z>4500&&z<4557){
+    if((x-1414)**2+(z-4519)**2<7.24**2)return false;
+    if(Math.abs(x-1445)<10.65&&Math.abs(z-4542)<5.72)return false;
+  }
   if(insideDaeguBikeRack(p))return false;
   if(!(x>=bounds.minX&&x<=bounds.maxX&&z>=bounds.minZ&&z<=bounds.maxZ)||lakePoint(p))return false;
   if(river.has(x,z)&&!onBridge(x,z))return false;

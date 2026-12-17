@@ -1,19 +1,24 @@
 import {elevation} from "./daegu-terrain.js";
-import {lake} from "./daegu-water.js";
+import {lake,shoreDistance} from "./daegu-water.js";
 import {places,mast,cableBase,cableTop} from "./daegu-sites.js";
 
 // The venue floor and its street entrances share this local zero.
 const datum=elevation(10,20),sample=(x,z)=>elevation(x,z)-datum;
 export const lakeSurface=sample(lake.x,lake.z)-.13;
 const pads=[];
-function pad(p,w,d,r=15,y=sample(p.x,p.z)){pads.push({...p,w,d,r,y});}
+function pad(p,w,d,r=15,filter=0,power=2){pads.push({...p,w,d,r,filter,power,y:p.y??sample(p.x,p.z)});}
 pad(places.station,137,102,42);
-pad(places.seomun,72,52);
+pad(places.seomun,72,52,74);
 pad(places.gyesan,43,54);
-pad(places.daegu,77,68);
-pad(mast,24,29,21);
-pad(cableBase,9,8,12);
-pad(cableTop,9,8,12);
+pad(places.daegu,77,68,66);
+pad(mast,24,29,132,34,3);
+pad(cableBase,9,8,132,17);
+pad(cableTop,9,8,74,17);
+// Duryu's pavilion and the park benches share the landing. The height
+// stays tied to the park spawn, falling back to the mountain footpaths.
+const park=places.dureau;
+pad({x:park.x-17,z:park.z-4,y:sample(park.x,park.z)},30,16,75,16,3);
+pad({x:1430,z:4530},40,36,23);
 const smooth=t=>t*t*(3-2*t);
 function direct(x,z){
   if(z< -3800)return 0;
@@ -33,16 +38,30 @@ function direct(x,z){
     const u=Math.max(0,Math.abs(x-p.x)-p.w),v=Math.max(0,Math.abs(z-p.z)-p.d);
     if(u>p.r||v>p.r)continue;
     const t=(u*u+v*v)/(p.r*p.r);
-    if(t<=1)return p.y+(h-p.y)*smooth(Math.sqrt(t));
+    if(t>1)continue;
+    if(!t)return p.y;
+    const d=Math.sqrt(t);
+    if(!p.filter)return p.y+(h-p.y)*smooth(d);
+    // A steep hillside cannot absorb the entire platform height change in
+    // a 12 m shoulder. Ease the approach over the next bends. Fade out
+    // the four-way height filter before rejoining the measured ridge.
+    const f=p.filter;
+    const mean=(sample(x+f,z)+sample(x-f,z)+sample(x,z+f)+sample(x,z-f))*.25;
+    const terrain=h+(mean-h)*smooth(Math.min(1,2*(1-d)));
+    const slope=1-(1-d)**p.power;
+    return p.y+(terrain-p.y)*slope*smooth(Math.min(1,9*d));
   }
-  if(Math.abs(x-lake.x)<lake.w/2+50&&Math.abs(z-lake.z)<lake.d/2+50){
-    const near=d=>lake.has(x+d,z)||lake.has(x-d,z)||lake.has(x,z+d)||lake.has(x,z-d);
-    if(lake.has(x,z)||near(5))return lakeSurface+.13;
-    if(near(32)){
-      let a=5,b=32;
-      for(let i=0;i<5;i++){const d=(a+b)/2;if(near(d))b=d;else a=d;}
-      const t=smooth((b-5)/27);return (lakeSurface+.13)*(1-t)+t*h;
-    }
+  if(x>1340&&x<lake.x+lake.w/2+72&&z>lake.z-lake.d/2-72&&z<4900){
+    const rim=lakeSurface+.13;
+    if(lake.has(x,z))return rim;
+    const d=shoreDistance(x,z);
+    if(d<=18)return rim;
+    // Yonghak-ro skirts a steep wooded hillside. Keep the carriageway
+    // level across the bend, blending back into the slope behind it.
+    const south=4749-.081*(x-1643)+Math.max(0,x-1882)*.12;
+    const bend=Math.max(0,(1490-x)/138,(x-2000)/132,(south-z-27)/62,(z-south-9)/78);
+    const weight=Math.min(d<72?smooth((d-18)/54):1,bend<1?smooth(bend):1);
+    if(weight<1)return rim+(h-rim)*weight;
   }
   return h;
 }

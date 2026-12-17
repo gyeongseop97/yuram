@@ -1014,7 +1014,23 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     context.putImageData(preview.image,0,0);
   }
   const helmStroke=makeRaftStroke();
+  // Targets in the rig's local frame, shared across the two seated IK solves.
+  const carGrips=[new T.Vector3(),new T.Vector3()];
+  function wheelGrips(seat){
+    const roll=seat.steer*1.4;
+    for(let i=0;i<2;i++){
+      const r=(i?1:-1)*.15;
+      carGrips[i].set(r*Math.cos(roll),1.015-footBathSeatBase(.58)+r*Math.sin(roll),.49);
+    }
+    return carGrips;
+  }
   function seatAt(position,clock){
+    if(daegu&&position.daeguRide?.kind==="car"){
+      const a=position.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+      const ground=daeguCity.surface(position);
+      return {x:position.x-.34*c+.035*s,y:position.y-.34*s-.035*c,heading:position.heading,
+        base:footBathSeatBase(ground+.58),driver:true,steer:position.daeguRide.steer,groundY:ground};
+    }
     if(daegu&&position.daeguRide?.kind==="boat")return {x:position.x,y:position.y,heading:position.heading,base:footBathSeatBase(position.daeguRide.h+.46)};
     if(seaside&&position.coast?.mode==="deck"&&position.coast.deckSeat){
       const seat=seaside.cruiseSeatPose(position.coast.deckSeat);
@@ -1529,7 +1545,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         wind:indoors||reducedMotion.matches||quality.sparse?0:Math.max(-1,Math.min(1,
           (atmosphere.windX*Math.cos((player.heading??0)*Math.PI/180)+atmosphere.windZ*Math.sin((player.heading??0)*Math.PI/180))*.64)),
         detailHands:player===me&&quality.mode==="high"&&!quality.sparse,
-        turnEase:player===me?1-Math.exp(-delta*22):1,steeringGrips:player===pilot?rowing?.hands:null});
+        turnEase:player===me?1-Math.exp(-delta*22):1,steeringGrips:tableSeat?.driver?wheelGrips(tableSeat):player===pilot?rowing?.hands:null});
+      if(tableSeat?.driver){
+        if(model.plushBack)model.plushBack.visible=false;
+        if(model.umbrella)model.umbrella.visible=false;
+      }
       if(player.sport||model.sportKind)poseSport(model,player,clock,floor);
       seaside?.pose(player,model);
       if(!seaside){
@@ -1614,7 +1634,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const outsideRaft=bus?.kind==="raft"&&!firstPerson;
     const outsideBus=(bus||coastBus)&&!outsideRaft&&!firstPerson;
     const busOrbit=outsideBus||(!firstPerson&&anchor.daeguRide?.kind==="bus");
-    const metroCabin=anchor.daeguRide?.kind==="metro"&&clock-anchor.daeguRide.start>=1630;
+    const driving=seat?.driver&&!state.photoCamera;
+    const carOrbit=driving&&!firstPerson;
+    const metroCabin=anchor.daeguRide?.kind==="rail"||anchor.daeguRide?.kind==="metro"&&clock-anchor.daeguRide.start>=1630;
     const floor=seat?0:footing(anchor.bikeDriverPosition??anchor);
     const fallWeight=firstPerson?(bikeFallAt(anchor,clock)?.weight??0):0;
     // In a train seat the lens rides above the headrests, so the rows behind never cover it.
@@ -1636,7 +1658,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     const worship=anchorModel?.worshipPose;
     if(worship)anchorPoint.y-=worship.kneel*(firstPerson?.24:.14)+worship.bow*(firstPerson?.67:.28);
-    const useEyeJoint=anchorModel&&(tavernView||rowingView||walkingEyes&&typeof waterEye!=="number");
+    if(driving){
+      const a=anchor.heading*Math.PI/180;
+      if(firstPerson)anchorPoint.set(wx(seat.x)+.08*Math.sin(a),seat.groundY+1.37,wz(seat.y)-.08*Math.cos(a));
+      else anchorPoint.set(wx(anchor.x),seat.groundY+1.47,wz(anchor.y));
+    }
+    const useEyeJoint=!driving&&anchorModel&&(tavernView||rowingView||walkingEyes&&typeof waterEye!=="number");
     if(useEyeJoint){
       anchorModel.headJoint.localToWorld(anchorPoint.set(0,.38,0));
       const lead=eyeLead(view.tilt+(tavernView?15:0),camera.fov);
@@ -1684,7 +1711,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       Math.max(-83,Math.min(62,(shipOrbit?24:busOrbit?23:outsideRaft?18:14)+(view.tilt<0?view.tilt*1.22:view.tilt)));
     const bathView=!firstPerson&&seat?.footBath;
     const pitch=tightStreamView?Math.max(20,Math.min(41,viewPitch)):bathView?Math.max(23,viewPitch):viewPitch;
-    const orbitPitch=firstPerson?pitch:Math.max(shipOrbit?8:busOrbit?4:coachSeat?9:-10,pitch);
+    const orbitPitch=firstPerson?pitch:Math.max(shipOrbit?8:carOrbit?7:busOrbit?4:coachSeat?9:-10,pitch);
     const elevation=orbitPitch*Math.PI/180;
     const horizontal=Math.cos(elevation);
     arm.set(-Math.sin(angle)*horizontal,Math.sin(elevation),Math.cos(angle)*horizontal);
@@ -1696,7 +1723,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       cameraDistance=0;
     }else{
       const ceiling=insideId==="ktx-coach"?2.4:sameStation(insideId,"station-hall")?(railHeight(anchor.x,anchor.y)??0)+8:arcadeFloors.has(insideId)?3.74:diningById[insideId]?4.5:4.97;
-      const walkDistance=(fishingOrbit?3.35:4.55)-view.zoom*.42;
+      const walkDistance=carOrbit?(camera.aspect<.85?7.6:6.45)+Math.hypot(anchor.vx||0,anchor.vy||0)*.064-view.zoom*.52:(fishingOrbit?3.35:4.55)-view.zoom*.42;
       const flightDistance=(camera.aspect<.85?13:9.2)-view.zoom*.6;
       const distance=Math.min(shipOrbit?42-view.zoom*3:busOrbit?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?walkDistance+(flightDistance-walkDistance)*flightView:surfing?5.7-view.zoom*.50:walkDistance,
         indoors&&arm.y>0?(ceiling-pivot.y)/arm.y:Infinity,tightStreamView?2.36:bathView?3.3:Infinity);
@@ -1724,6 +1751,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         if(roofCollision||streamWall||(coachSeat?coachHit:daeguCity?daeguCity.cameraBlocked(point,y,anchor):historicCity?historicCity.cameraBlocked(point,y):seaside?seaside.cameraBlocked(point,y):solidAt(point.x,point.y,y-.17-terrain))){
           available=Math.max(.34,step-.24);break;
         }
+      }
+      if(carOrbit&&available<2.44){
+        // Tight kerbs and alleys: look down at the roof instead of through it.
+        arm.set(-Math.sin(angle)*.36,.933,Math.cos(angle)*.36);
+        available=3.1;
       }
       if(changed||!cameraDistance||available<cameraDistance)cameraDistance=available;
       else cameraDistance+=(available-cameraDistance)*(1-Math.exp(-delta*8));

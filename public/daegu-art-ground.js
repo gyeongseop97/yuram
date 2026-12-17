@@ -1,6 +1,7 @@
 import * as T from "three";
 import {randomSeed,localFrame,registerDistrictLod} from "./gyeongju-mesh.js";
 import {daeguBikeDocks} from "./daegu-bike.js";
+import {carRentals} from "./daegu-car.js";
 import {transitStops} from "./daegu-transit.js";
 import {daeguOrigin,localDaegu} from "./region-coordinates.js";
 import {buildBikeDocks} from "./sejong-bike-model.js";
@@ -24,6 +25,23 @@ function underCable(p){
 const dark=0x31434c,gold=0xebbd57,pale=0xeae1cd;
 
 const rentals=daeguBikeDocks.map(dock=>({...localDaegu(dock),dock,access:localDaegu(dock.access)}));
+function carBays(k,tile){
+  for(const {x,z,heading,side} of carRentals){
+    if(Math.floor(x/SIZE)!==tile.u||Math.floor(z/SIZE)!==tile.v)continue;
+    const yaw=Math.PI-heading*Math.PI/180;
+    const at=localFrame(x,z,yaw);
+    // Lay the end marks against the terrain, including on mountain slopes.
+    for(const edge of [-1,1]){
+      const p=at(0,2.14*edge),mark=k.frame(p.x,p.z,yaw);
+      mark.box(0,.018,0,2.02,.032,.105,0xe5f3f7);
+    }
+    const p=at(-side*1.52,-1.24),f=k.frame(p.x,p.z,yaw+Math.PI/2);
+    f.pole(0,.986,0,.061,2.04,0x20465c);
+    f.box(0,2.17,0,1.36,.64,.094,0x183953);
+    f.lamp(0,2.495,0,1.35,.047,.10,0x68e6f5);
+    for(const face of [-1,1])f.sign(0,2.17,.052*face,1.31,.598,"렌터카","P   ·   YURAM CAR",2,face<0?Math.PI:0);
+  }
+}
 function bikeRacks(k,tile){
   for(const {x,z,dock} of rentals){
     if(Math.floor(x/SIZE)!==tile.u||Math.floor(z/SIZE)!==tile.v)continue;
@@ -68,6 +86,7 @@ function streetPlanting(k,tile){
   function blocked(p,own){
     if(stops.some(q=>(q.x-p.x)**2+(q.z-p.z)**2<18))return true;
     if(rentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<14||(r.access.x-p.x)**2+(r.access.z-p.z)**2<6))return true;
+    if(carRentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<16))return true;
     if(scheduledGarden(p.x,p.z)||railPlaza(p.x,p.z)||customStreet(p.x,p.z))return true;
     if(Math.abs(p.x-tile.x)>=SIZE/2||Math.abs(p.z-tile.z)>=SIZE/2||underCable(p))return true;
     for(const l of bins.get(index(Math.floor(p.x/18),Math.floor(p.z/18)))??[]){
@@ -115,6 +134,7 @@ function streetPlanting(k,tile){
 
 export function groundDetails(k,tile){
   bikeRacks(k,tile);
+  carBays(k,tile);
   dongseongFurniture(k,tile);
   outdoorDetails(k,tile);
   railDetails(k,tile);
