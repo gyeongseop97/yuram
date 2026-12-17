@@ -150,11 +150,11 @@ export function createSeaFishing(hud,{game,now,publish,splash,cue,finish,putAway
       if(["KeyA","ArrowLeft","KeyD","ArrowRight"].includes(e.code)){steering.add(e.code);return true;}
       return ["KeyW","KeyS","ArrowUp","ArrowDown","KeyQ","KeyE","KeyF","KeyG","KeyR","KeyT","ShiftLeft","ShiftRight"].includes(e.code);
     },
-    tick(t,stick){
+    tick(t,stick,effects){
       if(!line)return;
       const key=Number(steering.has("KeyD")||steering.has("ArrowRight"))-Number(steering.has("KeyA")||steering.has("ArrowLeft"));
       const bearing=line.pose.bearing;
-      line.tick(t,Math.max(-1,Math.min(1,key+stick)));
+      line.tick(t,Math.max(-1,Math.min(1,key+stick)),effects);
       const turn=(line.pose.bearing-bearing+540)%360-180;
       if(turn)look(turn,0);
       refresh(t);

@@ -63,6 +63,7 @@
   <link rel="stylesheet" href="./travel-choices.css">
   <link rel="stylesheet" href="./travel-activities.css">
   <link rel="stylesheet" href="./travel-overlays.css">
+  <link rel="stylesheet" href="./food-effects.css">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
   <script type="module" src="./walk.js"></script>
 </head>
@@ -293,6 +294,9 @@
                 <button type="button" data-emoji="✨" aria-label="반짝임">✨</button>
               </div>
             </div>
+            <button type="button" id="food-effects-open" aria-haspopup="dialog" aria-controls="food-effects-dialog" data-native-touch hidden>
+              <span class="food-icon" aria-hidden="true"></span><span class="food-bonus"></span><time></time><span class="food-more" hidden></span>
+            </button>
             <div class="walking-guide" id="walking-guide" hidden>
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m6 12 4-4 4 1 3 4h3 M13 10l-2 6-4 5 M11 15l4 3 1 4"/></svg>
               <div><strong id="walking-guide-name"></strong><small>도보 안내 중 · <span id="walking-guide-distance"></span></small></div>
@@ -648,6 +652,11 @@
     <h3>손과 장비</h3><div id="bag-equipped" class="bag-equipped"></div>
     <div id="bag-detail" aria-live="polite"></div><div id="bag-actions"></div>
     <div id="bag-pins" hidden><span>퀵슬롯에 지정</span><div></div></div>
+  </dialog>
+  <dialog id="food-effects-dialog" aria-labelledby="food-effects-title">
+    <div class="dialog-top"><h2 id="food-effects-title">음식 효과</h2><button type="button" class="quiet close" aria-label="닫기">×</button></div>
+    <ul id="food-effects-list"></ul>
+    <p>같은 음식을 다시 먹으면 시간이 갱신돼요. 같은 종류의 효과는 가장 강한 것 하나만 적용돼요.</p>
   </dialog>
   <dialog id="environment-dialog" aria-labelledby="environment-title">
     <div class="dialog-top"><h2 id="environment-title">시간과 날씨</h2><button type="button" class="quiet close" aria-label="닫기">×</button></div>

@@ -133,7 +133,7 @@ export function newFishingLine(foot,time,heading,random=Math.random){
     pose.twitch=t;side=clamp(side+(direction||runSide)*.40,-1.8,1.8);runSide*=-1;
     radius=Math.max(nearEdge+.1,radius-.14);placeLure();
   }
-  function tick(t,steer=0){
+  function tick(t,steer=0,effects){
     const dt=clamp((t-clock)/1000,0,.16);clock=t;
     const age=t-pose.at;
     if(pose.phase==="ready"||pose.phase==="windup"){
@@ -143,10 +143,10 @@ export function newFishingLine(foot,time,heading,random=Math.random){
       if(age>=780)phaseAt("wait",t);
     }else if(pose.phase==="wait"){
       if(steer)twitch(t,Math.sign(steer));
-      if(held){radius-=dt*2.75;placeLure();}
+      if(held){radius-=dt*2.75*(effects?.factor("reel",t)??1);placeLure();}
       if(radius<=nearEdge){end("miss","retrieved",t);return;}
       const dist=Math.hypot(pose.x-pose.fishX,pose.z-pose.fishZ);
-      const speed=t-pose.twitch<900?2.55:1.25;
+      const speed=(t-pose.twitch<900?2.55:1.25)*(effects?.factor("bite",t)??1);
       const fraction=Math.min(1,speed*dt/Math.max(.001,Math.hypot(radius-fishDistance,side-fishSide)));
       fishDistance+=(radius-fishDistance)*fraction;fishSide+=(side-fishSide)*fraction;
       const next=wetPoint(fishDistance,fishSide);pose.fishX=next.x;pose.fishZ=next.z;
@@ -165,7 +165,7 @@ export function newFishingLine(foot,time,heading,random=Math.random){
       const load=pose.surge?.43+.25*strength-.15*oppose:.06+.06*strength;
       pose.tension=clamp(pose.tension+dt*(held?load:pose.surge?-.27:-.43),0,1);
       slack=pose.tension<.045&&!held?slack+dt:Math.max(0,slack-dt*2);
-      radius+=dt*(held?-(pose.surge?.65:2.65)*(1-.30*strength):pose.surge?1.15+.65*strength:.10);
+      radius+=dt*(held?-(pose.surge?.65:2.65)*(1-.30*strength)*(effects?.factor("reel",t)??1):pose.surge?1.15+.65*strength:.10);
       radius=Math.min(radius,farEdge);
       const lane=pose.surge?runSide*(1.5+strength):.65*Math.sin(age*.003);
       side+=(lane+pose.pull*.50-side)*-Math.expm1(-dt*2.4);placeLure();

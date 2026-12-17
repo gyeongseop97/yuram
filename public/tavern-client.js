@@ -1,4 +1,5 @@
 import {tavernMenu} from "./tavern-menu.js";
+import {appendFoodHint} from "./food-preview.js";
 
 export function openTavernOrder(submit){
  const dialog=document.getElementById("tavern-menu"),list=document.getElementById("tavern-selection"),
@@ -15,6 +16,7 @@ export function openTavernOrder(submit){
    row.append(control);return control;
   };
   const minus=adjust("−",-1);row.append(value);const plus=adjust("+",1);
+  appendFoodHint(row,kind);
   function refresh(){const n=items[kind]??0;value.textContent=n+unit;minus.disabled=!n;plus.disabled=n===9;button.disabled=!Object.values(items).some(q=>q>0);}
   refresh();list.append(row);
  }

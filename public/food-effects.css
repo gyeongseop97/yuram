@@ -1,0 +1,46 @@
+body dialog[id] small.food-hint,dialog.picnic-dialog .picnic-food small.food-hint{
+  display:block;color:var(--ui-accent);font-size:12px;font-weight:550;line-height:1.5;
+  word-break:keep-all;overflow-wrap:anywhere;white-space:normal;
+}
+#tavern-selection .food-hint{grid-column:1/-1}
+#walk-bag #bag-detail .food-hint,#coast-shop-stock .food-hint{margin-top:4px}
+#game-shell #food-effects-open{
+  pointer-events:auto;touch-action:manipulation;justify-self:start;align-items:center;gap:6px;
+  padding:4px 9px 4px 5px;min-height:35px;max-width:100%;margin:1px 0;
+  background:linear-gradient(115deg,#122e49e8,#112841cf);border:1px solid #a3e9ff72;
+  border-radius:22px;box-shadow:inset 0 1px #fff2,0 2px 7px #061b3230;
+  font:650 13px/1.2 var(--travel-type);letter-spacing:-.02em;color:#fff;
+}
+#game-shell #food-effects-open:not([hidden]){display:flex}
+#game-shell #food-effects-open:is(:hover,:focus-visible){border-color:#93f3e0;background:#153954ee}
+.food-icon{display:grid;place-items:center;flex:none;font-size:17px}
+#food-effects-open .food-icon,#food-effects-open svg{width:24px;height:24px}
+#food-effects-open time,#food-effects-list time{font-variant-numeric:tabular-nums;letter-spacing:0;color:#90fae0}
+.food-more{color:#dcf5ff;background:#aadfff25;border-radius:8px;font-size:11px;padding:2px 4px}
+#food-effects-dialog{width:min(392px,calc(100vw - 24px));overflow:auto;padding:18px}
+#food-effects-list{list-style:none;padding:0;display:grid;gap:8px;margin:14px 0}
+#food-effects-list li{
+  display:grid;position:relative;grid-template-columns:38px 1fr auto;gap:10px;
+  align-items:center;background:var(--ui-card);border:1px solid var(--ui-line);
+  border-radius:12px;padding:12px 14px 15px 10px;overflow:hidden;
+}
+#food-effects-list .food-icon{background:#0e223c60;width:38px;height:38px;border-radius:12px;font-size:22px}
+#food-effects-list small{display:block;font-size:12px;line-height:1.5;word-break:keep-all;margin-bottom:2px}
+#food-effects-list strong{display:grid;gap:2px;font-size:15px}
+#food-effects-list time{font-weight:650;font-size:15px}
+.food-meter{
+  position:absolute;bottom:0;left:0;height:3px;width:100%;background:linear-gradient(90deg,#4abaff,#79f8d7);
+  transform-origin:left;transform:scaleX(var(--remaining,1));
+}
+#food-effects-dialog p{margin:0;font-size:13px;line-height:1.6;word-break:keep-all}
+#game-shell :is(.scene-wrap.photo-active,.bungeo-active,.arcade-classic-active) #food-effects-open,
+#game-shell:has(#amusement-ride-panel:not([hidden])) #food-effects-open{display:none}
+@media(max-width:810px),(pointer:coarse){
+  /* Reserve the second row for the mobile menu, once for the whole stack. */
+  #game-shell #food-effects-open{margin-top:56px}
+  #game-shell .game-info #food-effects-open:not([hidden])~.scene-status{margin-top:0}
+}
+@media(max-width:480px),(max-height:475px){
+  #game-shell #food-effects-open{font-size:12px;gap:4px;padding-right:7px}
+  #food-effects-open .food-icon,#food-effects-open svg{width:21px;height:21px}
+}

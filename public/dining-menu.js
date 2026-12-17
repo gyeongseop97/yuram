@@ -1,4 +1,5 @@
 import {diningVenue} from "./dining-data.js";
+import {appendFoodHint} from "./food-preview.js";
 
 export function bindDiningMenu({onSelectDish}){
   const dialog=document.getElementById("dining-menu-dialog");
@@ -11,7 +12,9 @@ export function bindDiningMenu({onSelectDish}){
     button.type="button";button.className="quiet dining-dish";
     const dishName=document.createElement("strong"),info=document.createElement("span");
     dishName.textContent=name;info.textContent=description;
-    button.append(dishName,info);options.append(button);
+    button.append(dishName,info);
+    appendFoodHint(button,kind);
+    options.append(button);
     button.addEventListener("click",()=>{
       const result=onSelectDish(kind);
       if(result===true){dialog.close();return;}

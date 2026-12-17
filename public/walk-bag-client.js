@@ -1,4 +1,5 @@
 import {ITEMS} from "./activities.js";
+import {appendFoodHint} from "./food-preview.js";
 import {drawItemIcon} from "./travel-icons.js";
 import {BAG_SIZE,portable,wearSlots,packedBoard,canPackBoard,rodInHand} from "./walk-inventory.js";
 import {ITEM_SLOTS,handLabel} from "./held-items.js";
@@ -88,6 +89,7 @@ export function bindWalkBag({avatar,peers,busy,command,openGame,slots}){
         action("건네기",{action:"give",slot:selected});
       }else el("bag-detail").textContent+=" · 친구 곁에서 건넬 수 있어요.";
     }else el("bag-detail").textContent+=" · 식탁에서 먹는 트레이예요.";
+    appendFoodHint(el("bag-detail"),p.kind);
   }
   return {render,open:slot=>{if(slot!=null)selected=slot;el("bag-open").click();},close:()=>{dialog.close();selected=null;signature="";}};
 }

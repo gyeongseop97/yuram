@@ -104,6 +104,9 @@ import {ITEM_SLOTS,handLabel,itemAnimating,freeItemSlot,handsFree} from "./held-
 import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,portable,validPacked,validSavedHand,rodInHand} from "./walk-inventory.js";
 import {bindWalkBag} from "./walk-bag-client.js";
 import {bindSlots,slotKey} from "./quick-slots.js";
+import {createFoodEffects} from "./food-effects.js";
+import {bindFoodEffects} from "./food-effects-ui.js";
+import {appendFoodHint} from "./food-preview.js";
 import {bindExpressionWheel} from "./expression-wheel.js";
 import {BIKE_FALL_DURATION_MS,GESTURE_DURATIONS,SICK_DURATION_MS,alcoholGait,bikeFallChance,finishAlcoholSip,staggeredStep} from "./avatar-gestures.js";
 
@@ -185,6 +188,8 @@ function canQuickUse(){
     !photoMode.camera&&!bungeoMode&&!amusement.active&&!arcade.kind&&!minigames.active()&&
     !sports.active&&!me.bus&&!isCycling(me)&&!["glide","scooter","surf","swim","bus"].includes(me.coast?.mode);
 }
+const foodEffects=createFoodEffects();
+const foodHud=bindFoodEffects(foodEffects,()=>{resetInput();closeActionMenus();});
 const quickSlots=bindSlots({avatar:me,owner:()=>session?.nickname,ready:canQuickUse,
   busy:bagLocked,time:()=>gameTime(),notice:message=>toast(message),
   request:cmd=>{
@@ -1658,6 +1663,7 @@ function returnToLobby(message=""){
   queuedRaft=raftBoardingStop=null;resetRaft();
   tandemOffer=null;$("bike-offer").hidden=true;
   alcoholSip=null;bikeFallHintSeen=false;hideBikeFallTip();
+  foodEffects.load(null);foodHud.reset();
   fountainShow=queuedShow=queuedClink=null;clinks=[];heardClinks.clear();nextShowAudio=0;
   queuedPhoto=roomPhoto=queuedMinigame=queuedPicnic=null;minigames.reset();picnic.reset();photoMode.close();tutorial.close();
   if(bungeoMode)setBungeoCooking(false);
@@ -1791,6 +1797,7 @@ async function enterRoom(action,code){
       session={room:ticket.room,code:ticket.code,mode:ticket.mode,id,key,nickname:self.nickname,coat:self.coat};
       setPresence(data.walkers.length+"명 접속 중",data.walkers.length);
     }else session={room:data.room,code:data.code,mode:data.mode??"private",id,key,...data.profile};
+    foodEffects.load(session.nickname,gameTime());
     ktxTrack=(returning?ticket.ktxTrack:resumed?saved.ktxTrack:null)??null;
     awaitingMapFrame=true;
     inviteAfterArrival=action==="create";
@@ -2318,8 +2325,16 @@ function beginBackgroundTrip(){
   }
   backgroundTrip={x,y,strength:length?Math.min(1,length):1,run:input.run,runBlend:input.runBlend,at:Date.now()};
 }
-function travelSpeed(runBlend,gait){
-  return coastPlay?.swimmingSpeed(runBlend)??(me.coast?.mode==="scooter"?8.2:isBikeDriver(me)?9.4:(2.58+(6.675-2.58)*runBlend)*(gait?.speedScale??1));
+function travelSpeed(runBlend,gait,at,water=inGyeongju&&playerWater(me,at)){
+  if(water){
+    const speed=water.kind==="river"?2.15+runBlend*.65:inSwimmingDepth(water)?1.65+runBlend*.8:1.9+runBlend*.8;
+    return speed*foodEffects.factor("swim",at);
+  }
+  const swim=coastPlay?.swimmingSpeed(runBlend);
+  if(swim!=null)return swim*foodEffects.factor("swim",at);
+  if(me.coast?.mode==="scooter")return 8.2;
+  if(isBikeDriver(me))return 9.4*foodEffects.factor("cycle",at);
+  return (2.58+(6.675-2.58)*runBlend)*(gait?.speedScale??1)*foodEffects.factor("move",at);
 }
 function advanceBackgroundTrip(){
   const trip=backgroundTrip;
@@ -2336,7 +2351,7 @@ function advanceBackgroundTrip(){
   let remaining=seconds,range=course.length?Infinity:3000,speed=0,moved=false,lastDx=0,lastDy=0;
   while(remaining>.00001&&range>.0001){
     const at=clock-remaining*1000,initialGait=alcoholGait(me,at,fast);
-    speed=travelSpeed(canRun?trip.runBlend:0,initialGait)*trip.strength;
+    speed=travelSpeed(canRun?trip.runBlend:0,initialGait,at)*trip.strength;
     const step=Math.min(.42,remaining*speed,range),x=me.x,y=me.y;
     const gait=initialGait&&alcoholGait(me,at+step/speed*500,fast);
     if(trip.x||trip.y)moveWithInput(trip.x,trip.y,step,link,false,gait);
@@ -3347,6 +3362,7 @@ $("take-item").addEventListener("click",()=>{
   $("coast-shop-title").textContent=station.name;list.replaceChildren();
   for(const kind of station.stock){
     const choice=document.createElement("button");choice.type="button";choice.textContent=ITEMS[kind].name+" 사기";
+    appendFoodHint(choice,kind);
     choice.onclick=()=>{dialog.close();if(nearbyStation()===station&&me.seat==null)collectAtCounter(station,kind);};
     list.append(choice);
   }
@@ -3379,6 +3395,7 @@ function useHeldItem(slot){
   if(spec.meal){resetInput();$("sit").disabled=true;}
   me.itemUse=slot;me.gesture=null;me.wave=0;
   if(spec.alcohol)alcoholSip={at:time+spec.duration,empty:item.remaining===1};
+  else foodEffects.consume(item.kind,time);
   dirty=true;wakeSync();focusGame();
 }
 ITEM_SLOTS.forEach((slot,index)=>$(useItemButtons[index]).addEventListener("click",()=>useHeldItem(slot)));
@@ -3463,6 +3480,7 @@ function tasteCoastFood(kind){
  const time=gameTime(),spec=ITEMS[kind];if(!spec)return;
  me.coast.tasting={kind,at:time};dirty=true;wakeSync();updateCoastActivities();
  if(spec.alcohol)alcoholSip={at:time+spec.duration,empty:true};
+ else foodEffects.consume(kind,time);
 }
 function gyeongjuBus(destination){
  const link=myLink()?.id??(queuedHand?.action==="offer"?queuedHand.id:null);
@@ -3644,6 +3662,9 @@ function confirmDining(data,command,venue){
   if(data?.result==="unavailable"||!data){
     toast(command.action==="bite"?"식탁에 앉아야 먹을 수 있어요.":"지금은 주문할 수 없어요. 잠시 뒤 다시 시도해 주세요.");
   }else if(data.result==="pickedUp")toast("트레이를 받았어요. 빈 식탁에 앉아 주세요.");
+  else if(command.action==="bite"&&data.result==="bitten"&&data.self?.ateAt){
+    foodEffects.consume(data.self.kind,data.self.ateAt);
+  }
 }
 $("dining-order").addEventListener("click",()=>{
   const venue=currentDining(),action=diningOrderAction(venue);
@@ -4275,8 +4296,7 @@ function motion(now,elapsed){
   const pace=canRun&&input.run;
   const water=inGyeongju&&playerWater(me,gameTime(now));
   const gait=alcoholGait(me,gameTime(now)-elapsed*500,pace);
-  const waterSpeed=water?.kind==="river"?2.15+input.runBlend*.65:inSwimmingDepth(water)?1.65+input.runBlend*.8:1.9+input.runBlend*.8;
-  const speed=elapsed*(water?waterSpeed:travelSpeed(canRun?input.runBlend:0,gait));
+  const speed=elapsed*travelSpeed(canRun?input.runBlend:0,gait,gameTime(now),water);
   const onFoot=!leader&&!water&&!link?.active&&!isCycling(me)&&!me.parkStair&&
     (!me.coast||me.coast.mode==="walk")&&!me.bus&&!queuedBus&&!queuedBike&&!arcade.kind;
   const airborne=onFoot&&worldJumpFeet(me,gameTime(now))!=null;
@@ -4537,12 +4557,13 @@ function frame(now){
   const inPool=inGyeongju&&(course.length&&poolCourses.has(course)||playerWater(me,time));
   const stepTime=inPool&&!document.hidden?Math.min(frameMs,180)/1000:elapsed;
   if(seaFishing.active){
-    if(!rodInHand(me)||!canStandAndFish()||leavingByKtx||document.querySelector("dialog[open]"))seaFishing.stop();
+    if(!rodInHand(me)||!canStandAndFish()||leavingByKtx||document.querySelector("dialog[open]:not(#food-effects-dialog)"))seaFishing.stop();
     else{
-      seaFishing.tick(time,thumb[0]);me.heading=me.fishing.bearing;
+      seaFishing.tick(time,thumb[0],foodEffects);me.heading=me.fishing.bearing;
     }
   }
   const stepping=studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
+  foodHud.update(time);
   if(me.blushLevel&&time>=me.blushUntil){me.blushLevel=0;me.blushUntil=0;me.alcoholGlasses=0;me.sickAt=0;dirty=true;}
   faceFirstPersonView(time);
   stationConveyor(elapsed);

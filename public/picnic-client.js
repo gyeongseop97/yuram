@@ -1,4 +1,5 @@
 import {ITEMS} from "./activities.js";
+import {appendFoodHint} from "./food-preview.js";
 import {freeItemSlot,handLabel,itemAnimating,ITEM_SLOTS} from "./held-items.js";
 import {isPicnicItem,nearestPicnic,picnicBlanketFits,picnicGap,PICNIC_OFFER_MS,PICNIC_REACH,PICNIC_SLOTS} from "./picnic-data.js";
 
@@ -66,6 +67,7 @@ export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,now=
       detail.textContent=item.target===self()?item.nickname+"님이 건넨 음식":
         item.target?item.nickname+"님 · "+(names.get(item.target)??"친구")+"에게 건넴":item.nickname+"님이 올림";
       description.append(title,detail);buttons.className="picnic-food-actions";
+      appendFoodHint(description,item.kind);
       if(!item.target||item.target===self()||own){
         const take=document.createElement("button");take.type="button";take.className=item.target===self()?"primary":"quiet";
         take.dataset.take=item.id;take.textContent=own?"거두기":"한 몫 받기";take.disabled=!canTake;buttons.append(take);

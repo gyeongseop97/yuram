@@ -1,4 +1,5 @@
 import {ITEMS} from "./activities.js";
+import {foodHint} from "./food-effects.js";
 import {drawItemIcon} from "./travel-icons.js";
 import {itemIcon,itemName} from "./walk-bag-client.js";
 import {ITEM_SLOTS,freeItemSlot} from "./held-items.js";
@@ -87,7 +88,8 @@ export function bindSlots({avatar,owner,ready,busy,time,request,use,open,notice}
       const k=layout[i],p=items.get(k),held=!!p&&!Number.isInteger(p.source);
       b.classList.toggle("in-hand",held);
       b.classList.toggle("empty",!p);
-      b.title=numbers[i]+" · "+(p?itemName(k)+(held?" · 장착 중":""):"가방 열기");
+      const hint=p?foodHint(k):"";
+      b.title=numbers[i]+" · "+(p?itemName(k)+(held?" · 장착 중":""):"가방 열기")+(hint?" · "+hint:"");
       b.setAttribute("aria-label",b.title);
       if(p)drawItemIcon(b.children[1],k,itemIcon(k));
       else {b.children[1].textContent="+";delete b.children[1].dataset.item;}
