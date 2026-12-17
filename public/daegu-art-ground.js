@@ -11,9 +11,12 @@ import {insideParcel} from "./daegu-parcels.js";
 import {distantParcels} from "./daegu-boulevard.js";
 import {outdoorDetails,scheduledGarden} from "./daegu-outdoors.js";
 import {railDetails,railPlaza} from "./daegu-rail-details.js";
+import {duryuDetails} from "./daegu-duryu-art.js";
+import {openGround} from "./daegu-duryu.js";
 import {cultureDetails} from "./daegu-culture.js";
 import {districtDetails,customStreet} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
+import {clearRidge} from "./daegu-apsan.js";
 import {cableBase,cableTop} from "./daegu-sites.js";
 
 const cableX=cableTop.x-cableBase.x,cableZ=cableTop.z-cableBase.z;
@@ -87,8 +90,8 @@ function streetPlanting(k,tile){
     if(stops.some(q=>(q.x-p.x)**2+(q.z-p.z)**2<18))return true;
     if(rentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<14||(r.access.x-p.x)**2+(r.access.z-p.z)**2<6))return true;
     if(carRentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<16))return true;
-    if(scheduledGarden(p.x,p.z)||railPlaza(p.x,p.z)||customStreet(p.x,p.z))return true;
-    if(Math.abs(p.x-tile.x)>=SIZE/2||Math.abs(p.z-tile.z)>=SIZE/2||underCable(p))return true;
+    if(openGround(p.x,p.z)||scheduledGarden(p.x,p.z)||railPlaza(p.x,p.z)||customStreet(p.x,p.z))return true;
+    if(Math.abs(p.x-tile.x)>=SIZE/2||Math.abs(p.z-tile.z)>=SIZE/2||underCable(p)||clearRidge(p.x,p.z))return true;
     for(const l of bins.get(index(Math.floor(p.x/18),Math.floor(p.z/18)))??[]){
       if(l.road===own&&own.kind!=="street"&&own.kind!=="alley")continue;
       const x=p.x-l.a.x,z=p.z-l.a.z;
@@ -141,6 +144,7 @@ function streetPlanting(k,tile){
 }
 
 export function groundDetails(k,tile){
+  duryuDetails(k,tile);
   bikeRacks(k,tile);
   carBays(k,tile);
   dongseongFurniture(k,tile);

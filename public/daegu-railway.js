@@ -121,7 +121,7 @@ for(const ms of runMs)offsets.push(offsets.at(-1)+ms+dwell);
 export function platformClock(id,sign,time){
   const n=stations.indexOf(id),offset=sign>0?offsets[n]:railDuration-offsets[n];
   const age=elapsedAt(time-offset,sign),open=age>=1150&&age<dwell-1450;
-  return {age,open,seconds:Math.ceil((open?dwell-1450-age:age<1150?1150-age:headway+1150-age)/1000)};
+  return {age,open,start:time-age,epoch:Math.round(time-age-offset),seconds:Math.ceil((open?dwell-1450-age:age<1150?1150-age:headway+1150-age)/1000)};
 }
 export function eachTrain(time,visit){
   for(const sign of [1,-1]){
@@ -132,6 +132,16 @@ export function eachTrain(time,visit){
       visit(phase);
     }
   }
+}
+export function hallPlan(p){
+  const mid=-2.19,runs=[[mid-6.71,mid+6.71,-25.97,25.97]];
+  for(const {u,v,bridgeZ} of p.entrances){
+    const z=bridgeZ??v-Math.sign(v)*3.1;
+    runs.push([mid-1.92,mid+1.92,Math.min(0,z)-1.92,Math.max(0,z)+1.92],
+      [Math.min(u,mid)-1.92,Math.max(u,mid)+1.92,z-1.92,z+1.92],
+      [u-1.92,u+1.92,Math.min(v,z)-1.92,Math.max(v,z)+1.92]);
+  }
+  return runs;
 }
 const routes=new Map();
 export const stationFor=id=>railStations[stations.indexOf(id)];
@@ -190,6 +200,17 @@ function route(p,sign,entry){
 export function liftPose(r,time){
   const p=stationFor(r.from);
   if(!p||Math.abs(r.sign)!==1)return null;
+  if(r.stage){
+    const upper=r.stage==="upper",e=upper?{u:platformX(r.sign),v:20*r.sign,h:p.hall}:p.entrances[r.entry];
+    if(!e)return null;
+    const high=upper?p.h+.08:p.hall,run=1600+Math.abs(high-e.h)*160,duration=run+1500;
+    const elapsed=Math.min(duration,Math.max(0,time-r.start));
+    const t=Math.max(0,Math.min(1,(elapsed-750)/run));
+    const h=e.h+(high-e.h)*(r.back?1-t*t*(3-2*t):t*t*(3-2*t));
+    return {...railLocal(p,e.u,e.v,h),heading:(p.heading+(e.v>0?180:0)+360)%360,
+      stage:r.stage,doors:Math.max(0,1-Math.min(elapsed,duration-elapsed)/750),walking:false,
+      duration,seconds:Math.ceil((duration-elapsed)/1000),done:elapsed>=duration};
+  }
   const path=route(p,r.sign,r.entry??0);if(!path)return null;
   const {steps}=path;
   const last=steps.at(-1),arrival=13.46*r.sign;

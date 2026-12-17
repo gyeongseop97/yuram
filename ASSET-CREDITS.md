@@ -11,6 +11,14 @@
 
 [대구교통공사 지상 승강기 위치](https://www.data.go.kr/data/15152978/fileData.do)를 게임 좌표로 변환했습니다. 승강장과 대합실은 게임용으로 구성하며 일부 승강기 위치와 운행 간격을 조정했습니다.
 
+## 두류공원과 앞산
+
+[OpenStreetMap 기여자](https://www.openstreetmap.org/copyright)의 [두류공원](https://www.openstreetmap.org/#map=16/35.8465/128.5600) 보행로와 공원·연못 윤곽, 앞산 [산정승강장](https://www.openstreetmap.org/way/370388761)과 [전망대](https://www.openstreetmap.org/node/5750035998) 위치를 게임 좌표로 변환했습니다. [두류공원 자료](public/daegu-duryu.js)와 [앞산 자료](public/daegu-apsan.js)는 ODbL 1.0에 따릅니다. 조형물과 건물, 객실은 게임용 모델입니다. [앞산케이블카 안내](https://www.apsan-cablecar.co.kr/03_top)를 참고했습니다.
+
+## 구현 참고 자료
+
+[Ecctrl의 이동 발판 지원](https://github.com/pmndrs/ecctrl/blob/main/readme.md), [Labelgun의 지도 글자 겹침 처리](https://github.com/Geovation/labelgun), [Three.js 수면 예제](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_gpgpu_water.html)와 [WebGL Water](https://github.com/evanw/webgl-water/blob/master/water.js)를 참고했습니다. 유람의 객실 이동, 지도 배치와 물결 계산은 이 게임에 맞춰 직접 작성했습니다.
+
 ## 대구 건물
 
 [Overture Maps Foundation](https://docs.overturemaps.org/attribution/#buildings) 2026-12-16.0 건물 타일에서 [동성로 북쪽](public/daegu-north.js), [광장과 클럽골목](public/daegu-centre.js), [교동·반월당](public/daegu-infill.js), [서문시장·삼덕동·계산성당·동대구역](public/daegu-quarters.js), [방천시장](public/daegu-bangcheon.js), [수성못](public/daegu-lake-footprints.js)의 빈 구역에 들어갈 윤곽을 선별하고 게임 좌표로 변환했습니다. [데이터베이스와 변환 데이터에 적용되는 ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 원본은 OpenStreetMap 기여자의 건물 자료와 [Qian Shi 외, 2023, Zenodo](https://doi.org/10.5281/zenodo.8174931)의 동아시아 건물 데이터이며 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)으로 제공됩니다. 위성 추정치로 높이 자료가 없는 건물에는 9m를 적용했습니다.

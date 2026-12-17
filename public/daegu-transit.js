@@ -89,7 +89,7 @@ export function destinations(q){
 
 // Every journey uses the same time at the same stop. Only the operator's
 // view of the bus fleet and a rider's position need different coordinates.
-const interval=18000,dwell=5400;
+export const interval=26500,dwell=10500;
 const routes=new Map();
 // Spend additional time in tight road bends instead of snapping the chassis
 // to a new heading at constant speed. A pair of opposing services uses the
@@ -144,9 +144,16 @@ function service(r){
   const ids=cityLines[r.line];
   return schedule(r.line,ids.indexOf(r.to)>ids.indexOf(r.from)?1:-1);
 }
+export function cityWindow(option,now){
+  const s=service(option),offset=s.arrivals[s.ids.indexOf(option.from)];
+  const age=((now-offset)%interval+interval)%interval;
+  const open=age>=700&&age<dwell-920;
+  return {age,open,start:now-age,epoch:Math.round(now-age-offset),
+    seconds:Math.ceil((open?dwell-920-age:age<700?700-age:interval+700-age)/1000)};
+}
 export function nextTrip(option,now){
   const s=service(option),offset=s.arrivals[s.ids.indexOf(option.from)];
-  const start=option.kind==="metro"?now+2800:offset+interval*Math.ceil((now-offset-dwell+1550)/interval);
+  const start=offset+interval*Math.ceil((now-offset-dwell+920)/interval);
   return {...option,start};
 }
 export function cityPose(r,time){
@@ -156,11 +163,11 @@ export function cityPose(r,time){
   const q=s.at(Math.min(ms,end+dwell-1)),a=q.heading*rad;
   const waiting=time<r.start;
   const h=bus?grade(q.x,q.z)+.725:r.line==="green"?-56:-32;
-  const boarding=clamp((time-r.start-590)/1040);
+  const boarding=r.cabin?1:clamp((time-r.start-590)/1040);
   const side=bus?0:3.2*(1-boarding*boarding*(3-2*boarding));
   const p=side?{x:q.x+side*Math.cos(a),z:q.z+side*Math.sin(a)}:q;
   const done=ms>=end+1750;
-  return {...q,...daeguPoint(p),h,side,heading:side?(q.heading+360-90*side/3.2)%360:q.heading,
+  return {...q,...daeguPoint(p),h,side,ended:ms>=end+dwell,heading:side?(q.heading+360-90*side/3.2)%360:q.heading,
     vehicleHeading:q.heading,waiting,done,seconds:Math.max(0,Math.ceil((waiting?r.start-time:q.remaining)/1000))};
 }
 const slots=Math.ceil(schedule("scenic",1).total/interval);

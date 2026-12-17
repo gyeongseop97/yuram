@@ -88,25 +88,73 @@ for(const [i,id] of stations.entries())for(const sign of [-1,1]){
   assert.ok(seen>0,id+" service");
 }
 
-// Test the actual controls, including delayed packets, a missed train,
-// picking either outer car, getting off at an intermediate stop and exiting.
-const buttons=new Map();
-let dialog,now=100000,pan=0;
-function element(){
-  return {style:{},dataset:{},children:[],append(b){this.children.push(b);if(b.id)buttons.set(b.id,b);},
-    addEventListener(){},close(){},showModal(){dialog=this;}};
+// Drive the controls as a player. No pose writes between entering the first
+// lift and returning to the street, including in the concourse and cabin.
+const buttons=new Map(),people=new Map();
+let now=100000,pan=0;
+const bar={append(b){buttons.set(b.id,b);}};
+globalThis.document={createElement:()=>({dataset:{}}),getElementById:()=>bar};
+const me={seat:null,id:"me"};
+const ctl=createDaeguTravel({me,people,movePlayerTo:p=>Object.assign(me,p),gameTime:()=>now,
+  resetInput(){},focusGame(){},toast(){},session:()=>true,wakeSync(){},look(h){pan=h;},viewYaw:()=>pan});
+function tick(ms=0,keys=[],thumb=[0,0]){
+  now+=ms;ctl.tick(now,ms/1000,new Set(keys),thumb);ctl.update(true);
 }
-const bar=element();
-globalThis.document={createElement:element,body:element(),getElementById:()=>bar};
-const me={seat:null};
-const ctl=createDaeguTravel({me,movePlayerTo:p=>Object.assign(me,p),gameTime:()=>now,
-  resetInput(){},focusGame(){},toast(){},session:()=>true,wakeSync(){},look(){},viewYaw:()=>pan});
-function tick(ms=0,keys=[],thumb=[0,0],dt=.016){
-  now+=ms;ctl.tick(now,dt,new Set(keys),thumb);ctl.update(true);
-}
-const button=id=>buttons.get("daegu-"+id);
+const button=(id="ride")=>buttons.get("daegu-"+id);
 function click(id="ride"){
   const b=button(id);assert.ok(b&&!b.hidden,id+" "+ctl.title());b.onclick();tick();
+}
+function walkTo(u,v){
+  const r=me.daeguRide;
+  const dest=railLocal(stationFor(r.from),u,v);
+  for(let i=0;i<240;i++){
+    const here=localDaegu(me);
+    if(span(dest,here)<.22)return;
+    pan=Math.atan2(dest.x-here.x,here.z-dest.z)*180/Math.PI;
+    tick(90,["w"]);
+  }
+  assert.fail(r.from+" "+r.kind+" "+r.entry+" blocked walking to "+[u,v]);
+}
+function lift(stage,back=false){
+  click(back&&stage==="upper"?"rail-skip":"ride");
+  const r=me.daeguRide;assert.equal(r.kind,"lift");
+  assert.equal(r.stage,stage);assert.equal(r.back,back);
+  assert.ok(button().hidden&&button("rail-skip").hidden);
+  const pose=liftPose(r,now);
+  tick(pose.duration/2,["w"]);
+  assert.ok(span(localDaegu(me),pose)<.001);
+  assert.ok(!liftPose(r,now).doors);
+  tick(Math.ceil(pose.duration/2)+1);
+}
+// Use the actual walkway centre lines, including the narrow elevated links
+// between the entrance elevators and the central hall.
+function hall(id,entry,sign,back=false){
+  const e=stationFor(id).entrances[entry];
+  assert.equal(me.daeguRide.kind,"hall");
+  const path=[[e.u,e.v-Math.sign(e.v)*3.1],[e.u,e.bridgeZ],[-2.19,e.bridgeZ],
+    [-2.19,sign*16.9],[platformX(sign),sign*16.9]];
+  const start=localDaegu(me);tick(3500);
+  assert.ok(span(localDaegu(me),start)<.001,"no automatic walking");
+  for(const point of back?path.reverse():path)walkTo(...point);
+}
+function enter(e,sign){
+  assert.ok(!me.daeguRide);Object.assign(me,daeguPoint(e));tick();
+  assert.ok(!button().hidden);assert.equal(button().textContent,"승강기 타기");
+  if(e.id!=="namsan"){
+    lift("street");hall(e.id,e.entry,sign);
+  }
+  lift("upper");
+  assert.equal(me.daeguRide.kind,"platform");assert.equal(me.daeguRide.sign,sign);
+  assert.ok(!button("rail-skip").hidden&&button().hidden);
+}
+function exit(id){
+  const r=me.daeguRide;
+  assert.equal(r.kind,"platform");assert.equal(r.from,id);
+  const e=streetStops.find(e=>e.id===id&&e.entry===r.entry);
+  assert.ok(button("rail-skip").hidden);
+  walkTo(platformX(r.sign),r.sign*16.9);lift("upper",true);
+  if(id!=="namsan"){hall(id,r.entry,r.sign,true);lift("street",true);}
+  assert.ok(!me.daeguRide&&span(localDaegu(me),e)<.01,id+" returned to street");
 }
 function waitOpen(open){
   const r=me.daeguRide;assert.equal(r.kind,"platform");
@@ -116,61 +164,60 @@ function waitOpen(open){
   }
   assert.fail("no train change");
 }
-function lift(){
-  const r=me.daeguRide;assert.equal(r.kind,"lift");
-  assert.ok(button("ride").hidden&&button("rail-skip").hidden);
-  tick(Math.ceil(liftPose(r,now).duration)+1);
-}
-function enter(e,to){
-  assert.ok(!me.daeguRide);Object.assign(me,daeguPoint(e));tick();
-  assert.equal(button("ride").textContent,"승강기 타기");
-  click();
-  assert.equal(dialog.children.filter(b=>b.className==="dv-action").length,stations.length-1);
-  dialog.children.find(b=>b.textContent===places[to].name).onclick();tick();
-  assert.equal(me.daeguRide.to,to);assert.equal(me.daeguRide.entry,e.entry);
-  lift();assert.equal(me.daeguRide.kind,"platform");
-  assert.equal(me.daeguRide.sign,Math.sign(stations.indexOf(to)-stations.indexOf(e.id)));
-  assert.equal(button("rail-skip").textContent,"지상으로");
-}
-function exit(id){
-  const r=me.daeguRide;
-  assert.equal(r.kind,"platform");assert.equal(r.from,id);assert.equal(r.to,null);
-  assert.ok(button("ride").hidden);
-  const e=streetStops.find(e=>e.id===id&&e.entry===r.entry);
-  click("rail-skip");assert.ok(me.daeguRide.back);
-  lift();assert.ok(!me.daeguRide&&span(localDaegu(me),e)<.01);
-}
-function board(car){
+function board(car,miss){
   const {from,sign}=me.daeguRide;
-  if(car<1){
-    // Walk along the platform, not through a train. Check the no-door gap
-    // even when the train has already arrived and the door timer is open.
-    pan=stationFor(from).heading+(sign===1?180:0);
-    for(let j=0;j<1-car;j++){
-      for(let k=0;k<2;k++){
-        for(let m=0;m<20;m++)tick(99,j?[]:["w"],j?[0,-1]:[0,0],.099);
-        if(k===0){waitOpen(true);assert.ok(button("ride").hidden);}
-      }
-    }
+  walkTo(platformX(sign),sign*6);
+  waitOpen(true);assert.ok(button().hidden,"no door in gap between cars");
+  walkTo(platformX(sign),sign*car*13.46);
+  waitOpen(true);
+  if(miss){
+    assert.ok(!button().hidden);
+    waitOpen(false);assert.ok(button().hidden);
+    button().onclick();tick();assert.equal(me.daeguRide.kind,"platform");
+    waitOpen(true);
   }
-  waitOpen(true);click();
-  assert.equal(me.daeguRide.kind,"rail");assert.ok(me.daeguRide.car===car);
-  assert.equal(button("rail-skip").textContent,"도착지로");
+  assert.equal(button().textContent,"모노레일 타기");click();
   const r=me.daeguRide;
-  tick(925);
-  const expected=railTrack(marks[stations.indexOf(r.from)]+sign*car*13.46,sign);
-  assert.ok(span(expected,localDaegu(me))<.1);
+  assert.equal(r.kind,"rail");assert.equal(r.car,car);
+  assert.ok(r.cabin&&button("rail-skip").hidden);
+  const p=railTrack(marks[stations.indexOf(r.from)]+sign*car*13.46,sign);
+  assert.ok(Math.abs(span(p,localDaegu(me))-Math.abs(r.u))<.01);
+  const w=platformClock(from,sign,now);
+  assert.equal(r.unit,["rail",sign,w.epoch,car].join(":"));
 }
-for(const e of streetStops){
-  const to=e.id==="yongji"?"gongdan":"yongji";
-  enter(e,to);board(1);click("rail-skip");exit(to);
+function ride(to,seatConflict){
+  const r=me.daeguRide;
+  tick(r.start+10400-now);
+  assert.ok(button().hidden);button().onclick();assert.equal(me.daeguRide,r);
+  for(let i=0;i<8;i++){pan=r.yaw;tick(100,[],[0,-1]);}
+  assert.ok(r.walking&&r.v>1.7);
+  click("seat");
+  assert.ok(r.chair!=null&&r.seatHeight>0);
+  if(seatConflict){
+    people.set("peer",{avatar:{daeguRide:{...r,seatedAt:r.seatedAt-1}}});
+    tick(25);assert.equal(r.chair,undefined);
+    people.clear();click("seat");
+  }
+  const chair=r.chair,prev=localDaegu(me);
+  tick(1900,["s"]);assert.equal(r.chair,chair);assert.ok(span(prev,localDaegu(me))>1);
+  assert.equal(button("seat").textContent,"일어나기");
+  for(let i=0;i<150;i++){
+    const p=railMotion(r.from,r.to,now-r.start);
+    if(p.current===to&&p.standing&&p.doors>=1)break;
+    tick(500);
+  }
+  assert.ok(button().hidden,"stay aboard until standing at the door");
+  click("seat");assert.equal(r.chair,undefined);assert.ok(button().hidden);
+  for(let i=0;i<8;i++){pan=r.yaw;tick(100,["s"]);}
+  assert.equal(button().textContent,"내리기");
+  click();assert.equal(me.daeguRide.from,to);
 }
-const entrance=id=>streetStops.find(e=>e.id===id);
-enter(entrance("daebong"),"lakeRail");waitOpen(true);waitOpen(false);
-assert.ok(button("ride").hidden);
-button("ride").onclick();tick();assert.equal(me.daeguRide.kind,"platform");
-board(0);tick(10200);click();click();click();
-tick(85000);exit("beom");
-enter(entrance("daebong"),"gongdan");board(-1);
-tick(railDuration+3000);exit("gongdan");
-console.log(trips,"Line 3 journeys,",journeys,"lift paths, all entrances and cars, missed trains, stop requests and street exits passed.");
+let checks=0;
+for(const e of streetStops)for(const sign of [-1,1]){
+  const to=stations[stations.indexOf(e.id)+sign];
+  if(!to||e.id==="namsan"&&sign!==(e.entry===0?1:-1))continue;
+  enter(e,sign);board(checks%3-1,!checks);ride(to,!checks);exit(to);
+  checks++;
+}
+console.log(trips,"Line 3 journeys,",journeys,"lift paths,",checks,
+  "manual lift, hall, platform, seat, alighting and street transfers passed.");

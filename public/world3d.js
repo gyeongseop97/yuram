@@ -1035,6 +1035,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         base:footBathSeatBase(ground+chair.y),driver:!position.daeguRide.driver,chair,
         steer:position.daeguRide.steer,groundY:ground};
     }
+    if(daegu&&position.daeguRide?.cabin&&position.daeguRide.chair!=null){
+      const ride=position.daeguRide;
+      return {x:position.x,y:position.y,heading:position.heading,base:footBathSeatBase(ride.h+ride.seatHeight)};
+    }
     if(daegu&&position.daeguRide?.kind==="boat")return {x:position.x,y:position.y,heading:position.heading,base:footBathSeatBase(position.daeguRide.h+.46)};
     if(seaside&&position.coast?.mode==="deck"&&position.coast.deckSeat){
       const seat=seaside.cruiseSeatPose(position.coast.deckSeat);
@@ -1316,12 +1320,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(seaside)scene.fog.density=.00049+fog*.002+seaStorm*.009;
     if(historicCity||daeguCity)scene.fog.density=.00145+fog*.006;
     if(daeguCity){
-      const high=me.daeguRide?.kind==="tower"||me.daeguRide?.kind==="cable";
+      const high=me.daeguRide?.kind==="tower"||me.daeguRide?.kind==="cable"||
+        (me.x>48400&&me.x<48685&&me.y>44740&&me.y<45330);
       const range=high?4550:1290;
       if(camera.far!==range){camera.far=range;camera.updateProjectionMatrix();}
       // The sky is drawn last. Keep its shell behind the visible ground.
       sky.scale.setScalar(range*.96/705);
-      if(high)scene.fog.density=.00044+fog*.006;
+      if(high)scene.fog.density=.000285+fog*.006;
     }
     hemi.color.copy(ambientDay).lerp(overcastAmbient,cloud*.58).lerp(ambientNight,night);
     hemi.groundColor.copy(season==="winter"?winterGround:ordinaryGround);
@@ -1637,11 +1642,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const shipOrbit=atCoastHelm&&!firstPerson;
     const outsideRaft=bus?.kind==="raft"&&!firstPerson;
     const outsideBus=(bus||coastBus)&&!outsideRaft&&!firstPerson;
-    const busOrbit=outsideBus||(!firstPerson&&anchor.daeguRide?.kind==="bus");
+    const busOrbit=outsideBus||(!firstPerson&&anchor.daeguRide?.kind==="bus"&&!anchor.daeguRide.cabin);
     const driving=seat?.chair&&!state.photoCamera;
     const carOrbit=driving&&!firstPerson;
-    const stationLift=anchor.daeguRide?.kind==="lift",stationPlatform=anchor.daeguRide?.kind==="platform";
-    const metroCabin=anchor.daeguRide?.kind==="rail"||anchor.daeguRide?.kind==="metro"&&clock-anchor.daeguRide.start>=1630;
+    const stationLift=anchor.daeguRide?.kind==="lift",stationPlatform=["platform","hall","metroPlatform"].includes(anchor.daeguRide?.kind);
+    const metroCabin=anchor.daeguRide?.cabin||anchor.daeguRide?.kind==="rail"||anchor.daeguRide?.kind==="metro"&&clock-anchor.daeguRide.start>=1630;
     const floor=seat?0:footing(anchor.bikeDriverPosition??anchor);
     const fallWeight=firstPerson?(bikeFallAt(anchor,clock)?.weight??0):0;
     // In a train seat the lens rides above the headrests, so the rows behind never cover it.
@@ -1732,14 +1737,14 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       const flightDistance=(camera.aspect<.85?13:9.2)-view.zoom*.6;
       const distance=Math.min(shipOrbit?42-view.zoom*3:busOrbit?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?walkDistance+(flightDistance-walkDistance)*flightView:surfing?5.7-view.zoom*.50:walkDistance,
         indoors&&arm.y>0?(ceiling-pivot.y)/arm.y:Infinity,tightStreamView?2.36:bathView?3.3:Infinity);
-      let available=stationLift?Math.min(distance,.88):stationPlatform?Math.min(distance,1.18):distance;
+      let available=stationLift?Math.min(distance,.88):stationPlatform?Math.min(distance,anchor.daeguRide.kind==="metroPlatform"?2.12:1.5):distance;
       if(metroCabin){
-        // Keep the camera in the passenger aisle as the train turns. Outside
-        // this window the view is still on the platform watching it arrive.
-        const yaw=anchor.heading*Math.PI/180;
-        available=Math.min(available,1.15/Math.max(.001,Math.abs(arm.x*Math.cos(yaw)+arm.z*Math.sin(yaw))),
-          3.82/Math.max(.001,Math.abs(arm.x*Math.sin(yaw)-arm.z*Math.cos(yaw))),
-          .96/Math.max(.001,arm.y),1.04/Math.max(.001,-arm.y));
+        const ride=anchor.daeguRide,yaw=(ride.yaw??anchor.heading)*Math.PI/180;
+        const cross=arm.x*Math.cos(yaw)+arm.z*Math.sin(yaw),along=arm.x*Math.sin(yaw)-arm.z*Math.cos(yaw);
+        const limit=(dir,pos,radius)=>Math.max(.16,radius-Math.sign(dir)*(pos??0))/Math.max(.001,Math.abs(dir));
+        available=Math.min(available,limit(cross,ride.offsetU,ride.kind==="cable"?1.59:ride.kind==="bus"?1.05:1.26),
+          limit(along,ride.offsetV,ride.kind==="cable"?2.27:ride.kind==="rail"?5.96:4.12),
+          .94/Math.max(.001,arm.y),1.04/Math.max(.001,-arm.y));
       }
       // Shorten the orbit arm at walls and let it ease back out as space opens.
       for(let sample=1,count=Math.ceil(distance/.20);sample<=count;sample++){

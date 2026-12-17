@@ -61,10 +61,22 @@ function validDaeguRide(r){
     (r.impactAt===undefined&&r.impact===undefined||validTime(r.impactAt)&&finite(r.impact,0,1))&&
     (r.model===undefined||validCarModel(r.model))&&(r.driver===undefined?r.seat===undefined:
       validId(r.driver)&&Number.isInteger(r.seat)&&r.seat>0&&r.seat<carSpec(r.model).capacity);
+  if(r.cabin!==undefined){
+    const count={rail:32,metro:24,bus:8,cable:6}[r.kind];
+    if(r.cabin!==true||!count||typeof r.unit!=="string"||!/^[a-z]+:[0-9:-]{1,28}$/.test(r.unit)||
+      !finite(r.u,-1.4,1.4)||!finite(r.v,-6,6)||!finite(r.face,0,360)||typeof r.walking!=="boolean"||
+      !finite(r.yaw,0,360)||!finite(r.offsetU,-1.4,1.4)||!finite(r.offsetV,-6,6))return false;
+    if(r.chair!==undefined&&(!Number.isInteger(r.chair)||r.chair<0||r.chair>=count||
+      !validTime(r.seatedAt)||!finite(r.seatHeight,.3,.8)||r.walking))return false;
+    if(r.kind==="cable")return (r.line===0||r.line===1)&&r.unit==="cable:"+r.line;
+    if(r.kind==="rail"&&![-1,0,1].includes(r.car))return false;
+  }
+  if(r.kind==="metroPlatform")return validCityTrip({...r,kind:"metro"})&&finite(r.u,2,6)&&finite(r.v,-25,25);
   if(r.kind==="metro"||r.kind==="bus")return validCityTrip(r);
-  if(r.kind==="lift"||r.kind==="platform")return railStops.includes(r.from)&&
+  if(r.kind==="lift"&&r.stage!==undefined&&!["street","upper"].includes(r.stage))return false;
+  if(r.kind==="lift"||r.kind==="platform"||r.kind==="hall")return railStops.includes(r.from)&&
     (r.to===null||railStops.includes(r.to)&&r.from!==r.to)&&(r.sign===1||r.sign===-1)&&
-    (r.entry===0||r.entry===1)&&(r.kind==="platform"?r.back===undefined:typeof r.back==="boolean")&&
+    (r.entry===0||r.entry===1)&&(r.kind!=="lift"?r.back===undefined:typeof r.back==="boolean")&&
     (r.approach===undefined||finite(r.approach,-18,18));
   if(r.kind==="rail")return railStops.includes(r.from)&&railStops.includes(r.to)&&r.from!==r.to&&r.back===undefined&&
     (r.car===undefined||[-1,0,1].includes(r.car))&&(r.boarded===undefined||validTime(r.boarded));

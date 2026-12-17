@@ -4,6 +4,7 @@ import {parcelBuilding} from "./daegu-boulevard.js";
 import {artKit} from "./daegu-art-kit.js";
 import {groundDetails,skyline} from "./daegu-art-ground.js";
 import {waterside,shores} from "./daegu-art-water.js";
+import {aboveCity} from "./daegu-apsan.js";
 import {overlooks} from "./daegu-art-overlooks.js";
 import {streetside} from "./daegu-art-streets.js";
 import {landmark} from "./daegu-art-landmarks.js";
@@ -51,7 +52,7 @@ function orientShop(b,{c,s},roads){
 
 // From the tower and cable car the ground beyond the street streaming radius
 // is still visible. Use a single relief mesh and a point cloud of road lights,
-// derived from the same streets as the player map, only on these two rides.
+// derived from the same streets as the player map, on the rides and along the upper ridge.
 function panorama(parent,skyline){
   const group=new T.Group();parent.add(group);
   const relief=new T.PlaneGeometry(12000,12000,200,200);
@@ -96,9 +97,10 @@ function panorama(parent,skyline){
       shown=false;return;
     }
     if(!shown){
+      const fromRidge=p.z>4250&&p.x<0;
       outside.lots=layout.buildings.filter(b=>{
         const d=Math.hypot(b.x-p.x,b.z-p.z);
-        return b.h>=16&&d>range+132&&d<3900;
+        return b.h>=(fromRidge?8:16)&&d>range+75&&d<4160;
       });
       skyline(outside,true);shown=true;
     }
@@ -195,7 +197,7 @@ export function createDaeguScene(outdoors,origin,kit={}){
     update(state,night,camera,quality="high"){
       scenery.visible=camera.position.z>layout.bounds.minZ-480;
       const ride=state.me?.daeguRide?.kind;
-      const airborne=ride==="tower"||ride==="cable";
+      const airborne=ride==="tower"||ride==="cable"||aboveCity(camera.position.x,camera.position.z);
       if(airborne&&!viewscape)viewscape=panorama(scenery,silhouette);
       viewscape?.(airborne,camera.position,qualityLevels[quality]?.terrain??1040,night);
       if(!scenery.visible)return;
@@ -203,10 +205,10 @@ export function createDaeguScene(outdoors,origin,kit={}){
       const seconds=((state.clock??Date.now())/1000)%14400;
       const p=camera.position;
       if(mode!==level||(eye.x-p.x)**2+(eye.z-p.z)**2>17**2)select(p,level);
-      terrain.update(seconds,night);silhouette.update(night);populate();
+      terrain.update(seconds,night,state,p,level);silhouette.update(night);populate();
       // Do not expose any skyline before the hillside beneath it is drawn.
       for(const tile of active)if(!detailed.has(tile)&&terrain.ready(tile))silhouette(tile,true);
-      updateLift(state);water(seconds,night,camera,level);
+      updateLift(state,camera);water(seconds,night,camera,level);
       k.update(camera,level,night);
     }
   };

@@ -25,7 +25,7 @@ export const places={
  gyesan:point(35.86766,128.58784,"근대골목 · 계산성당"),
  suseong:point(35.82854,128.61849,"수성못",180),
  apsan:{...cableBase,name:"앞산",heading:255,district:"앞산"},
- dureau:point(35.84741,128.55881,"두류공원",35),
+ dureau:{x:-3160,z:1972,name:"두류공원",heading:76,district:"두류공원"},
  tower:{...mast,z:mast.z+29,name:"83타워",heading:0,district:"두류공원"},
  daegu:point(35.87565,128.59709,"대구역"),
  myeongdeok:point(35.85694,128.59001,"명덕역",297),

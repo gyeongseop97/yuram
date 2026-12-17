@@ -1,3 +1,5 @@
+import {lookout} from "./daegu-apsan.js";
+import {forestLanding as park,freedom,hall,seongdang} from "./daegu-duryu.js";
 import {elevation} from "./daegu-terrain.js";
 import {lake,shoreDistance} from "./daegu-water.js";
 import {places,mast,cableBase,cableTop} from "./daegu-sites.js";
@@ -13,11 +15,18 @@ pad(places.seomun,72,52,74);
 pad(places.gyesan,43,54);
 pad(places.daegu,77,68,66);
 pad(mast,24,29,132,34,3);
-pad(cableBase,9,8,132,17);
-pad(cableTop,9,8,74,17);
-// Duryu's pavilion and the park benches share the landing. The height
-// stays tied to the park spawn, falling back to the mountain footpaths.
-const park=places.dureau;
+pad(cableBase,11,11,132,17);
+pad(cableTop,11,11,74,17);
+pad(lookout,13,10,62,12);
+// Form level terraces inside the park facilities. Preserve the surveyed
+// elevation at the new west gate and on the original forest landing.
+pad({...freedom,y:sample(places.dureau.x,places.dureau.z)},110,95,34);
+pad(hall,34,34,35);
+pad(seongdang,138,124,44);
+pad({x:-2880,z:2094},67,74,29);
+pad({x:-2998,z:2488},77,62,31);
+pad({x:-2946,z:2643},57,57,24);
+pad({x:-3230,z:1904},11,11,24);
 pad({x:park.x-17,z:park.z-4,y:sample(park.x,park.z)},30,16,75,16,3);
 pad({x:1430,z:4530},40,36,23);
 const smooth=t=>t*t*(3-2*t);

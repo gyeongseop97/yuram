@@ -2,7 +2,7 @@ import * as T from "three";
 import {jetWater,jetTube,tickWater} from "./water-shader.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
 import {lakeSurface} from "./daegu-grade.js";
-import {moorings,rookery} from "./daegu-water.js";
+import {lake,moorings,rookery} from "./daegu-water.js";
 import {distantCrown} from "./lowpoly-trees.js";
 const black=0x263b43,slate=0x77817e,verdigris=0x668f89;
 
@@ -53,7 +53,8 @@ export function shores(k,tile,dock){
     }
   }
   for(const p of tile.parks){
-    if(p.kind!=="lake")continue;
+    // Only Suseong has this railing and fixed water datum. Seongdang has its own footbridges.
+    if(p!==lake)continue;
     const pts=p.points;
     for(let i=0;i<pts.length;i++){
       const a=pts[i],b=pts[(i+1)%pts.length],dx=b.x-a.x,dz=b.z-a.z;
@@ -185,8 +186,8 @@ function reflections(root,p){
 export function waterside(root,{parks}){
   island(root);
   const jets=jetWater(T),materials=[jets];
-  const animate=parks.filter(p=>p.kind==="lake").map(p=>fountain(root,p,jets));
-  const glow=reflections(root,parks.find(p=>p.kind==="lake"));
+  const animate=parks.filter(p=>p===lake).map(p=>fountain(root,p,jets));
+  const glow=reflections(root,lake);
   return (seconds,night,camera,quality)=>{
     tickWater(materials,seconds,night);
     glow(seconds,night,camera.position,quality);

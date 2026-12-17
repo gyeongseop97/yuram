@@ -1,12 +1,15 @@
 import * as T from "three";
+import {ridge,lookout} from "./daegu-apsan.js";
 import {places,cableTop} from "./daegu-sites.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
 import {lake,river} from "./daegu-water.js";
 import {insideParcel} from "./daegu-parcels.js";
 import {onBank,paintLake,bankSites} from "./daegu-lakeside.js";
+import {paintDuryu} from "./daegu-duryu-art.js";
 import {parkDetails} from "./daegu-lake-park.js";
 
-const {park,dureau,apsan,suseong,sincheon,tower}=places;
+import {forestLanding as dureau} from "./daegu-duryu.js";
+const {park,apsan,suseong,sincheon,tower}=places;
 const iron=0x283c41,brass=0xaf894f,oak=0xa47048,walnut=0x71412d,stone=0xd7cbb6,
   slate=0x767d7c,bone=0xefeada,mint=0x267373,warm=0xffdf9d;
 const pi=Math.PI;
@@ -104,7 +107,23 @@ export function paintOutdoors(g,tile,u,v,scale){
     g.fillStyle="#bbb4a7";g.fillRect(-7.15,-8.47,16.83,16.94);
     if(close)for(let i=-8;i<=8;i++)path("#9f988c",.089,[[-7.1,i],[9.6,i]]);
   });
+  local(cableTop,64,324,()=>{
+    const pathPoints=ridge.map(p=>[p.x-cableTop.x,p.z-cableTop.z]);
+    path("#705d47",4.04,pathPoints);
+    path("#d8b589",3.64,pathPoints);
+    if(close)for(const s of [-1,1]){
+      const edge=pathPoints.map(([x,z])=>[x+1.52*s,z]);
+      path("#c4a37d",.09,edge);
+    }
+    g.fillStyle="#a59c89";g.fillRect(-8,-9,16,18);
+  });
+  local(lookout,14,12,()=>{
+    g.fillStyle="#694632";g.fillRect(-9,-6,18,12);
+    g.fillStyle="#c58c59";g.fillRect(-8.94,-5.96,17.88,11.92);
+    if(close)for(let i=-25;i<=25;i++)path("#80553a",.06,[[-8.94,i*.23],[8.94,i*.23]]);
+  });
   paintLake(g,tile,u,v,scale);
+  paintDuryu(g,tile,u,v,scale);
   local(sincheon,190,220,()=>{
     // The walk from the river meets the service road at an oblique angle.
     // Its two banks of white stripes end at the kerbs, clear of the flyover.
@@ -431,17 +450,16 @@ for(const s of [-1,1]){
   place(tower,s*12.05,-.187,"canopy",0,3+s);
   place(tower,s*17.35,-8.33,"canopy",0,2+s);
   for(let j=0;j<8;j++)place(tower,s*(12.65+.51*Math.sin(j*.464)),-.252-j*1.15,"shrub",0,j);
-  place(apsan,4.5,s*4.31,"planter",pi/2,1);
+  place(apsan,5.61,s*7.58,"planter",pi/2,1);
   place(apsan,-2.44,s*8.04,"lamp",s===1?pi:0);
   place(dureau,s*7.18,-6.415,"light");
   place(dureau,s*5.62,4.78,"light");
 }
 place(tower,-6.22,-2.11,"tower");
-place(apsan,4.78,1.57,"cable",-pi/2);
+place(apsan,7.7,1.57,"cable",-pi/2);
 place(apsan,3.88,9.52,"direction",.12,2);
-place(cableTop,-5.65,4.59,"direction",0,2);
-place(cableTop,6.33,-2.23,"scope",pi+.19);
-place(cableTop,3.94,-2.47,"scope",pi-.22);
+place(lookout,5.54,-4.77,"scope",pi+.19);
+place(lookout,-5.54,-4.77,"scope",pi-.22);
 place(dureau,2.88,-4.66,"forest",.21);
 place(dureau,12.81,.44,"direction",0,1);
 place(dureau,12.15,10.3,"shade",-.73);

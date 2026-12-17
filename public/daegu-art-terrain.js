@@ -1,5 +1,6 @@
 import * as T from "three";
 import {transitStops} from "./daegu-transit.js";
+import {clearRidge} from "./daegu-apsan.js";
 import {stage,cableBase,cableTop} from "./daegu-sites.js";
 import {paintOutdoors,bankCanopies} from "./daegu-outdoors.js";
 import {paintRail} from "./daegu-rail-details.js";
@@ -12,7 +13,9 @@ import {SIZE} from "./daegu-art-grid.js";
 import {lanePlan,paintLanes} from "./daegu-lanes.js";
 import {distantCrown} from "./lowpoly-trees.js";
 import {randomSeed} from "./gyeongju-mesh.js";
+import {openGround} from "./daegu-duryu.js";
 import {pondWater,tickWater} from "./water-shader.js";
+import {lakeWake} from "./daegu-wake.js";
 
 const wet=p=>p.kind==="lake"||p.kind==="river";
 const rect=p=>[{x:p.x-p.w/2,z:p.z-p.d/2},{x:p.x+p.w/2,z:p.z-p.d/2},
@@ -180,7 +183,8 @@ export function terrain(tile,step){
 
 const scales={high:[1152,288,96,48],medium:[864,216,72,36],low:[576,144,72,36]};
 export function terrainTiles(parent,kit){
-  const samples=tileset(),wetMaterial=pondWater(T),waterMats=[wetMaterial];
+  const samples=tileset(),wetMaterial=pondWater(T,true),waterMats=[wetMaterial];
+  const updateWake=lakeWake(T,wetMaterial);
   const active=new Map(),todo=[];
   const canopy=distantCrown(T),leaf=new T.MeshStandardMaterial({roughness:1,flatShading:true,vertexColors:true});
   // Uninhabited ridges and large parks seen across the lake and from the lift.
@@ -202,9 +206,9 @@ export function terrainTiles(parent,kit){
       trees.setColorAt(n++,tint.setHSL(.239+rng()*.081,.39,.135+rng()*.114));
     }else for(let i=0;i<96;i++){
       const x=tile.x+(rng()-.5)*SIZE,z=tile.z+(rng()-.5)*SIZE;
-      if(park&&(Math.abs(x-park.x)>park.w*.5||Math.abs(z-park.z)>park.d*.5))continue;
+      if(park&&(park.has?!park.has(x,z):Math.abs(x-park.x)>park.w*.5||Math.abs(z-park.z)>park.d*.5)||openGround(x,z))continue;
       const t=(x-cableBase.x)/(cableTop.x-cableBase.x);
-      if(t>-.03&&t<1.03&&Math.abs(z-cableBase.z-t*(cableTop.z-cableBase.z))<10)continue;
+      if(clearRidge(x,z)||t>-.03&&t<1.03&&Math.abs(z-cableBase.z-t*(cableTop.z-cableBase.z))<10)continue;
       if(tile.walls.some(({b})=>Math.hypot(x-b.x,z-b.z)<Math.hypot(b.w,b.d)/2+4))continue;
       if(tile.parks.some(p=>wet(p)&&p.has(x,z)))continue;
       if(tile.roads.some(l=>{
@@ -254,7 +258,8 @@ export function terrainTiles(parent,kit){
     }
     todo.sort((a,b)=>a.priority-b.priority||a.tile.distance-b.tile.distance);
   }
-  function update(time,night){
+  function update(time,night,state,eye,quality){
+    updateWake(state,eye,quality);
     tickWater(waterMats,time,night);
     const stop=performance.now()+2.4;
     while(todo.length){

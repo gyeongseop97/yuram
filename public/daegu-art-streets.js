@@ -1,3 +1,4 @@
+import {duryuFacade} from "./daegu-duryu-art.js";
 import {stationMall} from "./daegu-rail-details.js";
 import {shopfront} from "./daegu-shopfront.js";
 import {places} from "./daegu-sites.js";
@@ -343,6 +344,7 @@ export function streetside(k,b,compact=false){
     const p=f.at(u,v);
     base=Math.max(base,f.base-surfaceAt(p.x,p.z)+.126);
   }
+  if(b.x< -3000&&b.z>1700&&b.z<2800&&duryuFacade(k,b,f,w,d,base))return;
   if(b.kind==="mall"&&stationMall(k,b,f,w,d,n,base))return;
   const arcade=!b.district&&b.yaw!=null&&b.x> -1226&&b.x< -1209&&b.z> -162&&b.z< -34&&b.h>4;
   if(arcade){

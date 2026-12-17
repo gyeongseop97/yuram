@@ -500,10 +500,15 @@ dialog input,dialog code{display:block;width:100%;padding:9px;border-radius:7px;
 .map-districts [data-map-district]:is(:hover,:focus-visible){fill:#173f35}
 .map-marker-dot{fill:var(--marker-color);stroke:#202b25;stroke-width:1.3;vector-effect:non-scaling-stroke}
 .map-marker:is(:hover,:focus-visible) .map-marker-dot{stroke:#fff3d4;stroke-width:2.2}
-.map-marker-label{font-size:var(--map-marker-font);font-weight:650;fill:#fff2da;stroke:#202b25;
+.map-marker-label{font-size:var(--map-marker-font);font-weight:650;fill:#162c42;stroke:#ffffffed;
   stroke-width:var(--map-marker-stroke);stroke-linejoin:round;paint-order:stroke;pointer-events:all;cursor:pointer}
-.map-marker-label[hidden]{display:none}
-.map-area-label{font-size:calc(var(--map-marker-font) * 1.182);fill:#f9d998}
+.map-marker-label[hidden],.map-label-badge[hidden],.museum-map .mini-map-labels{display:none}
+.map-label-badge{fill:#0e3c65f2;stroke:#fffffff2;stroke-width:1.35;vector-effect:non-scaling-stroke;pointer-events:none}
+.map-label-title{font-size:calc(var(--map-marker-font) * 1.08333);font-weight:700;fill:#fff;stroke:none}
+.map-label-major{fill:#034d8e}
+.map-marker-label:hover{fill:#066ac5}
+.map-label-title:hover{fill:#a2edff}
+.mini-map-labels .map-marker-label{pointer-events:none}
 .map-key .stamp-dot.unvisited{background:#ffd07e28;box-shadow:0 0 0 1px #dfc8959c}
 #stamp-pins circle{fill:#ffe1a339;stroke:#ead3a5ad;stroke-width:1.35;vector-effect:non-scaling-stroke;cursor:pointer}
 #stamp-pins circle.collected{fill:var(--marker-color);stroke:#543629}

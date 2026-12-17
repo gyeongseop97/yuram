@@ -4848,6 +4848,9 @@ const eastWalkRoute=outline([...corridorEastWalkSpine,...plazaEastWalkSpine.slic
 const indoorMaps=[];
 const mapCoatKey=$("map-key").querySelector(".dot.mine");
 const mapPlaces=[],mapCategory=$("map-category"),mapLabels=bindMapLabels($("world"),$("map-labels"));
+const miniLabelLayer=svg($("mini-world"),"g",{class:"mini-map-labels","pointer-events":"none"});
+$("mini-world").insertBefore(miniLabelLayer,$("mini-route-path"));
+const miniLabels=bindMapLabels($("mini-world"),miniLabelLayer,{mini:true});
 if(inGyeongju||inDaegu){
   mapCategory.querySelector('option[value="bike"]').textContent=bikeName;
   $("map-key").querySelector('[data-map-legend="bike"]').lastChild.textContent=bikeName;
@@ -4863,7 +4866,7 @@ mapCategory.addEventListener("change",()=>{
   for(const key of $("map-key").querySelectorAll("[data-map-legend]")){
     key.hidden=mapCategory.value!=="all"&&mapCategory.value!==key.dataset.mapLegend;
   }
-  mapLabels.request();
+  mapLabels.request();miniLabels.request();
 });
 function drawMapPoint(layer,point,category,mini=false,indoors=false){
   if(!point||!point.name)return;
@@ -4879,8 +4882,7 @@ function drawMapPoint(layer,point,category,mini=false,indoors=false){
   if(!mini)svg(pin,"circle",{cx:point.x,cy:point.y,r:"var(--map-place-hit)",class:"map-marker-hit"});
   svg(pin,"circle",{cx:point.x,cy:point.y,r:mini?1.55:"var(--map-place-radius)",class:"map-marker-dot"});
   if(!mini)mapLabels.add(pin,point.caption??point,category,{indoors,area:Boolean(point.caption)});
-  else if(point.caption)svg(pin,"text",{x:point.caption.x,y:point.caption.y,"text-anchor":"middle",fill:"#34412c",stroke:"#eff0ce","stroke-width":1.4,"paint-order":"stroke","font-size":4.9,"font-weight":700},point.caption.name);
-  else if(point.name==="서울역")svg(pin,"text",{x:point.x+3,y:point.y-3,fill:"#fff4d5",stroke:"#28392e","stroke-width":1.05,"paint-order":"stroke","font-size":7,"font-weight":700},"서울역");
+  else if(!indoors)miniLabels.add(pin,point.caption??point,category,{area:Boolean(point.caption)});
   setMarkerFilter(pin);
 }
 function drawIndoorMap(base,venue,galleries,mini){
@@ -5534,8 +5536,10 @@ function updateMaps(self,others){
   attr($("mini-my"),"transform","translate("+self.x+" "+self.y+") rotate("+self.heading+") scale("+(indoors?.47:1.5)+")");
   for(const {id,layer} of indoorMaps)attr(layer,"visibility",id===inside?"visible":"hidden");
   $("mini-world").classList.toggle("museum-map",indoors);
+  if(!indoors)miniLabels.setPlayer(self,mapFormat.miniSpan);
   if(inDaegu)region.refreshMap(self,mapViewport?.view,fullMap);
   if(fullMap){
+    mapLabels.setPlayer(self);
     const scale=mapFormat.playerScale*mapViewport.units;
     attr($("my-avatar"),"transform","translate("+self.x+" "+self.y+") scale("+scale+")");
   }
@@ -5647,7 +5651,7 @@ const daeguHooks={viewYaw:()=>ownView.pan,me,movePlayerTo,toast,focusGame,resetI
   turnView:degrees=>{ownView.pan=normalize(ownView.pan+degrees);},
   look:(pan,tilt=0)=>{ownView={...ownView,pan,tilt};}};
 const daeguVenue=inDaegu?region.createVenueClient(daeguHooks):null;
-const daeguTravel=inDaegu?region.createDaeguTravel(daeguHooks):null;
+const daeguTravel=inDaegu?region.createDaeguTravel({...daeguHooks,people,selfId:()=>session?.id,eyes:()=>firstPerson}):null;
 daeguCar=carModule?.createCarClient({...daeguHooks,people,impactSound:strength=>sound.carImpact(strength),cancelTravel:daeguTravel.cancel,
   available:()=>transportReady(gameTime())&&!isCycling(me)&&!photoMode.camera&&!leavingByKtx&&!me.daeguShow});
 if(inDaegu)nearbyControls.collectButtons();

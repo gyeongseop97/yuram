@@ -16,7 +16,7 @@ const categories={
   ]},
   facility:{label:"시설·좌석",ids:[
     "museum-door","daegu-venue-pulseEnter","daegu-venue-pulseExit","daegu-venue-enter","daegu-venue-exit","daegu-venue-lift","gyeongju-gjObservatory","arcade-stairs","coast-studioDoor","coast-studioClimb","coast-studioWater",
-    "coast-studioConsole","coast-deckStand","coast-stand","sit","coast-deckSit","coast-table","coast-changing","coast-rinse","hanbok-rental"
+    "coast-studioConsole","coast-deckStand","coast-stand","sit","daegu-seat","coast-deckSit","coast-table","coast-changing","coast-rinse","hanbok-rental"
   ]},
   activity:{label:"체험",ids:[
     "work-action","stall-action","boat-catch","boat-fold","foot-kick","minigame","picnic","coast-festival","fountain-show","gyeongju-gjStars",

@@ -139,7 +139,7 @@ function carriage(kind){
       }
     }
     for(const s of [-1,1]){
-      const spans=metro&&s>0?[-1,1]:[0];
+      const spans=metro?[-1,1]:[0];
       for(const part of spans){
         const length=part?d/2-.8:d;
         box(s*(w/2-.04),.38,part*2.65,.08,.76,length,c);
@@ -305,9 +305,9 @@ export function drawTransit(parent,kit,walkerModels,nearBuses=[]){
   parent.add(group);
   for(const id of stops){
     // The rail concourses have anchored entrance signs in railDetails.
-    if(id==="station"||id==="daegu"||id==="jungang"||id==="banwoldang"||railStops.includes(id))continue;
+    if(id==="dureau"||id==="apsan"||id==="station"||id==="daegu"||id==="jungang"||id==="banwoldang"||railStops.includes(id))continue;
     const p=hubs[id];
-    const sign=stopSign(p,id==="suseong"?"ship":id==="apsan"?"trees":"bus","#227664");signs.push(sign);group.add(sign);
+    const sign=stopSign(p,id==="suseong"?"ship":"bus","#227664");signs.push(sign);group.add(sign);
     const h=grade(p.x+3,p.z-1.7);
     fixed.box(p.x+3,h+1.4,p.z-1.7,.115,2.8,.115,navy);
     fixed.box(p.x+3,h+.36,p.z-1.7,.4,.72,.4,teal);
@@ -400,7 +400,7 @@ export function drawTransit(parent,kit,walkerModels,nearBuses=[]){
     for(let i=nearCount;i<nearby.length;i++)nearby[i].visible=false;
     for(const car of users.values())car.visible=false;
     for(const person of [state.me,...state.peers]){
-      const r=person.daeguRide;if(r?.kind!=="cable"&&r?.kind!=="boat")continue;
+      const r=person.daeguRide;if(r?.kind!=="boat")continue;
       const q=localDaegu(person);if((q.x-camera.position.x)**2+(q.z-camera.position.z)**2>240**2)continue;
       let car=users.get(person.id);
       if(!car||car.name!==r.kind){

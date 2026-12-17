@@ -5,7 +5,7 @@ import {stopFrame} from "./outdoor-fixtures.js";
 import {busBoard} from "./transport-signs.js";
 import {grade} from "./daegu-grade.js";
 import {metroEntrances} from "./daegu-sites.js";
-import {transitStops,cityBusAt,fleetCount,cityPose,linesAt,lineNames,stopName} from "./daegu-transit.js";
+import {transitStops,cityBusAt,fleetCount,cityPose,cityWindow,interval,dwell,linesAt,lineNames,stopName} from "./daegu-transit.js";
 import {localDaegu} from "./region-coordinates.js";
 
 const rad=Math.PI/180,navy=0x243445,teal=0x218387,white=0xe8ebdf,steel=0x7e888d;
@@ -106,8 +106,10 @@ function underground(root,builder,carriage){
   const light=new T.PointLight(0xdfefff,32,14,1.6);light.position.set(.15,3.91,0);tube.add(light);
   const cars=new Map(),boards=new Map();
   return (r,time)=>{
-    tube.visible=r?.kind==="metro";if(!tube.visible)return;
-    const p=cityPose(r,time);if(!p){tube.visible=false;return;}
+    const waiting=r?.kind==="metroPlatform";
+    tube.visible=waiting||r?.kind==="metro";if(!tube.visible)return;
+    const stop=waiting?cityWindow(r,time):null;
+    const p=cityPose(waiting?{...r,kind:"metro",cabin:true,start:stop.start}:r,waiting?stop.start:time);if(!p){tube.visible=false;return;}
     const local=localDaegu(p);
     if(p.side){
       local.x-=Math.cos(p.vehicleHeading*rad)*p.side;
@@ -158,8 +160,14 @@ function underground(root,builder,carriage){
     }
     for(const [line,car] of cars){
       car.visible=line===r.line;
-      car.position.z=p.waiting?29*Math.min(1,(r.start-time)/2800)**2:0;
-      const opening=p.standing?Math.max(0,Math.min(1,p.elapsed/570,p.remaining/710)):0;
+      // An outgoing and an incoming train are out of sight in the tunnel
+      // at the handoff. Passengers and the platform see the same door clock.
+      const age=stop?.age??p.elapsed;
+      const outbound=age<(interval+dwell)/2;
+      const distance=waiting&&age>dwell?(outbound?-1:1)*1.85*((outbound?age-dwell:interval-age)/1000)**2:0;
+      car.position.z=distance;
+      car.visible=car.visible&&Math.abs(distance)<102;
+      const opening=p.standing?Math.max(0,Math.min(1,age/570,(dwell-age)/710)):0;
       for(const {door,sign} of car.userData.doors)door.position.z=sign*(.4+.78*opening);
     }
   };
@@ -182,10 +190,11 @@ export function buildCityTransit(parent,kit,models,builder,carriage,nearBuses=[]
   return (state,camera)=>{
     visibleStops(camera);
     const ride=state.me?.daeguRide;
-    if(ride?.kind==="metro")metro??=underground(parent,builder,carriage);
+    const below=ride?.kind==="metro"||ride?.kind==="metroPlatform";
+    if(below)metro??=underground(parent,builder,carriage);
     metro?.(ride,state.clock);
     const {x,z}=camera.position;
-    surfaceFleet.visible=ride?.kind!=="metro"&&x>=-1660&&x<=1290&&z>=-410&&z<=944;
+    surfaceFleet.visible=!below&&x>=-1660&&x<=1290&&z>=-410&&z<=944;
     nearBuses.length=0;
     if(surfaceFleet.visible){
       ax=state.me.x-50000;az=state.me.y-40000;

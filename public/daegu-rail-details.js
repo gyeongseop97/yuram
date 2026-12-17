@@ -1,7 +1,7 @@
 import * as T from "three";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
 import {places} from "./daegu-sites.js";
-import {railStations as stops} from "./daegu-railway.js";
+import {railStations as stops,hallPlan} from "./daegu-railway.js";
 import {liftShafts} from "./daegu-lift-scene.js";
 import {transitText} from "./transport-signs.js";
 
@@ -394,16 +394,7 @@ function canopy(k,f){
 // sidewalk entrance to the raised station. Compute their *union* first:
 // otherwise an outside wall can cut across a short link or a lift opening.
 const soffit=-2.6,mid=-2.19;
-function hallPlan(p){
-  const runs=[[mid-6.71,mid+6.71,-25.97,25.97]];
-  for(const {u,v,bridgeZ} of p.entrances){
-    const z=bridgeZ??v-Math.sign(v)*3.1;
-    runs.push([mid-1.92,mid+1.92,Math.min(0,z)-1.92,Math.max(0,z)+1.92],
-      [Math.min(u,mid)-1.92,Math.max(u,mid)+1.92,z-1.92,z+1.92],
-      [u-1.92,u+1.92,Math.min(v,z)-1.92,Math.max(v,z)+1.92]);
-  }
-  return runs;
-}
+
 function inside(rect,x,z){return x>rect[0]&&x<rect[1]&&z>rect[2]&&z<rect[3];}
 // Partition the plan on every corner. Consolidate adjacent cells into slabs,
 // and only place windows where the neighbour is outside the footprint.

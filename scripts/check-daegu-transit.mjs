@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {cityLines,validCityTrip} from "../public/daegu-services.js";
-import {cityPose,cityBusAt,fleetCount,transitStops,nearbyStop,nextTrip,stopFor,destinations} from "../public/daegu-transit.js";
+import {cityWindow,interval,dwell,cityPose,cityBusAt,fleetCount,transitStops,nearbyStop,nextTrip,stopFor,destinations} from "../public/daegu-transit.js";
 import {createDaeguTravel,sampleDaeguRide} from "../public/daegu-travel.js";
 import {streetStops} from "../public/daegu-railway.js";
 import {daeguPoint,localDaegu,inDaeguSpace} from "../public/region-coordinates.js";
@@ -26,7 +26,7 @@ for(const stop of transitStops){
     assert.equal(nearbyStop(stop,stop.kind),stop);
     const ride=nextTrip(trip,epoch);
     assert.ok(validCityTrip(ride));
-    assert.ok(ride.start-epoch<=18000);
+    assert.ok(ride.start-epoch<=interval);
     const line=cityLines[ride.line],sign=Math.sign(line.indexOf(ride.to)-line.indexOf(ride.from));
     const visited=new Set();
     let p;
@@ -77,46 +77,131 @@ for(const sign of [-1,1]){
   }
 }
 
-// Exercise the actual contextual buttons, including walking out of a wait.
-const buttons=new Map();
-let dialog,now=epoch;
-function element(tag){
-  const e={style:{},dataset:{},children:[],append(b){this.children.push(b);if(b.id)buttons.set(b.id,b);},
+// Use the actual contextual buttons and movement inputs. Only the room clock,
+// the rendering layer and another rider's snapshots are simulated.
+const buttons=new Map(),people=new Map();
+let dialog,now=epoch,pan=0;
+function element(){
+  return {style:{},dataset:{},children:[],append(b){this.children.push(b);if(b.id)buttons.set(b.id,b);},
     addEventListener(){},close(){},showModal(){dialog=this;}};
-  return e;
 }
 const bar=element();
 globalThis.document={createElement:element,body:element(),getElementById:()=>bar};
-const me={...daeguPoint(places.station),seat:null};
-const travel=createDaeguTravel({me,movePlayerTo:p=>Object.assign(me,p),gameTime:()=>now,
-  resetInput(){},focusGame(){},toast(){},session:()=>true,wakeSync(){},look(){}});
-const tick=()=>{travel.tick(now,0,new Set(),[0,0]);travel.update(true);};
-function click(id){
-  const b=buttons.get("daegu-"+id);
-  assert.ok(b&&!b.hidden,id);b.onclick();
+const me={id:"rider",...daeguPoint(places.station),seat:null};
+const travel=createDaeguTravel({me,people,movePlayerTo:p=>Object.assign(me,p),gameTime:()=>now,
+  resetInput(){},focusGame(){},toast(){},session:()=>true,wakeSync(){},look(h){pan=h;},viewYaw:()=>pan});
+function tick(ms=0,key){
+  now+=ms;
+  travel.tick(now,Math.min(100,ms)/1000,new Set(key?[key]:[]),[0,0]);travel.update(true);
 }
+const button=id=>buttons.get("daegu-"+id);
+function click(id){
+  const b=button(id);
+  assert.ok(b&&!b.hidden,id+" unavailable at "+travel.title());
+  b.onclick();tick();
+}
+function platform(toward){
+  click("subway");
+  const choice=dialog.children.find(b=>b.textContent?.includes(toward));
+  assert.ok(choice,toward);choice.onclick();tick();
+  assert.equal(me.daeguRide.kind,"metroPlatform");
+  assert.equal(travel.atTrain(),false);
+}
+function walk(key,n){
+  for(let i=0;i<n;i++){
+    const r=me.daeguRide;
+    const p=r.kind==="metroPlatform"?cityPose({...r,kind:"metro",cabin:true,start:now},now):cityPose(r,now);
+    pan=p.heading;tick(50,key);
+  }
+  assert.ok(travel.walking());
+}
+function arrive(id){
+  const r=me.daeguRide;
+  for(let n=0;n<1500;n++){
+    const p=cityPose(r,now);
+    if(p.current===id&&p.standing&&p.elapsed>=1000){
+      assert.equal(me.daeguRide,r,"ride should persist until manual exit");
+      assert.equal(cityWindow({...r,from:id},now).epoch,Number(r.unit.split(":").at(-1)));
+      return;
+    }
+    tick(250);
+  }
+  assert.fail("No stop at "+id);
+}
+function sit(){
+  assert.equal(button("seat").textContent,"앉기");click("seat");
+  const r=me.daeguRide;
+  assert.ok(Number.isInteger(r.chair)&&r.seatHeight>0);
+  assert.ok(button("ride").hidden);
+  assert.equal(button("seat").textContent,"일어나기");
+  const seat=[r.offsetU,r.offsetV];
+  tick(50,"w");assert.equal(travel.walking(),false);
+  assert.deepEqual([r.offsetU,r.offsetV],seat);
+  const pose=sampleDaeguRide(r,now);
+  assert.equal(pose.x,me.x);assert.equal(pose.y,me.y);
+}
+function boardMetro(){
+  const r=me.daeguRide;
+  const start=cityWindow(r,now).start+interval;
+  tick(start+1200-now);
+  assert.ok(button("ride").hidden,"doors are open, but we are across the platform");
+  walk("a",13);walk("w",22);
+  assert.equal(button("ride").textContent,"지하철 타기");
+  // Miss the train at the door and wait for the next service.
+  tick(start+dwell-now);assert.ok(button("ride").hidden);
+  tick(interval-dwell+300);assert.ok(button("ride").hidden);
+  tick(700);assert.equal(me.daeguRide,r);
+  click("ride");assert.equal(me.daeguRide.kind,"metro");
+  assert.ok(me.daeguRide.cabin&&validCityTrip(me.daeguRide));
+  assert.equal(me.daeguRide.start,start+interval);
+}
+
 tick();assert.ok(travel.atTrain());
-click("subway");dialog.children.find(b=>b.textContent?.includes("반월당")).onclick();
-assert.equal(me.daeguRide.kind,"metro");assert.equal(travel.atTrain(),false);
-now+=8500;tick();assert.equal(travel.atTrain(),false);
-now+=300000;tick();assert.ok(!me.daeguRide);
-click("subway");dialog.children.find(b=>b.textContent?.includes("청라언덕")).onclick();
-assert.equal(me.daeguRide.line,"green");
-now+=110000;tick();assert.ok(!me.daeguRide&&buttons.get("daegu-ride").hidden);
+platform("명덕역");click("rail-skip");assert.ok(!me.daeguRide);
+platform("명덕역");boardMetro();
+walk("w",13);sit();
+const firstChair=me.daeguRide.chair,unit=me.daeguRide.unit;
+// A remote occupant who arrived earlier keeps the shared seat. Another
+// vehicle using the same chair number does not interfere.
+const friend={unit:unit+"-other",chair:firstChair,seatedAt:now-1000};
+people.set("friend",{avatar:{daeguRide:friend}});
+tick(100);assert.equal(me.daeguRide.chair,firstChair);
+friend.unit=unit;tick(100);assert.equal(me.daeguRide.chair,undefined);
+sit();assert.notEqual(me.daeguRide.chair,firstChair);
+arrive("banwoldang");assert.ok(button("ride").hidden);
+click("seat");assert.equal(me.daeguRide.chair,undefined);
+assert.ok(button("ride").hidden,"must walk from the bench to the door");
+walk("s",13);click("ride");
+assert.equal(me.daeguRide.kind,"metroPlatform");assert.equal(me.daeguRide.from,"banwoldang");
+click("rail-skip");assert.ok(!me.daeguRide);
+platform("청라언덕");boardMetro();assert.equal(me.daeguRide.line,"green");
+arrive("cheongna");click("ride");click("rail-skip");
+assert.ok(!me.daeguRide&&button("ride").hidden);
 // Line 2 exits into the street. Line 3 has a separate lift entrance.
 const entrance=streetStops.find(p=>p.id==="cheongna");
 assert.ok(entrance&&daeguWalkable(entrance));
 Object.assign(me,daeguPoint(entrance));tick();
-assert.ok(!me.daeguRide&&!buttons.get("daegu-ride").hidden);
-assert.equal(buttons.get("daegu-ride").textContent,"승강기 타기");
-Object.assign(me,daeguPoint(stopFor("marketBus",1)));
-now=Math.floor(now/18000)*18000+7000;tick();click("citybus");dialog.children.at(-2).onclick();
-tick();assert.match(buttons.get("daegu-citybus").textContent,/대기 취소/);
-me.x+=15;tick();now+=14000;tick();assert.ok(!me.daeguRide);
-me.x-=15;tick();click("citybus");dialog.children.at(-2).onclick();
-assert.equal(me.daeguRide.kind,"bus");
-now+=6900;tick();click("citybus");
-for(let i=0;i<130&&me.daeguRide;i++){now+=500;tick();}
-assert.equal(nearbyStop(localDaegu(me),"bus")?.id,"marketRailBus");
-assert.ok(!me.daeguRide);
-console.log("Daegu transit:",stopCases.size,"ordered journeys,",frames,"bus poses, metro interchange, wait cancellation and bell OK.");
+assert.ok(!me.daeguRide&&!button("ride").hidden);
+assert.equal(button("ride").textContent,"승강기 타기");
+
+for(const sign of [1,-1]){
+  const ids=cityLines.scenic,stop=stopFor(ids.at(sign>0?0:-1),sign);
+  const next=ids.at(sign>0?1:-2),option=destinations(stop)[0];
+  Object.assign(me,daeguPoint(stop));
+  tick(cityWindow(option,now).start+interval+100-now);
+  assert.ok(button("citybus").hidden);tick(1000);
+  assert.ok(!button("citybus").hidden);
+  me.x+=15;tick();assert.ok(button("citybus").hidden);
+  tick(interval);assert.ok(!me.daeguRide);
+  me.x-=15;tick();click("citybus");
+  assert.equal(me.daeguRide.kind,"bus");
+  assert.ok(me.daeguRide.cabin&&validCityTrip(me.daeguRide));
+  walk("s",18);sit();tick(dwell);
+  click("seat");walk("w",18);
+  assert.ok(button("ride").hidden,"cannot exit a moving bus");
+  arrive(next);assert.equal(button("ride").textContent,"내리기");
+  click("ride");assert.ok(!me.daeguRide);
+  const platform=nearbyStop(localDaegu(me),"bus");
+  assert.equal(platform?.id,next);assert.equal(platform.sign,sign);
+}
+console.log("Daegu transit:",stopCases.size,"ordered journeys,",frames,"bus poses, manual boarding, shared seats, metro interchange and bus exits OK.");

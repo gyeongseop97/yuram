@@ -34,8 +34,8 @@ const notes={
  seomun:"간식을 골라 보고 꿀떡 배달도 맡아 보세요. 동쪽 서문시장역에서 명덕역으로 가는 모노레일을 탈 수 있어요.",
  gyesan:"성당의 두 첨탑과 낮은 한옥을 지나 서쪽 서문시장으로 이어지는 골목이에요.",
  suseong:"북쪽 선착장에서 오리배를 빌릴 수 있어요. 호숫가 길은 한 바퀴 걸어서 돌아오기 좋아요.",
- apsan:"케이블카에서 대구의 하늘과 도시를 내려다보세요. 도착 후에도 반대편으로 돌아올 수 있어요.",
- dureau:"호젓한 숲길을 따라 북동쪽으로 걸으면 83타워가 보여요.",
+ apsan:"중앙 승강장에서 문이 열린 객실에 타세요. 산정승강장에서 내리면 전망대까지 걸어갈 수 있어요.",
+ dureau:"동쪽은 2·28자유광장, 서쪽은 야외음악당이에요. 남쪽 숲길은 성당못과 문화예술회관으로 이어져요.",
  tower:"전망대로 올라가 도시를 360도로 둘러보세요. 해 질 녘과 밤의 풍경이 달라요.",
  daegu:"역 광장에서 남쪽으로 걸으면 교동과 동성로가 나와요. 다른 도시로 가는 KTX는 동대구역에서 타세요.",
  myeongdeok:"모노레일에서 내려 도심으로 환승하거나 신천 방면으로 이동해 보세요."
@@ -50,10 +50,13 @@ for(const key of railStops){
   notes[key]??=key==="lakeRail"?"3호선에서 내린 뒤 남서쪽으로 걸으면 수성못이 나와요. 지도에서 북쪽 선착장까지 길을 안내받을 수 있어요.":
     "3호선 "+(322+n)+"번 역이에요. 공단역과 용지역 사이를 오가는 모노레일을 타고 원하는 역에서 내려 보세요.";
 }
+import {duryuLabels} from "./daegu-duryu.js";
+import {cableLabels} from "./daegu-cable.js";
+const major=new Set(["station","dongseong","kim","seomun","suseong","apsan","dureau","tower","banwoldang","daegu","gyodong","sincheon"]);
 const main=Object.entries(places).map(([id,p])=>{
   const entry=streetStops.find(q=>q.id===id);
-  return {...daeguPoint(entry??p),id,name:p.name,label:p.name,district:groups[id],heading:(entry??p).heading,
-    guide:{title:p.name,id,description:entry?"승강기 앞에서 내릴 역을 고르고 승강장으로 올라가세요. 열차 문이 열리면 탈 수 있어요. "+notes[id]:notes[id]}};
+  return {...daeguPoint(entry??p),id,name:p.name,label:id==="apsan"?"앞산 케이블카":p.name,priority:major.has(id)?4:railStops.includes(id)?2:3,district:groups[id],heading:(entry??p).heading,
+    guide:{title:p.name,id,description:entry?"대합실에서 방면별 승강기로 걸어가세요. 열차 문이 열리면 탈 수 있어요. "+notes[id]:notes[id]}};
 });
 export const platformArrival=main[0];
 // Reuse the shared map picker, marker filters and walking routes. A single
@@ -64,14 +67,26 @@ const services=transitStops.filter(stop=>trips(stop).length).map(stop=>{
   const title=bus?stop.name+" 정류장 · "+direction+" 방면":
     stop.name+" · "+linesAt(stop.id).map(key=>lineNames[key]).join("·")+(interchange?"·3호선":"");
   return {...daeguPoint(stop),heading:stop.heading,name:title,category:bus?"bus":"subway",district:bus?"시내버스":"도시철도",
-    guide:{title,description:bus?"유람 01번 "+direction+" 방면입니다. 정류장에서 목적지를 고르고 버스를 기다리세요.":interchange?"환승역이에요. 3호선은 지상 승강기를 이용하세요. 다른 노선은 지하철 타기를 선택하세요.":"역 입구에서 지하철 타기를 선택하고 노선과 도착역을 골라 주세요."}};
+    guide:{title,description:bus?"유람 01번 "+direction+" 방면입니다. 정류장 앞에서 문이 열리면 타세요.":interchange?"환승역이에요. 3호선은 지상 승강기를 이용하세요. 1·2호선은 지하 승강장에서 타세요.":"입구에서 방면을 고르고 승강장 가운데 문이 열리면 타세요."}};
 });
 const rentals=daeguBikeDocks.map(p=>({...p.access,heading:(p.heading+180)%360,name:p.name,guide:p.guide,category:"bike",district:"유람자전거"}));
 const carStops=carRentals.map(r=>({...r.access,id:r.id,heading:(r.heading-90*r.side+360)%360,
   name:r.name,guide:r.guide,category:"activity",district:"렌터카"}));
 const byPlace=new Map(Object.values(places).map((p,i)=>[p,main[i]]));
 const food=stands.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading??0,category:"shop",district:byPlace.get(nearestPlace(p)).district}));
-export const destinations=[...main,...shops.daegu.map(s=>({...s,district:"동성로",category:"shop"})),
+const sights=(sites,district)=>sites.map(p=>({...daeguPoint(p),name:p.name,label:p.name,
+  heading:p.heading??0,priority:p.priority??3,category:p.category==="park"?"park":p.category==="culture"?"heritage":"activity",
+  guide:{title:p.name,description:p.description},district}));
+const walks=[...sights(duryuLabels,"두류공원"),...sights(cableLabels.slice(1),"앞산")];
+function nearestSight(p,range){
+  let closest,limit=range*range;
+  for(const site of walks){
+    const d=(p.x-site.x)**2+(p.y-site.y)**2;
+    if(d<limit){limit=d;closest=site;}
+  }
+  return closest;
+}
+export const destinations=[...main,...walks,...shops.daegu.map(s=>({...s,district:"동성로",category:"shop"})),
   {...homeSites.daegu,district:"동성로",category:"activity"},...food,...services,...rentals,...carStops];
 export const travelDistricts={};
 for(const p of destinations)(travelDistricts[p.district]??=[]).push(p);
@@ -79,7 +94,7 @@ function locate(p){
   const local=localDaegu(p),floor=venueFloor(local);
   return levels[floor]?.separate?places.club:floor>-1?places.venue:nearestPlace(local);
 }
-export const coastDistrict=p=>byPlace.get(locate(p)).district;
+export const coastDistrict=p=>nearestSight(p,65)?.district??byPlace.get(locate(p)).district;
 // A nearby landmark can be a block away. Show the place the player is
 // actually facing at a shopfront, rack or stop instead of an unrelated mall.
 const doorstep=[...shops.daegu,homeSites.daegu,...food,...carStops,...rentals,...services];
@@ -92,6 +107,7 @@ export function coastName(p){
     if(d<range){range=d;closest=site;}
   }
   if(closest)return closest.name.split(" · ")[0];
+  const sight=nearestSight(p,58);if(sight)return sight.name;
   const near=locate(p);
   if(["반짝상가","펄스 클럽","동성로28 아트스퀘어"].includes(near.name)&&
      (p.x-50000-near.x)**2+(p.y-40000-near.z)**2>32**2)return near.district;
@@ -99,7 +115,7 @@ export function coastName(p){
 }
 export function nearbyGuide(p){
   if(venueFloor(localDaegu(p))!==-1)return null;
-  const site=byPlace.get(locate(p));return Math.hypot(p.x-site.x,p.y-site.y)<11?site.guide:null;
+  const site=nearestSight(p,11)??byPlace.get(locate(p));return Math.hypot(p.x-site.x,p.y-site.y)<11?site.guide:null;
 }
 export const coastWalkable=(x,y,passage)=>daeguWalkable(localDaegu({x,y}),passage?.from&&localDaegu(passage.from));
 export const coastDrySpot=coastWalkable;
@@ -192,8 +208,10 @@ export function refreshMap(self,view,open){
 }
 export function drawCoastMap(base,svg,drawMarker,mini){
   const group=svg(base,"g",{transform:"translate(50000 40000)"});
-  for(const p of [...parks].sort((a,b)=>Number(!!a.points)-Number(!!b.points))){
-    const fill=p.points?"#83bccb":p.kind==="plaza"?"#eadbb8":"#afc69b";
+  const water=p=>p.kind==="river"||p.kind==="lake";
+  const layer=p=>water(p)?1:p.points?2:0;
+  for(const p of [...parks].sort((a,b)=>layer(a)-layer(b))){
+    const fill=water(p)?"#83bccb":p.kind==="plaza"?"#eadbb8":"#afc69b";
     if(p.points)svg(group,"path",{d:line(p.points)+"Z",fill});
     else svg(group,"rect",{x:p.x-p.w/2,y:p.z-p.d/2,width:p.w,height:p.d,fill,rx:5});
   }

@@ -1,20 +1,17 @@
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
-import {cityPose,nearbyStop,stopFor,stopName,nextTrip,destinations,lineNames} from "./daegu-transit.js";
+import {cityPose,nearbyStop,stopFor,stopName,cityWindow,destinations,lineNames} from "./daegu-transit.js";
 import {metroEntrances,places,railStops as stations,cableBase,cableTop,mast,spot} from "./daegu-sites.js";
 import {grade,lakeSurface} from "./daegu-grade.js";
 import {openWater} from "./daegu-water.js";
-import {railMotion,railTrack,stationFor,railLocal,platformX,streetStops,liftPose,platformClock} from "./daegu-railway.js";
+import {railMotion,railTrack,stationFor,railLocal,platformX,streetStops,liftPose,platformClock,hallPlan} from "./daegu-railway.js";
 export * from "./daegu-railway.js";
 export const stops=["station","daegu","jungang","banwoldang","seomun",...stations,"dureau","apsan","suseong"];
 export const hubs=places;
-
-const base=grade(cableBase.x,cableBase.z)+3,top=grade(cableTop.x,cableTop.z)+14;
+import {cablePoint,cableClock,cableEntrance,cableExit} from "./daegu-cable.js";
+import {cityLines} from "./daegu-services.js";
+import {vehicle,onFloor,entrance,nearDoor,walkAisle,seatsFor,stepVector} from "./daegu-cabin.js";
+export {cablePoint};
 const cableYaw=Math.atan2(cableTop.x-cableBase.x,cableBase.z-cableTop.z)*180/Math.PI;
-export const cablePoint=t=>({
-  x:cableBase.x+(cableTop.x-cableBase.x)*t,
-  z:cableBase.z+(cableTop.z-cableBase.z)*t,
-  h:base+(top-base)*t-4.5*Math.sin(Math.PI*t)
-});
 export const launch=spot(places.suseong,0,11);
 const lift=spot(mast,0,18),liftFloor=grade(mast.x,mast.z)+.03;
 const goal=p=>({...daeguPoint(p),heading:p.heading});
@@ -25,9 +22,12 @@ const norm=h=>(h+360)%360;
 const boatHeight=time=>lakeSurface+.26+.045*Math.sin(time/430);
 export function sampleDaeguRide(ride,time){
   const {kind,from,to,start,back}=ride;
+  if(ride.cabin){
+    const p=vehicle(ride,time);return p&&onFloor(p,ride);
+  }
   if(kind==="metro"||kind==="bus")return cityPose(ride,time);
   if(kind==="boat")return {h:boatHeight(time)};
-  if(kind==="platform")return {h:ride.h};
+  if(["platform","hall","metroPlatform"].includes(kind))return {h:ride.h};
   if(kind==="lift"){
     const p=liftPose(ride,time);return p&&{...p,...daeguPoint(p)};
   }
@@ -49,13 +49,24 @@ export function sampleDaeguRide(ride,time){
   }
   return kind==="tower"?pose(lift,liftFloor+108*u,115):null;
 }
-export function createDaeguTravel({me,movePlayerTo,gameTime,resetInput,focusGame,toast,session,wakeSync,look,turnView,viewYaw}){
-  let trip=null,pending=null,speed=0,allowed=false;
+const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
+const dist=(p,q)=>Math.hypot(p.u-q.u,p.v-q.v);
+const upper=sign=>({u:platformX(sign),v:sign*16.9,sign});
+const lower=e=>({u:e.u,v:e.v-Math.sign(e.v)*3.1});
+const endStation=sign=>stations.at(sign>0?-1:0);
+function serviceFor(q,sign,line){
+  return destinations(q).find(r=>r.line===line&&r.to===cityLines[line].at(sign>0?-1:0));
+}
+function metroOrigin(r){
+  return cityPose({...r,kind:"metro",start:0,cabin:true},0);
+}
+export function createDaeguTravel({me,movePlayerTo,gameTime,resetInput,focusGame,toast,session,wakeSync,look,turnView,viewYaw,people=new Map(),selfId=()=>me.id,eyes=()=>false}){
+  let trip=null,speed=0,allowed=false;
   const near=(p,r)=>Math.hypot(me.x-50000-p.x,me.y-40000-p.z)<r;
   const hub=()=>stops.find(id=>near(hubs[id],id==="station"?21:10)||
     (metroEntrances[id]&&near(metroEntrances[id],8.6)));
   const atTrain=()=>!trip&&me.seat==null&&near(hubs.station,24);
-  function cancel(){trip=null;pending=null;speed=0;delete me.daeguRide;}
+  function cancel(){trip=null;speed=0;delete me.daeguRide;}
   function arrive(id){
     cancel();movePlayerTo(goal(streetStops.find(p=>p.id===id)??hubs[id]),hubs[id].name);focusGame();
   }
@@ -79,184 +90,7 @@ export function createDaeguTravel({me,movePlayerTo,gameTime,resetInput,focusGame
     dialog.addEventListener("close",()=>{dialog.remove();focusGame();},{once:true});document.body.append(dialog);dialog.showModal();
   }
   const actualStop=kind=>nearbyStop(localDaegu(me),kind);
-  const usingCity=()=>trip?.kind==="metro"||trip?.kind==="bus";
-  function chooseTransit(kind){
-    if(trip||pending||!allowed)return;
-    const q=actualStop(kind);if(!q)return;
-    const choices=destinations(q).map(option=>[
-      lineNames[option.line]+" · "+stopName(option.to)+" 방면",()=>{
-        if(trip||pending||!allowed||actualStop(kind)!==q)return;
-        const r=nextTrip(option,gameTime());
-        if(kind==="bus"&&gameTime()<r.start){
-          pending={r,q};toast("유람 01을 기다리는 중이에요. 정류장을 떠나면 취소돼요.");return;
-        }
-        embark(r);
-      }
-    ]);
-    show(q.name+(kind==="metro"?" · 지하철":" · 버스"),choices);
-  }
-  function embark(r){
-    resetInput();focusGame();
-    const now=gameTime(),pose=cityPose(r,now);
-    trip={kind:r.kind,from:r.from,to:r.to,phase:null};
-    me.daeguRide={...r,h:pose.h};
-    Object.assign(me,{groundSit:false,vx:0,vy:0,running:false,blocked:false,gesture:null});
-    look(pose.waiting?pose.heading:pose.heading+31,pose.waiting?0:3);
-    tick(now,0,new Set(),[0,0]);wakeSync();
-  }
-  function alight(id){
-    const r=me.daeguRide,pose=cityPose(r,gameTime()),q=stopFor(id,pose.sign);
-    const side=q.kind==="bus"?pose.sign:0;
-    // Leave the rider on the pavement, clear of the rear panel and bench.
-    const p=side?{x:q.x-.93*Math.cos(q.heading*Math.PI/180),z:q.z-.93*Math.sin(q.heading*Math.PI/180),
-      heading:norm(q.heading-90)}:q;
-    cancel();movePlayerTo(goal(p),q.name);wakeSync();focusGame();
-  }
-  function leaveTransit(){
-    if(pending){pending=null;toast("버스 대기를 취소했어요.");return;}
-    if(!usingCity())return;
-    const r=me.daeguRide,p=cityPose(r,gameTime());
-    if(p.standing){alight(p.current);return;}
-    if(p.next===r.to){toast(stopName(r.to)+"에서 내릴 예정이에요.");return;}
-    trip.requested=!trip.requested;
-    toast(trip.requested?stopName(p.next)+"에서 내립니다.":"하차 요청을 취소했어요.");
-  }
-  function cityTick(time){
-    const r=me.daeguRide,p=cityPose(r,time);
-    if(!p){cancel();return false;}
-    r.h=p.h;
-    // Preserve the look-around offset when a bus or subway rounds a bend.
-    if(trip.heading!=null&&!p.waiting&&trip.phase!=="platform"){
-      turnView?.((p.heading-trip.heading+540)%360-180);
-    }
-    trip.heading=p.heading;
-    Object.assign(me,{x:p.x,y:p.y,heading:p.heading});
-    if(p.done||trip.requested&&p.standing){alight(p.done?r.to:p.current);return true;}
-    const phase=p.waiting?"platform":p.standing?p.current:"running";
-    if(phase!==trip.phase){
-      if(trip.phase==="platform")look(norm(p.heading+8),-4);
-      if(phase==="running")toast("다음은 "+stopName(p.next)+"입니다.");
-      else if(p.standing&&!p.waiting&&p.current!==r.from)toast(stopName(p.current)+"에 도착했어요.");
-      trip.phase=phase;
-    }
-    const state=p.waiting?"열차 도착 "+p.seconds+"초":p.standing?
-      stopName(p.current)+(p.current===r.to?" · 하차":" · 출발 "+p.seconds+"초"):
-      "다음 "+stopName(p.next)+" · "+p.seconds+"초";
-    trip.title=lineNames[r.line]+" · "+state;
-    trip.label=p.waiting?"지상으로":p.standing?"내리기":trip.requested?"하차 취소":
-      p.next===r.to?"하차 예정":"다음 역 하차";
-    if(r.kind==="bus"&&trip.label==="다음 역 하차")trip.label="하차벨";
-    return true;
-  }
   const street=()=>streetStops.find(p=>near(p,2.65));
-  function startLift(e,to,sign,back=false){
-    resetInput();focusGame();
-    const start=gameTime(),from=e.id,entry=e.entry,approach=back?trip.v:undefined;
-    trip={from,to,kind:"lift"};
-    me.daeguRide={kind:"lift",from,to,start,entry,sign,back,approach,h:e.h};
-    Object.assign(me,{groundSit:false,vx:0,vy:0,running:false,blocked:false,gesture:null});
-    tick(start,0,new Set(),[0,0]);wakeSync();
-  }
-  function liftTick(r,p){
-    if(!p){cancel();return false;}
-    if(p.done){
-      if(!r.back)return waitAt(r.from,r.to,r.sign,r.entry);
-      const point=streetStops.find(q=>q.id===r.from&&q.entry===r.entry);
-      cancel();movePlayerTo({...goal(point),heading:norm(point.heading+180)},hubs[r.from].name);
-      wakeSync();focusGame();return true;
-    }
-    r.h=p.h;
-    Object.assign(me,{x:p.x,y:p.y,heading:p.heading});
-    trip.walking=p.walking;
-    const yaw=p.walking&&p.stage!=="hall"&&p.doors<1?trip.heading??p.heading:p.heading;
-    if(trip.heading==null)look(yaw,0);
-    else turnView?.((yaw-trip.heading+540)%360-180);
-    trip.heading=yaw;
-    const stage=p.stage==="hall"?"대합실":p.stage==="platform"?"승강장":"승강기";
-    trip.title=hubs[r.from].name+" · "+stage+" "+p.seconds+"초";
-    return true;
-  }
-  function waitAt(from,to,sign,entry=0,car=1){
-    const p=stationFor(from),h=p.h+.08;
-    trip={kind:"platform",from,to,u:platformX(sign),v:sign*13.46*car};
-    me.daeguRide={kind:"platform",from,to,sign,entry,h,start:gameTime()};
-    const heading=norm(p.heading+(sign>0?123:-57));
-    look(heading,1);me.heading=heading;
-    platformTick(gameTime(),0,new Set(),[0,0]);wakeSync();
-    toast(to?"문이 열리면 승강장 안쪽에서 탑승하세요.":"승강기에 타면 지상으로 내려가요.");
-    return true;
-  }
-  function platformTick(time,dt,keys,thumb){
-    const r=me.daeguRide,{from,to,sign}=r,p=stationFor(from);
-    const key=(a,b)=>Number(keys.has(a)||keys.has(b));
-    const side=thumb[0]+key("d","ArrowRight")-key("a","ArrowLeft");
-    const ahead=-thumb[1]+key("w","ArrowUp")-key("s","ArrowDown");
-    const pan=(viewYaw?.()??me.heading)*Math.PI/180,sp=3.4*dt/Math.max(1,Math.hypot(side,ahead));
-    const dx=sp*(Math.cos(pan)*side+Math.sin(pan)*ahead),dz=sp*(Math.sin(pan)*side-Math.cos(pan)*ahead);
-    const x=platformX(sign);
-    const u=Math.min(x+.76,Math.max(x-.92,trip.u+dx*p.c-dz*p.s));
-    const v=Math.min(17.6,Math.max(-17.6,trip.v+dx*p.s+dz*p.c));
-    trip.walking=Math.abs(u-trip.u)+Math.abs(v-trip.v)>.001;
-    if(trip.walking)me.heading=norm(Math.atan2(dx,-dz)*180/Math.PI);
-    trip.u=u;trip.v=v;
-    Object.assign(me,daeguPoint(railLocal(p,u,v)));
-    trip.car=Math.round(v*sign/13.46);
-    const door=Math.abs(v*sign-trip.car*13.46)<2.3;
-    const {open,seconds}=platformClock(from,sign,time);
-    trip.label=to&&door&&open?"모노레일 타기":null;
-    trip.title=to?"③ "+hubs[to].name+" · "+(open?(door?"탑승 ":"문 앞으로 "):"대기 ")+seconds+"초":
-      hubs[from].name+" · 승강장";
-    return true;
-  }
-  function boardTrain(){
-    const r=me.daeguRide,now=gameTime(),{from,to,sign}=r;
-    const {open,age}=platformClock(from,sign,now);
-    if(!to||!open||Math.abs(trip.v*sign-trip.car*13.46)>=2.3)return;
-    const car=trip.car;
-    trip={kind:"rail",from,to};
-    me.daeguRide={kind:"rail",from,to,h:r.h,start:now-age,boarded:now,car};
-    resetInput();focusGame();tick(now,0,new Set(),[0,0]);wakeSync();
-  }
-  function stepOff(id,sign){
-    const {car}=me.daeguRide;
-    return waitAt(id,null,sign,id==="namsan"&&sign<0?1:0,car);
-  }
-  function railTick(time,p){
-    trip.walking=p?.walking;
-    if(!p){cancel();return true;}
-    const {to,from,requested}=trip;
-    if(p.done||requested&&(p.current===requested||
-      (stations.indexOf(p.current)-stations.indexOf(requested))*p.sign>0)){
-      if((p.done&&p.sinceArrival<1150)||(!p.done&&p.current===requested&&p.doorAge<1150)){
-        trip.title="③ "+hubs[requested||to].name+" · 도착";
-        trip.label=null;me.daeguRide.h=p.h;
-        Object.assign(me,{x:p.x,y:p.y,heading:p.heading});return true;
-      }
-      return stepOff(requested||to,p.sign);
-    }
-    if(trip.heading!=null)turnView?.((p.heading-trip.heading+540)%360-180);
-    else look(norm(p.heading+26),-4);
-    trip.heading=p.heading;
-    me.daeguRide.h=p.h;
-    Object.assign(me,{x:p.x,y:p.y,heading:p.heading});
-    const phase=p.standing?p.current:"to-"+p.next;
-    if(trip.phase!==phase){
-      if(!p.standing)toast("다음은 "+hubs[p.next].name+"입니다.");
-      else if(p.current!==from)toast(hubs[p.current].name+"에 도착했어요.");
-      trip.phase=phase;
-    }
-    trip.title="③ "+(p.standing?hubs[p.current].name+" · 출발 ":"다음 "+hubs[p.next].name+" · ")+p.seconds+"초";
-    trip.label=p.standing?(p.doors>=.95?"내리기":null):requested?"하차 취소":p.next===to?"하차 예정":"다음 역 하차";
-    return true;
-  }
-  function leaveRail(){
-    const p=sampleDaeguRide(me.daeguRide,gameTime());
-    if(!p)return;
-    if(p.standing){if(p.doors>=.95)stepOff(p.current,p.sign);return;}
-    if(p.next===trip.to){toast(hubs[trip.to].name+"에서 내릴 예정이에요.");return;}
-    trip.requested=trip.requested?null:p.next;
-    toast(trip.requested?hubs[p.next].name+"에서 내립니다.":"하차 요청을 취소했어요.");
-  }
   function begin(kind,from){
     resetInput();focusGame();
     trip={kind,from};
@@ -265,93 +99,293 @@ export function createDaeguTravel({me,movePlayerTo,gameTime,resetInput,focusGame
     if(kind==="boat"){
       Object.assign(me,daeguPoint(launch),{heading:180});look(180);
       toast("앞뒤로 페달을 밟고 좌우로 방향을 틀어요. 반납하면 선착장으로 돌아와요.");
-    }else if(kind==="tower")look(102,4);else if(kind==="cable")look(norm(cableYaw+26));
+    }else if(kind==="tower")look(102,4);
     tick(me.daeguRide.start,0,new Set(),[0,0]);wakeSync();
   }
   function ticket(){
     const id=street()?.id??hub();if(!id||trip||!allowed)return;
     show("순간이동",stops.filter(k=>k!==id).map(k=>[hubs[k].name,()=>arrive(k)]));
   }
+  const waiting=()=>cableEntrance(localDaegu(me),gameTime());
+  function enter(r,heading){
+    resetInput();focusGame();
+    me.groundSit=false;me.vx=me.vy=0;me.running=me.blocked=false;me.gesture=null;
+    trip={kind:r.kind};me.daeguRide=r;
+    if(heading!=null){look(heading,3);me.heading=heading;}
+    tick(gameTime(),0,new Set(),[0,0]);wakeSync();
+  }
+  function outside(p,name){
+    cancel();movePlayerTo(goal(p),name);focusGame();wakeSync();
+  }
+  function liftTo(from,entry,stage,sign,back=false){
+    const p=stationFor(from);
+    const r={kind:"lift",from,entry,sign,stage,back,to:null,start:gameTime()};
+    const pos=liftPose(r,r.start);
+    if(pos&&p)enter(r,pos.heading);
+  }
+  function concourse(from,entry,sign,point,platform=false){
+    const p=stationFor(from);
+    const heading=platform?norm(p.heading+(sign>0?180:0)):norm(p.heading+(point.v>0?180:0));
+    const r={kind:platform?"platform":"hall",from,to:null,sign,entry,start:gameTime(),
+      h:platform?p.h+.08:p.hall};
+    trip={kind:r.kind,...point,plan:hallPlan(p),shafts:[...p.entrances,{u:3,v:20},{u:-7.38,v:-20}]};
+    me.daeguRide=r;me.heading=heading;look(heading,3);resetInput();
+    tick(gameTime(),0,new Set(),[0,0]);wakeSync();
+  }
+  function finishLift(r){
+    const p=stationFor(r.from);
+    if(r.stage==="street"&&r.back||r.stage==="upper"&&r.back&&!p.entrances.length){
+      const e=streetStops.find(e=>e.id===r.from&&e.entry===r.entry);
+      outside({...e,heading:norm(e.heading+180)},hubs[r.from].name);return;
+    }
+    const point=r.stage==="upper"?upper(r.sign):lower(p.entrances[r.entry]);
+    concourse(r.from,r.entry,r.sign,point,r.stage==="upper"&&!r.back);
+    toast(r.stage==="street"?"대합실에서 원하는 방면 승강기로 걸어가세요.":r.back?"출구 승강기로 걸어가세요.":"노란 선 안쪽에서 문이 열리면 타세요.");
+  }
+  function stationTick(r,time,dx,dz){
+    const {from,sign}=r,p=stationFor(from),x=platformX(sign),a=trip.u,b=trip.v;
+    const du=dx*p.c-dz*p.s,dv=dx*p.s+dz*p.c;
+    const inHall=(u,v)=>trip.plan.some(([x,y,z,w])=>u>=x+.24&&u<=y-.24&&v>=z+.24&&v<=w-.24)&&
+      !trip.shafts.some(e=>Math.abs(u-e.u)<1.72&&Math.abs(v-e.v)<1.72);
+    if(r.kind==="hall"){
+      if(inHall(a+du,b))trip.u+=du;
+      if(inHall(trip.u,b+dv))trip.v+=dv;
+      const up=[1,-1].find(s=>dist(trip,upper(s))<1.62);
+      const i=p.entrances.findIndex(e=>dist(trip,lower(e))<1.64);
+      trip.lift=up?{sign:up,entry:r.entry,stage:"upper"}:i!==-1?{sign,entry:i,stage:"street",back:true}:null;
+      trip.label=up?hubs[endStation(up)].name+" 방면":i!==-1?"지상으로":null;
+      const info=[1,-1].map(s=>hubs[endStation(s)].name+" "+Math.round(dist(trip,upper(s)))+"m");
+      trip.title=trip.label||"대합실 · "+info.join(" / ");
+    }else{
+      trip.u=clamp(a+du,x-.92,x+.76);trip.v=clamp(b+dv,-17.65,17.65);
+      const {open,seconds}=platformClock(from,sign,time);
+      trip.car=Math.round(trip.v*sign/13.46);
+      const door=Math.abs(trip.v*sign-trip.car*13.46)<1.52;
+      trip.down=dist(trip,upper(sign))<1.6;
+      const terminal=from===endStation(sign);
+      trip.label=!terminal&&door&&open?"모노레일 타기":null;
+      trip.title=terminal?"종점 · 승강기 "+Math.round(dist(trip,upper(sign)))+"m":
+        "③ "+hubs[endStation(sign)].name+" 방면 · "+(open?(door?"탑승 ":"문 앞으로 "):"대기 ")+seconds+"초";
+    }
+    trip.walking=Math.hypot(trip.u-a,trip.v-b)>.0001;
+    Object.assign(me,daeguPoint(railLocal(p,trip.u,trip.v)));
+  }
+  function chooseSubway(){
+    const q=actualStop("metro");if(!allowed||trip||!q)return;
+    const choices=[];
+    for(const line of ["red","green"])for(const sign of [1,-1]){
+      const opt=serviceFor(q,sign,line);if(!opt)continue;
+      const ids=cityLines[line],next=ids[ids.indexOf(q.id)+sign];
+      choices.push([lineNames[line]+" · "+stopName(opt.to)+" 방면",()=>{
+        if(allowed&&!trip&&actualStop("metro")===q)metroPlatform(opt);
+      },"다음 역 "+stopName(next)+" · 승강장으로"]);
+    }
+    show(q.name+" · 승강장",choices,true);
+  }
+  function metroPlatform(opt,atDoor=false){
+    const r={kind:"metroPlatform",line:opt.line,from:opt.from,to:opt.to,start:gameTime()};
+    const p=metroOrigin(r);
+    r.h=p.h;r.u=atDoor?2.72:4.87;r.v=atDoor?0:-3.72;
+    enter(r,norm(p.heading+(atDoor?90:-39)));
+    if(!atDoor)toast("노란 선 앞, 열차 가운데 문에서 탑승하세요.");
+  }
+  function subwayTick(r,time,dx,dz){
+    const p=metroOrigin(r),{du,dv}=stepVector(dx,dz,p.heading),a=r.u,b=r.v;
+    r.u=clamp(a+du,2.1,5.71);r.v=clamp(b+dv,-25,25);
+    const pos=onFloor(p,r);
+    me.x=pos.x;me.y=pos.y;
+    trip.walking=Math.hypot(a-r.u,b-r.v)>.0001;
+    const w=cityWindow(r,time);
+    trip.label=w.open&&r.u<3.36&&Math.abs(r.v)<1.32?"지하철 타기":null;
+    trip.title=lineNames[r.line]+" "+stopName(r.to)+" 방면 · "+(w.open?(trip.label?"탑승 ":"가운데 문 "):"대기 ")+w.seconds+"초";
+  }
+
+  function boardCabin(data,unit){
+    const r={...data,unit,cabin:true,...entrance(data),walking:false,face:data.kind==="cable"?(data.line?90:270):data.kind==="rail"?90:270};
+    const p=vehicle(r,gameTime());if(!p?.open)return;
+    enter(r,norm(p.heading+r.face));
+    toast("객실 안에서 이동하고 빈자리에 앉을 수 있어요. 내릴 땐 문 앞으로 가세요.");
+  }
+  function leave(r,p,terminal=false){
+    if(!terminal&&(!p.open||!nearDoor(r)))return;
+    if(r.kind==="cable"){
+      outside(cableExit(p),p.at==="summit"?"앞산 산정승강장":"앞산 케이블카");
+      if(p.at==="summit")toast("오른쪽 숲길을 따라 앞산전망대까지 걸어가세요.");
+    }else if(r.kind==="rail"){
+      concourse(p.current,p.current==="namsan"&&p.sign<0?1:0,p.sign,{u:platformX(p.sign),v:r.car*13.46*p.sign},true);
+    }else if(r.kind==="bus")outside(stopFor(p.current,p.sign),stopName(p.current));
+    else metroPlatform({from:p.current,to:terminal||p.current===r.to?r.from:r.to,line:r.line},true);
+    if(terminal)toast("종점에서 운행을 마쳤어요.");
+  }
+  function peers(r,fn){
+    for(const [id,person] of people){
+      const other=person.avatar?.daeguRide;
+      if(other?.unit===r.unit&&other.chair!=null&&fn(other,id))return true;
+    }
+    return false;
+  }
+  function freeSeat(r){
+    const seats=seatsFor(r.kind);
+    let best=1.28,index=-1;
+    for(let i=0;i<seats.length;i++){
+      const d=dist(r,seats[i]);
+      if(d<best&&!peers(r,o=>o.chair===i)){best=d;index=i;}
+    }
+    return index;
+  }
+  function stand(r){
+    delete r.chair;delete r.seatedAt;delete r.seatHeight;
+  }
+  function seat(){
+    const r=me.daeguRide;if(!allowed||!r?.cabin)return;
+    if(r.chair!=null){
+      stand(r);look(norm(r.yaw+r.face),4);
+    }else{
+      const i=freeSeat(r);if(i<0)return;
+      r.chair=i;r.seatedAt=gameTime();r.walking=false;
+      const place=seatsFor(r.kind)[i];
+      r.face=place.face;
+      // Frame the seated character from the aisle, not behind a wall.
+      const across=r.kind==="cable"?180+place.u*26:r.kind==="bus"?(place.u>0?159:201):
+        180-Math.sign(place.u*place.v)*32;
+      look(norm(r.yaw+r.face+(eyes()?0:across)),eyes()?3:10);
+    }
+    resetInput();tick(gameTime(),0,new Set(),[0,0]);wakeSync();
+  }
+  function cabinTick(r,time,dx,dz){
+    const p=vehicle(r,time);
+    if(!p){cancel();return;}
+    if(p.ended){leave(r,p,true);return;}
+    // Two clients can claim the same seat between snapshots. Resolve a tie
+    // the same way on both peers and keep the original standing position.
+    if(r.chair!=null&&peers(r,(o,id)=>o.chair===r.chair&&
+      (o.seatedAt<r.seatedAt||o.seatedAt===r.seatedAt&&id<selfId()))){
+      stand(r);toast("친구가 먼저 앉았어요. 다른 자리를 골라 주세요.");wakeSync();
+    }
+    if(r.yaw!=null)turnView?.((p.heading-r.yaw+540)%360-180);
+    const a=r.u,b=r.v;
+    if(r.chair==null){
+      const {du,dv}=stepVector(dx,dz,p.heading);
+      walkAisle(r,du,dv);
+      if(du||dv)r.face=norm(Math.atan2(du,dv)*180/Math.PI);
+    }
+    trip.walking=r.walking=Math.hypot(a-r.u,b-r.v)>.0001;
+    const pos=onFloor(p,r);
+    Object.assign(r,{h:pos.h,yaw:pos.yaw,offsetU:pos.offsetU,offsetV:pos.offsetV,seatHeight:pos.seatHeight});
+    Object.assign(me,{x:pos.x,y:pos.y,heading:pos.heading});
+    trip.label=p.open&&nearDoor(r)?"내리기":null;
+    trip.seat=r.chair!=null?"일어나기":freeSeat(r)>=0?"앉기":null;
+    const target=p.standing?p.current:p.next;
+    const name=r.kind==="cable"?((p.at?p.at==="summit":p.uphill)?"산정승강장":"큰골승강장"):
+      r.kind==="rail"?hubs[target]?.name:stopName(target);
+    trip.title=(p.standing?"":"다음 ")+name+" · "+(p.open?(trip.label?"하차 ":"출입문으로 "):"")+
+      (p.done&&!p.next&&r.kind==="rail"?"종점":p.seconds+"초");
+  }
   function ride(){
     if(!allowed)return;
+    const now=gameTime(),r=me.daeguRide;
+    if(r?.cabin){leave(r,vehicle(r,now));return;}
     if(trip){
-      if(trip.kind==="cable"&&trip.summit){
-        trip.summit=false;me.daeguRide.back=true;me.daeguRide.start=gameTime();
-        look(norm(cableYaw+206));wakeSync();return;
+      if(r.kind==="hall"){
+        const a=trip.lift;if(a)liftTo(r.from,a.entry,a.stage,a.sign,a.back);return;
       }
-      if(trip.kind==="rail"){leaveRail();return;}
-      if(trip.kind==="platform"){boardTrain();return;}
-      if(trip.kind==="lift")return;
-      arrive(trip.from);return;
+      if(r.kind==="platform"){
+        const w=platformClock(r.from,r.sign,now);
+        if(!trip.label||!w.open)return;
+        boardCabin({kind:"rail",from:r.from,to:endStation(r.sign),car:trip.car,start:w.start},
+          ["rail",r.sign,w.epoch,trip.car].join(":"));return;
+      }
+      if(r.kind==="metroPlatform"){
+        const w=cityWindow(r,now);if(!trip.label||!w.open)return;
+        const sign=cityLines[r.line].indexOf(r.to)>cityLines[r.line].indexOf(r.from)?1:-1;
+        boardCabin({kind:"metro",line:r.line,from:r.from,to:r.to,start:w.start},
+          [r.line,sign,w.epoch].join(":"));return;
+      }
+      if(r.kind==="boat"||r.kind==="tower")arrive(trip.from);
+      return;
     }
-    const entrance=street(),id=entrance?.id??hub();
-    if(entrance){
-      const n=stations.indexOf(id);
-      const options=stations.map((k,i)=>[k,i]).filter(([k])=>k!==id);
-      options.sort((a,b)=>Math.abs(a[1]-n)-Math.abs(b[1]-n));
-      show("③ "+hubs[id].name+" · 내릴 역",options.map(([k,i])=>[
-        hubs[k].name,()=>{
-          if(!trip&&!pending&&allowed&&street()===entrance)startLift(entrance,k,Math.sign(i-n));
-        },(322+i)+" · "+Math.abs(i-n)+"정거장"+(k==="myeongdeok"?" · ① 환승":k==="cheongna"?" · ② 환승":"")
-      ]),true);
-    }else if(id==="suseong")begin("boat",id);
-    else if(id==="apsan")begin("cable",id);
+    const e=street(),c=waiting();
+    if(e)liftTo(e.id,e.entry,e.id==="namsan"?"upper":"street",e.entry===1?-1:1);
+    else if(c?.open)boardCabin({kind:"cable",line:c.line,start:now},"cable:"+c.line);
+    else if(hub()==="suseong")begin("boat","suseong");
     else if(near(hubs.tower,17))begin("tower","tower");
   }
+  function retreat(){
+    if(!allowed)return;
+    const r=me.daeguRide;
+    if(r?.kind==="platform"&&trip.down)liftTo(r.from,r.entry,"upper",r.sign,true);
+    if(r?.kind==="metroPlatform")outside(stopFor(r.from),stopName(r.from));
+  }
+  function busAtStop(){
+    const q=actualStop("bus");if(!q)return null;
+    const opt=serviceFor(q,q.sign,"scenic");
+    return opt&&{q,opt,w:cityWindow(opt,gameTime())};
+  }
+  function takeBus(){
+    if(!allowed||trip)return;
+    const route=busAtStop();if(!route?.w.open)return;
+    const {opt,w,q}=route;
+    boardCabin({...opt,start:w.start},["bus",q.sign,w.epoch].join(":"));
+  }
+
   function action(id,run){
     const btn=document.createElement("button");btn.id="daegu-"+id;btn.type="button";btn.className="primary activity-button";
     btn.hidden=true;btn.onclick=run;document.getElementById("context-actions").append(btn);return btn;
   }
   const transfer=action("metro",ticket),board=action("ride",ride);
-  const express=action("rail-skip",()=>{
-    if(!allowed)return;
-    const r=me.daeguRide;
-    if(trip?.kind==="rail")stepOff(trip.to,Math.sign(stations.indexOf(r.to)-stations.indexOf(r.from)));
-    else if(trip?.kind==="platform"){
-      const e=streetStops.find(p=>p.id===r.from&&p.entry===r.entry);
-      startLift(e,r.to,r.sign,true);
-    }
-  });
-  const subway=action("subway",()=>usingCity()?leaveTransit():chooseTransit("metro"));
-  const bus=action("citybus",()=>pending||usingCity()?leaveTransit():chooseTransit("bus"));
+  const express=action("rail-skip",retreat),sit=action("seat",seat);
+  const subway=action("subway",chooseSubway),bus=action("citybus",takeBus);
   function set(btn,label){
     btn.hidden=!label;
     if(label&&btn.dataset.label!==label){btn.textContent=label;btn.dataset.label=label;}
   }
+  let hint=null;
   function update(free){
     allowed=free;
-    const id=hub();
-    if(!free)pending=null;
-    set(subway,free&&!pending?(trip?trip.kind==="metro"?trip.label:null:actualStop("metro")?"지하철 타기":null):null);
-    set(bus,free?(pending?"대기 취소 · "+Math.max(1,Math.ceil((pending.r.start-gameTime())/1000))+"초":
-      trip?trip.kind==="bus"?trip.label:null:actualStop("bus")?"버스 타기":null):null);
-    set(transfer,free&&!trip&&!pending&&(id||street())?"순간이동":null);
-    const label=trip?(["rail","platform","lift"].includes(trip.kind)?trip.label:trip.kind==="boat"?"오리배 반납":trip.summit?"케이블카로 하산":"내려가기"):
-      street()?"승강기 타기":id==="suseong"?"오리배 타기":id==="apsan"?"케이블카 타기":near(hubs.tower,17)?"전망대 오르기":null;
-    express.dataset.waiting=trip?.kind==="platform"&&trip.to?"1":"0";
-    set(express,free&&trip?.kind==="rail"?"도착지로":free&&trip?.kind==="platform"?"지상으로":null);
-    set(board,free&&!pending&&!usingCity()?label:null);
+    const ground=free&&!trip,c=ground&&waiting(),route=ground&&busAtStop();
+    hint=c?"케이블카 · "+(c.open?"탑승 ":c.at?"승강장 ":"대기 ")+c.seconds+"초":
+      route?"유람 01 · "+stopName(route.opt.to)+" 방면 "+route.w.seconds+"초":null;
+    set(subway,ground&&actualStop("metro")?"지하 승강장":null);
+    set(bus,route?.w?.open?"버스 타기":null);
+    set(transfer,ground&&(hub()||street())?"순간이동":null);
+    const label=trip?trip.kind==="boat"?"오리배 반납":trip.kind==="tower"?"내려가기":trip.label:
+      street()?"승강기 타기":c?.open?"케이블카 타기":hub()==="suseong"?"오리배 타기":near(hubs.tower,17)?"전망대 오르기":null;
+    transfer.dataset.waiting=c||route?"1":"0";
+    express.dataset.waiting=trip?"1":"0";
+    set(express,free&&trip?.kind==="metroPlatform"?"지상으로":free&&trip?.kind==="platform"&&trip.down?
+      (me.daeguRide.from==="namsan"?"지상으로":"대합실로"):null);
+    set(sit,free&&trip?.seat);
+    set(board,free&&label);
   }
   function tick(time,dt,keys,thumb){
-    if(pending){
-      const {r,q}=pending;
-      if(!allowed||!session()||actualStop("bus")!==q||time>r.start+4400)pending=null;
-      else if(time>=r.start){pending=null;embark(r);return true;}
-    }
     if(!trip||!me.daeguRide||!session()){if(trip)cancel();return false;}
-    if(usingCity())return cityTick(time);
-    const {kind,from,to}=trip;
-    if(kind==="platform")return platformTick(time,dt,keys,thumb);
-    const pose=sampleDaeguRide(me.daeguRide,time);
-    if(kind==="lift")return liftTick(me.daeguRide,pose);
-    if(kind==="rail")return railTick(time,pose);
+    const r=me.daeguRide,{kind}=r;
+    if(r.cabin||kind==="hall"||kind==="platform"||kind==="metroPlatform"){
+      const key=(k,a)=>Number(keys.has(k)||keys.has(a));
+      const side=thumb[0]+key("d","ArrowRight")-key("a","ArrowLeft");
+      const ahead=-thumb[1]+key("w","ArrowUp")-key("s","ArrowDown");
+      const pan=(viewYaw?.()??me.heading)*Math.PI/180;
+      const speed=(r.cabin?2.42:kind==="hall"?4.12:3.4)*Math.min(.12,dt)/Math.max(1,Math.hypot(side,ahead));
+      const dx=speed*(Math.cos(pan)*side+Math.sin(pan)*ahead),dz=speed*(Math.sin(pan)*side-Math.cos(pan)*ahead);
+      if(r.cabin)cabinTick(r,time,dx,dz);
+      else{
+        if(kind==="metroPlatform")subwayTick(r,time,dx,dz);
+        else stationTick(r,time,dx,dz);
+        if(trip.walking)me.heading=norm(Math.atan2(dx,-dz)*180/Math.PI);
+      }
+      return true;
+    }
+    const pose=sampleDaeguRide(r,time);
+    if(kind==="lift"){
+      if(pose.done){finishLift(r);return true;}
+      r.h=pose.h;
+      Object.assign(me,{x:pose.x,y:pose.y,heading:pose.heading});
+      trip.title=hubs[r.from].name+" · 승강기 "+pose.seconds+"초";
+      return true;
+    }
     me.daeguRide.h=pose.h;
     if(kind!=="boat"){
       Object.assign(me,{x:pose.x,y:pose.y,heading:pose.heading});
-      if(pose.done&&kind==="cable"){
-        if(me.daeguRide.back)arrive(from);
-        else if(!trip.summit){trip.summit=true;look(0,6);toast("앞산 정상이에요. 시선을 돌려 야경을 감상해 보세요.");}
-      }
     }else{
       const key=(k,a)=>Number(keys.has(k)||keys.has(a));
       const turn=thumb[0]+key("d","ArrowRight")-key("a","ArrowLeft");
@@ -365,5 +399,5 @@ export function createDaeguTravel({me,movePlayerTo,gameTime,resetInput,focusGame
     }
     return true;
   }
-  return {update,tick,cancel,atTrain,sample:sampleDaeguRide,walking:()=>!!trip?.walking,title:()=>trip&&(trip.title||names[trip.kind])};
+  return {update,tick,cancel,atTrain,sample:sampleDaeguRide,walking:()=>!!trip?.walking,title:()=>trip?(trip.title||names[trip.kind]):hint};
 }

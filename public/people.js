@@ -88,8 +88,17 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep,samp
     view.tilt+=(targetView.tilt-view.tilt)*lookEase;
     view.zoom+=(targetView.zoom-view.zoom)*lookEase;
     view.night=targetView.night;
-    const transit=avatar.daeguRide&&sampleRide?.(avatar.daeguRide,serverTime);
-    if(transit)position.daeguRide={...avatar.daeguRide,h:transit.h};
+    let localRide=avatar.daeguRide;
+    const prev=position.daeguRide;
+    if(localRide?.cabin&&prev?.unit===localRide.unit&&prev.chair==null&&localRide.chair==null){
+      const t=1-Math.exp(-seconds*16);
+      localRide={...localRide,u:prev.u+(localRide.u-prev.u)*t,v:prev.v+(localRide.v-prev.v)*t,
+        face:normalize(prev.face+angleDelta(prev.face,localRide.face)*turnEase)};
+    }
+    const transit=localRide&&sampleRide?.(localRide,serverTime);
+    if(transit)position.daeguRide={...localRide,h:transit.h};
+    if(localRide?.cabin&&transit)Object.assign(position.daeguRide,{
+      yaw:transit.yaw,offsetU:transit.offsetU,offsetV:transit.offsetV,seatHeight:transit.seatHeight});
     const ride=transit?.x!=null?{x:transit.x,y:transit.y,heading:transit.heading}:
       avatar.bus&&busSeatPose(busAt(avatar.bus.index,serverTime),avatar.bus.seat);
     if(ride){
@@ -100,7 +109,7 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep,samp
     }
     person.drawnGlide=null;
     if(drawLiveMotion(person,serverTime,seconds,walkProjectionLimit)){
-      if(transit&&avatar.daeguRide.kind!=="platform")person.stepping=person.running=false;
+      if(transit&&!["platform","hall","metroPlatform"].includes(avatar.daeguRide.kind))person.stepping=person.running=false;
       continue;
     }
     const a=sample.avatar,seated=avatar.groundSit||avatar.seat!=null;

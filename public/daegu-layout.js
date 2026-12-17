@@ -1,7 +1,9 @@
 import {venueFloor,venueWalkable} from "./daegu-venue.js";
+import {apsanBarrier} from "./daegu-apsan.js";
 import {insideDaeguBikeRack} from "./daegu-bike.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {roadLines,footprints} from "./daegu-geography.js";
+import {forestLanding as dureau,duryuParks,duryuBlocked} from "./daegu-duryu.js";
 import {musicSegments,musicPoint} from "./daegu-music.js";
 import {bankBarrier,wallStart,wallEnd,wallOffset,stageStart,stageEnd,stageBack} from "./daegu-embankment.js";
 import {infillFootprints} from "./daegu-infill.js";
@@ -43,15 +45,15 @@ const park=(name,kind,p,w,d)=>parks.push({name,kind,x:p.x,z:p.z,w,d});
 function house(name,kind,front,p,w,d,h,district="동성로",yaw=0){
   buildings.push({name,kind,front,x:p.x,z:p.z,w,d,h,district,yaw});
 }
-const {station,seomun,gyesan,dureau,kim}=places;
-park("두류공원","park",dureau,730,615);
+const {station,seomun,gyesan,kim}=places;
+parks.push(...duryuParks);
 park("동대구역 광장","plaza",spot(station,-4,-5),96,81);
 park(places.square.name,"plaza",stage,22,23);
 park("동성로 상점가","plaza",{x:-2,z:22},16,66);
 park("2·28기념중앙공원","park",places.park,104,85);
 park("서문시장","plaza",seomun,74,40);
 park("대구역 광장","plaza",places.daegu,102,49);
-park("앞산공원","hill",places.apsan,920,720);
+park("앞산공원","hill",{x:-1020,z:4980},1460,780);
 // Real station perimeter east of the Dongdaegu overpass, including the
 // concave north recess. Physics, the 3D facade and the minimap use one ring.
 const stationRing=footprints[0].points;
@@ -69,6 +71,7 @@ house("약령시","hanok","s",spot(gyesan,37,-16),28,16,7,"근대골목");
 house("방천시장","market","e",spot(kim,-31,5),34,18,11,"김광석길");
 house("호수정","pavilion","s",spot(coffee,0,-7),12,9,6,"수성못");
 house("두류정","pavilion","e",spot(dureau,-37,-10),13,13,7,"두류공원");
+house("부용정","pavilion","n",{x:-3196.5,z:2834.8},8.6,8.6,6,"두류공원",.386);
 const seat=(p,dx,dz,yaw)=>benches.push({...spot(p,dx,dz),yaw});
 for(const s of [-1,1]){
   seat(places.park,12*s,-12,0);seat(station,-26+9*s,-14,0);
@@ -81,6 +84,10 @@ for(const side of [-1,1]){
   seat(places.park,side*17,-7.6,-side*Math.PI/2);
   seat(dureau,side*9.5,-8.8,-.72);
 }
+// Seats for the bandstand lawn and lakeside viewing bays.
+for(const [x,z,yaw] of [[-3580,2054,2.79],[-3577,2055,2.79],[-3647,2017,1.95],
+  [-3632,2097,2.57],[-3171,2776,0],[-3174,2777.4,0],[-3144,1963,1.57],[-3144,1982,1.57]])
+  benches.push({x,z,yaw});
 // Backless teak benches along the bend beside the northern shopping junction.
 benches.push({x:14.1,z:-116.15,yaw:.45,teak:true},
   {x:16.45,z:-117.26,yaw:.45,teak:true},{x:18.9,z:-117.7,yaw:.093,teak:true});
@@ -239,6 +246,8 @@ for(const {start,len} of musicSegments){
 }
 for(const [i,source] of footprints.entries()){
   if(source.points===stationRing)continue;
+  // The summit station and Bipasan pavilion are built with the cableway.
+  if(source.points.some(p=>p.x===-1481.9&&p.z===5163.7||p.x===-1452.4&&p.z===4979.3))continue;
   if(source.points.some(inDongseong)){
     for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,i);
   }else if(source.points.some(bangcheon)){
@@ -253,7 +262,7 @@ for(const list of [lakeFootprints,quarterFootprints,musicFootprints])for(const f
 frontages.clear();
 export function daeguWalkable(p){
   const {x,z}=p;
-  if(bankBarrier(x,z))return false;
+  if(bankBarrier(x,z)||apsanBarrier(x,z)||duryuBlocked(x,z))return false;
   if(venueFloor(p)>=0)return venueWalkable(p);
   if(x>1399&&x<1461&&z>4500&&z<4557){
     if((x-1414)**2+(z-4519)**2<7.24**2)return false;

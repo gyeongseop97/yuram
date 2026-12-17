@@ -31,7 +31,7 @@ export function contextKeyPages(buttons){
     if(rides.length)page.F=rides[pages.length%rides.length];
     // While waiting on the platform, F stays reserved for the train.
     // A tap just before the doors open must not send the rider downstairs.
-    else if(action<actions.length&&!(actions[action].id==="daegu-rail-skip"&&actions[action].dataset?.waiting==="1"))
+    else if(action<actions.length&&!actions.some(a=>(a.id==="daegu-rail-skip"||a.id==="daegu-metro")&&a.dataset?.waiting==="1"))
       page.F=actions[action++];
     if(action<actions.length)page.R=actions[action++];
     if(!hands.Q&&action<actions.length)page.Q=actions[action++];

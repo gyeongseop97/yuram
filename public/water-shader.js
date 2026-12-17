@@ -59,8 +59,14 @@ function material(T,uniforms,fragmentShader){
 
 // Still water for a pond: green and deep, with weed and silt showing faintly from above,
 // a slow ripple from the wind, and the sky and the trees around it mirrored in the surface.
-export function pondWater(T){
-  return material(T,{},`
+export function pondWater(T,wake=false){
+  const wakeUniforms=wake?{wakeMap:{value:null},wakeFrame:{value:new T.Vector3()}}:{};
+  return material(T,wakeUniforms,`
+    ${wake?"#define BOAT_WAKE":""}
+    #ifdef BOAT_WAKE
+      uniform sampler2D wakeMap;
+      uniform vec3 wakeFrame;
+    #endif
     uniform float clock,night;
     varying vec3 point;
     #include <fog_pars_fragment>
@@ -76,7 +82,23 @@ export function pondWater(T){
       vec2 slope=vec2(swell(p+vec2(e,0.))-h,swell(p+vec2(0.,e))-h)/e;
       // The wind ruffles the pond in drifting bands and leaves glassy water between them.
       float ruffle=mix(.035,.21,smoothstep(.32,.68,fbm(p*.075+vec2(clock*.011,-clock*.007))));
-      vec3 normal=normalize(vec3(-slope.x*ruffle,1.,-slope.y*ruffle));
+      slope*=ruffle;
+      #ifdef BOAT_WAKE
+        // Height gradients act before Fresnel, refraction and specular
+        // lighting. Land, docks and boat geometry retain their normal depth.
+        vec2 crestFoam=vec2(0.);
+        if(wakeFrame.z>0.){
+          vec2 d=(p-wakeFrame.xy)*wakeFrame.z;
+          float r=max(abs(d.x),abs(d.y));
+          if(r<.49){
+            vec4 h=texture2D(wakeMap,d+.5);
+            float blend=1.-smoothstep(.37,.49,r);
+            slope+=(h.rg-vec2(128./255.))*1.45*blend;
+            crestFoam=h.ba*blend;
+          }
+        }
+      #endif
+      vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
       vec3 eye=normalize(cameraPosition-point);
       float facing=clamp(dot(normal,eye),0.,1.);
       vec2 bed=p-eye.xz/max(eye.y,.35)*.5-normal.xz*1.4;
@@ -86,6 +108,17 @@ export function pondWater(T){
       vec3 body=ground*mix(.10,.55,1.-night)*through+mix(vec3(.026,.092,.068),vec3(.006,.020,.030),night);
       float fresnel=.04+.96*pow(1.-facing,4.2);
       vec3 color=mix(body,mirrored(reflect(-eye,normal),p,1.),fresnel*.9)+glints(eye,normal,p,1.1);
+      #ifdef BOAT_WAKE
+        if(crestFoam.x+crestFoam.y>.002){
+          float bubbles=noise(p*14.+vec2(.69,-.84)*clock);
+          float torn=noise(p*3.7+vec2(-.34,.26)*clock);
+          float streak=crestFoam.y*(.41+torn*.65);
+          float foam=smoothstep(.38,.77,streak+bubbles*.47)*smoothstep(0.,.135,streak);
+          float rim=crestFoam.x*(.20+.24*torn);
+          vec3 white=mix(vec3(.80,.97,1.),vec3(.13,.24,.32),night);
+          color=mix(color,white,min(.92,foam*.79+rim+streak*.21));
+        }
+      #endif
       gl_FragColor=vec4(color,1.);
       ${finish}
     }`);
