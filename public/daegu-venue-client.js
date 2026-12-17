@@ -1,8 +1,10 @@
 import {localDaegu} from "./region-coordinates.js";
 import {levels,venueLocal,venueActions,venuePosition,booth,stagePerformers} from "./daegu-venue.js";
-import {tracks,lyricAt,makeStageAudio} from "./daegu-venue-audio.js";
+import {venueTracks,houseMix,lyricAt,makeStageAudio} from "./daegu-venue-audio.js";
+import {pulseFloor,pulseArrival,pulseStreet} from "./daegu-venue.js";
 
 const actionLabels={enter:"반짝상가 입장",exit:"동성로로",lift:"엘리베이터",up:"위층으로",down:"아래층으로",
+  pulseEnter:"펄스 클럽 입장",pulseExit:"나가기",
   photo:"네컷사진",closet:"내 옷장",sing:"노래 고르기",tambourine:"탬버린",dj:"음악 고르기",dance:"춤추기",lookout:"야경 사진"};
 function element(tag,cls,label){
   const node=document.createElement(tag);
@@ -19,6 +21,7 @@ export function createVenueClient({me,movePlayerTo,toast,focusGame,resetInput,ga
     style.href=new URL("./daegu-venue.css",import.meta.url).href;document.head.append(style);
   }
   const audio=makeStageAudio();
+  let doorstep=null;
   const dialog=element("dialog","dv-dialog"),badge=element("div","dv-badge"),panel=document.getElementById("context-actions");
   dialog.setAttribute("aria-labelledby","daegu-venue-title");
   badge.hidden=true;badge.role="status";
@@ -26,7 +29,7 @@ export function createVenueClient({me,movePlayerTo,toast,focusGame,resetInput,ga
   (document.querySelector(".scene-wrap")??document.body).append(badge);
   const close=()=>{if(dialog.open)dialog.close();focusGame();};
   const visit=(n,x,z,h=0)=>{
-    close();movePlayerTo(venuePosition(n,x,z,h),"반짝상가 "+levels[n].title);
+    close();movePlayerTo(venuePosition(n,x,z,h),(levels[n].separate?"":"반짝상가 ")+levels[n].title);
   };
   const local=()=>venueLocal(localDaegu(me));
   function sheet(title,description,tag="동성로 · 반짝상가"){
@@ -41,7 +44,8 @@ export function createVenueClient({me,movePlayerTo,toast,focusGame,resetInput,ga
   }
   function lift(n){
     const list=sheet("엘리베이터","이동할 층을 골라 주세요.");
-    levels.forEach(({label,title,hue},i)=>{
+    levels.forEach(({label,title,hue,separate},i)=>{
+      if(separate)return;
       const b=action("",()=>visit(i,0,6.9));
       b.disabled=i===n;b.style.setProperty("--dv-tint",hue);
       b.append(element("strong","",label),element("span","",title),element("small","",i===n?"현재 층":"이동"));
@@ -55,8 +59,10 @@ export function createVenueClient({me,movePlayerTo,toast,focusGame,resetInput,ga
   };
   function music(mode){
     const now=gameTime(),n=local()?.n;
-    const list=sheet(mode==="sing"?"별밤 노래방":"리듬 클럽","30초 연주곡을 고르세요. 같은 층에 있는 친구와 함께 들을 수 있어요.");
-    tracks.forEach(({title,tempo},track)=>{
+    const list=n===pulseFloor
+      ?sheet("펄스 클럽","한 곡을 고르면 30초간 조명과 음악이 바뀌어요. 그 뒤에는 기본 믹스가 이어집니다.","동성로 클럽골목 · DJ")
+      :sheet(mode==="sing"?"별밤 노래방":"리듬 클럽","30초 연주곡을 고르세요. 같은 층에 있는 친구와 함께 들을 수 있어요.");
+    venueTracks(n).forEach(({title,tempo},track)=>{
       const play=action("",()=>{
         if(local()?.n!==n)return close();
         close();audio.wake();
@@ -149,6 +155,18 @@ export function createVenueClient({me,movePlayerTo,toast,focusGame,resetInput,ga
   function trigger(id){
     if(!venueActions(localDaegu(me)).includes(id))return;
     const n=local()?.n;
+    if(id==="pulseEnter"){
+      doorstep=localDaegu(me);
+      if(soundEnabled())audio.wake();
+      visit(pulseFloor,pulseArrival.x,pulseArrival.z,pulseArrival.heading);
+      toast("무대 앞 DJ 부스에서 음악을 고를 수 있어요.");
+      return;
+    }
+    if(id==="pulseExit"){
+      audio.mute();badge.hidden=true;delete me.daeguShow;
+      movePlayerTo(pulseStreet(doorstep),"동성로 클럽골목");
+      doorstep=null;wakeSync();return;
+    }
     if(id==="enter")return visit(0,-8.2,0,90);
     if(id==="exit")return movePlayerTo(venuePosition(0,-13,0,270),"동성로");
     if(id==="up")return visit(n+1,8.46,-7.62,265);
@@ -184,22 +202,23 @@ export function createVenueClient({me,movePlayerTo,toast,focusGame,resetInput,ga
       for(const {button,id} of buttons)button.hidden=!options.includes(id)||id==="closet"&&!openWardrobe;
     }
     if(recording){expose(now,a);return;}
-    if(n===2||n===3){
+    if(n===2||n===3||n===pulseFloor){
       const stage=lastScene(),here=stage?stagePerformers({...stage,clock:now},n):[];
+      if(n===pulseFloor&&!here.length)here.push(houseMix(now));
       const song=here.find(p=>p.event.mode!=="tambourine");
-      const roomSong=song&&tracks[song.event.track];
+      const roomSong=song&&!song.house&&venueTracks(n)[song.event.track];
       if(roomSong){
         const line=n===2?"\n"+lyricAt(song.event.track,song.age):"";
         showBadge("♫   "+roomSong.title+"   ·   "+Math.ceil((30000-song.age)/1000)+"초"+line);
       }
       else badge.hidden=true;
-      if(here.length&&now-lastHear>750){lastHear=now;audio.wake();}
+      if(here.length&&now-lastHear>750){lastHear=now;if(soundEnabled())audio.wake();}
       const volume=soundEnabled();
       audio.tick(here,n,now,typeof volume==="number"?Math.max(0,Math.min(1,volume/100)):Number(Boolean(volume)));
     }else if(lastHear||!badge.hidden){
       lastHear=0;badge.hidden=true;audio.mute();
     }
-    if(me.daeguShow&&(now-me.daeguShow.at>30500||n!==(me.daeguShow.mode==="dj"?3:2))){
+    if(me.daeguShow&&(now-me.daeguShow.at>30500||(me.daeguShow.mode==="dj"?n!==3&&n!==pulseFloor:n!==2))){
       delete me.daeguShow;wakeSync();
     }
   }

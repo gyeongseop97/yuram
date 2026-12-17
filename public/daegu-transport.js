@@ -5,6 +5,7 @@ import {localDaegu} from "./region-coordinates.js";
 import {railStops} from "./daegu-sites.js";
 import {drawSymbol} from "./sign-symbols.js";
 import {transitText} from "./transport-signs.js";
+import {buildCityTransit} from "./daegu-transit-scene.js";
 
 const yellow=0xf7b033,navy=0x243445,teal=0x0e9292,ivory=0xffffff;
 const glass=new T.MeshStandardMaterial({color:0x96ddf4,transparent:true,opacity:.21,
@@ -58,9 +59,33 @@ function carriage(kind){
     ball(0,2.12,.04,2.08,.24,1.9,teal);
     for(const s of [-1,0,1])box(s*.51,2.136,.04,.19,.18,s?1.49:1.81,ivory);
   }else{
-    const cable=kind==="cable",w=cable?2.65:3,d=cable?3.1:9,c=cable?0xdb463c:yellow;
-    const panes=new T.Mesh(cube,glass);
-    panes.scale.set(w-.115,1.61,d-.12);panes.position.y=1.565;root.add(panes);
+    const cable=kind==="cable",w=cable?2.65:3,d=cable?3.1:9;
+    const c=kind==="green"?0x0b9762:kind==="red"||cable?0xdb463c:yellow;
+    const metro=kind==="red"||kind==="green";
+    if(metro){
+      // Open glass walls at the sliding doors. A full translucent cube also
+      // draws a horizontal pane across the aisle at waist height.
+      for(const s of [-1,1]){
+        const pane=new T.Mesh(cube,glass);
+        pane.scale.set(.012,1.31,s>0?3.61:8.82);
+        pane.position.set(s*1.45,1.403,s>0?2.61:0);root.add(pane);
+        if(s>0){const back=pane.clone();back.position.z=-2.61;root.add(back);}
+      }
+    }else{
+      const panes=new T.Mesh(cube,glass);
+      panes.scale.set(w-.115,1.61,d-.12);panes.position.y=1.565;root.add(panes);
+    }
+    if(metro){
+      root.userData.doors=[];
+      for(const sign of [-1,1]){
+        const door=new T.Group();root.add(door);root.userData.doors.push({door,sign});
+        const parts=builder(door);
+        parts.box(0,.398,0,.085,.795,.798,c);
+        parts.box(0,1.891,0,.085,.257,.798,ivory);
+        for(const side of [-1,1])parts.box(0,1.039,side*.384,.082,1.973,.036,navy);
+        parts.finish();door.position.set(1.51,0,sign*.4);
+      }
+    }
     // An opaque rim and skylight keep the overhead follow camera clear.
     box(0,-.18,0,w,.36,d,navy);
     for(const s of [-1,1]){
@@ -71,8 +96,10 @@ function carriage(kind){
     }
     for(const s of [-1,1]){
       const x=s*(w/2-.026);
-      box(x,.62,0,.099,.137,d+.023,ivory);
-      box(x,.103,0,.107,.061,d+.031,navy);
+      if(!metro||s<0){
+        box(x,.62,0,.099,.137,d+.023,ivory);
+        box(x,.103,0,.107,.061,d+.031,navy);
+      }
       box(x,2.261,0,.108,.195,d,navy);
       box(x,2.069,0,.098,.041,d-.09,ivory);
       box(0,2.292,s*(d/2-.035),w-.04,.245,.098,navy);
@@ -95,18 +122,26 @@ function carriage(kind){
       }
     }
     for(const s of [-1,1]){
-      box(s*(w/2-.04),.38,0,.08,.76,d,c);
-      box(s*(w/2-.04),.76,0,.095,.063,d,navy);
+      const spans=metro&&s>0?[-1,1]:[0];
+      for(const part of spans){
+        const length=part?d/2-.8:d;
+        box(s*(w/2-.04),.38,part*2.65,.08,.76,length,c);
+        box(s*(w/2-.04),.76,part*2.65,.095,.063,length,navy);
+      }
       box(0,.32,s*(d/2-.05),w,.65,.1,c);
       for(let i=0;i<=(cable?1:4);i++){
+        if(metro&&s>0&&i===2)continue;
         const z=(i/(cable?1:4)-.5)*(d-.13);
         box(s*(w/2-.07),1.6,z,.092,1.85,.095,navy);
       }
       box(s*(w/2-.08),2.44,0,.15,.15,d,c);
       box(0,2.44,s*(d/2-.09),w,.15,.17,c);
       if(!cable){
-        box(s*1.12,.36,0,.52,.67,d-.75,teal);
-        box(s*1.36,.76,0,.14,.75,d-.75,teal);
+        for(const part of spans){
+          const length=part?d/2-1.31:d-.75;
+          box(s*1.12,.36,part*2.50,.52,.67,length,teal);
+          box(s*1.36,.76,part*2.50,.14,.75,length,teal);
+        }
         box(s*1.02,.35,-d/2-.06,.42,.17,.08,ivory);
       }
     }
@@ -174,7 +209,7 @@ function otherTrain(){
   }
   return cars;
 }
-export function drawTransit(parent){
+export function drawTransit(parent,kit,walkerModels,nearBuses=[]){
   const group=new T.Group(),fixed=builder(group),signs=[];
   parent.add(group);
   for(const id of stops){
@@ -234,10 +269,12 @@ export function drawTransit(parent){
   const users=new Map(),display=carriage("boat");
   display.position.set(launch.x+3,lakeSurface+.265,launch.z);display.rotation.y=Math.PI;group.add(display);
   const train=otherTrain();group.add(...train);
+  const cityTransit=buildCityTransit(group,kit,walkerModels,builder,carriage,nearBuses);
   return (state,camera)=>{
     group.visible=camera.position.z> -3600;
     for(const s of spans.values())s.root.visible=(s.x-camera.position.x)**2+(s.z-camera.position.z)**2<680**2;
     if(!group.visible)return;
+    cityTransit(state,camera);
     for(const sign of signs)sign.visible=camera.position.distanceToSquared(sign.position)<80**2;
     // An opposing train runs between the playable stops. The lead and tail
     // follow their own curve samples, rather than swinging off the rail.
@@ -253,7 +290,7 @@ export function drawTransit(parent){
     }
     for(const car of users.values())car.visible=false;
     for(const person of [state.me,...state.peers]){
-      const r=person.daeguRide;if(!r||r.kind==="tower")continue;
+      const r=person.daeguRide;if(!r||r.kind==="tower"||r.kind==="metro"||r.kind==="bus")continue;
       const q=localDaegu(person);if((q.x-camera.position.x)**2+(q.z-camera.position.z)**2>240**2)continue;
       let car=users.get(person.id);
       if(!car||car.name!==r.kind){

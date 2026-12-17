@@ -123,7 +123,7 @@ try{travelTicket=JSON.parse(sessionStorage.getItem("palace-coast-ticket"));}catc
 const requestedCity=new URL(location.href).searchParams.get("region");
 const activeCity=requestedCity==="daegu"||requestedCity==="pohang"||requestedCity==="gyeongju"?requestedCity:"seoul";
 const inDaegu=activeCity==="daegu",onCoast=activeCity==="pohang",inGyeongju=activeCity==="gyeongju",regional=activeCity!=="seoul";
-const bikeName=inGyeongju?"타실라":"따릉이";
+const bikeName=inDaegu?"유람자전거":inGyeongju?"타실라":"따릉이";
 function pointCity(p){return inDaeguSpace(p)?"daegu":inCoastSpace(p)?"pohang":inGyeongjuSpace(p)?"gyeongju":"seoul";}
 const arrivalRegion=travelTicket?.room&&travelTicket.id&&travelTicket.key&&travelTicket.nickname&&
   (regional?travelTicket.region==="boarding"&&(travelTicket.destination??"pohang")===activeCity:travelTicket.region==="returning")?activeCity:null;
@@ -2717,7 +2717,7 @@ function move(x,y){
   const bridge=regional?undefined:cheonggyeDeckStep(me,x,y,passage);
   const loft=regional||bridge!==undefined?bridge:loftStep(me,x,y,passage);
   if(isBikeDriver(me)){
-    if(inGyeongju&&region.enteringBikeInterior(me,{x,y})){
+    if((inGyeongju||inDaegu)&&region.enteringBikeInterior(me,{x,y})){
       crossingNotice(time,"자전거에서 내린 뒤 안으로 들어가세요.");return false;
     }
     if(loft!==undefined||!canRideBikeSegment(me,{x,y}))return false;
@@ -2933,7 +2933,7 @@ function seatTaken(index,seat){
   return [...people.values()].some(({avatar})=>avatar.bus?.index===index&&avatar.bus.seat===seat);
 }
 function transportReady(time){
-  return Boolean(session&&world&&!me.sport&&!riding&&!me.bus&&!queuedBus&&!queuedBike&&!myLink()&&!queuedHand&&
+  return Boolean(session&&world&&!me.sport&&!riding&&!me.bus&&!me.daeguRide&&!queuedBus&&!queuedBike&&!myLink()&&!queuedHand&&
     me.seat==null&&!me.up&&!jumpInProgress(time)&&!feedingLocked(time)&&time-(me.pet?.at??0)>=PET_MS&&
     !sickLocked(time)&&!ITEM_SLOTS.some(slot=>itemAnimating(me[slot],time)));
 }
@@ -3140,6 +3140,8 @@ function updateTransport(time,markers){
   setActivity("bike-action",queuedBike?bikeName+" 확인 중":dockLabel,Boolean(queuedBike));
   if(inGyeongju&&dockLabel&&markers)markers.set("bike-action",{
     x:(dock.x+dock.access.x)/2-region.gyeongjuOrigin.x,z:(dock.y+dock.access.y)/2-region.gyeongjuOrigin.y,h:0,label:dockLabel});
+  if(inDaegu&&dockLabel&&markers)markers.set("bike-action",{
+    ...region.localDaegu(dock.access),h:world.floorHeight(dock.access),label:dockLabel});
   setActivity("bike-park",passenger?"뒷자리에서 내리기":ready?
     driver?bikeName+"에서 내리기":canRemount?bikeName+" 다시 타기":null:null,Boolean(queuedBike));
   const asking=tandemOffer?.requester===session.id,offeredRide=ready&&!asking&&nearbyBikeDriver();
@@ -4737,7 +4739,7 @@ function frame(now){
     if(coastPlay)updateCoastActivities(coastMarkers);
     if(inGyeongju)updateGyeongjuActivities(coastMarkers);
     if(inDaegu){
-      const free=Boolean(world&&session&&me.seat==null&&!myLink()?.active&&!photoMode.camera&&!riding&&!me.jump);
+      const free=Boolean(world&&session&&me.seat==null&&!myLink()?.active&&!photoMode.camera&&!riding&&!me.jump&&!isCycling(me)&&!queuedBike);
       daeguVenue.update(free&&!me.daeguRide);
       daeguTravel.update(free);
       setText($("location"),daeguTravel.title()||region.coastName(me));
@@ -4815,7 +4817,7 @@ const eastWalkRoute=outline([...corridorEastWalkSpine,...plazaEastWalkSpine.slic
 const indoorMaps=[];
 const mapCoatKey=$("map-key").querySelector(".dot.mine");
 const mapPlaces=[],mapCategory=$("map-category"),mapLabels=bindMapLabels($("world"),$("map-labels"));
-if(inGyeongju){
+if(inGyeongju||inDaegu){
   mapCategory.querySelector('option[value="bike"]').textContent=bikeName;
   $("map-key").querySelector('[data-map-legend="bike"]').lastChild.textContent=bikeName;
   $("parked-bike-pin").querySelector("title").textContent="내가 세워둔 "+bikeName;
@@ -5611,6 +5613,7 @@ if(arrivalRegion){
 }else if(document.documentElement.dataset.ktxTransfer)delete document.documentElement.dataset.ktxTransfer;
 const daeguHooks={me,movePlayerTo,toast,focusGame,resetInput,gameTime,session:()=>session,world:()=>world,lastScene:()=>lastScene,
   savePhoto,openWardrobe:()=>openShop(null),wakeSync:()=>{dirty=true;wakeSync();},soundEnabled:()=>sound.volume,
+  turnView:degrees=>{ownView.pan=normalize(ownView.pan+degrees);},
   look:(pan,tilt=0)=>{ownView={...ownView,pan,tilt};}};
 const daeguVenue=inDaegu?region.createVenueClient(daeguHooks):null;
 const daeguTravel=inDaegu?region.createDaeguTravel(daeguHooks):null;

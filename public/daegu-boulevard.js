@@ -2,6 +2,8 @@ import * as T from "three";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {insideParcel} from "./daegu-parcels.js";
 import {businessStreet,workshop} from "./daegu-districts.js";
+import {streetFronts} from "./daegu-fronts.js";
+import {upperShop} from "./daegu-art-streets.js";
 import {shopfront} from "./daegu-shopfront.js";
 
 const walls=[0xccc7bf,0xb7aaa1,0xa57561,0x988582,0xd8c8ad,0xd4d5cf,0xe7e0d5,0x93a0a1,0xacb7be,0xd3c7bd];
@@ -98,16 +100,68 @@ function frontage(grid,b,x,z,nx,nz){
   return retail;
 }
 
+function destinationFront(k,site,height){
+  const {wall,yaw,span:w,name,kind}=site,f=k.frame(wall.x,wall.z,yaw);
+  const h=height-f.base;
+  if(["fashion","hair","furniture"].includes(kind)){
+    upperShop({name,h},f,w,0);
+    const side=(w-6.54)/2;
+    for(const s of [-1,1])if(side>.3)f.panel(s*(w+6.54)/4,1.54,.066,side-.16,2.7,0x73959b,2,1);
+    return;
+  }
+  const club=kind==="club",coffee=kind==="cafe";
+  const trim=club?0x1c172f:coffee?0x57392c:0x43566d,light=club?0x50ffed:0xffda99;
+  f.mass(0,h/2,.069,w-.05,h,.153,trim);
+  if(club){
+    f.mass(0,h*.71,.18,w-.35,h*.54,.14,0x25203e);
+    for(let i=-15;i<=15;i++){
+      const y=.3+Math.pow(Math.cos(i*.74),4)*1.1;
+      f.lamp(i*w/34,5.85,.28,.113,y,.062,i%3?0xb376ff:light);
+    }
+    f.sign(0,4.25,.31,7.3,1.42,"P U L S E","펄스 클럽   /   DJ FLOOR",8);
+    for(const s of [-1,1]){
+      for(let j=0;j<4;j++){
+        f.box(s*(2.16+.42*j),1.65,.34,.32,3.3,.24,0x403469);
+        f.lamp(s*(2.19+.42*j),1.62,.467,.053,3,.025,j%2?light:0xff6ab2);
+      }
+      f.sign(s*(w*.5-.83),2.35,.24,1.05,3.74,"펄스","CLUB",8);
+    }
+  }else{
+    f.panel(0,(h+3.43)*.5,.17,w-.54,h-4,0x8c9da7,5,2);
+    f.sign(0,3.13,.28,w-.38,.93,name,coffee?"COFFEE   /   TAKE OUT":"HOME   /   2 F",coffee?3:0);
+    for(const s of [-1,1]){
+      const width=w/2-1.46,x=s*(1.25+width/2);
+      f.panel(x,1.35,.19,width,2.48,coffee?0xb5a286:0x658798,2,1);
+      f.mass(x,.47,.252,width,.91,.27,coffee?0xba875e:0x7b8695);
+      f.box(x,.948,.41,width+.15,.1,.52,trim);
+      if(coffee)for(let j=-2;j<=2;j++)f.pole(x+.37*j,1.12,.41,.076,.225,j%2?0xc17248:0xffeedd);
+    }
+  }
+  for(const s of [-1,1]){
+    f.mass(s*.58,1.29,.199,1.123,2.58,.135,club?0x090f20:0x52666a);
+    f.box(s*.162,1.31,.322,.047,.71,.089,0xe4d0a4);
+    f.lamp(s*1.168,1.281,.306,.041,2.562,.046,light);
+  }
+  f.mass(0,2.66,.64,3.66,.16,1.21,trim);
+  f.lamp(0,2.574,1.202,3.57,.054,.07,light);
+}
+
 export function parcelBuilding(k,b,grid,mode){
   const {points,base}=outline(b);
   shellFaces(b,(v,i,c)=>k.far.face(v,i,c));
-  const core=Math.abs(b.x)<220&&b.z> -208&&b.z<236||businessStreet(b.x,b.z);
+  const site=streetFronts.get(b.footprint);
+  const core=Math.abs(b.x)<220&&b.z> -208&&b.z<236||businessStreet(b.x,b.z)||
+    Math.abs(b.x-318)<94&&Math.abs(b.z-164)<84;
   const small=mode==="low";
   for(let i=0;i<points.length;i++){
     const a=points[i],q=points[(i+1)%points.length];
     const dx=q.x-a.x,dz=q.z-a.z,w=Math.hypot(dx,dz);
     if(w<1.32)continue;
     const nx=dz/w,nz=-dx/w,yaw=Math.atan2(nx,nz);
+    if(site&&site.nx*nx+site.nz*nz>.9999&&Math.hypot(site.wall.x-(a.x+q.x)/2,site.wall.z-(a.z+q.z)/2)<.06){
+      destinationFront(k,site,b.h+base);
+      continue;
+    }
     const rise=Math.abs(surfaceAt(a.x,a.z)-surfaceAt(q.x,q.z));
     const count=Math.max(Math.ceil(w/31),Math.min(Math.floor(w/5),Math.ceil(rise/.54)));
     for(let j=0;j<count;j++){

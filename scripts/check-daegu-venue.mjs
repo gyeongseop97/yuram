@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import {localDaegu} from "../public/region-coordinates.js";
+import {localDaegu,inDaeguSpace} from "../public/region-coordinates.js";
 import {levels,venueX,venueWalkable,venuePosition,venueCameraBlocked,venueActions,venueFloor,venueBenches,
-  venueHeight,venueCounters,booth,stagePerformers} from "../public/daegu-venue.js";
-import {tracks,lyricAt} from "../public/daegu-venue-audio.js";
+  venueHeight,venueCounters,booth,stagePerformers,pulseFloor,pulseDoor,pulseArrival,pulseStreet} from "../public/daegu-venue.js";
+import {tracks,lyricAt,venueTracks,houseMix} from "../public/daegu-venue-audio.js";
 
 const p=(n,x,z)=>localDaegu(venuePosition(n,x,z));
 const allActions=new Set();
@@ -26,6 +26,22 @@ for(let n=0;n<levels.length;n++){
     assert.ok(seen.has(key),n+" cannot walk to "+key);
     if(id)assert.ok(venueActions(here).includes(id),id+" at "+key);
   };
+  if(n===pulseFloor){
+    check(pulseArrival.x,pulseArrival.z,"pulseExit");
+    check(0,.5,"dance");
+    check(0,-4.6,"dj");
+    check(0,-8.49,"dj");
+    assert.ok(!open(0,-6.61)&&!open(0,9.6)&&!open(8.95,1.45));
+    assert.ok(venueCameraBlocked(p(n,0,-6.61),1.11));
+    assert.ok(venueCameraBlocked(p(n,3,0),4.8));
+    for(const point of [[0,6.9],[8.4,-7.65],[8.4,-2.6]]){
+      const local=p(n,...point);
+      assert.ok(!venueActions(local).some(id=>["up","down","lift"].includes(id)));
+      assert.equal(venueHeight(local),.04);
+    }
+    assert.ok(inDaeguSpace(venuePosition(n,0,0)));
+    continue;
+  }
   check(0,6.9,"lift");
   assert.ok(!open(0,10));
   assert.ok(venueCameraBlocked(p(n,0,10),1.3));
@@ -60,7 +76,15 @@ for(let n=0;n<levels.length;n++){
   if(n===4)check(-2,-5,"lookout");
 }
 assert.deepEqual(venueActions({x:0,z:20}),["enter"]);
-assert.deepEqual([...allActions].sort(),["exit","up","lift","down","dance","dj","sing","tambourine","lookout","photo","closet"].sort());
+assert.deepEqual([...allActions].sort(),["exit","up","lift","down","dance","dj","sing","tambourine","lookout","photo","closet","pulseExit"].sort());
+assert.equal(levels.filter(l=>!l.separate).length,5);
+assert.deepEqual(venueActions(pulseDoor),["pulseEnter"]);
+assert.ok(!venueActions({...pulseDoor,x:pulseDoor.x+4}).includes("pulseEnter"));
+const visit={x:pulseDoor.x+.65,z:pulseDoor.z-.77};
+for(const point of [visit,pulseDoor]){
+  const out=localDaegu(pulseStreet(point===visit?point:null));
+  assert.ok(Math.hypot(point.x-out.x,point.z-out.z)<1e-6);
+}
 
 const singer=(id,n,mode,at)=>({id,...venuePosition(n,-2,-3),daeguShow:{mode,at,track:1}});
 const me=singer("solo",2,"sing",1000);
@@ -71,4 +95,13 @@ assert.deepEqual(active(1510).map(p=>p.event.mode),["tambourine","sing","sing"])
 assert.equal(active(3600)[0].actor.id,"friend");
 assert.deepEqual(active(31201),[]);
 for(let i=0;i<tracks.length;i++)assert.ok(lyricAt(i,7100).length>1);
-console.log("Daegu venue checks passed for all five floors, actions, stair heights and shared performances.");
+const dj=singer("pulse",pulseFloor,"dj",1720),another=singer("guest",pulseFloor,"dj",1700);
+const upstairs=singer("upstairs",3,"dj",1800);
+assert.deepEqual(stagePerformers({me:dj,peers:[upstairs,another],clock:2000},pulseFloor).map(p=>p.actor.id),["pulse","guest"]);
+assert.deepEqual(stagePerformers({me:upstairs,peers:[dj],clock:2000},3).map(p=>p.actor.id),["upstairs"]);
+assert.equal(venueTracks(pulseFloor).length,3);
+assert.notDeepEqual(venueTracks(pulseFloor),tracks);
+assert.equal(houseMix(30001).event.track,1);
+assert.equal(houseMix(30001).age,1);
+assert.equal(houseMix(90001).event.track,0);
+console.log("Daegu venue checks passed for five mall floors and the independent Pulse Club.");

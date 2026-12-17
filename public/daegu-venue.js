@@ -1,6 +1,7 @@
 // Each upstairs floor gets a distinct place in the shared room. The network
 // can reuse x/y, collision, seats and avatar poses, including a reconnect.
-import {daeguPoint} from "./region-coordinates.js";
+import {daeguPoint,localDaegu} from "./region-coordinates.js";
+import {places} from "./daegu-sites.js";
 
 export const venueX=13;
 export const levels=[
@@ -8,8 +9,19 @@ export const levels=[
   {z:-4800,title:"귤빛 카페",label:"2F",hue:"#ffb66b"},
   {z:-4850,title:"별밤 노래방",label:"3F",hue:"#90a8ff"},
   {z:-4900,title:"리듬 클럽",label:"4F",hue:"#fb89ad"},
-  {z:-4950,title:"루프톱 정원",label:"RF",hue:"#91db94"}
+  {z:-4950,title:"루프톱 정원",label:"RF",hue:"#91db94"},
+  {z:-5000,title:"펄스 클럽",separate:true,hue:"#5af4ec"}
 ];
+export const pulseFloor=levels.findIndex(l=>l.separate);
+export const pulseDoor=places.club;
+export const pulseArrival={x:0,z:6.95,heading:0};
+const atPulseDoor=p=>Math.hypot(p.x-pulseDoor.x,p.z-pulseDoor.z)<2.45;
+// An ordinary visit returns to the exact point of entry. A reconnect inside
+// the club has no saved doorstep and uses the mapped entrance instead.
+export function pulseStreet(p){
+  const at=p&&atPulseDoor(p)?p:pulseDoor;
+  return {...daeguPoint(at),heading:((pulseDoor.heading??0)+180)%360};
+}
 export const venuePosition=(level,x,z,heading=0)=>({
   ...daeguPoint({x:venueX+x,z:levels[level].z+z}),heading
 });
@@ -40,6 +52,12 @@ const box=(x,z,a,b,w,d)=>Math.abs(x-a)<w*.5&&Math.abs(z-b)<d*.5;
 const outerWall=(n,x,z)=>Math.abs(z)>10.55||x>10.55||x< -10.55&&(n!==0||Math.abs(z)>1.78);
 function obstructed(n,x,z){
   if(outerWall(n,x,z))return true;
+  if(n===pulseFloor){
+    const u=Math.abs(x);
+    return box(x,z,0,9.95,3.78,2.51)||box(x,z,0,-6.6,6.42,2.33)||
+      box(u,z,5.61,-8.84,1.99,2.29)||box(u,z,8.95,1.46,2.33,12.27)||
+      [-2.55,1.45,5.45].some(v=>Math.hypot(u-6.52,z-v)<.98);
+  }
   // Central lift and return fire door. Keep a clear two-metre aisle.
   if(box(x,z,0,9.95,3.65,2.5)||n>0&&box(x,z,9,-9.9,3.45,2.38))return true;
   if(n<4){
@@ -73,7 +91,13 @@ export function venueCameraBlocked(p,y){
   const a=venueLocal(p);
   if(!a)return false;
   const {x,z,n}=a;
-  if(n<4&&y>4.38)return true;
+  if(n!==4&&y>4.38)return true;
+  if(n===pulseFloor){
+    if(outerWall(n,x,z)||box(x,z,0,9.95,3.78,2.51))return true;
+    if(box(Math.abs(x),z,5.61,-8.84,1.99,2.29)&&y<3.64)return true;
+    if(box(x,z,0,-6.6,6.42,2.33)&&y<1.46)return true;
+    return y<1.18&&obstructed(n,x,z);
+  }
   if(box(x,z,0,9.95,3.65,2.5)&&y<3.72||n>0&&box(x,z,9,-9.9,3.45,2.38)&&y<3.46)return true;
   if(n===4&&y>1.32)return false;
   if(n<4&&box(x,z,9,-3.74,3.64,.6))return true;
@@ -88,8 +112,14 @@ export function venueCameraBlocked(p,y){
 }
 export function venueActions(p){
   const a=venueLocal(p);
+  if(!a&&atPulseDoor(p))return ["pulseEnter"];
   if(!a)return Math.abs(p.z-levels[0].z)<1.8&&p.x>=venueX-14.2&&p.x<venueX-11?["enter"]:[];
   const {n,x,z}=a,near=(u,v,r)=>Math.hypot(x-u,z-v)<r;
+  if(n===pulseFloor){
+    if(near(0,9,3.04))return ["pulseExit"];
+    if(Math.abs(x)<3.56&&z< -3.69&&z> -9.95)return ["dj","dance"];
+    return Math.abs(x)<7.82&&z<7.1?["dance"]:[];
+  }
   if(n<4&&x>7.1&&z< -1.14&&z> -3.75)return ["up"];
   if(n>0&&x>7.2&&z< -5.66)return ["down"];
   if(near(0,9,3.18))return ["lift"];
@@ -104,7 +134,7 @@ export function venueActions(p){
   return [];
 }
 export function stagePerformers(state,n){
-  if(n!==2&&n!==3)return [];
+  if(n!==2&&n!==3&&n!==pulseFloor)return [];
   const performers=[];
   for(const actor of [state.me,...(state.peers??[])]){
     const event=actor?.daeguShow;
@@ -112,7 +142,9 @@ export function stagePerformers(state,n){
     const age=state.clock-event.at;
     if(age<0||age>(event.mode==="tambourine"?2000:30000))continue;
     if(n===2?!["sing","tambourine"].includes(event.mode):event.mode!=="dj")continue;
-    if(Math.abs(actor.y-state.me.y)>22||Math.abs(actor.x-state.me.x)>22)continue;
+    // A 22 m distance check alone lets performances leak across doorways.
+    if(Math.abs(actor.y-state.me.y)>22||Math.abs(actor.x-state.me.x)>22||
+       venueFloor(localDaegu(actor))!==n)continue;
     performers.push({actor,event,age});
     const sinceShake=state.clock-event.shake;
     if(event.mode==="sing"&&sinceShake>=0&&sinceShake<=2000)

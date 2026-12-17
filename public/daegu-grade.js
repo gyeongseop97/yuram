@@ -2,12 +2,11 @@ import {elevation} from "./daegu-terrain.js";
 import {lake} from "./daegu-water.js";
 import {places,mast,cableBase,cableTop} from "./daegu-sites.js";
 
-// Flatten only the foundations. The shoulder blends back into measured relief.
+// The venue floor and its street entrances share this local zero.
 const datum=elevation(10,20),sample=(x,z)=>elevation(x,z)-datum;
 export const lakeSurface=sample(lake.x,lake.z)-.13;
 const pads=[];
 function pad(p,w,d,r=15,y=sample(p.x,p.z)){pads.push({...p,w,d,r,y});}
-pad({x:-10,z:12},45,47,32,0);
 pad(places.station,137,102,42);
 pad(places.seomun,72,52);
 pad(places.gyesan,43,54);
@@ -18,6 +17,17 @@ pad(cableTop,9,8,12);
 const smooth=t=>t*t*(3-2*t);
 function direct(x,z){
   if(z< -3800)return 0;
+  // The coarse surface model includes rooftops. Keep the shopping streets,
+  // their footways and both sides of Dongseong-ro 6-gil on the same plane.
+  // Tie back into the survey outside the blocks, before the river, cathedral
+  // and station. The steeper western and northern approaches need longer runs.
+  if(x> -555&&x<642&&z> -522&&z<450){
+    const u=Math.max(0,(-195-x)/360,(x-414)/228);
+    const v=Math.max(0,(-216-z)/306,(z-294)/156);
+    const d2=u*u+v*v;
+    if(!d2)return 0;
+    if(d2<1)return sample(x,z)*smooth(Math.sqrt(d2));
+  }
   const h=sample(x,z);
   for(const p of pads){
     const u=Math.max(0,Math.abs(x-p.x)-p.w),v=Math.max(0,Math.abs(z-p.z)-p.d);

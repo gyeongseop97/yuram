@@ -1,5 +1,9 @@
 import * as T from "three";
-import {randomSeed,localFrame} from "./gyeongju-mesh.js";
+import {randomSeed,localFrame,registerDistrictLod} from "./gyeongju-mesh.js";
+import {daeguBikeDocks} from "./daegu-bike.js";
+import {transitStops} from "./daegu-transit.js";
+import {daeguOrigin,localDaegu} from "./region-coordinates.js";
+import {buildBikeDocks} from "./sejong-bike-model.js";
 import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
 import {dongseongFurniture,replacesPlanting} from "./daegu-dongseong-furniture.js";
 import {insideParcel} from "./daegu-parcels.js";
@@ -19,6 +23,21 @@ function underCable(p){
 }
 const dark=0x31434c,gold=0xebbd57,pale=0xeae1cd;
 
+const rentals=daeguBikeDocks.map(dock=>({...localDaegu(dock),dock,access:localDaegu(dock.access)}));
+function bikeRacks(k,tile){
+  for(const {x,z,dock} of rentals){
+    if(Math.floor(x/SIZE)!==tile.u||Math.floor(z/SIZE)!==tile.v)continue;
+    const group=new T.Group(),base=surfaceAt(x,z)+.005;
+    const f=k.frame(x,z,Math.PI-dock.heading*Math.PI/180,base);
+    buildBikeDocks(T,group,{
+      wx:u=>u-daeguOrigin.x,wz:v=>v-daeguOrigin.y,
+      cylinder:(color,u,y,v,r,h)=>f.pole(u,y,v,r,h,color),
+      box:(color,u,y,v,w,h,d)=>f.box(u,y,v,w,h,d,color)
+    },{register:false,docks:[dock],surface:()=>base,signName:"유람자전거",registerLod:registerDistrictLod});
+    k.close.staticModel(group);
+  }
+}
+
 function streetLight(k,x,z,yaw){
   const f=k.frame(x,z,yaw);
   f.pole(0,.32,0,.124,.61,dark);
@@ -34,6 +53,7 @@ function streetLight(k,x,z,yaw){
 function streetPlanting(k,tile){
   const rng=randomSeed(Math.abs(tile.key)+3911);
   const bins=new Map(),occupied=[];
+  const stops=transitStops.filter(q=>Math.abs(q.x-tile.x)<SIZE/2+5&&Math.abs(q.z-tile.z)<SIZE/2+5);
   const index=(i,j)=>i*4096+j;
   for(const seg of tile.roads){
     const {a,b,width}=seg,pad=width*.5+1.7;
@@ -46,6 +66,8 @@ function streetPlanting(k,tile){
     }
   }
   function blocked(p,own){
+    if(stops.some(q=>(q.x-p.x)**2+(q.z-p.z)**2<18))return true;
+    if(rentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<14||(r.access.x-p.x)**2+(r.access.z-p.z)**2<6))return true;
     if(scheduledGarden(p.x,p.z)||railPlaza(p.x,p.z)||customStreet(p.x,p.z))return true;
     if(Math.abs(p.x-tile.x)>=SIZE/2||Math.abs(p.z-tile.z)>=SIZE/2||underCable(p))return true;
     for(const l of bins.get(index(Math.floor(p.x/18),Math.floor(p.z/18)))??[]){
@@ -92,6 +114,7 @@ function streetPlanting(k,tile){
 }
 
 export function groundDetails(k,tile){
+  bikeRacks(k,tile);
   dongseongFurniture(k,tile);
   outdoorDetails(k,tile);
   railDetails(k,tile);

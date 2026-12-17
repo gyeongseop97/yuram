@@ -1,3 +1,4 @@
+import {stagePillars} from "./daegu-sites.js";
 import {grade} from "./daegu-grade.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {insideParcel} from "./daegu-parcels.js";
@@ -40,7 +41,9 @@ export function cityGrid({buildings,roads,parks,benches,places,bounds}){
     if(b.kind!=="venue"&&b.kind!=="tower")at(b.x,b.z).lots.push(b);
     const c=Math.cos(b.yaw??0),s=Math.sin(b.yaw??0);
     const w=Math.abs(c*b.w)+Math.abs(s*b.d),d=Math.abs(s*b.w)+Math.abs(c*b.d);
-    cover(b.x,b.z,w*.5+3,d*.5+3,"walls",{b,c,s});
+    if(b.kind==="stage"){
+      for(const p of stagePillars)cover(p.x,p.z,4,4,"walls",{b:{...p,w:1.04,d:1.04,h:b.h},c,s});
+    }else cover(b.x,b.z,w*.5+3,d*.5+3,"walls",{b,c,s});
   }
   const river=parks.find(p=>p.kind==="river");
   for(const p of parks){

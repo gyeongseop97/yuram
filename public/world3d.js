@@ -1613,6 +1613,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const shipOrbit=atCoastHelm&&!firstPerson;
     const outsideRaft=bus?.kind==="raft"&&!firstPerson;
     const outsideBus=(bus||coastBus)&&!outsideRaft&&!firstPerson;
+    const busOrbit=outsideBus||(!firstPerson&&anchor.daeguRide?.kind==="bus");
+    const metroCabin=anchor.daeguRide?.kind==="metro"&&clock-anchor.daeguRide.start>=1630;
     const floor=seat?0:footing(anchor.bikeDriverPosition??anchor);
     const fallWeight=firstPerson?(bikeFallAt(anchor,clock)?.weight??0):0;
     // In a train seat the lens rides above the headrests, so the rows behind never cover it.
@@ -1653,7 +1655,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(shipOrbit)anchorPoint.set(coast.play.ship.x,5.1+watchLift,coast.play.ship.z);
     const anchorKey=bus?`${anchor.id}-${bus.index}-${firstPerson}`:anchor.bikeRide?.driver??anchor.id;
     const changed=cameraAnchor!==anchorKey||pivot.distanceToSquared(anchorPoint)>144;
-    if(changed||outsideRaft||bodyView||anchor.coast?.mode==="deck"||firstPerson&&(bus||isBikePassenger(anchor)))pivot.copy(anchorPoint);
+    if(changed||outsideRaft||metroCabin||bodyView||anchor.coast?.mode==="deck"||firstPerson&&(bus||isBikePassenger(anchor)))pivot.copy(anchorPoint);
     else pivot.lerp(anchorPoint,1-Math.exp(-delta*20));
     cameraAnchor=anchorKey;
     const streamLevel=cheonggyeLevel(anchor);
@@ -1679,10 +1681,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     const worshipPitch=worship?worship.weight*9+worship.bow*46:0;
     const viewPitch=firstPerson?Math.max(-87,Math.min(65,view.tilt+(tavernView?15:0)+worshipPitch)):
-      Math.max(-83,Math.min(62,(shipOrbit?24:outsideBus?23:outsideRaft?18:14)+(view.tilt<0?view.tilt*1.22:view.tilt)));
+      Math.max(-83,Math.min(62,(shipOrbit?24:busOrbit?23:outsideRaft?18:14)+(view.tilt<0?view.tilt*1.22:view.tilt)));
     const bathView=!firstPerson&&seat?.footBath;
     const pitch=tightStreamView?Math.max(20,Math.min(41,viewPitch)):bathView?Math.max(23,viewPitch):viewPitch;
-    const orbitPitch=firstPerson?pitch:Math.max(shipOrbit?8:outsideBus?4:coachSeat?9:-10,pitch);
+    const orbitPitch=firstPerson?pitch:Math.max(shipOrbit?8:busOrbit?4:coachSeat?9:-10,pitch);
     const elevation=orbitPitch*Math.PI/180;
     const horizontal=Math.cos(elevation);
     arm.set(-Math.sin(angle)*horizontal,Math.sin(elevation),Math.cos(angle)*horizontal);
@@ -1696,9 +1698,17 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       const ceiling=insideId==="ktx-coach"?2.4:sameStation(insideId,"station-hall")?(railHeight(anchor.x,anchor.y)??0)+8:arcadeFloors.has(insideId)?3.74:diningById[insideId]?4.5:4.97;
       const walkDistance=(fishingOrbit?3.35:4.55)-view.zoom*.42;
       const flightDistance=(camera.aspect<.85?13:9.2)-view.zoom*.6;
-      const distance=Math.min(shipOrbit?42-view.zoom*3:outsideBus?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?walkDistance+(flightDistance-walkDistance)*flightView:surfing?5.7-view.zoom*.50:walkDistance,
+      const distance=Math.min(shipOrbit?42-view.zoom*3:busOrbit?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?walkDistance+(flightDistance-walkDistance)*flightView:surfing?5.7-view.zoom*.50:walkDistance,
         indoors&&arm.y>0?(ceiling-pivot.y)/arm.y:Infinity,tightStreamView?2.36:bathView?3.3:Infinity);
       let available=distance;
+      if(metroCabin){
+        // Keep the camera in the passenger aisle as the train turns. Outside
+        // this window the view is still on the platform watching it arrive.
+        const yaw=anchor.heading*Math.PI/180;
+        available=Math.min(available,1.15/Math.max(.001,Math.abs(arm.x*Math.cos(yaw)+arm.z*Math.sin(yaw))),
+          3.82/Math.max(.001,Math.abs(arm.x*Math.sin(yaw)-arm.z*Math.cos(yaw))),
+          .96/Math.max(.001,arm.y),1.04/Math.max(.001,-arm.y));
+      }
       // Shorten the orbit arm at walls and let it ease back out as space opens.
       for(let sample=1,count=Math.ceil(distance/.20);sample<=count;sample++){
         const step=distance*sample/count;

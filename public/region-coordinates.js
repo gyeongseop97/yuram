@@ -15,4 +15,5 @@ export const inGyeongjuSpace=p=>Boolean(p&&p.x>=gyeongjuBounds.minX&&p.x<=gyeong
 export const daeguOrigin={x:50000,y:40000};
 export const daeguPoint=p=>({x:daeguOrigin.x+p.x,y:daeguOrigin.y+p.z});
 export const localDaegu=p=>({x:p.x-daeguOrigin.x,z:p.y-daeguOrigin.y});
-export const inDaeguSpace=p=>Boolean(p&&p.x>=44000&&p.x<=56000&&p.y>=34900&&p.y<=49000);
+export const daeguBounds={minX:44000,maxX:56000,minY:34900,maxY:49000};
+export const inDaeguSpace=p=>Boolean(p&&p.x>=daeguBounds.minX&&p.x<=daeguBounds.maxX&&p.y>=daeguBounds.minY&&p.y<=daeguBounds.maxY);

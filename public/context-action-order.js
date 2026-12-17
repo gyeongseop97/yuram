@@ -1,9 +1,10 @@
 import {ITEMS} from "./activities.js";
+import {daeguBoarding} from "./context-action-keys.js";
 
 // The order in each list is the default when several controls share a location.
 const categories={
   travel:{label:"이동·탈것",ids:[
-    "coast-disembark","coast-exitBus","raft-moor","ktx-destination","daegu-ride","daegu-metro","raft-helm","bus-action","coast-embark",
+    "coast-disembark","coast-exitBus","raft-moor","ktx-destination","daegu-subway","daegu-citybus","daegu-ride","daegu-metro","raft-helm","bus-action","coast-embark",
     "coast-moor","coast-release","coast-helm","coast-return","coast-tour","gyeongju-train","coast-train","subway",
     "gyeongju-boardBus","coast-bus","coast-cityBus","bike-action","bike-park","bike-tandem",
     "coast-parkScooter","sport-ride","sport-lift","coast-scooter","coast-surf","coast-board","coast-paraglider","station-lift"
@@ -13,7 +14,7 @@ const categories={
     "coast-order","coast-drink","coast-fish","coast-clam","coast-grill","coast-bell","coast-wine","coast-cheese","coast-cafeCoffee"
   ]},
   facility:{label:"시설·좌석",ids:[
-    "museum-door","daegu-venue-enter","daegu-venue-exit","daegu-venue-lift","gyeongju-gjObservatory","arcade-stairs","coast-studioDoor","coast-studioClimb","coast-studioWater",
+    "museum-door","daegu-venue-pulseEnter","daegu-venue-pulseExit","daegu-venue-enter","daegu-venue-exit","daegu-venue-lift","gyeongju-gjObservatory","arcade-stairs","coast-studioDoor","coast-studioClimb","coast-studioWater",
     "coast-studioConsole","coast-deckStand","coast-stand","sit","coast-deckSit","coast-table","coast-changing","coast-rinse","hanbok-rental"
   ]},
   activity:{label:"체험",ids:[
@@ -61,7 +62,7 @@ function categoryOf(button){
 
 function contextPriority(button,key,preferredId){
   const id=button.id,target=button.dataset.actionTarget??"";
-  if(key==="travel")return 0;
+  if(key==="travel")return daeguBoarding.has(id)?-1:0;
   if(id==="museum-door"&&target.endsWith("-exit")||id==="coast-deckStand")return 1;
   // Held items follow the place's own service, activity or guide even when the player can use them anywhere.
   if(id==="use-item"||id==="use-second-item"||id==="umbrella")return 6;

@@ -1,5 +1,6 @@
 import * as T from "three";
-import {cableBase,cableTop} from "./daegu-sites.js";
+import {transitStops} from "./daegu-transit.js";
+import {stage,cableBase,cableTop} from "./daegu-sites.js";
 import {paintOutdoors} from "./daegu-outdoors.js";
 import {paintRail} from "./daegu-rail-details.js";
 import {paintCulture} from "./daegu-culture.js";
@@ -138,6 +139,26 @@ function pavement(tile,px,samples){
   paintRail(g,tile,u,v,scale);
   paintCulture(g,tile,u,v,scale);
   paintStreets(g,tile,u,v,scale);
+  // Bake shelter paving into the ground, so it follows the road grade.
+  for(const q of transitStops){
+    if(q.kind!=="bus"||Math.abs(tile.x-q.x)>SIZE/2+6||Math.abs(tile.z-q.z)>SIZE/2+6)continue;
+    g.save();g.translate((q.x-u)*scale,(q.z-v)*scale);g.rotate((90+q.heading)*Math.PI/180);
+    g.fillStyle=paving;g.fillRect(-4*scale,-1.75*scale,8*scale,3.33*scale);
+    g.scale(scale,scale);
+    g.fillStyle="#dcb541";g.fillRect(-3.55,1.196,7.1,.221);
+    g.fillStyle="#938878";
+    for(let i=-4;i<=4;i++)g.fillRect(i*.8,-1.75,.038,2.8);
+    g.restore();
+  }
+  if(Math.hypot(tile.x-stage.x,tile.z-stage.z)<SIZE){
+    g.save();g.translate((stage.x-u)*scale,(stage.z-v)*scale);g.rotate(-stage.yaw);g.scale(scale,scale);
+    const colors=["#728fb6","#70acaa","#ce885d","#c9ad63","#b96674","#8583a6"];
+    for(let j=-5;j<=5;j++)for(let i=-6;i<=6;i++){
+      if(Math.hypot(i,j)>5.8)continue;
+      g.fillStyle=colors[((i+7)*7+(j+5)*11)%6];g.fillRect(i*.92-.46,j*.82-.41,.915,.815);
+    }
+    g.restore();
+  }
   const map=new T.CanvasTexture(cv);
   map.anisotropy=close?8:2;map.colorSpace=T.SRGBColorSpace;
   return {water,map};

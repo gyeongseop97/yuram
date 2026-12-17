@@ -54,12 +54,25 @@
 #game-shell #travel-expression::before{content:"☺";font:32px/1 sans-serif}
 #game-shell #jump::before{content:"↑";font:600 27px/1 sans-serif;bottom:14px}
 #game-shell #nearby-controls .play-secondary #jump{color:#fff;padding-top:30px}
-#game-shell #nearby-controls #nearby-grid .context-choice:not([hidden]){
+#game-shell #nearby-controls #nearby-grid .context-choice:not([hidden]),
+#game-shell #nearby-controls #nearby-grid:has([data-key-primary]) [data-current-action=primary]:not([data-key-primary]){
   background:var(--glass);color:white;border:var(--glass-rim);box-shadow:var(--glass-shadow);
   border-radius:10px;text-shadow:0 1px 3px #112435;
 }
 #game-shell #nearby-controls #nearby-grid .context-choice:is([data-current-action=primary],[data-key-primary]){
   border-color:#bcecffab;box-shadow:inset 0 2px #9de8ff,0 3px 9px #17233030;
+}
+/* Distinguish the active F action even when the default suggestion differs
+   from the boarding shortcut. All secondary choices use the same dark glass. */
+#game-shell #nearby-controls #nearby-grid:not([data-single]) .context-choice[data-key-primary]{
+  background:linear-gradient(155deg,#12557ee8,#103751ed);
+  border-color:#98e6ff;box-shadow:inset 0 2px #9de8ff,0 2px 7px #0a1d344d;
+}
+#game-shell #nearby-controls #nearby-grid[data-single] .context-choice:not([hidden]) span{
+  background:#12334fee;color:#fff;box-shadow:0 1px 4px #08203c66;
+}
+#game-shell #nearby-controls #nearby-grid .context-choice[data-interaction-key=F]::before{
+  background:#bcefff;color:#112c43;border-color:#cef7ff;text-shadow:none;
 }
 #game-shell #nearby-controls #nearby-grid .context-choice span{color:white;background:none;border:0;box-shadow:none}
 #game-shell #nearby-controls #nearby-grid .context-choice small{color:#bdeaff}
@@ -100,7 +113,20 @@ body:has(dialog[open]) #game-shell #quick-slots,#game-shell:has(#chat-input:focu
 #walk-bag #bag-pins button[aria-pressed=true]{color:white;background:#1768c2;border-color:#1768c2}
 @media(width>810px) and (pointer:fine){
   #game-shell .scene-controls{width:min(334px,calc((100% - var(--slot-width)) / 2 - 30px))}
-  #game-shell .scene-wrap:has(#nearby-grid:not([hidden])) .game-hud{max-width:calc((100% - var(--slot-width)) / 2 - 25px)}
+  /* The map hides quick slots. Only reserve their width while they are on
+     screen, so the two action columns keep their normal width beside the map. */
+  #game-shell:not(:has(#map-panel.expanded)) .scene-wrap:has(#quick-slots:not([hidden])) .game-hud{
+    max-width:calc((100% - var(--slot-width)) / 2 - 25px);
+  }
+  /* Align the toolbar inside the visible scene, clear of the map title. */
+  #game-shell:not(.game-fullscreen):has(#map-panel.expanded)>.top{
+    left:auto;right:max(calc(50% - 218px),calc(clamp(290px,32vw,440px) + 14px));transform:none;
+  }
+}
+@media (810px < width <= 920px) and (pointer:fine){
+  #game-shell:not(.game-fullscreen):has(#map-panel.expanded)>.top{
+    top:calc(var(--travel-top) + 49px);
+  }
 }
 @media(max-width:810px),(pointer:coarse){
   #game-shell{--slot-width:min(492px,calc(100% - 18px))}

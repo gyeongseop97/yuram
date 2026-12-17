@@ -1,3 +1,4 @@
+import {pulse,cafe} from "./daegu-fronts.js";
 // Local tangent plane in metres. +Z points south. One location index for
 // transport, shopping, street signs, jobs, city maps and collision tests.
 export const bounds={minX:-6000,maxX:6000,minZ:-3000,maxZ:9000};
@@ -9,6 +10,8 @@ export const places={
  station:point(35.87867,128.62696,"동대구역"),
  jungang:point(35.87074,128.59410,"중앙로역",90),
  dongseong:{x:-47,z:25,name:"동성로",heading:210,district:"동성로"},
+ square:{x:-4.6,z:-25.9,name:"동성로28 아트스퀘어",heading:0,district:"동성로"},
+ club:{...pulse.access,name:pulse.name,district:"동성로 클럽골목"},
  venue:{x:0,z:20,name:"반짝상가",heading:90,district:"동성로"},
  banwoldang:point(35.86521,128.59345,"반월당",45),
  park:point(35.86973,128.59771,"2·28기념중앙공원"),
@@ -37,8 +40,12 @@ export const metroEntrances={
   jungang:{x:-133.7,z:-197.3,yaw:-.142,name:"중앙로역",number:""}
 };
 export const spot=(p,dx,dz)=>({x:p.x+dx,z:p.z+dz});
-export const stage={x:-43,z:-24};
-export const plaza=spot(stage,0,6);
+export const stage={x:-4.6,z:-31.6,yaw:.43};
+export const stagePillars=[[-2.45,1.65],[2.45,1.65],[0,-2.35]].map(([u,v])=>{
+  const c=Math.cos(stage.yaw),s=Math.sin(stage.yaw);
+  return {u,v,x:stage.x+c*u+s*v,z:stage.z-s*u+c*v};
+});
+export const plaza=cafe.access;
 export const coffee=spot(places.suseong,-31,-8);
 export const railStops=["marketRail","cheongna","namsan","myeongdeok","geondeul","daebong","beom"];
 export function nearestPlace(p){

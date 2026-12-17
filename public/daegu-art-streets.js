@@ -1,13 +1,12 @@
 import {stationMall} from "./daegu-rail-details.js";
 import {shopfront} from "./daegu-shopfront.js";
 import {places} from "./daegu-sites.js";
-import {shops} from "./shopping-street.js";
-import {localDaegu} from "./region-coordinates.js";
+
 import {frontAngle} from "./daegu-art-kit.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {roof} from "./gyeongju-architecture.js";
 
-const shoppingWindows=shops.daegu.map(s=>localDaegu(s.wall));
+
 const ink=0x253746,metal=0x48616a,ivory=0xf8ebcf,wood=0x9d6043,brass=0xd49f53,light=0xffd487;
 const walls=[0xe9d7ba,0xdfc9a9,0xb46650,0xf7ebe1,0x5c6e75,0x954b37,0xd8cebc,0xb59279,0x719199,0xd9c9bc];
 const accents=[0x195360,0x9f4531,0x32715d,0xd2a348,0xb26566,0x33517e,0x874762,0x1c3949];
@@ -92,14 +91,20 @@ function storefront(k,b,f,w,d,n){
 
 // Keep the player-facing shop windows and their actual doors clear. Frame
 // each with the finish of its stretch of 6-gil rather than a repeated awning.
-function upperShop(b,f,w,d){
+export function upperShop(b,f,w,d){
   const v=d/2,h=b.h,deck=3.436;
   const blue=b.name==="반달 옷장",salon=b.name==="교차로 헤어";
-  const color=blue?0x234cc3:salon?0x29343e:0xcbb9a7;
+  const flagship=b.name==="스튜디오 옷장";
+  const color=blue?0x314159:salon?0x29343e:flagship?0x22242d:0xcbb9a7;
   const trim=blue?0x7796d2:salon?0x1c2533:0xe6dccc;
   const top=h-deck;
   f.mass(0,deck+top/2,v+.05,w,top,.108,color);
-  if(blue){
+  if(flagship){
+    f.panel(0,8.6,v+.122,w-.44,7.7,0x74969e,6,2);
+    for(let i=-3;i<=3;i++)f.mass(i*(w-.45)/6,8.6,v+.21,.09,7.9,.20,0x282b2f);
+    f.sign(0,4.16,v+.16,w-.8,1.12,"S T U D I O    /    6","",15);
+    f.mass(0,8.2,v+.23,w,.181,.21,0x333336);
+  }else if(blue){
     const rise=(h-5.82)/5;
     for(let i=0;i<=5;i++)f.box(0,5.82+i*rise,v+.116,w,.025,.025,trim);
     for(let j=-3;j<=3;j++)f.box(j*w/7,(5.82+h)/2,v+.113,.032,h-5.82,.03,trim);
@@ -133,9 +138,7 @@ function block(k,b,f,w,d,n){
     for(let side=0;side<4;side++){
       const u=side%2?d:w,v=(side%2?w:d)*.5;
       const a=side===0?f:k.frame(b.x,b.z,f.yaw+side*Math.PI/2,f.base);
-      if(side===0&&b.kind==="shop"&&b.district==="동성로"&&b.front==="e"){
-        upperShop(b,f,w,d);continue;
-      }
+
       if(mall&&side===0)continue;
       const pane=Math.max(1,Math.round((u-.8)/(flush?1.6:2.4)));
       if(flush||floors>7){
@@ -187,13 +190,7 @@ function block(k,b,f,w,d,n){
     f.lamp(0,3.19,v+1.88,w,.066,.053,light);
     for(let i=0;i<=count;i++)f.pole((w-.32)*(i/count-.5),1.61,v+.31,.145,3.16,0xd8d9cd);
     if(b.name&&!mall)f.sign(0,2.8,v+.35,Math.min(w*.74,5.3),.77,b.name,"",0);
-  }else if(b.front==="e"&&shoppingWindows.some(p=>Math.abs(p.x-b.x-d/2)<.23&&Math.abs(p.z-b.z)<1)){
-    // The three playable shop fronts have their own mannequins and plaques.
-    // Keep only the outer glazing so they occupy the centre unoccluded.
-    const u=(w-6.5)/2;
-    if(u>.35)for(const s of [-1,1]){
-      f.panel(s*(u+6.5)/2,1.563,d*.5+.029,u-.14,2.62,0x7a94a2,Math.ceil(u/1.5),1);
-    }
+
   }else storefront(k,b,f,w,d,n);
 }
 

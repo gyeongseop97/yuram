@@ -1,3 +1,5 @@
+import {studio} from "./daegu-fronts.js";
+import {daeguPoint} from "./region-coordinates.js";
 import {defaultLayout,layoutIssue,pieces} from "./home-layout.js";
 
 // Shared market clock. No simulated prices or sale totals are accepted from the client.
@@ -13,7 +15,7 @@ export const properties={
 export const homeSites={
   seoul:{name:properties.seoul.name+" 입구",x:469,y:-47.8},
   pohang:{name:properties.pohang.name+" 입구",x:9998.45,y:5762},
-  daegu:{name:properties.daegu.name+" 입구",x:49998,y:40043},
+  daegu:{name:properties.daegu.name+" 입구",...daeguPoint(studio.access)},
   gyeongju:{name:properties.gyeongju.name+" 입구",x:29801.5,y:21684}
 };
 export const furnishings=[

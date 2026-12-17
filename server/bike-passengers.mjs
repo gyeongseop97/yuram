@@ -1,5 +1,5 @@
 import {worldExtent} from "../public/world-extent.js";
-import {gyeongjuBounds} from "../public/region-coordinates.js";
+import {daeguBounds,gyeongjuBounds} from "../public/region-coordinates.js";
 import {bikeMountReach,bikePassengerBoardSpeed,bikePassengerOffset} from "../public/sejong-bike.js";
 import {interiorBounds} from "../public/interior-layout.js";
 
@@ -33,9 +33,12 @@ const outdoors=field=>Object.values(interiorBounds).map(bounds=>`NOT (
   AND ${at(field,"y")} BETWEEN ${bounds.minY} AND ${bounds.maxY})`).join(" AND ");
 function rearPose(field){
   const x=at(field,"x"),y=at(field,"y"),angle=`RADIANS(${heading(field)})`;
-  const inGyeongju=`${x} BETWEEN ${gyeongjuBounds.minX} AND ${gyeongjuBounds.maxX} AND ${y} BETWEEN ${gyeongjuBounds.minY} AND ${gyeongjuBounds.maxY}`;
-  const bounded=(v,min,max)=>`CASE WHEN ${inGyeongju} THEN MAX(${gyeongjuBounds[min]},MIN(${gyeongjuBounds[max]},${v}))
-    ELSE MAX(${worldExtent[min]},MIN(${worldExtent[max]},${v})) END`;
+  const inside=b=>`${x} BETWEEN ${b.minX} AND ${b.maxX} AND ${y} BETWEEN ${b.minY} AND ${b.maxY}`;
+  const bounded=(v,min,max)=>{
+    const clamp=b=>`MAX(${b[min]},MIN(${b[max]},${v}))`;
+    return `CASE WHEN ${inside(daeguBounds)} THEN ${clamp(daeguBounds)}
+      WHEN ${inside(gyeongjuBounds)} THEN ${clamp(gyeongjuBounds)} ELSE ${clamp(worldExtent)} END`;
+  };
   return `'$.x',${bounded(x+"-SIN("+angle+")*"+bikePassengerOffset,"minX","maxX")},
     '$.y',${bounded(y+"+COS("+angle+")*"+bikePassengerOffset,"minY","maxY")},
     '$.heading',${heading(field)},'$.vx',0,'$.vy',0,'$.jump',0,'$.running',json('false'),'$.blocked',json('false'),'$.up',json('false')`;

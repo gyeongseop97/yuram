@@ -14,6 +14,7 @@ import {raftPoseAt} from "./public/gyeongju-raft-navigation.js";
 import {validRaftCommand,readRaft,currentRaft,settleRaft,dropRaftHelm,applyRaftCommand} from "./server/gyeongju-raft.mjs";
 import {bikeDockReach,bikeDocks,bikeMountReach,bikeParkDuration,bikePassengerPose} from "./public/sejong-bike.js";
 import {gyeongjuBikeDocks} from "./public/gyeongju-bike.js";
+import {daeguBikeDocks} from "./public/daegu-bike.js";
 import {acceptBikeRide,bikePassenger,closeBikeOffer,dismountBikePassenger,dropBikePassengers,ensureBikeOffers,
   leaveBikeOffers,mountedBike,refreshBikePassenger,requestBikeRide,ridingBike,selectBikeOffer} from "./server/bike-passengers.mjs";
 import {HEADWEAR,KEEPSAKES} from "./public/wearable-options.js";
@@ -51,8 +52,10 @@ const finite = (value,min,max) => typeof value==="number" && value>=min && value
 // The shared map keeps Deoksugung's original origin. The route and palace extend north of it.
 const validPoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y) && inGameWorld(point);
 const validTime = (value) => finite(value,0,9999999999999);
+import {validCityTrip} from "./public/daegu-services.js";
 function validDaeguRide(r){
   if(!finite(r.h,-100,1100)||!validTime(r.start))return false;
+  if(r.kind==="metro"||r.kind==="bus")return validCityTrip(r);
   if(r.kind==="rail")return railStops.includes(r.from)&&railStops.includes(r.to)&&r.from!==r.to&&r.back===undefined;
   if(r.from!==undefined||r.to!==undefined)return false;
   if(r.kind==="cable")return r.back===undefined||typeof r.back==="boolean";
@@ -159,7 +162,7 @@ const busIndex = index => Number.isInteger(index)&&index>=0&&index<BUS_COUNT;
 const busSeat = (index,seat) => Number.isInteger(seat)&&seat>=0&&seat<busSeatCount(index);
 const validBus = bus => bus?.action==="board"?busIndex(bus.index)&&busSeat(bus.index,bus.seat):
   bus?.action==="exit"&&(bus.index==null||busIndex(bus.index));
-const docksById=new Map([...bikeDocks,...gyeongjuBikeDocks].map(dock=>[dock.id,dock]));
+const docksById=new Map([...bikeDocks,...gyeongjuBikeDocks,...daeguBikeDocks].map(dock=>[dock.id,dock]));
 const tandemActions=new Set(["requestRide","acceptRide","declineRide","cancelRide"]);
 const validBike = (bike,id) => tandemActions.has(bike?.action)?validId(bike.id)&&
   (bike.action!=="requestRide"||validId(bike.driver)&&bike.driver!==id):

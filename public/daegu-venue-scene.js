@@ -2,7 +2,8 @@ import * as T from "three";
 import {batch} from "./home-scene.js";
 import {localDaegu} from "./region-coordinates.js";
 import {booth,cafeTables,levels,venueLocal,stagePerformers,venueX} from "./daegu-venue.js";
-import {tracks} from "./daegu-venue-audio.js";
+import {tracks,venueTracks,houseMix} from "./daegu-venue-audio.js";
+import {pulseFloor} from "./daegu-venue.js";
 
 const pi=Math.PI,navy=0x203956,mint=0x76ebd6,vanilla=0xfff1cd,pink=0xff7e98,amber=0xffbb55,
   steel=0x8ea6b5,oak=0xd09966,ink=0x191f35;
@@ -20,7 +21,7 @@ function makeRoom(n){
     const shell=b.finish(),lit=g.finish(true);
     shell.receiveShadow=n<1||n===4;
     shell.material.emissive.set(0xfeeadd);
-    shell.material.emissiveIntensity=n===2||n===3?.01:.065;
+    shell.material.emissiveIntensity=n===2||n===3||n===pulseFloor?.01:.065;
     if(signs.length){
       const canvas=document.createElement("canvas");
       const row=116;
@@ -134,7 +135,7 @@ function exterior(){
   return finish();
 }
 function shell(room,n){
-  const {b,g,label}=room,club=n===2||n===3,roof=n===4,tint=levels[n].hue,
+  const {b,g,label}=room,club=n===2||n===3||n===pulseFloor,roof=n===4,tint=levels[n].hue,
     wall=club?0x1f2340:n===1?0xffdeaa:0xffedd9,base=club?0x252944:n===1?0xcf9d6b:roof?0xb48765:0xded8c7;
   b.box(base,0,-.045,0,22,.17,22);
   for(let i=-7;i<=7;i++){
@@ -174,7 +175,8 @@ function shell(room,n){
       g.cyl(club?tint:0xfff3d2,x,4.345,z,.48,.48,.026,20);
     }
   }
-  // All floors use the same cab and stairwell footprint.
+  if(n===pulseFloor)return;
+  // The mall floors share a cab and stairwell footprint.
   b.box(navy,0,1.83,9.87,3.52,3.58,2.3,.09);
   for(const s of [-1,1]){
     b.box(steel,s*.58,1.44,8.697,1.144,2.77,.067);
@@ -242,7 +244,9 @@ function ground({b,g,label}){
   label("동성로  →",-10.658,3.94,0,3.54,.64,pi/2,navy,mint);
   // A floor directory immediately opposite the street entrance.
   b.box(navy,6.94,2.21,.16,.28,4.24,4.25,.08);
-  levels.forEach((floor,i)=>label(floor.label+"   "+floor.title,6.784,.76+i*.7,.15,3.9,.64,-pi/2,navy,floor.hue));
+  levels.forEach((floor,i)=>{
+    if(!floor.separate)label(floor.label+"   "+floor.title,6.784,.76+i*.7,.15,3.9,.64,-pi/2,navy,floor.hue);
+  });
   // Small capsule collection on brass rails, with a freestanding vanity mirror.
   const tones=[0xe68564,0x9579ab,0x346fa4,0xe39a5b,0x6fa769,0x568daf,0xea7790];
   function rack(x,z,turned){
@@ -422,6 +426,100 @@ function stage({root,b,g,label},n){
     attr.needsUpdate=true;
   };
 }
+// A circular dance floor and two banks of booths flank the decks. Keep the
+// animated parts in two batches, independent of the number of illuminated tiles.
+function pulseClub({root,b,g,label}){
+  const cyan=0x62f6eb,violet=0x9359ff,night=0x101728,ice=0xb8e5ff;
+  const rings=batch(root),wall=batch(root);
+  b.box(night,0,1.91,9.94,3.59,3.77,2.38,.105);
+  for(const s of [-1,1]){
+    b.box(0x293456,s*.707,1.45,8.715,1.386,2.79,.134,.043);
+    g.box(mint,s*1.431,1.52,8.633,.061,2.942,.041);
+    b.box(steel,s*.187,1.21,8.585,.045,.611,.117,.012);
+    // Velvet lounge seats, brass pedestal tables and illuminated coasters.
+    for(let j=-1;j<=1;j++){
+      const z=1.45+j*4,x=s*8.95,u=s*6.52;
+      b.box(ink,x,.247,z,1.98,.426,3.953,.125);
+      for(let i=-1;i<=1;i++){
+        b.box(0x265678,x,.516,z+i*1.304,1.922,.322,1.29,.15);
+        b.box(0x25617d,x+s*.747,.959,z+i*1.304,.483,1.114,1.29,.16,0,0,-s*.13);
+      }
+      g.box(violet,x-s*.986,.214,z,.026,.087,3.694);
+      b.cyl(night,u,.104,z,.353,.464,.118,24);
+      b.cyl(amber,u,.458,z,.091,.164,.698,16);
+      b.cyl(steel,u,.818,z,.74,.689,.079,32);
+      b.cyl(night,u,.864,z,.74,.742,.041,32);
+      g.add(new T.TorusGeometry(.721,.018,5,32),cyan,u,.886,z,pi/2);
+      mug(b,u-.21,.886,z-.137,ice);mug(b,u+.193,.886,z+.24,pink);
+    }
+    // Subwoofers, recessed horns and slanted fins along the back wall.
+    const x=s*5.61;
+    b.box(night,x,1.764,-8.84,1.658,3.442,1.918,.128);
+    for(let j=0;j<3;j++){
+      const y=.748+j*1.124,r=j===2?.312:.495;
+      b.cyl(0x3e456b,x,y,-7.871,r,r,.134,32,pi/2);
+      b.cyl(night,x,y,-7.793,r*.37,r*.87,.068,30,pi/2);
+      g.add(new T.TorusGeometry(r,.022,5,32),cyan,x,y,-7.784);
+    }
+    for(let j=0;j<6;j++){
+      const u=s*(6.39+j*.683);
+      b.box(0x302751,u,2.132,-10.482,.512,4.021,.382,.043,0,0,-s*.198);
+      g.box(j%2?cyan:violet,u,2.132,-10.268,.064,3.969,.041,0,0,0,-s*.198);
+    }
+  }
+  label("나가는 곳     /     EXIT",0,3.322,8.684,3.11,.538,pi,night,mint);
+  b.box(night,0,2.23,-10.49,10.824,4.279,.56,.125);
+  label("P  U  L  S  E",0,3.381,-10.113,6.669,1.088,0,night,ice);
+  for(let i=-28;i<=28;i++){
+    wall.box(Math.abs(i)%5?violet:cyan,i*.174,1.69,-10.127,.118,2.006,.032);
+  }
+  b.box(night,0,.578,-6.6,6,1.08,1.972,.166);
+  b.box(0x364865,0,1.139,-6.6,6.078,.149,2.011,.066);
+  g.box(cyan,0,1.026,-5.607,5.714,.064,.039);
+  label("DJ    /    음악 고르기",0,.614,-5.591,3.51,.578,0,night,ice);
+  for(const s of [-1,1]){
+    b.cyl(night,1.746*s,1.256,-6.6,.807,.836,.088,36);
+    g.add(new T.TorusGeometry(.726,.024,6,40),s<0?cyan:violet,1.746*s,1.302,-6.6,pi/2);
+    g.cyl(ice,1.746*s,1.312,-6.6,.134,.14,.033,18);
+    for(let i=0;i<5;i++){
+      b.box(night,s*.246,1.229,-7.17+i*.26,.364,.044,.085);
+      g.box(i%2?cyan:amber,s*(.113+i*.047),1.268,-7.17+i*.26,.071,.063,.124);
+    }
+  }
+  for(let j=0;j<6;j++){
+    const r=.713+j*.773;
+    g.add(new T.TorusGeometry(r,.021,5,68),0x315575,0,.067,0,pi/2);
+    for(let i=0;i<8;i++){
+      const angle=pi/4*(i+(j%2)*.45);
+      rings.add(new T.RingGeometry(r-.198,r+.007,13,1,angle,.554),
+        i%3===0?cyan:j%2?violet:0x288dbc,0,.059,0,-pi/2);
+    }
+  }
+  for(let j=0;j<3;j++){
+    const r=1.29+1.564*j;
+    b.add(new T.TorusGeometry(r,.082,7,56),night,0,4.178,0,pi/2);
+    g.add(new T.TorusGeometry(r,.039,7,56),j%2?cyan:violet,0,4.11,0,pi/2);
+  }
+  const wheel=rings.finish(true),led=wall.finish(true);
+  const pos=led.geometry.attributes.position,base=pos.array.slice();
+  pos.setUsage(T.DynamicDrawUsage);
+  const tones=[0xffffff,0xffb5e1,0x98deff];
+  let last=-Infinity;
+  return (clock,song)=>{
+    const {age,event}=song??houseMix(clock);
+    const t=age*venueTracks(pulseFloor)[event.track].tempo/60000;
+    wheel.rotation.y=-t*.197;
+    if(clock-last<40)return;
+    last=clock;
+    wheel.material.color.set(tones[event.track]).multiplyScalar(.57+.27*Math.cos(t*pi)+.13*Math.cos(t*2*pi));
+    for(let k=1;k<base.length;k+=3){
+      const u=base[k-1];
+      const gain=.53+.23*Math.sin(u*4-t*2.9)+.18*Math.sin(t*pi*2+Math.abs(u)*2.81);
+      pos.array[k]=.687+(base[k]-.687)*gain;
+    }
+    pos.needsUpdate=true;
+  };
+}
 function terrace({b,g,label}){
   for(const s of [-1,1]){
     b.box(navy,0,.304,s*10.844,22,.57,.215);
@@ -480,7 +578,7 @@ function buildFloor(n){
   if(n===0)ground(room);
   if(n===1)cafe(room);
   if(n===4)terrace(room);
-  const animate=n===2||n===3?stage(room,n):null;
+  const animate=n===pulseFloor?pulseClub(room):n===2||n===3?stage(room,n):null;
   return {...room.finish(),animate};
 }
 function instrument(kind){

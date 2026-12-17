@@ -7,7 +7,7 @@
 
 ## 대구 건물
 
-[Overture Maps Foundation](https://docs.overturemaps.org/attribution/#buildings) 2026-12-16.0 건물 타일에서 [동성로 북쪽](public/daegu-north.js)과 [교동·반월당](public/daegu-infill.js)의 빈 구역에 들어갈 윤곽을 선별하고 게임 좌표로 변환했습니다. [데이터베이스와 변환 데이터에 적용되는 ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 원본은 [Qian Shi 외, 2023, Zenodo](https://doi.org/10.5281/zenodo.8174931)의 동아시아 건물 데이터이며 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)으로 제공됩니다. 위성 추정치로 높이 자료가 없는 건물에는 9m를 적용했습니다.
+[Overture Maps Foundation](https://docs.overturemaps.org/attribution/#buildings) 2026-12-16.0 건물 타일에서 [동성로 북쪽](public/daegu-north.js), [광장과 클럽골목](public/daegu-centre.js), [교동·반월당](public/daegu-infill.js)의 빈 구역에 들어갈 윤곽을 선별하고 게임 좌표로 변환했습니다. [데이터베이스와 변환 데이터에 적용되는 ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 원본은 OpenStreetMap 기여자의 건물 자료와 [Qian Shi 외, 2023, Zenodo](https://doi.org/10.5281/zenodo.8174931)의 동아시아 건물 데이터이며 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)으로 제공됩니다. 위성 추정치로 높이 자료가 없는 건물에는 9m를 적용했습니다.
 
 ## 경주
 

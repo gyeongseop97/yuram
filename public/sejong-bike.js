@@ -1,6 +1,7 @@
 import {worldExtent} from "./world-extent.js";
 import {plazaAt} from "./plaza-layout.js";
-import {gyeongjuBounds,inGyeongjuSpace} from "./region-coordinates.js";
+import {daeguBounds,gyeongjuBounds,inDaeguSpace,inGyeongjuSpace} from "./region-coordinates.js";
+import {daeguBikeDocks} from "./daegu-bike.js";
 import {gyeongjuBikeDocks} from "./gyeongju-bike.js";
 
 // The game racks sit on public sidewalks next to the real neighbourhoods they serve.
@@ -46,7 +47,7 @@ export const isCycling=position=>isBikeDriver(position)||isBikePassenger(positio
 
 export function bikePassengerPose(driver){
   const heading=driver.heading??0,angle=heading*Math.PI/180;
-  const bounds=inGyeongjuSpace(driver)?gyeongjuBounds:worldExtent;
+  const bounds=inDaeguSpace(driver)?daeguBounds:inGyeongjuSpace(driver)?gyeongjuBounds:worldExtent;
   return {x:Math.max(bounds.minX,Math.min(bounds.maxX,driver.x-Math.sin(angle)*bikePassengerOffset)),
     y:Math.max(bounds.minY,Math.min(bounds.maxY,driver.y+Math.cos(angle)*bikePassengerOffset)),heading};
 }
@@ -69,7 +70,7 @@ function rackApproach(dock,point){
 export function nearBikeDock(point,canReach=()=>true){
   if(!point)return null;
   const within=target=>Math.hypot(point.x-target.x,point.y-target.y)<=bikeDockReach;
-  const docks=inGyeongjuSpace(point)?gyeongjuBikeDocks:bikeDocks;
+  const docks=inDaeguSpace(point)?daeguBikeDocks:inGyeongjuSpace(point)?gyeongjuBikeDocks:bikeDocks;
   return docks.find(dock=>
     within(dock.access)&&canReach(dock.access)||
     within(dock)&&canReach(rackApproach(dock,point)))??null;

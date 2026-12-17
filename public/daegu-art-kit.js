@@ -77,7 +77,7 @@ const boards=[
   ["#16354e","#f6f4c7"],["#fbeed9","#702b34"],["#c24d38","#ffefc7"],["#246860","#fceccc"],
   ["#634562","#ffcdad"],["#efd297","#5c372e"],["#864038","#ffebc4"],["#f4e7d6","#145c61"],
   ["#232239","#ffb3cd"],["#1d4394","#fcf0c9"],["#663455","#ffda78"],["#c9eded","#265575"],
-  ["#f4f5ef","#214f8c"],["#e88a25","#ffffff"]
+  ["#f4f5ef","#214f8c"],["#e88a25","#ffffff"],["#252531","#fffef5"],["#15171d","#ffffff"]
 ];
 // Keep lettering at physical proportions. A station pylon uses a tall cell,
 // while long shop names share a row with other boards in one district sheet.
@@ -127,7 +127,11 @@ function signAtlas(batch){
       if(relief){g.fillStyle="#00000050";g.fillText(s,cx+.45,base+Math.min(2,fs*.047));}
       g.fillStyle=ink;g.fillText(s,cx,base);
     }
-    if(upright){
+    if(theme===14&&upright){
+      const rows=["동성로","대구 28","예술","ㄷ ㅅ ㄹ","광장","동성","ART","우리","28","거리","스퀘어","문화","D S R","축제","소리","대구"];
+      const step=h/rows.length;
+      for(let i=0;i<rows.length;i++)line(rows[(i+label.length)%rows.length],w*.5,step*(i+.5),w*.99,step*1.06);
+    }else if(upright){
       const pad=metro?w*.84:14,foot=small?w*1.12:12;
       if(metro){
         g.fillStyle="#f6bd39";g.fillRect(0,0,w,pad);

@@ -1,9 +1,11 @@
 import {venueFloor,venueWalkable} from "./daegu-venue.js";
+import {insideDaeguBikeRack} from "./daegu-bike.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {roadLines,footprints} from "./daegu-geography.js";
 import {infillFootprints} from "./daegu-infill.js";
+import {centreFootprints} from "./daegu-centre.js";
 import {northFootprints} from "./daegu-north.js";
-import {places,bounds,nearestPlace,coffee,spot,mast,stage,plaza} from "./daegu-sites.js";
+import {places,bounds,nearestPlace,coffee,spot,mast,stage,plaza,stagePillars} from "./daegu-sites.js";
 import {insideParcel,inDongseong,parcelRings} from "./daegu-parcels.js";
 import {lake,river,lakePoint} from "./daegu-water.js";
 export {places,bounds,nearestPlace,lakePoint,insideParcel};
@@ -39,7 +41,7 @@ function house(name,kind,front,p,w,d,h,district="동성로",yaw=0){
 const {station,seomun,gyesan,dureau,kim}=places;
 park("두류공원","park",dureau,730,615);
 park("동대구역 광장","plaza",station,164,68);
-park("동성로 야외무대","plaza",spot(stage,2,6),28,24);
+park(places.square.name,"plaza",stage,22,23);
 park("동성로 상점가","plaza",{x:-2,z:22},16,66);
 park("2·28기념중앙공원","park",places.park,104,85);
 park("서문시장","plaza",seomun,74,40);
@@ -49,11 +51,7 @@ house("동대구역","station","s",spot(station,0,-56),162,72,21,"동대구역")
 house("하늘백화점","mall","w",spot(station,142,72),98,134,72,"동대구역");
 house("대구역","mall","s",spot(places.daegu,1,-67),105,43,27,"대구역");
 house("반짝상가","venue","w",{x:13,z:20},22,22,20);
-house("동성로 야외무대","stage","s",stage,8,4,4);
-house("반달 옷장","shop","e",{x:-12.5,z:12},11,10.7,15);
-house("교차로 헤어","shop","e",{x:-13.5,z:28},11,11,13.5);
-house("나무집 가구","shop","e",{x:-15,z:46},11,10.8,16);
-house("동성로 스튜디오","shop","w",{x:7,z:43},14,12,18);
+house(places.square.name,"stage","s",stage,6.2,5.2,5.2,"동성로",stage.yaw);
 house("83타워","tower","s",mast,32,32,147,"두류공원");
 house("서문시장","market","s",spot(seomun,3,-26),49,32,13,"서문시장");
 house("서문야시장","market","n",spot(seomun,-14,23),62,20,9,"서문시장");
@@ -66,7 +64,7 @@ const seat=(p,dx,dz,yaw)=>benches.push({...spot(p,dx,dz),yaw});
 for(const s of [-1,1]){
   seat(places.park,12*s,-12,0);seat(station,14*s,-8,0);
   seat(places.suseong,12*s,s>0?4.2:5.65,Math.PI-.056);seat(dureau,-10,6*s,1.57);
-  seat(places.seomun,22*s,6,Math.PI);seat(stage,7,10+4*s,-Math.PI/2);
+  seat(places.seomun,22*s,6,Math.PI);seat(stage,11.6,2.8*s,-1.49);
 }
 // Shoreside seats look inland, with a clear approach from the promenade.
 for(const dx of [34,65,102,151])seat(places.suseong,dx,3.35+.065*dx,Math.PI-.065);
@@ -88,6 +86,10 @@ function cover(index,item,x,z,w,d){
 }
 function register(b){
   if(b.kind==="venue"||b.kind==="pavilion")return;
+  if(b.kind==="stage"){
+    for(const {x,z} of stagePillars)register({x,z,w:1.04,d:1.04,yaw:stage.yaw});
+    return;
+  }
   const c=Math.cos(b.yaw??0),s=Math.sin(b.yaw??0);
   cover(cells,{b,c,s},b.x,b.z,(Math.abs(c*b.w)+Math.abs(s*b.d))/2+1,(Math.abs(s*b.w)+Math.abs(c*b.d))/2+1);
 }
@@ -215,13 +217,14 @@ for(const [i,source] of footprints.entries()){
   }else lot(source.points,source.h);
 }
 // Preserve original source indices used for individual shopfronts.
-for(const [i,source] of [...northFootprints,...infillFootprints].entries()){
+for(const [i,source] of [...northFootprints,...infillFootprints,...centreFootprints].entries()){
   for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,footprints.length+i);
 }
 frontages.clear();
 export function daeguWalkable(p){
   const {x,z}=p;
   if(venueFloor(p)>=0)return venueWalkable(p);
+  if(insideDaeguBikeRack(p))return false;
   if(!(x>=bounds.minX&&x<=bounds.maxX&&z>=bounds.minZ&&z<=bounds.maxZ)||lakePoint(p))return false;
   if(river.has(x,z)&&!onBridge(x,z))return false;
   const near=cells.get(cell(x,z));

@@ -29,9 +29,8 @@ export function checkout(state,cmd,{city,position,debit}){
   const items=skus.map(sku=>catalog.find(p=>p.sku===sku));
   if(items.some(p=>!p||owned(state,p))||new Set(items.map(i=>i.slot)).size!==items.length)
     throw Error("이미 보유했거나 구입할 수 없는 디자인이에요.");
-  const shop=shops[city]?.find(s=>s.kind===items[0].store);
-  if(!shop||items.some(i=>i.store!==shop.kind)||Math.hypot(position.x-shop.x,position.y-shop.y)>3.4||
-      position.bus||position.bikeRide)throw Error("해당 매장 앞에서 구매해 주세요.");
+  const shop=shops[city]?.find(s=>s.kind===items[0].store&&Math.hypot(position.x-s.x,position.y-s.y)<=3.4);
+  if(!shop||items.some(i=>i.store!==shop.kind)||position.bus||position.bikeRide||position.daeguRide)throw Error("해당 매장 앞에서 구매해 주세요.");
   const total=items.reduce((n,i)=>n+i.price,0);
   debit(total,shop.name+" · "+items[0].name+(items.length>1?" 외 "+(items.length-1)+"종":""));
   (state.wardrobe??=[]).push(...skus);

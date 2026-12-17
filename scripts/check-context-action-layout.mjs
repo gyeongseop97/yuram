@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {createContextActionLayout} from "../public/context-action-layout.js";
 import {contextKeyPages} from "../public/context-action-keys.js";
+import {groupContextActions} from "../public/context-action-order.js";
 
 const layout=createContextActionLayout();
 function slots(scope,ids){
@@ -43,6 +44,17 @@ assert.deepEqual(contextKeyPages([bike]),[{F:bike}]);
 assert.deepEqual(contextKeyPages([museum]),[{F:museum}]);
 assert.deepEqual(contextKeyPages([museum,pickup, ...extras.slice(0,2)]),[{F:pickup,R:museum,Q:extras[0],E:extras[1]}]);
 assert.deepEqual(contextKeyPages([ticket,left,right]),[{Q:left,E:right,F:ticket}]);
+const trade=control("work-action"),teleport=control("daegu-metro"),destination=control("ktx-destination");
+for(const id of ["daegu-subway","daegu-citybus","daegu-ride"]){
+  const board=control(id);
+  const choices=[destination,trade,teleport,board];
+  assert.equal(groupContextActions(choices,destination.id,null)[0].buttons[0],board);
+  assert.deepEqual(contextKeyPages(choices),[{F:board,R:trade,Q:destination,E:teleport}]);
+  for(const page of contextKeyPages([...choices,left,right])){
+    assert.equal(page.Q,left);assert.equal(page.E,right);assert.equal(page.F,board);
+  }
+  assert.equal(contextKeyPages([{...board,disabled:true},trade])[0].F,trade);
+}
 const pages=contextKeyPages([museum,left,right,bike,bus,pickup,...extras]);
 for(const [index,page] of pages.entries()){
   assert.equal(page.F,index%2===0?bike:bus);

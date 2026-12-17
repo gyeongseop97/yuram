@@ -6,7 +6,8 @@ import {drawTransit} from "./daegu-transport.js";
 export {residentStreets} from "./daegu-resident-streets.js";
 export function createDaeguWorld(parent,origin,kit,walkerModels){
   const city=createDaeguScene(parent,origin,kit,walkerModels);
-  const venue=createVenue(parent,kit),transit=drawTransit(parent);
+  const nearBuses=[];
+  const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
   return {
     benches:[...city.benches,...venueBenches],
     surface(p){
@@ -17,6 +18,16 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
     cameraBlocked(p,h,anchor){
       if(anchor?.daeguRide)return false;
       const local=localDaegu(p);
+      // Avoid a view through the fare box when waiting on a platform.
+      // The render pass caches only buses within range of the camera arm.
+      for(const bus of nearBuses){
+        const dx=local.x-bus.x,dz=local.z-bus.z;
+        if(h>bus.base+3.5||h<bus.base-.08||
+          Math.abs(dx*bus.c+dz*bus.s)>bus.halfWidth+.16||
+          Math.abs(dx*bus.s-dz*bus.c)>bus.halfLength+.16)continue;
+        const ax=anchor.x-origin.x-bus.x,az=anchor.y-origin.y-bus.z;
+        if(Math.abs(ax*bus.c+az*bus.s)>bus.halfWidth||Math.abs(ax*bus.s-az*bus.c)>bus.halfLength)return true;
+      }
       if(venueFloor(localDaegu(anchor))>0&&venueFloor(local)<0)return true;
       return venueFloor(local)>=0?venueCameraBlocked(local,h):city.cameraBlocked(p,h);
     },

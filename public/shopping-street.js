@@ -1,3 +1,4 @@
+import {retail} from "./daegu-fronts.js";
 import {coastPoint,gyeongjuPoint,daeguPoint} from "./region-coordinates.js";
 
 // The doorway and the public interaction point are computed from the very same
@@ -27,13 +28,7 @@ export const shops={
     beach("hair","윤슬 헤어",[17,-296],[23,-310]),
     beach("furniture","물결 가구",[25,-314],[28,-321])
   ],
-  // Two facing façades and a third along Poseok-ro 1095beon-gil. Their
-  // opposite elevations keep their existing entrances onto the main streets.
-  daegu:[
-    place("fashion","반달 옷장","동성로",daeguPoint({x:-7,z:12}),1,0),
-    place("hair","교차로 헤어","동성로",daeguPoint({x:-8,z:28}),1,0),
-    place("furniture","나무집 가구","동성로",daeguPoint({x:-9.5,z:46}),1,0)
-  ],
+  daegu:retail.map(({kind,name,wall,nx,nz})=>place(kind,name,"동성로",daeguPoint(wall),nx,nz)),
   gyeongju:[
     alley("fashion","달빛 옷장",[-223.4,-352],[-208.3,-355.9]),
     alley("hair","소담 헤어",[-208.1,-345.8],[-219.8,-341.6]),

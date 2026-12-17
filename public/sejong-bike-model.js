@@ -1,4 +1,5 @@
 import {profile,cushion} from "./model-profiles.js";
+import {signCanvas} from "./scenery-sign.js";
 import {addObstacle,platformAt} from "./layout.js";
 import {bikeDocks,bikePassengerOffset,bikeRackSize} from "./sejong-bike.js";
 
@@ -271,14 +272,8 @@ function assembleRidingBike(T,parts,rearSeat){
 }
 
 function dockSign(T,name){
-  const canvas=document.createElement("canvas");canvas.width=384;canvas.height=192;
-  const context=canvas.getContext("2d");
-  context.fillStyle="#e7eed8";context.fillRect(0,0,384,192);
-  context.fillStyle="#176447";context.fillRect(7,7,370,178);
-  context.textAlign="center";context.textBaseline="middle";context.fillStyle="#f2f6dd";
-  context.font="700 74px sans-serif";context.fillText(name,192,74);
-  context.font="600 30px sans-serif";context.fillText("대여 · 반납",192,146);
-  const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
+  const canvas=signCanvas(name,.76,.38,{background:"#176447",ink:"#f2f6dd",subtitle:"대여 · 반납"});
+  const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
   return new T.MeshStandardMaterial({map:texture,roughness:.84});
 }
 
@@ -292,9 +287,9 @@ export function registerBikeDocks(docks=bikeDocks){
   }
 }
 
-export function buildBikeDocks(T,scene,{wx,wz,box,cylinder},{docks=bikeDocks,register=true,height=()=>0,signName="따릉이",registerLod}={}){
+export function buildBikeDocks(T,scene,{wx,wz,box,cylinder},{docks=bikeDocks,register=true,height=()=>0,surface=dockLevel,signName="따릉이",registerLod}={}){
   if(register)registerBikeDocks(docks);
-  const parts=bikeParts(T),signs=parts.dockSigns??=new Map(),signPanel=new T.PlaneGeometry(.76,.38);
+  const parts=bikeParts(T),signs=parts.dockSigns??=new Map(),signPanel=parts.signPanel??=new T.PlaneGeometry(.76,.38);
   const parkedGeometry=parts.parkedGeometry??=complete(parts.parkedSteps());
   if(registerLod){
     const far=distantDockGeometry(T,parts.material);
@@ -306,7 +301,7 @@ export function buildBikeDocks(T,scene,{wx,wz,box,cylinder},{docks=bikeDocks,reg
   for(const dock of docks){
     const group=new T.Group(),angle=Math.PI-dock.heading*Math.PI/180;
     group.name=dock.name;
-    const level=(dockSurfaces.get(dock)??dockLevel(dock))+height(dock);
+    const level=(dockSurfaces.get(dock)??surface(dock))+height(dock);
     group.position.set(wx(dock.x),level,wz(dock.y));group.rotation.y=angle;
     scene.add(group);
     group.add(paintedMesh(T,parts.rack,parts.material));

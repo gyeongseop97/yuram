@@ -6,6 +6,9 @@ import {shops} from "./shopping-street.js";
 import {route} from "./daegu-path.js";
 import {stands} from "./daegu-counters.js";
 import {railLine} from "./daegu-travel.js";
+import {transitStops,stopFor,linesAt,lineNames,destinations as trips} from "./daegu-transit.js";
+import {cityLines} from "./daegu-services.js";
+import {daeguBikeDocks} from "./daegu-bike.js";
 import {railStops} from "./daegu-sites.js";
 import {homeSites} from "./economy-trade.js";
 export {counters} from "./daegu-counters.js";
@@ -13,7 +16,10 @@ export {daeguOrigin,localDaegu} from "./region-coordinates.js";
 export {createVenueClient} from "./daegu-venue-client.js";
 export {createDaeguTravel} from "./daegu-travel.js";
 
+export const enteringBikeInterior=(from,to)=>venueFloor(localDaegu(from))<0&&venueFloor(localDaegu(to))>=0;
 const notes={
+ square:"옛 대구백화점 앞, 동성로와 동성로6길이 만나는 열린 무대예요. 기둥 사이를 걸어 보고 광장 남쪽에서 커피도 주문해 보세요.",
+ club:"동성로4길 클럽골목이에요. 펄스 클럽에 들어가면 춤을 추거나 DJ 부스에서 음악을 고를 수 있어요.",
  station:"동대구역 광장에서 여행을 시작해요. 역 앞 도시철도 표지에서 중앙로로 이동하면 동성로가 가까워요. 다른 도시로 갈 때는 이곳에서 KTX를 선택하세요.",
  jungang:"동쪽으로 한 블록만 걸으면 동성로예요. 남쪽 큰길은 반월당으로 이어집니다.",
  dongseong:"야외무대와 작은 상점이 이어지는 보행자 거리예요. 남쪽으로 걸어서 오른편 상점을 구경하고 맞은편 반짝상가에도 들어가 보세요.",
@@ -33,23 +39,52 @@ const notes={
  daegu:"역 광장에서 남쪽으로 걸으면 교동과 동성로가 나와요. 다른 도시로 가는 KTX는 동대구역에서 타세요.",
  myeongdeok:"모노레일에서 내려 도심으로 환승하거나 신천 방면으로 이동해 보세요."
 };
-const groups={station:"동대구역",daegu:"동성로",jungang:"동성로",dongseong:"동성로",venue:"동성로",park:"동성로",banwoldang:"동성로",gyodong:"교동·삼덕동",samdeok:"교동·삼덕동",kim:"김광석길·신천",sincheon:"김광석길·신천",seomun:"서문시장·근대골목",gyesan:"서문시장·근대골목",myeongdeok:"서문시장·근대골목",suseong:"수성못",apsan:"앞산",dureau:"두류공원",tower:"두류공원"};
-const category=id=>railStops.includes(id)||["station","daegu","jungang","banwoldang","myeongdeok"].includes(id)?"bus":["park","dureau","sincheon"].includes(id)?"park":["gyesan","tower","kim"].includes(id)?"heritage":"activity";
+const groups={square:"동성로",club:"동성로",station:"동대구역",daegu:"동성로",jungang:"동성로",dongseong:"동성로",venue:"동성로",park:"동성로",banwoldang:"동성로",gyodong:"교동·삼덕동",samdeok:"교동·삼덕동",kim:"김광석길·신천",sincheon:"김광석길·신천",seomun:"서문시장·근대골목",gyesan:"서문시장·근대골목",myeongdeok:"서문시장·근대골목",suseong:"수성못",apsan:"앞산",dureau:"두류공원",tower:"두류공원"};
+const category=id=>id==="station"||id==="daegu"?"railway":railStops.includes(id)||["jungang","banwoldang"].includes(id)?"subway":["park","dureau","sincheon"].includes(id)?"park":["gyesan","tower","kim"].includes(id)?"heritage":"activity";
 for(const key of railStops){
   groups[key]??=["beom","daebong","geondeul"].includes(key)?"김광석길·신천":"서문시장·근대골목";
   notes[key]??="대구 3호선 역이에요. 모노레일을 타면 도심을 내려다보며 서문시장역과 수성시장역 사이를 이동할 수 있어요.";
 }
 const main=Object.entries(places).map(([id,p])=>({...daeguPoint(p),id,name:p.name,label:p.name,district:groups[id],heading:p.heading,guide:{title:p.name,id,description:notes[id]}}));
 export const platformArrival=main[0];
-export const destinations=[...main,...shops.daegu.map(s=>({...s,district:"동성로"})),{...homeSites.daegu,district:"동성로"}];
+// Reuse the shared map picker, marker filters and walking routes. A single
+// station pin per platform, even at line interchanges and KTX concourses.
+const services=transitStops.filter(stop=>trips(stop).length).map(stop=>{
+  const bus=stop.kind==="bus",direction=stop.sign>0?"김광석길":"서문시장";
+  const title=bus?stop.name+" 정류장 · "+direction+" 방면":
+    stop.name+" · "+linesAt(stop.id).map(key=>lineNames[key]).join("·");
+  return {...daeguPoint(stop),heading:stop.heading,name:title,category:bus?"bus":"subway",district:bus?"시내버스":"도시철도",
+    guide:{title,description:bus?"유람 01번 "+direction+" 방면입니다. 정류장에서 목적지를 고르고 버스를 기다리세요.":"역 입구에서 지하철 타기를 선택하고 노선과 도착역을 골라 주세요."}};
+});
+const rentals=daeguBikeDocks.map(p=>({...p.access,heading:(p.heading+180)%360,name:p.name,guide:p.guide,category:"bike",district:"유람자전거"}));
+const byPlace=new Map(Object.values(places).map((p,i)=>[p,main[i]]));
+const food=stands.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading??0,category:"shop",district:byPlace.get(nearestPlace(p)).district}));
+export const destinations=[...main,...shops.daegu.map(s=>({...s,district:"동성로",category:"shop"})),
+  {...homeSites.daegu,district:"동성로",category:"activity"},...food,...services,...rentals];
 export const travelDistricts={};
 for(const p of destinations)(travelDistricts[p.district]??=[]).push(p);
 function locate(p){
-  const local=localDaegu(p);return venueFloor(local)>-1?places.venue:nearestPlace(local);
+  const local=localDaegu(p),floor=venueFloor(local);
+  return levels[floor]?.separate?places.club:floor>-1?places.venue:nearestPlace(local);
 }
-const byPlace=new Map(Object.values(places).map((p,i)=>[p,main[i]]));
 export const coastDistrict=p=>byPlace.get(locate(p)).district;
-export const coastName=p=>levels[venueFloor(localDaegu(p))]?.title??locate(p).name;
+// A nearby landmark can be a block away. Show the place the player is
+// actually facing at a shopfront, rack or stop instead of an unrelated mall.
+const doorstep=[...shops.daegu,homeSites.daegu,...food,...rentals,...services];
+export function coastName(p){
+  const room=levels[venueFloor(localDaegu(p))];
+  if(room)return room.title;
+  let closest,range=4.1**2;
+  for(const site of doorstep){
+    const d=(site.x-p.x)**2+(site.y-p.y)**2;
+    if(d<range){range=d;closest=site;}
+  }
+  if(closest)return closest.name.split(" · ")[0];
+  const near=locate(p);
+  if(["반짝상가","펄스 클럽","동성로28 아트스퀘어"].includes(near.name)&&
+     (p.x-50000-near.x)**2+(p.y-40000-near.z)**2>32**2)return near.district;
+  return near.name;
+}
 export function nearbyGuide(p){
   if(venueFloor(localDaegu(p))!==-1)return null;
   const site=byPlace.get(locate(p));return Math.hypot(p.x-site.x,p.y-site.y)<11?site.guide:null;
@@ -153,11 +188,19 @@ export function drawCoastMap(base,svg,drawMarker,mini){
   const over=svg(group,"g",{display:"none"}),detail=svg(group,"g",{});
   if(!mini)drawStreets(svg,over,roads,true);
   panes.push({mini,over,svg,detail,drawn:new Map()});
+  for(const [id,color] of [["red","#d75c53"],["green","#329d78"]]){
+    const stops=cityLines[id].map(key=>stopFor(key));
+    svg(group,"path",{d:line(stops),fill:"none",stroke:color,"stroke-width":mini?1.1:2,"stroke-opacity":.68,"stroke-dasharray":"5 2","pointer-events":"none"});
+  }
   svg(group,"path",{d:line(railLine),fill:"none",stroke:"#cb8929","stroke-width":3});
   for(const [i,l] of levels.entries())if(i>0){
     svg(group,"rect",{x:2,y:l.z-11,width:22,height:22,fill:"#b8a780"});
     svg(group,"text",{x:13,y:l.z-13,"text-anchor":"middle","font-size":3,fill:"#394054"},l.title);
   }
-  for(const p of destinations)drawMarker(base,p,p.id?category(p.id):"shop",mini);
-  for(const p of stands)drawMarker(base,{...daeguPoint(p),name:p.name},"shop",mini);
+  for(const p of destinations){
+    const kind=p.category??category(p.id);
+    // Line 1 and Line 2 use their actual boarding marker by the entrance.
+    if(p.id&&kind==="subway"&&services.some(s=>s.category==="subway"&&Math.hypot(p.x-s.x,p.y-s.y)<12))continue;
+    drawMarker(base,p,kind,mini);
+  }
 }

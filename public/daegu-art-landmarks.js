@@ -1,4 +1,5 @@
 import * as T from "three";
+import {stagePillars} from "./daegu-sites.js";
 import {profile} from "./model-profiles.js";
 import {frontAngle} from "./daegu-art-kit.js";
 import {cathedral,guitars,samdeokHouse} from "./daegu-culture.js";
@@ -139,31 +140,31 @@ function tower(k,b,f,w,d){
 }
 
 
-function stage(k,b,f,w,d){
-  const v=d*.5;
-  f.mass(0,.178,0,w,.34,d,0x404a4a);
-  f.mass(0,.402,0,w+.17,.138,d+.19,0x948370);
-  f.lamp(0,.287,v+.046,w,.062,.065,0xa9f2ff);
-  f.mass(0,2.31,-v+.11,w-.23,4.1,.171,ink);
-  for(const s of [-1,1]){
-    const x=s*(w*.5-.29);
-    f.pole(x,2.26,-v+.329,.139,4.56,metal);
-    f.pole(x,2.26,v*.71,.121,4.56,metal);
-    f.box(x,2.32,-v+.47,1.05,3.78,.232,steel);
-    for(let j=0;j<16;j++){
-      const c=new T.Color(0x456bda).lerp(new T.Color(0xf65a9c),j/15);
-      f.lamp(x,.68+j*.226,-v+.614,.89,.228,.056,c);
+function stage(k,b,f){
+  // Flush walk-through portal. Three illuminated piers support the open
+  // triangular fascia, with no riser or wall across the pedestrian route.
+  const graphite=0x30313a;
+  for(const [i,{u,v}] of stagePillars.entries()){
+    const next=stagePillars[(i+1)%stagePillars.length],dx=next.u-u,dz=next.v-v;
+    const turn=Math.atan2(-dz,dx),cx=u+dx/2,cz=v+dz/2,w=Math.hypot(dx,dz);
+    f.mass(u,2.38,v,.96,4.76,.96,graphite);
+    f.mass(u,.25,v,1.09,.50,1.09,0x242632);
+    for(let j=0;j<4;j++){
+      const a=j*half;
+      f.sign(u+Math.sin(a)*.49,2.54,v+Math.cos(a)*.49,.967,3.96,
+        ["동성로","대구","아트스퀘어","예술광장"][(i+j)%4],"",14,a);
     }
-    f.box(x*.84,.87,v*.72,.71,.80,.51,ink);
-    for(let i=0;i<2;i++)f.lamp(x*.84,.672+i*.389,v*.72+.263,.124,.124,.021,0x5c6971,0,true);
+    f.mass(cx,4.83,cz,w+.69,.51,1.21,graphite,turn);
+    for(let j=0;j<4;j++)f.box(cx,4.61+.135*j,cz,w+.72,.048,1.29,0x71737f,turn);
+    f.lamp(cx,4.549,cz,w-1.3,.05,.18,0xffebc0,turn);
+    for(const y of [.55,4.55])f.box(u,y,v,1.05,.081,1.05,0x696975);
   }
-  f.mass(0,4.56,0,w+.49,.165,d+.83,0xb1bfc4);
-  f.mass(0,4.43,0,w+.33,.131,d+.68,ink);
-  f.sign(0,2.75,-v+.211,w*.592,1.357,"동성로 28","A R T      S Q U A R E",8);
-  for(let j=-3;j<=3;j++)f.lamp(j*.776,4.213,v*.773,.127,.129,.124,j%2?0xff94cf:0x9de9fc,0,true);
-  f.pole(0,1.16,.12,.024,1.41,ink);
-  f.pole(0,.5,.12,.24,.064,ink);
-  f.beam([-.06,1.89,.11],[.142,1.94,.11],.048,steel);
+  // Low plaza lettering along the south-eastern side.
+  for(const [i,word] of ["DONG","SEONG","RO 28","SQUARE"].entries()){
+    const x=(i-1.5)*1.42;
+    f.mass(x,.185,3.12,1.36,.355,.21,[0x188c85,0xcd8a28,0x1b3664,0x733f6b][i]);
+    f.sign(x,.199,3.234,1.324,.31,word,"",[3,13,9,8][i]);
+  }
 }
 
 export function landmark(k,b){

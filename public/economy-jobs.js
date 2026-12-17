@@ -18,7 +18,7 @@ import {places} from "./daegu-sites.js";
 import {daeguPoint} from "./region-coordinates.js";
 function stopAt(p){const {x,y}=daeguPoint(p);return [p.name,x,y];}
 const daegu={
-  gate:stopAt(places.seomun),alley:stopAt(places.gyesan),stage:["동성로 무대",49957,39982],
+  gate:stopAt(places.seomun),alley:stopAt(places.gyesan),stage:stopAt(places.square),
   counter:stopAt(places.venue),park:stopAt(places.park),gyodong:stopAt(places.gyodong),
   kim:stopAt(places.kim),samdeok:stopAt(places.samdeok)
 };
