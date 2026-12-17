@@ -1,4 +1,5 @@
 import {stopFrame} from "./outdoor-fixtures.js";
+import {busBoard} from "./transport-signs.js";
 import {addObstacle} from "./layout.js";
 import {cushion as upholstery,profile} from "./model-profiles.js";
 import {BUS_COUNT, BUS_FLOOR, BUS_LENGTH, BUS_SEATS, BUS_WIDTH, busAt, busLocalPose, busSeatOffset, busStops} from "./sejong-bus.js";
@@ -10,20 +11,11 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
   const busGroup=new T.Group();busGroup.name="세종대로 순환버스";scene.add(busGroup);
   const signBackground="#15253b",lightInk="#fff0be";
 
-  function placard(text,width,height,{background=signBackground,ink=lightInk,sub=""}={}){
-    const material=new T.MeshBasicMaterial({color:0x17304d,toneMapped:false});
-    if(typeof document!=="undefined"){
-      const canvas=document.createElement("canvas");canvas.width=640;canvas.height=sub?180:120;
-      const ctx=canvas.getContext("2d");
-      if(ctx){
-        ctx.fillStyle=background;ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.fillStyle=ink;ctx.textAlign="center";ctx.textBaseline="middle";
-        ctx.font='700 64px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
-        ctx.fillText(text,320,sub?55:61,612);
-        if(sub){ctx.font='500 37px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';ctx.fillText(sub,320,126,602);}
-        material.color.set(0xffffff);material.map=new T.CanvasTexture(canvas);material.map.colorSpace=T.SRGBColorSpace;
-      }
-    }
+  const boards=new Map();
+  function placard(text,width,height,{background=signBackground,ink=lightInk,sub="",mode="led"}={}){
+    const key=[mode,width,height,text,sub,background,ink].join("|");
+    if(!boards.has(key))boards.set(key,busBoard(T,width,height,text,sub,background,ink,mode));
+    const material=boards.get(key);
     return new T.Mesh(new T.PlaneGeometry(width,height),material);
   }
 
@@ -37,8 +29,8 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
     stopFrame(T,shelter);
     const pane=part(0xffffff,0,1.27,-.49,5.30,2.03,.055);pane.material=shelterGlass;
     const type=placard(stop.short??"버스",.49,.30,{background:stop.tint??"#305ca8",ink:"#fff9e7"});type.position.set(2.26,2.39,.92);shelter.add(type);
-    const name=placard(stop.name,4.24,.42,{sub:stop.direction});name.position.set(-.37,2.40,.925);shelter.add(name);
-    const routes=placard(stop.routeName??route?.name??"세종대로 순환버스",1.33,.59,{sub:stop.lineLabel??route?.line??"서울역 · 시청 · 광화문 · 삼청동"});
+    const name=placard(stop.name,4.24,.42,{sub:stop.direction,mode:"stop"});name.position.set(-.37,2.40,.925);shelter.add(name);
+    const routes=placard(stop.routeName??route?.name??"세종대로 순환버스",1.33,.59,{sub:stop.lineLabel??route?.line??"서울역 · 시청 · 광화문 · 삼청동",mode:"route"});
     routes.position.set(1.35,1.53,-.45);shelter.add(routes);
     const obstacle=(side,forward,width,depth,height)=>{
       const p=busLocalPose(stop.shelter,side,forward);

@@ -31,6 +31,11 @@ export const places={
  daebong:point(35.855005,128.60636,"대봉교역"),
  beom:point(35.85433,128.61603,"수성시장역",270)
 };
+// The same entrance coordinates drive the 3D canopy and travel prompt.
+export const metroEntrances={
+  banwoldang:{x:-175.1,z:407.3,yaw:.54,name:"반월당역",number:"22"},
+  jungang:{x:-133.7,z:-197.3,yaw:-.142,name:"중앙로역",number:""}
+};
 export const spot=(p,dx,dz)=>({x:p.x+dx,z:p.z+dz});
 export const stage={x:-43,z:-24};
 export const plaza=spot(stage,0,6);

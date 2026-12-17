@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {boulevardPost,parkBench} from "./outdoor-fixtures.js";
 import {addObstacle} from "./layout.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
@@ -264,13 +265,8 @@ export function* assembleGwanghwamunPlaza(T,scene,kit,{birdPerches,terrainHeight
   }
 
   function label(text,width,height,{color="#eee9dc",background="#26363c",sub=""}={}){
-    const canvas=document.createElement("canvas");canvas.width=640;canvas.height=160;
-    const ctx=canvas.getContext("2d");ctx.fillStyle=background;ctx.fillRect(0,0,640,160);
-    ctx.fillStyle=color;ctx.textBaseline="middle";ctx.textAlign="center";
-    ctx.font=`700 ${sub?57:66}px "Malgun Gothic",sans-serif`;
-    ctx.fillText(text,320,sub?60:81,605);
-    if(sub){ctx.font='28px "Malgun Gothic",sans-serif';ctx.fillText(sub,320,115,605);}
-    const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
+    const canvas=signCanvas(text,width,height,{background,ink:color,subtitle:sub,style:"civic"});
+    const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
     const mat=new T.MeshStandardMaterial({map:texture,roughness:.86,side:T.DoubleSide});
     return new T.Mesh(new T.PlaneGeometry(width,height),mat);
   }

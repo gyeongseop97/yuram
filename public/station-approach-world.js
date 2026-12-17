@@ -1,7 +1,7 @@
 import {stationSections,parts} from "./travel-parts.js";
 import {buildUpperPlaza} from "./station-terrace-world.js";
 import {approachHeight,escalatorSpeed,stationApproaches} from "./station-levels.js";
-import {standSign} from "./regional-stands.js";
+import {stationBoard} from "./transport-signs.js";
 export function buildStationApproaches(T,root,kit,ground){
   const {box,wx,wz}=kit,stone=0xa9a9a3,edge=0xd7d5cb,steel=0x657779;
   buildUpperPlaza(T,kit,root,ground);
@@ -114,7 +114,7 @@ export function buildStationApproaches(T,root,kit,ground){
     if(s===stationApproaches[1]){
       const board=new T.Group();board.position.set(-s.w/2-1,0,1.1);board.rotation.y=Math.PI;g.add(board);
       box(steel,0,1.04,0,.16,2.08,.16,board).geometry=section.post;
-      standSign(T,board,"서울역  2F ↑","KTX · 맞이방",3.4,0,2.3,0,"#254764","#fff2d1",.93);
+      stationBoard(T,board,"서울역  2F ↑","KTX · 맞이방",3.4,0,2.3,0,"#254764","#fff2d1",.93);
     }
   }
   return time=>{for(const update of belts)update(time);};

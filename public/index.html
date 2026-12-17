@@ -2,6 +2,10 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <link rel="preload" href="./pretendard-bold.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    @font-face { font-family: "Yuram Sign"; font-weight: 700; font-display: swap; src: url("./pretendard-bold.woff2") format("woff2"); }
+  </style>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="기차를 타고, 바다를 건너고, 골목에서 만나요. 친구와 함께하는 3D 여행 게임 유람.">
   <meta name="application-name" content="유람">
@@ -872,7 +876,8 @@
     <div class="dialog-top"><span class="tag" lang="en">Yuram</span><button type="button" class="quiet close" aria-label="닫기">×</button></div>
     <h2 id="credits-title">자료 출처</h2>
     <p>대구 도로·건물·수계 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://download.geofabrik.de/asia/south-korea.html" target="_blank" rel="noopener">Geofabrik</a> · <a href="./daegu-geography.js" download>대구 지리 데이터 (ODbL 1.0)</a></p>
-    <p>동성로 북쪽 건물 일부는 <a href="https://docs.overturemaps.org/attribution/#buildings" target="_blank" rel="noopener">Overture Maps Foundation</a>이 제공한 <a href="https://doi.org/10.5281/zenodo.8174931" target="_blank" rel="noopener">Qian Shi 외의 동아시아 건물 윤곽 자료</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)를 선별해 게임 좌표로 변환했습니다. 위성 영상으로 추정한 윤곽이며 높이는 게임 기본값입니다. <a href="./daegu-north.js" download>변환 데이터</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a></p>
+    <p>거리 간판과 안내판에는 <a href="https://github.com/orioncactus/pretendard" target="_blank" rel="noopener">Pretendard Bold</a> (<a href="./pretendard-license.txt" target="_blank" rel="noopener">SIL OFL 1.1</a>)와 <a href="https://github.com/lucide-icons/lucide/tree/0.468.0" target="_blank" rel="noopener">Lucide</a> 교통·상점 아이콘 (<a href="./lucide-license.txt" target="_blank" rel="noopener">ISC · MIT</a>)을 사용했습니다.</p>
+    <p>동성로 북쪽과 교동·반월당의 건물 일부는 <a href="https://docs.overturemaps.org/attribution/#buildings" target="_blank" rel="noopener">Overture Maps Foundation</a>이 제공한 <a href="https://doi.org/10.5281/zenodo.8174931" target="_blank" rel="noopener">Qian Shi 외의 동아시아 건물 윤곽 자료</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)를 선별해 게임 좌표로 변환했습니다. 위성 영상으로 추정한 윤곽이며 높이는 게임 기본값입니다. <a href="./daegu-north.js" download>동성로 데이터</a> · <a href="./daegu-infill.js" download>교동·반월당 데이터</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a></p>
     <p><a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM" target="_blank" rel="noopener">대구 지형</a> · produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
     <p>대구 거리 참고 · <a href="https://map.kakao.com/link/roadview/35.8689,128.5955" target="_blank" rel="noopener">카카오맵 로드뷰</a> · 공개 지리·표고 자료를 바탕으로 건물 외관과 이동 시간을 게임에 맞게 재구성했습니다.</p>
     <p>경주 도로·유적지 지형 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="./gyeongju-geography.js" download>경주 지리 데이터</a> · <a href="./gyeongju-southern-geography.js" download>계림·월정교 지리 데이터</a></p>

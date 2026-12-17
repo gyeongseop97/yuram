@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {cushion,turned,profile} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
 import * as T from "three";
@@ -133,14 +134,14 @@ export function makeCruise(){
  piece(box,green,gateX,portalTop,gateZ,.10,.43,gateHalf*2+.12);
  piece(box,green,gateX+.35,portalTop,gateZ+gateHalf,.79,.37,.07);
  if(typeof document!=="undefined"){
-  const label=document.createElement("canvas");label.width=384;label.height=128;
-  const ink=label.getContext("2d");ink.fillStyle="#185743";ink.fillRect(0,0,label.width,label.height);
-  ink.strokeStyle="#99c6ad";ink.lineWidth=3;ink.strokeRect(6,6,372,116);
-  ink.fillStyle="#fffdf2";ink.font='bold 86px "Malgun Gothic", sans-serif';ink.textAlign="center";ink.textBaseline="middle";
-  ink.fillText("출구",192,67);
-  const map=new T.CanvasTexture(label);map.colorSpace=T.SRGBColorSpace;
-  const face=new T.MeshBasicMaterial({map});
+  const labels=new Map();
   function placard(x,z,width,height,yaw){
+   let face=labels.get(width);
+   if(!face){
+    const label=signCanvas("출구",width,height,{background:"#185743",ink:"#fffdf2"});
+    const map=new T.CanvasTexture(label);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+    face=new T.MeshBasicMaterial({map});labels.set(width,face);
+   }
    const m=new T.Mesh(panePlane,face);m.position.set(x,portalTop,z);m.scale.set(width,height,1);m.rotation.y=yaw;root.add(m);
   }
   for(const side of [-1,1]){

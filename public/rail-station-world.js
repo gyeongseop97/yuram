@@ -4,6 +4,7 @@ import {buildKtx} from "./ktx-model.js";
 import {stationHall,railPlatform,railShopPlots,seatRows,seatOffsets,waitingRows,extraWaitingRows,hallColumns,hallBays,hallDoors,ticketOffice,ticketMachines,infoDesk,departureBoard,ktxStairs,ktxBerths} from "./rail-station-layout.js";
 import {hallOrigin,hallSpan,concourseParts,boardingIslands,ktxIsland} from "./station-levels.js";
 import {standSign} from "./regional-stands.js";
+import {stationBoard,transitFont,transitText} from "./transport-signs.js";
 import {stationGranite,stationGraniteRepeat} from "./station-materials.js";
 import {makeRegionalItemProps} from "./regional-item-props.js";
 
@@ -15,7 +16,8 @@ export function* buildRailRoom(T,root,kit,venue){
   const box=(c,x,y,z,w,h,d,p=room)=>kit.box(c,x,y,z,w,h,d,p);
   const rod=(c,x,y,z,r,h,p=room)=>kit.cylinder(c,x,y,z,r,h,12,p);
   const group=(x,z,angle=0,parent=room)=>{const g=new T.Group();g.position.set(x,0,z);g.rotation.y=angle;parent.add(g);return g;};
-  const sign=(p,title,sub,w,x,y,z,bg="#25435b",ink="#f7f2de",h=.8)=>standSign(T,p,title,sub,w,x,y,z,bg,ink,h);
+  const sign=(p,title,sub,w,x,y,z,bg="#25435b",ink="#f7f2de",h=.8)=>stationBoard(T,p,title,sub,w,x,y,z,bg,ink,h);
+  const shopSign=(p,title,sub,w,x,y,z,bg,ink,h)=>standSign(T,p,title,sub,w,x,y,z,bg,ink,h);
   function girder(p,a,b,gauge,color){
     const start=new T.Vector3(...a),delta=new T.Vector3(...b).sub(start);
     const m=box(color,start.x+delta.x/2,start.y+delta.y/2,start.z+delta.z/2,gauge,delta.length(),gauge,p);
@@ -193,7 +195,9 @@ export function* buildRailRoom(T,root,kit,venue){
     box(0xcfd6d6,windows[0]-1.04,1.98,front+.1,.07,1.66,.14,tickets);
     const ticketSign=paintMap(1024,72,(ctx,w,h)=>{
       ctx.fillStyle="#1f4f86";ctx.fillRect(0,0,w,h);ctx.fillStyle="#ffffff";ctx.textBaseline="middle";
-      ctx.font="bold 44px sans-serif";ctx.fillText("승차권 매표소",30,38);ctx.font="600 27px sans-serif";ctx.fillStyle="#d9e6f4";ctx.fillText("Tickets  ·  乘车券  ·  きっぷうりば",360,40);
+      transitText(ctx,"승차권 매표소",181,34,338,47,"#ffffff",.041);
+      ctx.fillStyle="#91d9fa";ctx.fillRect(367,12,2,48);
+      transitText(ctx,"Tickets  ·  乘车券  ·  きっぷうりば",690,34,588,30,"#d9e6f4",.029);
     },false);
     const ticketBoard=new T.Mesh(new T.PlaneGeometry(officeW-.1,.83),new T.MeshBasicMaterial({map:ticketSign}));ticketBoard.position.set(0,3.38,front+.15);tickets.add(ticketBoard);
     // Self-service ticket machines stand beside the counters.
@@ -213,14 +217,16 @@ export function* buildRailRoom(T,root,kit,venue){
       ["10:31","KTX-이음","705","강릉","12",""],["10:40","무궁화호","1211","부산","8",""],["10:55","KTX","","포항 · 경주","1–14","탑승 중"]];
     const led=paintMap(1280,400,(ctx,w,h)=>{
       ctx.fillStyle="#0c1114";ctx.fillRect(0,0,w,h);ctx.fillStyle="#17384f";ctx.fillRect(0,0,w,64);
-      ctx.textBaseline="middle";ctx.font="bold 36px sans-serif";ctx.fillStyle="#f3f6f4";ctx.fillText("열차 출발 안내   Departures",26,34);
-      ctx.font="bold 28px sans-serif";ctx.fillStyle="#9fc4d8";
+      ctx.textBaseline="middle";ctx.font=transitFont(36);ctx.fillStyle="#f3f6f4";ctx.fillText("열차 출발 안내",26,34);
+      ctx.font=transitFont(27);ctx.fillStyle="#9fc4d8";ctx.fillText("DEPARTURES",302,36);
+      ctx.fillStyle="#5fbfec";ctx.fillRect(0,62,w,2);ctx.fillStyle="#9fc4d8";
       for(const [x,title] of [[26,"시각"],[190,"열차"],[520,"행선지"],[790,"타는 곳"],[980,"상태"]])ctx.fillText(title,x,92);
       rows.forEach(([time,train,number,to,track,note],i)=>{
         const y=142+i*47;ctx.fillStyle=i%2?"#10181c":"#141e23";ctx.fillRect(0,y-23,w,46);
-        ctx.font="bold 34px sans-serif";ctx.fillStyle="#f6d86b";ctx.fillText(time,26,y);
-        ctx.fillStyle=train.startsWith("KTX")?"#7fd3f0":"#b7e08a";ctx.fillText(train,190,y);ctx.fillStyle="#cfd8d6";ctx.font="28px sans-serif";ctx.fillText(number,430,y+2);
-        ctx.font="bold 34px sans-serif";ctx.fillStyle="#ffffff";ctx.fillText(to,520,y);ctx.fillStyle="#f6d86b";ctx.fillText(track,830,y);
+        ctx.font=transitFont(34);ctx.fillStyle="#f6d86b";ctx.fillText(time,26,y);
+        ctx.fillStyle=train.startsWith("KTX")?"#7fd3f0":"#b7e08a";ctx.fillText(train,190,y);ctx.fillStyle="#cfd8d6";ctx.font=transitFont(26);ctx.fillText(number,416,y+2);
+        ctx.font=transitFont(34);ctx.fillStyle="#ffffff";ctx.fillText(to,520,y);
+        transitText(ctx,track,832,y-2,115,34,"#f6d86b");
         ctx.fillStyle=note.includes("지연")?"#ff8a6a":"#8be0a0";ctx.fillText(note,980,y);
       });
     },false);
@@ -248,7 +254,7 @@ export function* buildRailRoom(T,root,kit,venue){
       box(p.color,0,.49,d/2-.15,w-.22,.98,.6,g);
       box(0xe7d6b9,0,1.03,d/2-.12,w,.10,.71,g);
       box(p.color,0,3.15,0,w+.14,.20,d+.19,g);
-      sign(g,p.name,({fruitMochi:"FRUIT DAIFUKU",stationBurger:"GRILL & BUN",churu:"TRAVEL MART",coffee:"COFFEE BAR"})[p.kind],w-.16,0,3.43,d/2+.05,p.sign,p.ink,.83);
+      shopSign(g,p.name,({fruitMochi:"FRUIT DAIFUKU",stationBurger:"GRILL & BUN",churu:"TRAVEL MART",coffee:"COFFEE BAR"})[p.kind],w-.16,0,3.43,d/2+.05,p.sign,p.ink,.83);
       for(const x of [-w*.31,0,w*.31]){
         box(0xf3cda5,x,2.76,-d/2+.22,w*.25,.22,.12,g);
         if(p.kind==="fruitMochi"||p.kind==="stationBurger"){
@@ -261,8 +267,8 @@ export function* buildRailRoom(T,root,kit,venue){
         }
       }
       if(p.kind==="churu"){
-        sign(g,"츄르",null,1.63,-1.24,.67,d/2+.18,p.sign,p.ink,.4);
-        sign(g,"삼각김밥",null,1.85,1.40,.67,d/2+.18,p.sign,p.ink,.4);
+        shopSign(g,"츄르",null,1.63,-1.24,.67,d/2+.18,p.sign,p.ink,.4);
+        shopSign(g,"삼각김밥",null,1.85,1.40,.67,d/2+.18,p.sign,p.ink,.4);
         for(let j=0;j<3;j++){
           const item=group(1.05+.34*j,d/2-.1,0,g);item.position.y=1.18;item.scale.setScalar(1.6);props.triangleRice(item);
         }
@@ -289,7 +295,7 @@ export function* buildRailRoom(T,root,kit,venue){
       girder(room,[-2.55,3.65,z],[3.8,4.66,z],.15,silver);
       box(0xf4efd8,.2,4.51,z,3.1,.05,.19);
     }
-    const stationBoard=group(-2.55,-12,Math.PI/2);sign(stationBoard,"서울","SEOUL   |   서울역",3.45,0,2.74,0,"#f3efe4","#29485b",.83);
+    const platformName=group(-2.55,-12,Math.PI/2);sign(platformName,"서울","SEOUL   |   서울역",3.45,0,2.74,0,"#f3efe4","#29485b",.83);
     sign(room,"3 · 4    서울","열차 타는 곳",3.5,0,3.3,2);
     const returnSign=group(0,39.1,Math.PI);
     sign(returnSign,"↑ 나가는 곳","2층 맞이방",4.1,0,2.72,0);
@@ -299,8 +305,9 @@ export function* buildRailRoom(T,root,kit,venue){
     const doorBounds=new Map();
     room.updateWorldMatrix(true,false);
     const led=paintMap(512,96,(ctx,w,h)=>{
-      ctx.fillStyle="#0b0f12";ctx.fillRect(0,0,w,h);ctx.fillStyle="#f6c443";ctx.font="bold 54px sans-serif";ctx.textBaseline="middle";
-      ctx.fillText("KTX",18,50);ctx.fillStyle="#f3f6f4";ctx.fillText("포항 · 경주",188,50);
+      ctx.fillStyle="#0b0f12";ctx.fillRect(0,0,w,h);
+      transitText(ctx,"KTX",83,47,142,57,"#f6c443",.03);
+      transitText(ctx,"포항 · 경주",335,47,304,55,"#f3f6f4",.025);
     },false);
     for(const side of [-1,1]){
       const train=buildKtx(T,new T.Group(),tools,side<0?"sancheon":"classic");
@@ -400,8 +407,10 @@ export function* buildRailRoom(T,root,kit,venue){
       box(0xe9eae5,0,1.27,0,3.9,2.54,.1,wall);box(0xa9b4b6,0,1.06,.07,1.0,2.12,.05,wall);box(0x223540,0,1.16,.1,.8,1.8,.02,wall);
       box(0xc9d0d0,.3,1.08,.12,.03,.5,.03,wall);box(0xd8d4c8,-1.35,.5,.14,.5,1,.18,wall);box(0xc23a2f,1.42,.62,.12,.22,.5,.14,wall);
       const info=paintMap(512,112,(ctx,w,h)=>{
-        ctx.fillStyle="#0b0f12";ctx.fillRect(0,0,w,h);ctx.textBaseline="middle";ctx.font="bold 50px sans-serif";
-        ctx.fillStyle="#f6c443";ctx.fillText("2호차",16,58);ctx.fillStyle="#f3f6f4";ctx.fillText("포항 · 경주",170,58);ctx.fillStyle="#8be0a0";ctx.font="bold 28px sans-serif";ctx.fillText("KTX",423,60);
+        ctx.fillStyle="#0b0f12";ctx.fillRect(0,0,w,h);
+        transitText(ctx,"2호차",83,54,139,46,"#f6c443");
+        transitText(ctx,"포항 · 경주",282,54,239,48,"#f3f6f4");
+        transitText(ctx,"KTX",460,55,83,31,"#8be0a0");
       },false);
       const board=new T.Mesh(new T.PlaneGeometry(1.5,.33),new T.MeshBasicMaterial({map:info}));board.position.set(0,2.3,.12);wall.add(board);
       box(0x2b3136,0,2.3,.08,1.62,.42,.05,wall);
@@ -409,8 +418,10 @@ export function* buildRailRoom(T,root,kit,venue){
     for(const z of [-4.9,4.9]){
       box(0x22272b,0,2.24,z,.66,.4,.07);rod(0xb9c1c2,0,2.46,z,.025,.1);
       const screen=paintMap(256,144,(ctx,w,h)=>{
-        ctx.fillStyle="#12324a";ctx.fillRect(0,0,w,h);ctx.fillStyle="#ffffff";ctx.font="bold 30px sans-serif";ctx.fillText("서울역 정차 중",22,52);
-        ctx.fillStyle="#9fd0e8";ctx.font="bold 20px sans-serif";ctx.fillText("Seoul Station",24,88);ctx.fillStyle="#f6c443";ctx.fillText("다음 역  광명",24,120);
+        ctx.fillStyle="#12324a";ctx.fillRect(0,0,w,h);ctx.fillStyle="#09233c";ctx.fillRect(0,97,w,47);
+        transitText(ctx,"서울역 정차 중",128,34,226,34,"#ffffff");
+        transitText(ctx,"Seoul Station",128,73,223,23,"#9fd0e8",.037);
+        transitText(ctx,"다음 역  광명",128,118,226,24,"#f6c443",.024);
       },false);
       for(const face of [-1,1]){
         const lcd=new T.Mesh(new T.PlaneGeometry(.58,.33),new T.MeshBasicMaterial({map:screen}));lcd.position.set(0,2.24,z+face*.04);lcd.rotation.y=face>0?0:Math.PI;room.add(lcd);

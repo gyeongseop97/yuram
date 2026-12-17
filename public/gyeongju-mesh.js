@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {shadeCrown} from "./foliage-pattern.js";
 import * as T from "three";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
@@ -230,12 +231,10 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   for(let i=1;i<sides.length;i++)face([...sides[i-1],...sides[i]], [0,1,2,1,3,2],color,kind);
  }
  function sign(text,x,y,z,w,h,yaw,background="#31504c",ink="#fff4d8"){
-  const key=[text,background,ink].join("/");
+  const key=[text,background,ink,(w/h).toFixed(2)].join("/");
   let mat=labels.get(key);
   if(!mat){
-   const c=document.createElement("canvas");c.width=512;c.height=128;const ctx=c.getContext("2d");
-   ctx.fillStyle=background;ctx.fillRect(0,0,512,128);ctx.strokeStyle=ink;ctx.lineWidth=1;ctx.strokeRect(6,6,500,116);
-   ctx.fillStyle=ink;ctx.textAlign="center";ctx.textBaseline="middle";ctx.font='600 74px "Malgun Gothic", sans-serif';ctx.fillText(text,256,66,478);
+   const c=signCanvas(text,w,h,{background,ink});
    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
    mat=new T.MeshStandardMaterial({map,roughness:.8,side:T.FrontSide});labels.set(key,mat);
   }

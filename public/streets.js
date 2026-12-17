@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {gardenLamp} from "./outdoor-fixtures.js";
 import {profile,turned,cushion} from "./model-profiles.js";
 import {gradePalaceMeshes,palaceMeshHeight} from "./gyeongbok-terrain.js";
@@ -533,12 +534,8 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
   bench(gd.x+2.1,gd.z+2.2,Math.PI);
 
   function nameplate(text,parent,x,y,z,width,height,background="#26322b",color="#ead1a1"){
-    const c=document.createElement("canvas");c.width=480;c.height=120;
-    const ctx=c.getContext("2d");ctx.fillStyle=background;ctx.fillRect(0,0,c.width,c.height);
-    ctx.strokeStyle=color;ctx.lineWidth=5;ctx.strokeRect(8,8,464,104);
-    ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle=color;
-    ctx.font='bold 59px "Malgun Gothic", sans-serif';ctx.fillText(text,240,61,430);
-    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+    const c=signCanvas(text,width,height,{background,ink:color});
+    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     const sign=new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshBasicMaterial({map,side:T.DoubleSide}));
     sign.position.set(x,y,z);parent.add(sign);return sign;
   }

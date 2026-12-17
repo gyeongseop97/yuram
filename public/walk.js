@@ -5617,7 +5617,12 @@ const daeguTravel=inDaegu?region.createDaeguTravel(daeguHooks):null;
 if(inDaegu)nearbyControls.collectButtons();
 function loadWorld(){
   if(world||worldLoading)return worldLoading;
-  worldLoading=Promise.all([import("./world3d.js"),inDaegu?import("./daegu-world.js"):onCoast?import("./coast-scene.js"):inGyeongju?import("./gyeongju-scene.js"):import("./seoul-resident-streets.js")]).then(([{makeWorld},stage])=>{
+  // Signs are baked once into district atlases. Load alongside scene modules
+  // and use system fonts if the local typeface is slow or unavailable.
+  const lettering=document.fonts?.load('700 32px "Yuram Sign"','유람').catch(()=>null);
+  worldLoading=Promise.all([import("./world3d.js"),inDaegu?import("./daegu-world.js"):onCoast?import("./coast-scene.js"):inGyeongju?import("./gyeongju-scene.js"):import("./seoul-resident-streets.js"),
+    Promise.race([lettering,new Promise(resolve=>setTimeout(resolve,1400))])
+  ]).then(([{makeWorld},stage])=>{
     if(onCoast&&!coastPlay)coastPlay=coastModule.createCoastPlay({
       me,visit:()=>session,view:()=>ownView,request,now:gameTime,surfaceHeight:point=>world?.floorHeight(point),
       changed:()=>{dirty=true;},reset:resetInput,notice:toast,openMonitor:openStudioMonitor,chooseTrainDestination,manageGlider:action=>bagRequest({action,kind:"paraglider"}),

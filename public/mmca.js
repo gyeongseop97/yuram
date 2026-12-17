@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {profile} from "./model-profiles.js";
 import {galleryForm} from "./gallery-craft.js";
 import {mountForm} from "./gallery-details.js";
@@ -149,13 +150,7 @@ export function* buildMmca(T,root,kit,tiledRoof,naturalGround){
   }
   function sign(x,z,height,width,angle,title,subtitle,background="#292f2e"){
     if(typeof document==="undefined")return;
-    const canvas=document.createElement("canvas");
-    canvas.width=512;canvas.height=216;
-    const context=canvas.getContext("2d");if(!context)return;
-    context.fillStyle=background;context.fillRect(0,0,512,216);
-    context.fillStyle="#f1ede5";context.textAlign="center";context.textBaseline="middle";
-    context.font='700 62px "Malgun Gothic",sans-serif';context.fillText(title,256,83,468);
-    context.fillStyle="#d0cec1";context.font='30px "Malgun Gothic",sans-serif';context.fillText(subtitle,256,157,468);
+    const canvas=signCanvas(title,512,216,{subtitle,background,ink:"#f1ede5",style:"civic"});
     const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
     const face=mesh(new T.PlaneGeometry(width,width*216/512),new T.MeshBasicMaterial({map:texture}),campus,false);
     face.position.set(x,height,z);face.rotation.y=angle;

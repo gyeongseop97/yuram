@@ -1,4 +1,5 @@
 import {foundation} from "./heritage-objects.js";
+import {busBoard,transitMaterial,transitText} from "./transport-signs.js";
 import {profile} from "./model-profiles.js";
 import * as T from "three";
 import {localFrame,randomSeed} from "./gyeongju-mesh.js";
@@ -194,8 +195,32 @@ export function busShelter(k,p,yaw,label){
  part(0,2.51,.54,4,.12,.08,0xc4aa75);
  part(0,.65,-.93,3.50,.073,.07,0x8baca9);part(0,1.86,-.93,3.52,.07,.08,0x647d78);
  const glass=at(0,-.93);k.geo(shelterGlass,glass.x,1.24,glass.z,3.50,1.65,1,0xb0d1ce,yaw,shelterGlassMaterial);
- const s=at(-1.36,-.83);k.sign(label,s.x,1.47,s.z,.57,.78,yaw,"#ece8d9","#354a44");
- const title=at(0,.64);k.sign(label,title.x,2.55,title.z,2.37,.28,yaw,"#314e4f");
+ const town=label==="경주역 방면"||label.includes("황리단길");
+ const stops=["경주역","황리단길","불국사","달마루랜드"],current=town?1:stops.indexOf(label);
+ const alight=town&&label.includes("황리단길");
+ const directions=alight?"하차 전용":stops.filter((_,i)=>i!==current).join(" · ");
+ const title=at(0,.65),s=at(-.91,-.83);
+ part(-.91,1.284,-.877,1.44,.947,.071,0x244e4c);
+ part(0,2.57,.616,3.76,.413,.047,0x244e4c);
+ const header=busBoard(T,3.73,.38,town?"천마총후문 · 황리단길":label,directions,"#144446","#ffffff","stop");
+ k.geo(shelterGlass,title.x,2.57,title.z,3.73,.38,1,0xffffff,yaw,header);
+ const route=transitMaterial(T,1.4,.91,(g,w,h)=>{
+  const teal="#16484b";
+  g.fillStyle="#fff9e7";g.fillRect(0,0,w,h);g.fillStyle=teal;g.fillRect(0,0,w,h*.235);
+  transitText(g,"경주 관광버스",w*.5,h*.108,w*.87,h*.158,"#ffffff",.048);
+  g.lineWidth=h*.028;g.strokeStyle="#4f9791";g.beginPath();
+  g.moveTo(w*.134,h*.539);g.lineTo(w*.866,h*.539);g.stroke();
+  stops.forEach((name,i)=>{
+   const x=w*(.134+.244*i),here=i===current;
+   g.fillStyle=here?"#ffbe37":"#ffffff";g.beginPath();g.arc(x,h*.539,h*(here ? .066:.048),0,Math.PI*2);g.fill();
+   g.strokeStyle=teal;g.lineWidth=h*.016;g.stroke();
+   if(here)transitText(g,"현 위치",x,h*.373,w*.27,h*.093,"#bc501b");
+   transitText(g,name,x,h*.71,w*.222,h*.102,teal);
+  });
+  g.fillStyle="#ede6d2";g.fillRect(0,h*.824,w,h*.176);
+  transitText(g,alight?"승차는 건너편 정류장 이용":"버스 탑승 시 목적지 선택",w*.5,h*.904,w*.93,h*.097,teal);
+ });
+ k.geo(shelterGlass,s.x,1.284,s.z,1.4,.91,1,0xffffff,yaw,route);
 }
 const shelterGlass=new T.PlaneGeometry(),shelterGlassMaterial=new T.MeshStandardMaterial({
  color:0xe9ffff,transparent:true,opacity:.13,roughness:.36,side:T.DoubleSide,depthWrite:false

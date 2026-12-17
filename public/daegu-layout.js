@@ -1,6 +1,7 @@
 import {venueFloor,venueWalkable} from "./daegu-venue.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {roadLines,footprints} from "./daegu-geography.js";
+import {infillFootprints} from "./daegu-infill.js";
 import {northFootprints} from "./daegu-north.js";
 import {places,bounds,nearestPlace,coffee,spot,mast,stage,plaza} from "./daegu-sites.js";
 import {insideParcel,inDongseong,parcelRings} from "./daegu-parcels.js";
@@ -64,8 +65,14 @@ house("두류정","pavilion","e",spot(dureau,-37,-10),13,13,7,"두류공원");
 const seat=(p,dx,dz,yaw)=>benches.push({...spot(p,dx,dz),yaw});
 for(const s of [-1,1]){
   seat(places.park,12*s,-12,0);seat(station,14*s,-8,0);
-  seat(places.suseong,12*s,-5,0);seat(dureau,-10,6*s,1.57);
+  seat(places.suseong,12*s,s>0?4.2:5.65,Math.PI-.056);seat(dureau,-10,6*s,1.57);
   seat(places.seomun,22*s,6,Math.PI);seat(stage,7,10+4*s,-Math.PI/2);
+}
+// Shoreside seats look inland, with a clear approach from the promenade.
+for(const dx of [34,65,102,151])seat(places.suseong,dx,3.35+.065*dx,Math.PI-.065);
+for(const side of [-1,1]){
+  seat(places.park,side*17,-7.6,-side*Math.PI/2);
+  seat(dureau,side*9.5,-8.8,-.72);
 }
 // Backless teak benches along the bend beside the northern shopping junction.
 benches.push({x:14.1,z:-116.15,yaw:.45,teak:true},
@@ -208,7 +215,7 @@ for(const [i,source] of footprints.entries()){
   }else lot(source.points,source.h);
 }
 // Preserve original source indices used for individual shopfronts.
-for(const [i,source] of northFootprints.entries()){
+for(const [i,source] of [...northFootprints,...infillFootprints].entries()){
   for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,footprints.length+i);
 }
 frontages.clear();

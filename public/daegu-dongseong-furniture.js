@@ -197,7 +197,7 @@ function posters(){
   const cv=document.createElement("canvas");cv.width=1024;cv.height=1024;
   const g=cv.getContext("2d");
   function word(str,y,px,c,x=128){
-    g.font="900 "+px+"px 'Malgun Gothic', sans-serif";
+    g.font="900 "+px+"px 'Yuram Sign','Malgun Gothic', sans-serif";
     g.fillStyle=c;g.textAlign="center";g.fillText(str,x,y,234);
   }
   function circle(x,y,r,c){
@@ -328,7 +328,7 @@ function wires(k,f,to){
 }
 
 
-function bicycle(k,f){
+export function bicycle(k,f){
   const bike=makeRidingBike(T);
   const a=surface(f,0,.418,0)[1],b=surface(f,0,-.418,0)[1],p=f.at(0,0);
   bike.group.position.set(p.x,(a+b)/2+.003,p.z);
@@ -337,7 +337,7 @@ function bicycle(k,f){
   k.close.staticModel(bike.group);
   f.beam([0,.231,-.19],[.163,-.014,-.286],.011,iron);
 }
-function scooter(k,f){
+export function scooter(k,f){
   // Parked step-through with a pressed rear fairing, swept fork and two mirrors.
   const tire=k.profile("ds-tyre",()=>new T.TorusGeometry(.18,.049,7,28));
   const rim=k.profile("ds-spoke-wheel",()=>new T.TorusGeometry(.132,.014,5,24));

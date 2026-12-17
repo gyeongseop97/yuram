@@ -45,6 +45,7 @@ function orientShop(b,{c,s},roads){
     const score=Math.max(side,end)-width/2+(road.kind==="walk"?-1.5:0);
     if(score<best){best=score;b.front=side>end?(u>0?"e":"w"):(v>0?"s":"n");}
   }
+  b.frontDistance=best;
   b.frontResolved=true;
 }
 

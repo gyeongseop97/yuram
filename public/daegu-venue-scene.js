@@ -31,7 +31,7 @@ function makeRoom(n){
           height=Math.round(width*h/w),size=Math.min(.68*height,width*1.5/name.length);
         ctx.fillStyle=paint(bg);ctx.fillRect(x0,y0,512,row);
         ctx.fillStyle=paint(color);ctx.textAlign="center";ctx.textBaseline="middle";
-        ctx.font="800 "+Math.round(size)+"px 'Pretendard','Malgun Gothic',sans-serif";
+        ctx.font="800 "+Math.round(size)+"px 'Yuram Sign','Malgun Gothic',sans-serif";
         ctx.fillText(name,x0+256,y0+row*.53,width*.9);
         const start=i*4;
         ids.push(start,start+1,start+2,start,start+2,start+3);

@@ -87,7 +87,7 @@ function drawFace(T, palette, points) {
   ctx.fillRect(5, 63, 15, 2);
   ctx.fillRect(108, 63, 15, 2);
   ctx.globalAlpha = 1;
-  ctx.font = "bold 35px sans-serif";
+  ctx.font = "bold 35px 'Yuram Sign',sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(String(points), 64, 66);

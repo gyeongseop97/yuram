@@ -1,4 +1,5 @@
 import * as T from "three";
+import {drawSymbol,signSymbol} from "./sign-symbols.js";
 
 // A single fixed sheet per art kit. Every sign, display and poster in the
 // district is a UV region, not an individual texture, draw or font request.
@@ -69,11 +70,13 @@ const upstairs=[
   ["유성PC방","피시방",0x14152d,0x79e7fd]
 ];
 const color=n=>"#"+n.toString(16).padStart(6,"0");
-const sans='"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+const sans='"Yuram Sign","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
 const serif='Batang,"AppleMyungjo",serif';
 function type(g,text,x,y,size,fill,width,font=sans,weight=800){
   g.font=weight+" "+size+"px "+font;g.fillStyle=fill;
-  g.textAlign="center";g.textBaseline="middle";g.fillText(text,x,y,width);
+  const measured=g.measureText(text).width;
+  if(measured>width)g.font=weight+" "+(size*width/measured)+"px "+font;
+  g.textAlign="center";g.textBaseline="middle";g.fillText(text,x,y);
 }
 function fill(g,c,x,y,w,h){g.fillStyle=c;g.fillRect(x,y,w,h);}
 function disk(g,c,x,y,r){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}
@@ -93,11 +96,13 @@ function fascia(g,i){
     g.strokeStyle=c;g.lineWidth=1.6;g.strokeRect(9,8,366,74);
   }
   if(i%4===1&&i!==9){
-    disk(g,c,52,45,28);type(g,name.charAt(0),52,45,37,color(bg),42,font);
+    disk(g,c,52,45,28);
+    if(!drawSymbol(g,signSymbol(name)||signSymbol(sub),52,45,38,color(bg)))type(g,name.charAt(0),52,45,37,color(bg),42,font);
     type(g,name,221,33,47,c,241,font);
     type(g,sub,221,67,16,c,249,sans,600);
   }else if(i%4===3){
-    type(g,[...name].join(" "),192,46,49,c,326,serif,600);
+    const spaced=Array.from(name.replace(/\s/g,"")).join(name.length>5?"":" ");
+    type(g,spaced,192,46,52,c,336,i%3===0?serif:sans,700);
   }else{
     type(g,name,192,35,49,c,324,font);
     type(g,sub,192,67,16,c,321,sans,600);
@@ -708,8 +713,8 @@ export function shopfront(k,b,f,w,n,primary){
       stamp(sheet.lightbox,u+span*.24,doorY,.174,Math.min(span*.19,1.75),glassH-.184);
     }
     if(anchor!==100&&lane!=="bronze"){
-      const sw=Math.min(fasciaH*(feature?4.44:5.51),span-.21);
-      stamp(brands[brand],u,glassH+fasciaH/2,.245,sw,fasciaH-.049);
+      const ratio=brand>=32?4.5:4.58,sw=Math.min((fasciaH-.049)*ratio,span-.21);
+      stamp(brands[brand],u,glassH+fasciaH/2,.245,sw,sw/ratio);
     }
     if(main){
       f.box(u,glassH+.041,.271,span-.02,.122,.36,bar);

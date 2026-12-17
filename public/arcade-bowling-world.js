@@ -170,9 +170,9 @@ export function addBowlingLane(T,parent,{box,shape}){
       ctx.strokeStyle="#507d84";ctx.lineWidth=2;ctx.strokeRect(9,9,750,292);
       ctx.textBaseline="middle";ctx.fillStyle="#f7dfaf";
       ctx.textAlign=rows.length?"left":"center";
-      ctx.font=`700 ${rows.length?36:66}px "Malgun Gothic", sans-serif`;
+      ctx.font=`700 ${rows.length?36:66}px "Yuram Sign","Malgun Gothic", sans-serif`;
       ctx.fillText(title,rows.length?29:384,rows.length?42:123,rows.length?688:690);
-      ctx.fillStyle="#a8d7cb";ctx.font='600 24px "Malgun Gothic", sans-serif';
+      ctx.fillStyle="#a8d7cb";ctx.font='600 24px "Yuram Sign","Malgun Gothic", sans-serif';
       ctx.fillText(subtitle,rows.length?30:384,rows.length?77:196,688);
       if(rows.length){
         const rowHeight=Math.min(60,188/rows.length);
@@ -182,16 +182,16 @@ export function addBowlingLane(T,parent,{box,shape}){
           ctx.fillRect(25,y,718,rowHeight-3);
           if(active){ctx.fillStyle="#7ae6be";ctx.fillRect(25,y,5,rowHeight-3);}
           ctx.fillStyle=active?"#e4fff0":"#f2e2cb";
-          ctx.font='700 32px "Malgun Gothic", sans-serif';ctx.textAlign="left";
+          ctx.font='700 32px "Yuram Sign","Malgun Gothic", sans-serif';ctx.textAlign="left";
           ctx.fillText(nickname,43,y+rowHeight*.48,pending?398:520);
           ctx.textAlign="right";ctx.fillText(`${total}점`,724,y+rowHeight*.48,132);
           if(pending){
-            ctx.fillStyle="#aad5c7";ctx.font='600 20px "Malgun Gothic", sans-serif';
+            ctx.fillStyle="#aad5c7";ctx.font='600 20px "Yuram Sign","Malgun Gothic", sans-serif';
             ctx.fillText("집계 중",571,y+rowHeight*.48);
           }
         });
         if(pageCount>1){
-          ctx.fillStyle="#a8d7cb";ctx.font='600 17px "Malgun Gothic", sans-serif';
+          ctx.fillStyle="#a8d7cb";ctx.font='600 17px "Yuram Sign","Malgun Gothic", sans-serif';
           ctx.fillText(`${page+1} / ${pageCount}`,723,291);
         }
       }

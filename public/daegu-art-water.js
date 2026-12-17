@@ -2,16 +2,21 @@ import * as T from "three";
 import {jetWater,jetTube,tickWater} from "./water-shader.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
 import {lakeSurface} from "./daegu-grade.js";
-const black=0x263b43,slate=0x77817e,cedar=0x8d5b3f;
+const black=0x263b43,slate=0x77817e,verdigris=0x668f89;
 
-function rail(k,a,b,timber=false){
+function rail(k,a,b,lakeside=false){
   const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/2.52));
   let prev=null;
   for(let i=0;i<=n;i++){
     const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n,y=surfaceAt(x,z);
-    if(i<n)k.close.column(x,y+.477,z,.086,.994,.086,black);
+    if(i<n){
+      k.close.column(x,y+.477,z,.086,.994,.086,lakeside?verdigris:black);
+      if(lakeside)k.close.column(x,y+.98,z,.123,.083,.123,verdigris);
+    }
     if(prev){
-      for(const [h,r,c] of [[.043,.066,slate],[.43,.019,black],[.93,.058,timber?cedar:black]]){
+      const bars=lakeside?[[.116,.026,verdigris],[.384,.022,verdigris],[.65,.022,verdigris],[.92,.034,verdigris]]:
+        [[.043,.066,slate],[.43,.019,black],[.93,.058,black]];
+      for(const [h,r,c] of bars){
         k.close.beam({...prev,y:prev.y+h},{x,z,y:y+h},r,c);
       }
     }
@@ -37,11 +42,11 @@ export function shores(k,tile,dock){
       for(let j=0;j<n;j++){
         const x=a.x+dx*(j+.5)/n,z=a.z+dz*(j+.5)/n;
         if(Math.abs(tile.x-x)>SIZE*.5||Math.abs(tile.z-z)>SIZE*.5)continue;
-        if(Math.hypot(x-dock.x,z-dock.z)<16)continue;
+        if(Math.hypot(x-dock.x,z-dock.z)<7.3)continue;
         const s=p.has?.(x+dz/len,z-dx/len)?-1:1;
         const u=x+s*.28*dz/len,v=z-s*.28*dx/len;
         rail(k,{x:u-.5*dx/n,z:v-.5*dz/n},{x:u+.5*dx/n,z:v+.5*dz/n},true);
-        if(j===0&&i%3===0){
+        if(j===0&&i%3===0&&z>dock.z+30){
           const f=k.frame(u,v);
           f.pole(0,.641,0,.064,1.269,black);
           f.lamp(0,1.314,0,.188,.153,.188,0xffd89b);

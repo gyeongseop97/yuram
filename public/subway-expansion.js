@@ -1,4 +1,5 @@
 import {addLandmarks,addObstacle,addZone} from "./layout.js";
+import {subwayBoard} from "./transport-signs.js";
 import {insideCorridorPolygon} from "./sejong-corridor-layout.js";
 import {plazaAvenueOutline,plazaEastSidewalks,plazaOutline} from "./plaza-layout.js";
 import {plazaWestPavement} from "./gwanghwamun-plaza.js";
@@ -149,12 +150,7 @@ export function* buildSubwayAccess(T,root,kit,floorAt,{terrainHeight,stationBand
     part(0x788083,0,2.60,0,2.62,.13,5.1);
     part(stop.color,0,2.34,2.52,2.53,.42,.11);
     part(0xb99b4e,0,.055,2.64,2.39,.038,.26);
-    const canvas=document.createElement("canvas");canvas.width=512;canvas.height=90;
-    const ctx=canvas.getContext("2d");if(!ctx)continue;
-    ctx.fillStyle="#f0eddd";ctx.textAlign="center";ctx.textBaseline="middle";
-    ctx.font="bold 53px sans-serif";ctx.fillText(stop.name,256,47,477);
-    const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
-    const sign=new T.Mesh(new T.PlaneGeometry(2.39,.42),new T.MeshBasicMaterial({map:texture,transparent:true}));
+    const sign=new T.Mesh(new T.PlaneGeometry(2.39,.42),subwayBoard(T,stop));
     sign.position.set(0,2.34,2.59);group.add(sign);
     yield;
   }

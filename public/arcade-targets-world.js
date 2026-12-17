@@ -179,11 +179,11 @@ export function addArcadeTargets(T, parent, {box, cylinder, shape}) {
       ctx.fillStyle = "#1c3136";
       ctx.fillRect(0, 0, 288, 96);
       ctx.fillStyle = "#f4d6a0";
-      ctx.font = "bold 32px sans-serif";
+      ctx.font = "bold 32px 'Yuram Sign',sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(label, 144, 42);
       ctx.fillStyle = "#cce0d5";
-      ctx.font = "16px sans-serif";
+      ctx.font = "16px 'Yuram Sign',sans-serif";
       ctx.fillText(detail, 144, 72);
       map.needsUpdate = true;
     };

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {footprints,roadLines} from "../public/daegu-geography.js";
 import {northFootprints} from "../public/daegu-north.js";
+import {infillFootprints} from "../public/daegu-infill.js";
+const supplemental=[...northFootprints,...infillFootprints];
 import {inDongseong,insideParcel,parcelRings} from "../public/daegu-parcels.js";
 import {buildings,roads,places,daeguWalkable} from "../public/daegu-layout.js";
 import {contains} from "../public/daegu-art-grid.js";
@@ -24,12 +26,12 @@ for(const points of [l,l.slice().reverse()]){
 const parcels=buildings.filter(b=>b.points);
 const source=footprints.filter(f=>f.points.some(inDongseong));
 const northern=parcels.filter(b=>b.footprint>=footprints.length);
-assert.equal(northern.length,northFootprints.length);
-assert.equal(new Set(northFootprints.map(b=>b.id)).size,northern.length);
+assert.equal(northern.length,supplemental.length);
+assert.equal(new Set(supplemental.map(b=>b.id)).size,northern.length);
 let untouched=0;
 for(const b of parcels){
   assert.ok(Number.isInteger(b.footprint)&&b.footprint>0);
-  const original=footprints[b.footprint]??northFootprints[b.footprint-footprints.length];
+  const original=footprints[b.footprint]??supplemental[b.footprint-footprints.length];
   assert.equal(original.h,b.h);
   if(original.id)assert.equal(b.points,original.points);
   else if(b.points===original.points)untouched++;
@@ -81,7 +83,7 @@ for(const [i,road] of roads.entries()){
       const p={x:a.x+(b.x-a.x)*k/steps,z:a.z+(b.z-a.z)*k/steps};
       if(!inDongseong(p))continue;
       assert.ok(daeguWalkable(p),road.name+" "+p.x+","+p.z);
-      if(p.x>=-120&&p.x<=165&&p.z>=-720&&p.z<=-220){
+      if((p.x>=-120&&p.x<=165&&p.z>=-720&&p.z<=-220)||(p.x>=230&&p.x<=580&&p.z>=-700&&p.z<=-360)||(p.x>=-340&&p.x<=-280&&p.z>=400&&p.z<=460)){
         for(const lot of northern)assert.ok(!insideParcel(p.x,p.z,lot,road.width/2),road.name+" "+lot.footprint);
       }
       if(k)distance+=d/steps;

@@ -67,9 +67,9 @@ export function* buildArcadeInterior(T,parent,kit){
       ctx.fillStyle="#223942";
       for(let py=1;py<128;py+=4)ctx.fillRect(0,py,256,1);
       ctx.fillStyle=color;ctx.textAlign="center";ctx.textBaseline="middle";
-      ctx.font='bold 19px "Malgun Gothic", sans-serif';ctx.fillText(label,128,19,241);
-      ctx.font='bold 42px "Malgun Gothic", sans-serif';ctx.fillText(text,128,63,239);
-      ctx.fillStyle="#f4d6ad";ctx.font='bold 16px "Malgun Gothic", sans-serif';ctx.fillText(sub,128,107,240);
+      ctx.font='bold 19px "Yuram Sign","Malgun Gothic", sans-serif';ctx.fillText(label,128,19,241);
+      ctx.font='bold 42px "Yuram Sign","Malgun Gothic", sans-serif';ctx.fillText(text,128,63,239);
+      ctx.fillStyle="#f4d6ad";ctx.font='bold 16px "Yuram Sign","Malgun Gothic", sans-serif';ctx.fillText(sub,128,107,240);
       map.needsUpdate=true;
     };
   }

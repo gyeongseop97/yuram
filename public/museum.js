@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {framed,trackLights,mountForm} from "./gallery-details.js";
 import {addObstacle,courtAngle,gate,hall,pavilions,stoneHall} from "./layout.js";
 import {isInsideMuseum,museumBounds,museumHall,museumGalleries,museumGalleryAt,museumInteriorOffsetY} from "./visit-layout.js";
@@ -181,18 +182,8 @@ export function* assembleMuseum(T,scene,{wx,wz}){
     mesh.position.set(wx(x),y,wz(z));mesh.rotation.y=rotation;return mesh;
   }
   function artworkLabel(lines,back,ink,x,y,z,w,h,rotation=0){
-    const canvas=document.createElement("canvas");
-    canvas.width=512;canvas.height=160;
-    const context=canvas.getContext("2d");
-    context.fillStyle=back;context.fillRect(0,0,512,160);
-    context.textAlign="center";context.textBaseline="middle";
-    context.fillStyle=ink;context.font='600 46px "Malgun Gothic", sans-serif';
-    context.fillText(lines[0],256,lines.length===1?81:60,474);
-    if(lines.length>1){
-      context.font='27px "Malgun Gothic", sans-serif';
-      context.fillText(lines[1],256,115,474);
-    }
-    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+    const canvas=signCanvas(lines[0],w,h,{background:back,ink,subtitle:lines[1],style:"civic"});
+    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     return panel(map,x,y,z,w,h,rotation);
   }
   const canvas=document.createElement("canvas");canvas.width=canvas.height=256;

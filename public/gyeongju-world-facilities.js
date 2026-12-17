@@ -18,7 +18,7 @@ function guideMap(T,group,w,x,y,z){
   if(!ctx)return;
   ctx.fillStyle="#f1e7c7";ctx.fillRect(0,0,680,430);
   ctx.fillStyle="#315855";ctx.fillRect(0,0,680,57);
-  ctx.fillStyle="#fff7de";ctx.font='bold 31px "Malgun Gothic",sans-serif';
+  ctx.fillStyle="#fff7de";ctx.font='bold 31px "Yuram Sign","Malgun Gothic",sans-serif';
   ctx.fillText("달마루랜드 가이드맵",19,40);
   const bounds=parkBoundary.reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
   const pos=p=>[25+435*(p.x-bounds[0])/(bounds[2]-bounds[0]),78+325*(p.z-bounds[1])/(bounds[3]-bounds[1])];
@@ -30,7 +30,7 @@ function guideMap(T,group,w,x,y,z){
   ctx.strokeStyle="#fbf1cd";ctx.lineWidth=6;ctx.lineCap="round";ctx.lineJoin="round";
   for(const road of parkWalkways){trace(road);ctx.stroke();}
   const tones=["#ad5548","#476e92","#965687","#388978","#a16e30","#596e4b","#9171a2"];
-  const font='bold 17px "Malgun Gothic",sans-serif';
+  const font='bold 17px "Yuram Sign","Malgun Gothic",sans-serif';
   parkRides.forEach((ride,i)=>{
     const [px,py]=pos(ride),row=90+i*36;
     for(const [cx,cy] of [[px,py],[497,row]]){

@@ -1,3 +1,6 @@
+import {stationMall} from "./daegu-rail-details.js";
+import {shopfront} from "./daegu-shopfront.js";
+import {places} from "./daegu-sites.js";
 import {shops} from "./shopping-street.js";
 import {localDaegu} from "./region-coordinates.js";
 import {frontAngle} from "./daegu-art-kit.js";
@@ -304,7 +307,9 @@ function kiosk(k,b,f,w,d,n){
 
 // A fitted footprint retains its measured rotation. The lower wall extends
 // to the lowest corner even on a steep cut in the slope.
-function neighborhood(k,b,f,w,d,n,base){
+const streetsWithStores=["station","marketRail","seomun","gyesan","samdeok","kim",
+  "myeongdeok","namsan","cheongna","daebong","beom","geondeul","suseong"].map(id=>places[id]);
+function neighborhood(k,b,f,w,d,n,base,market=false){
   const h=Math.max(2.71,b.h),levels=Math.max(1,Math.floor(h/3));
   f.mass(0,(h-base)/2,0,w,h+base,d,walls[n%walls.length]);
   f.mass(0,h-.133,0,w+.123,.259,d+.123,n%4===0?metal:ivory);
@@ -313,6 +318,15 @@ function neighborhood(k,b,f,w,d,n,base){
     const span=i%2?d:w,depth=i%2?w:d;
     if(span<2.1)continue;
     const a=i?k.frame(b.x,b.z,f.yaw+i*Math.PI/2,f.base):f;
+    if(i===0&&span>=4.2&&span<33&&b.h>=4.5&&(market||b.frontDistance>=.18&&b.frontDistance<=14&&
+        streetsWithStores.some(p=>(b.x-p.x)**2+(b.z-p.z)**2<115**2))){
+      const q=a.at(0,depth*.5),door=k.frame(q.x,q.z,a.yaw);
+      const height=h+a.base-door.base;
+      if(height>=3.6&&Math.abs(height-h)<.55){
+        shopfront(k,{...b,h:height},door,span,n,market);
+        continue;
+      }
+    }
     const columns=Math.max(1,Math.round(span/2.56));
     a.panel(0,h*.52,depth*.5+.038,span-.84,h-.968,0x99b5bc,columns,levels);
     if(i===0&&span>4.8){
@@ -331,6 +345,15 @@ export function streetside(k,b,compact=false){
   for(const u of [-w/2,w/2])for(const v of [-d/2,d/2]){
     const p=f.at(u,v);
     base=Math.max(base,f.base-surfaceAt(p.x,p.z)+.126);
+  }
+  if(b.kind==="mall"&&stationMall(k,b,f,w,d,n,base))return;
+  const arcade=!b.district&&b.yaw!=null&&b.x> -1226&&b.x< -1209&&b.z> -162&&b.z< -34&&b.h>4;
+  if(arcade){
+    // Keep the actual lot and its street setback. Shops on this side of
+    // the viaduct face the tracks, even when the service alley is closer.
+    const turn=Math.round((Math.PI*.5-yaw)/(Math.PI*.5)),swap=Math.abs(turn)%2;
+    const east=k.frame(b.x,b.z,yaw+turn*Math.PI*.5);
+    return neighborhood(k,b,east,swap?d:w,swap?w:d,n,base,true);
   }
   if(compact||w<3||d<2||b.h<4&&b.kind!=="kiosk")return neighborhood(k,b,f,w,d,n,base);
   f.mass(0,-base/2,0,w,base+.06,d,0x88837b);

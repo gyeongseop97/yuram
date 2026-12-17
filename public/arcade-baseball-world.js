@@ -192,8 +192,8 @@ export function addBaseballLane(T,parent,{box,cylinder,shape}){
       ctx.fillStyle="#172b38";ctx.fillRect(0,0,560,104);
       ctx.strokeStyle="#679d9a";ctx.lineWidth=2;ctx.strokeRect(5,5,550,94);
       ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#ffe5b6";
-      ctx.font='700 36px "Malgun Gothic", sans-serif';ctx.fillText(title,280,33,526);
-      ctx.fillStyle="#a9ded1";ctx.font='600 21px "Malgun Gothic", sans-serif';ctx.fillText(info,280,76,526);
+      ctx.font='700 36px "Yuram Sign","Malgun Gothic", sans-serif';ctx.fillText(title,280,33,526);
+      ctx.fillStyle="#a9ded1";ctx.font='600 21px "Yuram Sign","Malgun Gothic", sans-serif';ctx.fillText(info,280,76,526);
       map.needsUpdate=true;
     };
   }

@@ -1,5 +1,5 @@
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
-import {places,railStops as stations,cableBase,cableTop,mast,spot} from "./daegu-sites.js";
+import {metroEntrances,places,railStops as stations,cableBase,cableTop,mast,spot} from "./daegu-sites.js";
 import {grade,lakeSurface} from "./daegu-grade.js";
 import {openWater} from "./daegu-water.js";
 import {rails} from "./daegu-geography.js";
@@ -68,7 +68,8 @@ export function sampleDaeguRide(ride,time){
 export function createDaeguTravel({me,movePlayerTo,gameTime,resetInput,focusGame,toast,session,wakeSync,look}){
   let trip=null,speed=0,allowed=false;
   const near=(p,r)=>Math.hypot(me.x-50000-p.x,me.y-40000-p.z)<r;
-  const hub=()=>stops.find(id=>near(hubs[id],id==="station"?21:10));
+  const hub=()=>stops.find(id=>near(hubs[id],id==="station"?21:10)||
+    (metroEntrances[id]&&near(metroEntrances[id],8.6)));
   const atTrain=()=>!trip&&me.seat==null&&near(hubs.station,24);
   function cancel(){trip=null;speed=0;delete me.daeguRide;}
   function arrive(id){

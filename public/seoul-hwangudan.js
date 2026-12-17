@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {profile} from "./model-profiles.js";
 import {foundation} from "./heritage-objects.js";
 import {makeTreeBuilder,treePalettes} from "./lowpoly-trees.js";
@@ -190,15 +191,8 @@ export function* assembleHwangudan(T,root,kit){
     parent.add(node);
   }
   function sign(parent,caption,x,y,z,width,height,{color="#ede4c4",background="#432e22",angle=0}={}){
-    const canvas=document.createElement("canvas");
-    canvas.width=512;canvas.height=128;
-    const ctx=canvas.getContext("2d");
-    if(!ctx)return;
-    ctx.fillStyle=background;ctx.fillRect(0,0,512,128);
-    ctx.strokeStyle=color;ctx.lineWidth=3;ctx.strokeRect(6,6,500,116);
-    ctx.fillStyle=color;ctx.font="bold 67px serif";ctx.textAlign="center";ctx.textBaseline="middle";
-    ctx.fillText(caption,256,66,470);
-    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+    const canvas=signCanvas(caption,width,height,{background,ink:color});
+    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     const node=new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshBasicMaterial({map,side:T.DoubleSide}));
     node.position.set(x,y,z);node.rotation.y=angle;parent.add(node);
   }

@@ -6,7 +6,7 @@ import {stationHall,railPlatform} from "./rail-station-layout.js";
 import {stationDining} from "./dining-data.js";
 import {buildRailRoom} from "./rail-station-world.js";
 import {buildDiningInterior} from "./dining-world.js";
-import {standSign} from "./regional-stands.js";
+import {stationBoard} from "./transport-signs.js";
 import {graniteSlab} from "./station-materials.js";
 
 export function* buildStationComplex(T,root,kit,venue,walkerModels){
@@ -26,7 +26,7 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
     paint:j=>j<2?0x334f57:j>4?0xb2ced0:0x718d97});
   const devices=parts(T),keypad=new T.BoxGeometry();
   function sign(x,h,z,title,sub,angle=0,w=5){
-    const g=group(x,h,z);g.rotation.y=angle;standSign(T,g,title,sub,w,0,0,0,"#26465a","#fff5d7",.84);
+    const g=group(x,h,z);g.rotation.y=angle;stationBoard(T,g,title,sub,w,0,0,0,"#26465a","#fff5d7",.84);
   }
   function beam(a,b,width,color){
     const v=new T.Vector3(...a),distance=new T.Vector3(...b).sub(v);
@@ -256,7 +256,7 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
       const frame=group(cx+dx*1.62,h,cz+dz*1.62);frame.rotation.y=a;
       for(const u of [-1.53,1.53])box(rails,u,1.44,0,.13,2.9,.15,frame);
       box(metal,0,2.86,0,3.16,.21,.26,frame);
-      standSign(T,frame,floorName(floor)+"  승강기",stop.name,1.62,0,3.22,.12,"#294d61","#fff3c8",.57);
+      stationBoard(T,frame,floorName(floor)+"  승강기",stop.name,1.62,0,3.22,.12,"#294d61","#fff3c8",.57);
       const mounts=group(frame.position.x,h,frame.position.z,moving);mounts.rotation.y=a;shown.push(mounts);
       for(const side of [-1,1]){
         const leaf=group(side*.73,0,0,mounts);

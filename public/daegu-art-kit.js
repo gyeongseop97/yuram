@@ -1,4 +1,5 @@
 import * as T from "three";
+import {drawSymbol,signSymbol} from "./sign-symbols.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {districtMeshes,localFrame,registerDistrictLod,updateDistrictBatches,randomSeed} from "./gyeongju-mesh.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
@@ -78,35 +79,86 @@ const boards=[
   ["#232239","#ffb3cd"],["#1d4394","#fcf0c9"],["#663455","#ffda78"],["#c9eded","#265575"],
   ["#f4f5ef","#214f8c"],["#e88a25","#ffffff"]
 ];
+// Keep lettering at physical proportions. A station pylon uses a tall cell,
+// while long shop names share a row with other boards in one district sheet.
 function signAtlas(batch){
-  const registered=new Map(),cols=5,rows=20,w=320,h=80;
-  let mat,g;
-  function paint(text,small,theme){
-    const key=text+"/"+small+"/"+theme;
+  const registered=new Map(),size=1536,gutter=5;
+  let mat,g,x=0,y=0,row=0;
+  function paint(text,small,theme,ratio){
+    const upright=ratio<.78;
+    const aspect=upright?Math.max(.125,Math.round(ratio*32)/32):
+      Math.min(16,Math.round(ratio*4)/4);
+    const key=[text,small,theme,aspect].join("|");
     if(registered.has(key))return registered.get(key);
-    const i=registered.size%(cols*rows),x=i%cols*w,y=Math.floor(i/cols)*h;
-    if(!i){
-      const c=canvas(w*cols,h*rows);g=c.getContext("2d");
+    const h=Math.min(upright?448:112,Math.ceil(544/aspect));
+    const w=Math.round(h*aspect);
+    const sw=w+2*gutter,sh=h+2*gutter;
+    if(x+sw>size){x=0;y+=row;row=0;}
+    if(!mat||y+sh>size){
+      x=0;y=0;row=0;
+      const c=canvas(size,size);g=c.getContext("2d");
       mat=new T.MeshBasicMaterial({map:texture(c),vertexColors:true,toneMapped:false});
       mat.userData.daeguRange=158;
     }
-    g.save();g.translate(x,y);
     const [bg,fg]=boards[theme%boards.length];
-    g.fillStyle=bg;g.fillRect(0,0,w,h);g.fillStyle=fg;g.strokeStyle=fg;
-    g.textAlign="center";g.textBaseline="middle";
-    if(theme%3===0){g.lineWidth=1.8;g.strokeRect(9,8,w-18,h-16);}
-    g.font=(theme%3===1?'bold 41px "Batang",serif':'bold 45px "Malgun Gothic",sans-serif');
-    g.fillText(text,w/2,small?32:42,w-36);
-    if(small){
-      g.font='bold 13px Arial, "Malgun Gothic", sans-serif';
-      g.fillText(small,w/2,61,w-56);
+    g.save();g.translate(x+gutter,y+gutter);
+    g.fillStyle=bg;g.fillRect(-gutter,-gutter,sw,sh);
+    g.beginPath();g.rect(0,0,w,h);g.clip();
+    const label=String(text).trim(),icon=signSymbol(label);
+    const metro=upright&&/역$/.test(label);
+    const transit=metro||/역$|지하철|승강장|택시|정류장|주차장|출구|버스/.test(label);
+    const historical=/성당|한옥|약령시|고택|서원|한방/.test(label);
+    const frame=historical||!transit&&theme%4===0;
+    const bevel=g.createLinearGradient(0,0,0,h);
+    for(const [at,col] of [[0,"#ffffff45"],[.04,"#ffffff15"],[.41,"#ffffff02"],[.95,"#0000000c"],[1,"#00000032"]])bevel.addColorStop(at,col);
+    g.fillStyle=bevel;g.fillRect(0,0,w,h);
+    if(frame){
+      g.strokeStyle=fg;g.lineWidth=1.8;g.strokeRect(7,7,w-14,h-14);
+      if(historical){g.lineWidth=.85;g.strokeRect(11,11,w-22,h-22);}
+    }
+    const sans='"Yuram Sign","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+    function line(s,cx,cy,max,em,ink=fg,family=sans,relief=false){
+      if(!s||max<2)return;
+      g.font='700 '+em+'px '+family;
+      const shrink=Math.min(1,max/Math.max(1,g.measureText(s).width));
+      const fs=em*shrink;
+      g.font='700 '+fs+'px '+family;g.textAlign="center";g.textBaseline="alphabetic";
+      const m=g.measureText(s),base=cy+((m.actualBoundingBoxAscent??fs*.73)-(m.actualBoundingBoxDescent??fs*.13))*.5;
+      if(relief){g.fillStyle="#00000050";g.fillText(s,cx+.45,base+Math.min(2,fs*.047));}
+      g.fillStyle=ink;g.fillText(s,cx,base);
+    }
+    if(upright){
+      const pad=metro?w*.84:14,foot=small?w*1.12:12;
+      if(metro){
+        g.fillStyle="#f6bd39";g.fillRect(0,0,w,pad);
+        drawSymbol(g,"tram-front",w/2,pad/2,w*.66,"#172e4a");
+      }
+      const chars=Array.from(label.replace(/\s/g,"")),step=(h-pad-foot)/Math.max(chars.length,1);
+      chars.forEach((c,j)=>line(c,w/2,pad+(j+.5)*step,w*.76,Math.min(w*.75,step*.87)));
+      if(small){
+        line(small,w/2,h-foot*.63,w*.85,w*.71);
+        if(metro)line("EXIT",w/2,h-foot*.22,w*.72,w*.25);
+      }
+    }else{
+      const badge=icon&&aspect>3.1&&label!=="서문시장"&&!historical&&label.length<aspect*1.96;
+      const left=badge?h*.98:0,cx=(w+left)/2,space=w-left-(frame?36:22);
+      if(badge){
+        g.fillStyle=fg;g.beginPath();g.arc(h*.58,h*.49,h*.326,0,Math.PI*2);g.fill();
+        drawSymbol(g,icon,h*.58,h*.49,h*.433,bg);
+      }
+      const sub=small&&aspect>=1.8;
+      line(label,cx,h*(sub?.365:.49),space,h*(sub?.495:.628),fg,
+        historical?'"Batang","AppleMyungjo",serif':sans,true);
+      if(sub)line(small,cx,h*.776,space*.96,h*.207);
+      if(transit){g.fillStyle="#f6bd39";g.fillRect(0,h*.95,w,h*.05);}
     }
     g.restore();mat.map.needsUpdate=true;
-    const value={material:mat,uv:[(x+3)/(cols*w),1-(y+h-3)/(rows*h),(x+w-3)/(cols*w),1-(y+3)/(rows*h)]};
-    registered.set(key,value);return value;
+    const value={material:mat,uv:[(x+gutter)/size,1-(y+gutter+h)/size,(x+gutter+w)/size,1-(y+gutter)/size]};
+    x+=sw;row=Math.max(row,sh);registered.set(key,value);return value;
   }
   return (text,small,theme,x,y,z,yaw,width,height)=>{
-    const {material,uv}=paint(text,small,theme);
+    if(!text||!(width>0&&height>0))return;
+    const {material,uv}=paint(text,small,theme,width/height);
     batch.quad(material,x,y,z,yaw,width,height,0xffffff,uv);
   };
 }

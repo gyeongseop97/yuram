@@ -1,5 +1,9 @@
 import * as T from "three";
 import {cableBase,cableTop} from "./daegu-sites.js";
+import {paintOutdoors} from "./daegu-outdoors.js";
+import {paintRail} from "./daegu-rail-details.js";
+import {paintCulture} from "./daegu-culture.js";
+import {paintStreets} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
 import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
 import {SIZE} from "./daegu-art-grid.js";
@@ -130,6 +134,10 @@ function pavement(tile,px,samples){
     boundary({...p,w:128,d:49});g.fillStyle=paving;g.fill();
   }
   paintDistrict(g,tile,u,v,scale);
+  paintOutdoors(g,tile,u,v,scale);
+  paintRail(g,tile,u,v,scale);
+  paintCulture(g,tile,u,v,scale);
+  paintStreets(g,tile,u,v,scale);
   const map=new T.CanvasTexture(cv);
   map.anisotropy=close?8:2;map.colorSpace=T.SRGBColorSpace;
   return {water,map};

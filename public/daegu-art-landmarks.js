@@ -1,6 +1,7 @@
 import * as T from "three";
 import {profile} from "./model-profiles.js";
 import {frontAngle} from "./daegu-art-kit.js";
+import {cathedral,guitars,samdeokHouse} from "./daegu-culture.js";
 const cream=0xf5ecdc,white=0xf6f8f5,ink=0x1c2c3b,steel=0x506272,metal=0xb9c7c8,
   brass=0xe3a255,blue=0x1d5982,red=0x9c5538;
 const half=Math.PI/2;
@@ -47,9 +48,35 @@ function station(k,b,f,w,d){
     f.pole(x,.26,v+2.82,.224,.51,ink);
     for(const s of [-1,1])f.beam([x,2.55,v+2.82],[x+s*1.37,4.06,v+3.62],.087,metal);
   }
-  const span=Math.min(18,w*.77);
-  f.mass(0,h*.862,v+.395,span,2.95,.57,white);
-  f.sign(0,h*.862,v+.718,span-.12,2.81,"동 대 구 역","D O N G D A E G U     S T A T I O N",12);
+  // The east hall folds outward toward the bus concourse. Each bay has
+  // its own tangent, recessed glazing, mullions and a silver return.
+  const arc=(x)=>v+1.84+3.06*Math.sin((x-9)/(w*.494-9)*Math.PI);
+  const segments=22,rise=h*.683;
+  const step=(w*.494-9)/segments;
+  for(let i=0;i<segments;i++){
+    const a=9+i*step,z=arc(a),dz=arc(a+step)-z;
+    const span=Math.hypot(step,dz),p=f.at(a+step*.5,z+dz*.5);
+    const g=k.frame(p.x,p.z,f.yaw-Math.atan2(dz,step),f.base);
+    g.mass(0,rise*.5,-.095,span+.06,rise,.18,steel);
+    g.panel(0,rise*.5,.012,span-.04,rise-.37,0x96beba,2,3);
+    g.box(0,rise*.5,.083,.067,rise,.085,metal);
+    if(i%5===0)g.mass(-span*.5,rise*.5,.096,.14,rise,.21,metal);
+    for(const y of [2.44,5.14,8.87,11.4])g.box(0,y,.089,span+.02,.093,.112,ink);
+    g.mass(0,rise+.18,.33,span+.038,.692,1.42,white);
+    g.mass(0,rise-.271,.063,span+.034,.226,.617,metal);
+    for(const y of [rise+.65,rise+.994])g.mass(0,y,.771,span+.042,.143,.263,metal);
+    if(i===10||i===11||i===12){
+      g.mass(0,3.27,.62,span+.07,.49,1.42,steel);
+      g.lamp(0,3.035,1.19,span,.071,.184,white);
+      g.box(0,1.493,.081,.123,2.981,.157,metal);
+    }
+  }
+  // A recessed frame separates the blue station name from the white
+  // crown. Keep the ground-level sign clear at the player entrance.
+  const span=Math.min(24,w*.77);
+  f.mass(-2,h*.844,v+1.178,span+1.42,4.502,2.116,metal);
+  f.sign(-2,h*.844,v+2.262,span,4.143,"동 대 구 역","D O N G D A E G U     S T A T I O N",12);
+  for(const x of [-14.31,10.31])f.mass(x,h*.52,v+1.074,.783,h*.827,1.337,0x658699);
   for(const s of [-1,1])f.mass(s*(w*.5-.61),h*.495,0,1.42,h*1.04,d+1.82,metal);
   // A readable entrance fascia at eye level, separate from the roof lettering.
   f.mass(0,4.934,v+4.264,10.92,1.52,.269,blue);
@@ -71,8 +98,8 @@ function station(k,b,f,w,d){
   }
   // Taxi queue, curved cantilever and the short sheltered colonnade on the west.
   const west=-w*.369;
-  k.far.strip([f.at(-w*.55,v+21.61),f.at(-w*.222,v+21.61)],5.66,f.base+.017,0x566069);
-  for(const s of [-1,1])k.far.strip([f.at(-w*.55,v+21.61+s*2.59),f.at(-w*.222,v+21.61+s*2.59)],.081,f.base+.019,0xfbe6b4);
+  // The taxi surface and edge lines are painted by paintRail, so the
+  // plaza cannot flicker at long grazing angles.
   for(let i=0;i<10;i++){
     const x=west+(i-4.5)*2.528;
     f.box(x,2.746,v+16.643,2.563,.1,3.58,0x79b0bb,0,.064);
@@ -111,74 +138,6 @@ function tower(k,b,f,w,d){
   f.sign(0,2.15,r*.95,Math.min(w*.61,7.82),1.58,"83 타워","D U R Y U      P A R K",0);
 }
 
-function cathedral(k,b,f,w,d){
-  const v=d*.5,h=b.h*.56;
-  f.mass(0,h/2,0,w,h,d,red);
-  for(const s of [-1,1]){
-    const x=w*.39*s;
-    f.mass(x,h*.627,v*.65,w*.245,h*1.255,d*.41,0x975031);
-    for(let i=0;i<5;i++)f.mass(x,h*(.31+i*.223),v*.65,w*.254,.162,d*.436,0xe5c59d);
-    const spire=k.profile("spire",()=>new T.ConeGeometry(1,1,8));
-    f.shape(spire,x,h*1.487,v*.65,w*.16,h*.5,w*.16,0x45655f);
-    f.mass(x,h*1.75,v*.65,.096,1.54,.096,brass);f.mass(x,h*1.77,v*.65,.77,.094,.096,brass);
-    for(let j=0;j<3;j++)f.panel(x,h*(.471+j*.279),v*1.096,w*.124,h*.171,0x4c779e,1,1);
-    for(let j=0;j<6;j++){
-      const z=(j-2.5)*d*.149;
-      f.panel(s*(w/2+.046),h*.54,z,d*.078,h*.58,0x866799,1,3,s*half);
-    }
-    f.box(s*.124*w,h*1.085,v+.085,w*.351,.239,.287,cream,0,0,-s*.72);
-  }
-  f.box(0,1.459,v+.047,w*.24,2.891,.214,ink);
-  const radius=Math.min(h*.19,w*.139);
-  const rose=k.profile("rose",()=>new T.TorusGeometry(1,.086,6,30));
-  f.shape(rose,0,h*.63,v+.15,radius,radius,radius,cream);
-  for(let j=0;j<9;j++){
-    const t=j*Math.PI*2/9;
-    f.lamp(radius*.56*Math.sin(t),h*.63+radius*.56*Math.cos(t),v+.22,radius*.212,radius*.212,.091,0xf5b355,0,true);
-  }
-  f.sign(0,3.43,v+.207,w*.27,.743,b.name||"계산성당","",0);
-}
-
-function guitars(k,b,f,w,d){
-  const v=d*.5,h=b.h;
-  const mode=["기타와 노래","골목의 오후","한 장의 음반","김광석길"].indexOf(b.name);
-  const background=[0xe3b874,0x77b6b3,0xd67a5e,0x324a62][mode]??0xe3b874;
-  f.mass(0,h*.5-.13,0,w,h+.26,d,background);
-  f.mass(0,h,0,w+.099,.089,d+.112,0x5b514c);
-  const colors=[0x46a69d,0x184e66,0xe16e53,0xe2b65a,0x95c3c3];
-  for(let j=0;j<25;j++){
-    const size=.31+.54*Math.abs(Math.sin(j*2.11+mode))+.55*Math.sin(j/25*Math.PI);
-    f.box((j-12)*w/25,size/2,v+.044,w/25+.002,size,.061,colors[(j+mode+5)%5]);
-  }
-  const disk=k.profile("disk",()=>new T.CylinderGeometry(1,1,1,26).rotateX(half));
-  const x=-w*.22;
-  if(mode===1){
-    f.shape(disk,x,2.274,v+.095,.748,.748,.042,0xffcd62);
-    for(let j=-3;j<=3;j++){
-      const u=x+j*.662,rise=.513+.524*Math.sin(j*1.371);
-      f.box(u,.825+rise/2,v+.138,.647,.908+rise,.067,colors[(j+5)%5]);
-      for(const side of [-1,1])f.box(u+side*.144,1.047+rise,v+.182,.146,.247,.031,cream);
-    }
-  }else if(mode===2){
-    f.shape(disk,x,1.859,v+.147,1.229,1.229,.128,ink);
-    f.shape(disk,x,1.859,v+.228,.557,.557,.049,0xe0b24f);
-    f.shape(disk,x,1.859,v+.257,.081,.081,.026,cream);
-    for(let j=0;j<3;j++){
-      const r=.681+.195*j;
-      const groove=k.profile("groove",()=>new T.TorusGeometry(1,.019,4,30));
-      f.shape(groove,x,1.859,v+.229,r,r,r,steel);
-    }
-  }else{
-    f.shape(disk,x,1.029,v+.167,.743,.825,.137,0x8d4534);
-    f.shape(disk,x,1.725,v+.168,.53,.635,.137,0x8d4534);
-    f.shape(disk,x,1.418,v+.253,.273,.273,.06,ink);
-    f.box(x,2.325,v+.231,.218,1.55,.109,woodBrown);
-    f.box(x,3.095,v+.231,.375,.475,.131,ink);
-    for(let i=-2;i<=2;i++)f.box(x+i*.037,1.821,v+.314,.012,2.588,.012,cream);
-  }
-  f.sign(w*.192,h*.615,v+.143,w*.446,1.21,b.name,"M U S I C     W A L K",mode===3?9:3);
-}
-const woodBrown=0x64362e;
 
 function stage(k,b,f,w,d){
   const v=d*.5;
@@ -208,6 +167,7 @@ function stage(k,b,f,w,d){
 }
 
 export function landmark(k,b){
+  if(b.kind==="shop"&&Math.hypot(b.x-778.4434,b.z-432.9099)<.1){samdeokHouse(k,b);return true;}
   const draw={station,tower,church:cathedral,mural:guitars,stage}[b.kind];
   if(!draw)return false;
   const f=k.frame(b.x,b.z,(b.yaw??0)+(frontAngle[b.front]??0)),side=b.front==="e"||b.front==="w";

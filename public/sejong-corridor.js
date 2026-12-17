@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {boulevardPost} from "./outdoor-fixtures.js";
 import {addObstacle} from "./layout.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
@@ -141,13 +142,8 @@ export function buildSejongCorridor(T,scene,kit){
 
   function label(text,x,y,height,width,angle=0,background=null,ink="#ebe4d5"){
     if(typeof document==="undefined")return;
-    const canvas=document.createElement("canvas");canvas.width=640;canvas.height=144;
-    const ctx=canvas.getContext("2d");
-    if(!ctx)return;
-    if(background){ctx.fillStyle=background;ctx.fillRect(0,0,640,144);}
-    ctx.fillStyle=ink;ctx.textAlign="center";ctx.textBaseline="middle";
-    ctx.font='600 65px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';ctx.fillText(text,320,74,606);
-    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+    const canvas=signCanvas(text,640,144,{background,ink,style:"studio"});
+    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     const mesh=new T.Mesh(new T.PlaneGeometry(width,width*.225),new T.MeshStandardMaterial({map,
       transparent:!background,roughness:.88}));
     mesh.position.set(wx(x),height,wz(y));mesh.rotation.y=angle;group.add(mesh);

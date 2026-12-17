@@ -1,5 +1,16 @@
 # 유람 자료 출처
 
+## 거리 간판과 안내판
+
+- [Pretendard Bold v1.3.9](https://github.com/orioncactus/pretendard/tree/v1.3.9), Kil Hyung-jin. 배포용 한글 WOFF2 서브셋을 그대로 사용합니다. [SIL OFL 1.1](public/pretendard-license.txt)
+- [Lucide 0.468.0](https://github.com/lucide-icons/lucide/tree/0.468.0/icons), Lucide Contributors 및 Cole Bemis. SVG 16종을 캔버스 경로로 변환해 대구 교통 표지와 상가 간판에 사용합니다. [ISC 및 MIT 고지](public/lucide-license.txt)
+
+## 대구 건물
+
+[Overture Maps Foundation](https://docs.overturemaps.org/attribution/#buildings) 2026-12-16.0 건물 타일에서 [동성로 북쪽](public/daegu-north.js)과 [교동·반월당](public/daegu-infill.js)의 빈 구역에 들어갈 윤곽을 선별하고 게임 좌표로 변환했습니다. [데이터베이스와 변환 데이터에 적용되는 ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 원본은 [Qian Shi 외, 2023, Zenodo](https://doi.org/10.5281/zenodo.8174931)의 동아시아 건물 데이터이며 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)으로 제공됩니다. 위성 추정치로 높이 자료가 없는 건물에는 9m를 적용했습니다.
+
+## 경주
+
 경주월드 구역은 공식 가이드맵으로 정문과 놀이기구의 배치를 확인하고, OpenStreetMap의 놀이공원 경계와 타임라이더·킹바이킹·범퍼카 좌표를 경주 지도에 맞췄습니다. 게임의 보행로와 탑승 모델은 자료를 바탕으로 단순화했습니다. [경주월드 공식 가이드맵](https://www.gjw.co.kr/images/contents/guidemap.pdf) · [OpenStreetMap 기여자 · ODbL](https://www.openstreetmap.org/copyright)
 
 페기의 캐로셀·파에톤·크라크·댄싱컵·섬머린스플래쉬의 탑승 방식, 캐니언빌리지와 매점·카페의 메뉴는 경주월드 공식 안내를 참고했습니다. 선로와 운행 시간은 게임에 맞춰 구성하고, 조형과 기계음은 게임용으로 제작했습니다. [경주월드 어트랙션](https://www.gjw.co.kr/Contents/contents.php?cmsNo=DB0200) · [경주월드 식음시설](https://www.gjw.co.kr/Contents/contents.php?cmsNo=DB0300) · [Three.js 롤러코스터 예제](https://threejs.org/examples/webxr_vr_rollercoaster.html)

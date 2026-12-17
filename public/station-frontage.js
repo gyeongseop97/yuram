@@ -1,4 +1,5 @@
 import {profile} from "./model-profiles.js";
+import {transitText} from "./transport-signs.js";
 import {parts} from "./travel-parts.js";
 // Seoul Station as it stands today: the crescent concourse over the tracks, the outlet block
 // it wraps, the glass rotunda above subway exit 1 and the stepped forecourt. Plan dimensions
@@ -12,10 +13,10 @@ import {districtTile} from "./district-material.js";
 
 const deg=Math.PI/180;
 export function lettering(T,g,title,x,y,z,w,h,ink="#ffffff",weight="bold"){
-  const c=document.createElement("canvas");c.width=1024;c.height=192;
-  const ctx=c.getContext("2d");ctx.fillStyle=ink;ctx.font=weight+" 121px sans-serif";ctx.textBaseline="middle";ctx.textAlign="center";ctx.fillText(title,512,102,992);
+  const c=document.createElement("canvas");c.width=Math.min(1280,Math.max(168,Math.round(w/h*192)));c.height=Math.round(c.width*h/w);
+  transitText(c.getContext("2d"),title,c.width/2,c.height*.482,c.width*.956,c.height*.84,ink,title==="서울역" ? .129:.034,weight);
   const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
-  const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
+  const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));
   panel.position.set(x,y,z);g.add(panel);return panel;
 }
 function paint(T,width,height,draw,repeat=true){

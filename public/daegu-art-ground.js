@@ -4,6 +4,10 @@ import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
 import {dongseongFurniture,replacesPlanting} from "./daegu-dongseong-furniture.js";
 import {insideParcel} from "./daegu-parcels.js";
 import {distantParcels} from "./daegu-boulevard.js";
+import {outdoorDetails,scheduledGarden} from "./daegu-outdoors.js";
+import {railDetails,railPlaza} from "./daegu-rail-details.js";
+import {cultureDetails} from "./daegu-culture.js";
+import {districtDetails,customStreet} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
 import {cableBase,cableTop} from "./daegu-sites.js";
 
@@ -42,6 +46,7 @@ function streetPlanting(k,tile){
     }
   }
   function blocked(p,own){
+    if(scheduledGarden(p.x,p.z)||railPlaza(p.x,p.z)||customStreet(p.x,p.z))return true;
     if(Math.abs(p.x-tile.x)>=SIZE/2||Math.abs(p.z-tile.z)>=SIZE/2||underCable(p))return true;
     for(const l of bins.get(index(Math.floor(p.x/18),Math.floor(p.z/18)))??[]){
       if(l.road===own)continue;
@@ -88,6 +93,10 @@ function streetPlanting(k,tile){
 
 export function groundDetails(k,tile){
   dongseongFurniture(k,tile);
+  outdoorDetails(k,tile);
+  railDetails(k,tile);
+  cultureDetails(k,tile);
+  districtDetails(k,tile);
   streetPlanting(k,tile);
   const benches=tile.seats;
   for(const bench of benches){

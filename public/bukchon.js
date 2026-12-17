@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {bukchonPaths,bukchonGroundHeight,bukchonSurfaceGrade,bukchonTerrain,bukchonShopPlots,bukchonLawns,bukchonStreetTrees,dongsipjagak,
   dongsipjagakIsland,folkMuseumEastDoor,bukchonStairCheeks} from "./bukchon-layout.js";
 import {gbEastWallX,insideGbWall} from "./gyeongbok-perimeter.js";
@@ -446,13 +447,8 @@ export function* buildBukchon(T,root,kit){
   function sign(group,name,y,z,width){
     const panel=create(darkWood,0,y,z,width,.42,.07,group);
     if(typeof document==="undefined")return panel;
-    const canvas=document.createElement("canvas");canvas.width=224;canvas.height=40;
-    const ctx=canvas.getContext("2d");
-    ctx.fillStyle="#392f29";ctx.fillRect(0,0,224,40);
-    ctx.strokeStyle="#b99464";ctx.strokeRect(3,3,218,34);
-    ctx.font="bold 21px serif";ctx.textAlign="center";ctx.textBaseline="middle";
-    ctx.fillStyle="#eadbc2";ctx.fillText(name,112,21);
-    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+    const canvas=signCanvas(name,width,.42,{background:"#392f29",ink:"#eadbc2",style:"timber"});
+    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
     const face=new T.Mesh(new T.PlaneGeometry(width,.42),new T.MeshStandardMaterial({map,roughness:.86}));
     face.position.set(0,y,z+.04);group.add(face);
   }

@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {profile} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
 import * as T from "three";
@@ -99,15 +100,8 @@ function launchDeck(root){
 }
 
 function rentalSign(parent){
-  const canvas=document.createElement("canvas");canvas.width=640;canvas.height=144;
-  const ctx=canvas.getContext("2d");if(!ctx)return;
-  ctx.fillStyle="#153e59";ctx.fillRect(0,0,640,144);
-  ctx.strokeStyle="#69d9e8";ctx.lineWidth=10;ctx.lineCap="round";
-  ctx.beginPath();ctx.moveTo(29,78);ctx.quadraticCurveTo(70,17,112,78);ctx.quadraticCurveTo(70,54,29,78);ctx.stroke();
-  ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(34,79);ctx.lineTo(69,102);ctx.lineTo(106,79);ctx.stroke();
-  ctx.font='bold 64px "Malgun Gothic", sans-serif';ctx.textAlign="center";ctx.textBaseline="middle";
-  ctx.fillStyle="#fff4df";ctx.fillText("패러글라이딩 대여",370,77,500);
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  const canvas=signCanvas("패러글라이딩 대여",2.9,.65,{background:"#153e59",ink:"#fff4df"});
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const face=new T.Mesh(new T.PlaneGeometry(2.9,.65),new T.MeshBasicMaterial({map}));
   face.position.set(0,2.05,.72);parent.add(face);
 }

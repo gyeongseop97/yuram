@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {profile} from "./model-profiles.js";
 import {addObstacle} from "./layout.js";
 import {plazaAt} from "./plaza-layout.js";
@@ -45,13 +46,7 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
 
   function label(name,east,north,height,width,facesEast){
     if(typeof document==="undefined")return;
-    const canvas=document.createElement("canvas");
-    canvas.width=512;canvas.height=96;
-    const ink=canvas.getContext("2d");
-    if(!ink)return;
-    ink.font='600 54px "Malgun Gothic","Apple SD Gothic Neo",sans-serif';
-    ink.textAlign="center";ink.textBaseline="middle";ink.fillStyle="#e7e0ce";
-    ink.fillText(name,256,51,490);
+    const canvas=signCanvas(name,512,96,{background:null,ink:"#e7e0ce",style:"studio"});
     const texture=new T.CanvasTexture(canvas);
     texture.colorSpace=T.SRGBColorSpace;
     const sign=new T.Mesh(new T.PlaneGeometry(width,width*96/512),

@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import * as T from "three";
 import {batch} from "./home-scene.js";
 import {shops} from "./shopping-street.js";
@@ -10,18 +11,7 @@ const themes={
 };
 function plaque(parent,shop,y,z){
   const {sign,small}=themes[shop.kind];
-  const canvas=document.createElement("canvas");
-  canvas.width=1024;canvas.height=160;
-  const ctx=canvas.getContext("2d");
-  ctx.fillStyle=sign;ctx.fillRect(0,0,1024,160);
-  ctx.strokeStyle="#efcb8a";ctx.lineWidth=3;ctx.strokeRect(10,10,1004,140);
-  ctx.textAlign="center";ctx.fillStyle="#fff7df";ctx.font='bold 90px "Malgun Gothic",sans-serif';
-  ctx.fillText(shop.name,512,99);
-  ctx.fillStyle="#f5dca5";ctx.font="bold 28px sans-serif";ctx.fillText(small,512,135);
-  for(const x of [160,864]){
-    ctx.fillRect(x-85,79,170,2);
-    ctx.save();ctx.translate(x,80);ctx.rotate(Math.PI/4);ctx.fillRect(-12,-12,24,24);ctx.restore();
-  }
+  const canvas=signCanvas(shop.name,3.92,.6125,{background:sign,subtitle:small});
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const mesh=new T.Mesh(new T.PlaneGeometry(3.92,.6125),new T.MeshBasicMaterial({map,toneMapped:false}));

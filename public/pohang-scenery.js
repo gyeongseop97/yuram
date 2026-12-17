@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import * as T from "three";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {cushion,turned} from "./model-profiles.js";
@@ -32,9 +33,8 @@ function rod(parent,a,b,r,color){
  m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),vb.sub(va).normalize());return m;
 }
 function sign(parent,text,x,y,z,w,h,background="#184748",angle=0){
- const c=document.createElement("canvas");c.width=768;c.height=144;const ctx=c.getContext("2d");
- ctx.fillStyle=background;ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle="#fff5d9";ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="bold 83px sans-serif";ctx.fillText(text,384,76,734);
- const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;
+ const c=signCanvas(text,w,h,{background});
+ const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;tx.anisotropy=4;
  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tx}));m.position.set(x,y,z);m.rotation.y=angle;parent.add(m);
  const rear=m.clone();rear.rotation.y+=Math.PI;rear.translateZ(.013);parent.add(rear);return m;
 }

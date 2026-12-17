@@ -57,7 +57,7 @@ export function drawPumpTrack(context, state) {
     context.fillStyle = "#f4e4c4";
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.font = `600 ${Math.round(height * .14)}px sans-serif`;
+    context.font = `600 ${Math.round(height * .14)}px 'Yuram Sign',sans-serif`;
     context.fillText(state?.finished ? `점수 ${state.score}` : "화살표에 맞춰 밟기", width / 2, height * .36);
   }
 }

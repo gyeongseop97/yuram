@@ -1,11 +1,20 @@
 import {profile} from "./model-profiles.js";
+import {transitText} from "./transport-signs.js";
 import {parts} from "./travel-parts.js";
 
 export function buildKtx(T,train,{box,rod,group,girder,paintMap},livery="sancheon",boarding=true){
   // Lofted car bodies: one cross-section is carried along each car and tapered into the nose.
   // Each strip of the section has its own colour, which gives the livery its clean bands.
   const text=(parent,title,x,y,z,w,h,ink,angle=0,weight="bold")=>{
-    const map=paintMap(512,128,(ctx,cw,ch)=>{ctx.fillStyle=ink;ctx.font=weight+" 86px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(title,cw/2,ch/2+4,cw-16);},false);
+    const map=paintMap(512,Math.round(512*h/w),(ctx,cw,ch)=>{
+      if(title==="KTX"){
+        for(let j=0;j<3;j++){
+          ctx.fillStyle=j===1?"#299cd2":ink;
+          ctx.fillRect(30+j*13,41+j*16,84-j*13,8);
+        }
+        transitText(ctx,title,cw*.587,ch*.478,cw*.67,ch*.917,ink,.069,weight);
+      }else transitText(ctx,title,cw*.5,ch*.478,cw*.942,ch*.835,ink,.041,weight);
+    },false);
     const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
     panel.position.set(x,y,z);panel.rotation.y=angle;parent.add(panel);
   };

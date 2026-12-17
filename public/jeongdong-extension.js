@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {
   extensionBoundaryDepth,extensionEdge,extensionRibbon,extensionSegments,jeongdongBoundaryWalls,
@@ -38,18 +39,8 @@ function tileMaterial(T,style){
 }
 
 function makeSign(T,lines,width,height){
-  const canvas=document.createElement("canvas");
-  canvas.width=384;canvas.height=136;
-  const ctx=canvas.getContext("2d");
-  ctx.fillStyle="#333b33";ctx.fillRect(0,0,384,136);
-  ctx.strokeStyle="#bbac89";ctx.lineWidth=3;ctx.strokeRect(5,5,374,126);
-  ctx.textAlign="center";ctx.textBaseline="middle";
-  for(const [index,line] of lines.entries()){
-    ctx.fillStyle=index===0?"#f2e9d7":"#d5caad";
-    ctx.font=`600 ${index===0?41:25}px "Malgun Gothic", sans-serif`;
-    ctx.fillText(line,192,index===0?51:101,345);
-  }
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  const canvas=signCanvas(lines[0],width,height,{background:"#333b33",ink:"#f2e9d7",subtitle:lines[1]});
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   return new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshBasicMaterial({map,side:T.DoubleSide}));
 }
 

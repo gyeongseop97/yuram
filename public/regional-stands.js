@@ -1,3 +1,4 @@
+import {signCanvas} from "./scenery-sign.js";
 import {contour} from "./shop-craft.js";
 import {addLandmarks,addObstacle} from "./layout.js";
 import {at as palaceAt,gbSite} from "./gyeongbok-layout.js";
@@ -59,19 +60,9 @@ export function registerRegionalStands(){
 
 export function standSign(T,parent,text,subtitle,width,x,y,z,background,ink,height=width*160/512){
   if(typeof document==="undefined")return;
-  const canvas=document.createElement("canvas");canvas.width=512;canvas.height=Math.round(512*height/width);
-  const ctx=canvas.getContext("2d");
-  if(!ctx)return;
-  const scale=canvas.height/160;
-  ctx.fillStyle=background;ctx.fillRect(0,0,512,canvas.height);
-  ctx.strokeStyle=ink;ctx.lineWidth=3*scale;ctx.strokeRect(8,8*scale,496,144*scale);
-  ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle=ink;
-  ctx.font=`bold ${Math.round(67*scale)}px "Malgun Gothic", sans-serif`;
-  ctx.fillText(text,256,(subtitle?65:80)*scale,472);
-  if(subtitle){
-    ctx.font=`bold ${Math.round(19*scale)}px "Segoe UI", sans-serif`;ctx.fillText(subtitle,256,124*scale,462);
-  }
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  // The same façade kit is fitted to different lot widths along the avenue.
+  const canvas=signCanvas(text,width*Math.abs(parent.scale.x),height*Math.abs(parent.scale.y),{background,ink,subtitle});
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const panel=new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshBasicMaterial({map}));
   panel.position.set(x,y,z);parent.add(panel);
 }

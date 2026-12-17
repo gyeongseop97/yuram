@@ -18,6 +18,8 @@ const types = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".mp3": "audio/mpeg",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8",
   ".jpg": "image/jpeg",
   ".png": "image/png",
   ".gif": "image/gif",

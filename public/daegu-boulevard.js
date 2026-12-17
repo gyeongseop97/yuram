@@ -1,6 +1,7 @@
 import * as T from "three";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {insideParcel} from "./daegu-parcels.js";
+import {businessStreet,workshop} from "./daegu-districts.js";
 import {shopfront} from "./daegu-shopfront.js";
 
 const walls=[0xccc7bf,0xb7aaa1,0xa57561,0x988582,0xd8c8ad,0xd4d5cf,0xe7e0d5,0x93a0a1,0xacb7be,0xd3c7bd];
@@ -87,6 +88,12 @@ function frontage(grid,b,x,z,nx,nz){
     best=gap;
     retail=gap<9&&/^동성로/.test(l.road.name)?3:gap<6?2:1;
   }
+  // The electric suppliers also face a narrow service alley absent from
+  // the roads feed. Use the local lane axis, keeping party walls closed.
+  if(Math.abs(z+530)<77&&Math.abs(x-398)<87){
+    const toAlley=393.4-.17*(z+530)-x;
+    if((Math.abs(toAlley)<25&&toAlley*nx>1.1)||best<=16)retail=2;
+  }
   if(retail>1&&(insideParcel(x+nx*1.14,z+nz*1.14,b)||obstructed(tile,b,x+nx*1.14,z+nz*1.14)))return 1;
   return retail;
 }
@@ -94,7 +101,7 @@ function frontage(grid,b,x,z,nx,nz){
 export function parcelBuilding(k,b,grid,mode){
   const {points,base}=outline(b);
   shellFaces(b,(v,i,c)=>k.far.face(v,i,c));
-  const core=Math.abs(b.x)<220&&b.z> -208&&b.z<236;
+  const core=Math.abs(b.x)<220&&b.z> -208&&b.z<236||businessStreet(b.x,b.z);
   const small=mode==="low";
   for(let i=0;i<points.length;i++){
     const a=points[i],q=points[(i+1)%points.length];
@@ -107,6 +114,14 @@ export function parcelBuilding(k,b,grid,mode){
       const t=(j+.5)/count,x=a.x+dx*t,z=a.z+dz*t,span=w/count;
       const type=frontage(grid,b,x,z,nx,nz);
       if(!type)continue;
+      const electronics=b.footprint===10419&&nx<-.62&&x<414||
+        Math.abs(x-398)<76&&Math.abs(z+530)<69&&type>=2&&b.h<16;
+      if(electronics&&span>=3.3&&b.h>=4.3&&
+         !obstructed(grid.at(x,z),b,x+nx*.92,z+nz*.92)){
+        const shop=k.frame(x,z,yaw);
+        workshop(shop,span,b.h+base-shop.base,b.footprint+i+j);
+        continue;
+      }
       const n=Math.abs(b.footprint*137+i*17+j),f=k.frame(x,z,yaw,base);
       if(span>=2.8&&b.h>=3.55&&(type===3||type===2&&(core||(!small&&b.kind!=="office"&&n%2)))){
         // Storeys share the roof line, while thresholds step down with
