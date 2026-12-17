@@ -83,7 +83,7 @@ export const ITEMS={
   stationBurger:{name:"그릴 햄버거",verb:"먹기",uses:3,duration:1300,snack:true},
   riceCake:{name:"꿀떡",verb:"먹기",uses:3,duration:1300},
   ssambap:{name:"한입 쌈밥",verb:"먹기",uses:2,duration:1250,snack:true},
-  hwangnamBread:{name:"황남빵",verb:"먹기",uses:3,duration:1300,snack:true},
+  hwangnamBread:{name:"월성 팥빵",verb:"먹기",uses:3,duration:1300,snack:true},
   sikhye:{name:"식혜",verb:"마시기",uses:3,duration:1150},
   beopju:{name:"법주",verb:"마시기",uses:3,duration:1350,alcohol:true},
   ssambapSet:meal("황남 쌈밥 정식","chopsticks"),

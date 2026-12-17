@@ -1,5 +1,17 @@
 import {replyToWave} from "./resident-greeting.js";
 import {ALCOHOL_DURATION_MS} from "./avatar-gestures.js";
+import {residentProfile,residentSnack,STALL_SITES} from "./economy-residents.js";
+import {jobTarget} from "./economy-jobs.js";
+
+// Short, walkable approaches ending beside the destination, leaving the
+// route endpoint free for the courier. Directions use player-map axes.
+const deliveries={
+ latte:[1,0,"coffee"],crepe:[-1,0,"crepe"],fishbun:[0,1,"bungeoppang"],
+ ice:[0,-1,"bingsu"],bread:[0,-1,"hwangnamBread"],lunch:[1,0,"ssambap"]
+};
+
+let economy;
+export function setResidentEconomy(state){economy=state;}
 
 const period=600;
 const colours=[0x527c77,0xc76a59,0x6f78ac,0xa97d4b,0x6c864e,0xb67691,0x537d9b];
@@ -120,7 +132,8 @@ export function createResidentLife(graph,room,city){
   const visitor=i>=graph.homes.length,serial=visitor?i-graph.homes.length:i;
   const random=generator(seed^Math.imul(serial+1,2246822519));
   const n=graph.nodes[home],board=n[4]==="surf"||random()<.38;
-  return {home,visitor,serial,id:visitor?"rail-traveler-"+serial:"resident-"+city+"-"+i,seed:Math.floor(random()*4294967296),offset:random()*period,
+  const profile=visitor?null:residentProfile(city,serial);
+  return {home,visitor,serial,profile,id:visitor?"rail-traveler-"+serial:"resident-"+city+"-"+i,seed:Math.floor(random()*4294967296),offset:random()*period,
    board,taste:n[3]==="templeBow"||n[3]==="churchPrayer"?n[3]:tastes[Math.floor(random()*tastes.length)],coat:colours[serial%colours.length],character:serial%2?"woman":"man",
    look:{hair:["short","part","bun","bob"][serial%4],outfit:["tee","puffer","coat","overalls","hanbok"][serial%5],eyes:serial%3?"soft":"round"}};
  });
@@ -137,8 +150,55 @@ export function createResidentLife(graph,room,city){
   const u=leg.action==="transfer"?Number(age>=2):age/(leg.end-leg.start),x=a[0]+(b[0]-a[0])*u,y=a[1]+(b[1]-a[1])*u;
   return {x,y,a,b,leg,age,time:t};
  }
+ let customer=null;
+ function customerPose(clock,anchor,inside,roomAt){
+  const job=economy?.job;
+  if(job?.city===city&&job.step===1&&job.serial!=null&&job.until>clock){
+   if(!customer||customer.accepted!==job.accepted||customer.id!==job.id){
+    const target=jobTarget(economy,city,clock),person=people[job.serial];
+    if(!target?.residentId||target.residentId!==person?.id||!deliveries[job.id])return null;
+    customer={target,person,id:job.id,accepted:job.accepted,path:deliveries[job.id]};
+   }
+  }else if(customer?.accepted!=null){
+   const receipt=economy?.delivered;
+   if(receipt?.city!==city||receipt.accepted!==customer.accepted||clock-receipt.at>=8500)customer=null;
+   else customer.served=receipt.at;
+  }
+  if(!customer||customer.order!=null){
+   const stall=economy?.stalls?.[city],order=stall?.open&&stall.order;
+   const receipt=stall?.history[0];
+   if(customer&&receipt?.serial===customer.person.serial&&receipt.at>=customer.order&&clock-receipt.at<8500){
+    customer.served=receipt.at;
+   }else if(!order||clock>order.until+10000)customer=null;
+   else if(customer?.order!==order.at){
+    const target=STALL_SITES[city],person=people[order.serial];
+    if(!person?.profile)return null;
+    customer={target,person,order:order.at,path:[-1,0,target.kind]};
+   }
+  }
+  if(!customer)return null;
+  const {target,person,served}=customer;
+  const distance=Math.hypot(anchor.x-target.x,anchor.y-target.y);
+  if(distance>35||roomAt(target.x,target.y)!==inside)return null;
+  customer.approach??=clock;
+  const [dx,dy,kind]=customer.path;
+  const age=clock-customer.approach,leaving=served!=null&&clock-served>6000;
+  const meters=1+(leaving?(clock-served-6000)*.001:Math.max(0,2400-age)*.001);
+  const x=target.x+dx*meters,y=target.y+dy*meters,stepping=leaving||age<2400;
+  const direction=leaving?1:-1;
+  const heading=(stepping?Math.atan2(dx*direction,-dy*direction):Math.atan2(anchor.x-x,y-anchor.y))*180/Math.PI;
+  const pose={id:person.id,nickname:person.profile.name,x,y,stepping,running:false,heading,
+    coat:person.coat,look:person.look,character:person.character};
+  if(served!=null)pose.item={kind,remaining:1,started:served};
+  else if(!stepping&&distance<16){
+   if(customer.wave==null||clock-customer.wave>8500)customer.wave=clock;
+   if(clock-customer.wave<2300)pose.gesture={kind:"wave",at:customer.wave};
+  }
+  return pose;
+ }
  function visible(clock,anchor,inside,players,limit,roomAt,decorate){
   if(limit<=0)return [];
+  const buyer=customerPose(clock,anchor,inside,roomAt);
   if(clock<updated||clock-updated>=400||inside!==lastRoom||limit!==lastLimit||Math.hypot(anchor.x-lastAnchor.x,anchor.y-lastAnchor.y)>6){
    lastAnchor={x:anchor.x,y:anchor.y};updated=clock;lastRoom=inside;lastLimit=limit;
    nearby=[];
@@ -154,13 +214,15 @@ export function createResidentLife(graph,room,city){
   const owners=new Map();
   if(nearby.some(({person})=>sample(person,clock)?.leg.action==="table")){
    for(const person of people){
+    if(person===customer?.person)continue;
     const s=sample(person,clock);
     if(s?.leg.action!=="table")continue;
     const seat=s.a[4][0],owner=owners.get(seat);
     if(!owner||s.age>owner.age)owners.set(seat,{person,age:s.age});
    }
   }
-  return nearby.flatMap(({person})=>{
+  const locals=nearby.flatMap(({person})=>{
+   if(person===customer?.person)return [];
    const s=sample(person,clock);if(!s||roomAt(s.x,s.y)!==inside)return [];
    const {x,y,a,b,leg,age,time}=s,action=leg.action,stepping=leg.a!==leg.b&&action!=="transfer";
    const pose={x,y,id:person.id,coat:person.coat,look:person.look,character:person.character,stepping,running:action==="run",
@@ -184,8 +246,20 @@ export function createResidentLife(graph,room,city){
    }
    decorate?.(pose,person,clock,a,b);
    replyToWave(person,pose,players,clock);
+   // Residents take their own food along while strolling. Keep other
+   // activities, greetings, swimming and in-flight deliveries unobstructed.
+   if(economy&&person.profile&&!pose.item&&!pose.coast&&!pose.gesture&&!pose.bike&&!pose.bus&&
+     (action==="wait"||action==="rest"||action==="walk")&&a[3]!=="water"&&b[3]!=="water"){
+    const snack=residentSnack(economy,city,person.profile,clock);
+    if(snack)pose.item={kind:snack.kind,remaining:1,started:clock-(clock-snack.at)%6000};
+   }
    return pose;
   });
+  if(buyer){
+   if(locals.length>=limit)locals.pop();
+   locals.unshift(buyer);
+  }
+  return locals;
  }
  return {count:graph.homes.length,visible};
 }

@@ -64,7 +64,7 @@ export function createSeaFishing(hud,{game,now,publish,splash,cue,finish,putAway
     action.classList.toggle("pressed",input!=null);
     if(force||transition||t-lastSent>=220){
       const signature=JSON.stringify(f);
-      if(signature!==previousState){publish(f,force||transition);previousState=signature;}
+      if(signature!==previousState){publish(phase==="caught"?{...f,species:line.fish.name}:f,force||transition);previousState=signature;}
       lastSent=t;
     }
   }

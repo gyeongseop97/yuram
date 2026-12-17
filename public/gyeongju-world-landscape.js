@@ -167,8 +167,8 @@ function entrance(T,k,layout,glow,geometry){
   }
   f.box(0,8.12,0,13,.92,2.50,bronze);
   f.box(0,8.20,0,12.61,.82,2.65,0x355859);
-  f.sign("GYEONGJU WORLD",0,8.23,1.34,10.1,.86,"#345657","#ffdda1");
-  const rear=frameTools(k,center.x,center.z,yaw+Math.PI);rear.sign("경주월드",0,8.23,1.34,6.7,.85,"#345657","#ffdda1");
+  f.sign("DALMARU LAND",0,8.23,1.34,10.1,.86,"#345657","#ffdda1");
+  const rear=frameTools(k,center.x,center.z,yaw+Math.PI);rear.sign("달마루랜드",0,8.23,1.34,6.7,.85,"#345657","#ffdda1");
   // A raised crest and a working park clock sit above the central marquee.
   const clockPoint=f.at(0,1.22),clock=new T.Group();clock.position.set(clockPoint.x,9.51,clockPoint.z);clock.rotation.y=yaw;
   const face=new T.Mesh(new T.CircleGeometry(1.07,32),new T.MeshBasicMaterial({color:0xffe8aa}));clock.add(face);
@@ -408,8 +408,8 @@ function arrivalRoad(k,entrance){
 // destinations, so the fingerboards keep pointing at their real entrances.
 function wayfinding(k,layout){
   const destinations=[
-    ["드라켄밸리",layout.parkRides.find(r=>r.id==="coaster")?.gate,"#814638"],
-    ["위자드가든",layout.parkRides.find(r=>r.id==="carousel")?.gate,"#625582"],
+    ["천마골짜기",layout.parkRides.find(r=>r.id==="coaster")?.gate,"#814638"],
+    ["별숲정원",layout.parkRides.find(r=>r.id==="carousel")?.gate,"#625582"],
     ["정문광장",layout.parkEntrance,"#3e716f"]
   ];
   for(const [x,z] of [[6407,101],[6349,0],[6271,-100]]){
@@ -444,7 +444,7 @@ function wayfinding(k,layout){
     for(let i=0;i<3;i++)f.line([-.35-i*.18,2.58+i*.40,v],[-.97-i*.23,2.83+i*.38,v],.11,0xb59a59);
     for(let i=0;i<3;i++)f.crown(.05+i*.47,1.17,v*1.72,.33,.33,.06,i%2?0x706c44:0xa04835);
   }
-  f.sign("드라켄밸리",0,.53,1.11,2.98,.45,"#4a3930","#ffdaa1");
+  f.sign("천마골짜기",0,.53,1.11,2.98,.45,"#4a3930","#ffdaa1");
 }
 
 // The historic district builder streams 90 m cells. This park is a single
@@ -476,7 +476,7 @@ function groupParkInstances(T,root){
 }
 
 export function buildParkLandscape(T,root,kit,layout){
-  const scenery=new T.Group();scenery.name="경주월드 광장 · 보문호";root.add(scenery);
+  const scenery=new T.Group();scenery.name="달마루랜드 광장 · 보문호";root.add(scenery);
   const k=districtMeshes(scenery,{lod:true,pavingIndex:kit.paving}),materials=[];
   const glow={shape:new T.IcosahedronGeometry(1,1),canopy:fabricPanel(T,8),
     arm:new T.TubeGeometry(new T.CatmullRomCurve3([[0,.373,-.187],[0,.546,-.252],

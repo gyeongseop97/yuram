@@ -1,4 +1,5 @@
 import {FEED_MS,avatarHands,jumpLift} from "./activities.js";
+import {deliveryParcel,parcelHand} from "./delivery-parcel.js";
 import {isBikeDriver,isBikePassenger,isCycling} from "./sejong-bike.js";
 import {CLINK_DURATION_MS} from "./social-events.js";
 import {alcoholGait,gestureHands,peaceHandParts} from "./avatar-gestures.js";
@@ -62,7 +63,7 @@ export function makeFirstPersonView(T,createItemProp){
   const malletDirection=new T.Vector3(),malletPoint=new T.Vector3();
   const mealForward=new T.Vector3(),mealRight=new T.Vector3(),cameraRotation=new T.Quaternion();
   const utensilRotation=new T.Euler(0,0,0,"YXZ");
-  let phase=0,stride=0,lookKey="";
+  let phase=0,stride=0,lookKey="",parcel;
   const sand=new T.Color(0xe1cab4);
 
   function segment(mesh,from,to,radius,overlap=.02){
@@ -135,6 +136,9 @@ export function makeFirstPersonView(T,createItemProp){
     }
     const performance=gestureHands(position,clock,hands,{riding,busy:Boolean(cheers||carryingTray||eating)});
     const {pose:acting,umbrellaSide}=performance;
+    const parcelSide=parcelHand(position,hands,performance,seated||riding||swimming||surfing||stroke||cheers||mole);
+    if(parcelSide&&!parcel){parcel=deliveryParcel(T);scene.add(parcel);}
+    if(parcel)parcel.visible=Boolean(parcelSide);
     lap.visible=seated&&!mole;handlebar.visible=driving&&!mole;mallet.visible=Boolean(mole);
     for(const [i,arm] of forearms.entries()){
       const {side,palm,wrist,elbow,shoulder,sleeve,lower,cuff,ribs,mitten,peaceHand}=arm;
@@ -152,6 +156,7 @@ export function makeFirstPersonView(T,createItemProp){
       let x=side*(seated?.48:.70),y=seated?-.80:-.73,z=seated?.74:.72;
       if(driving){x=side*.62;y=-.63+Math.sin(now*.010)*.014;z=.83;}
       else if(passenger){x=side*.47;y=-.81+Math.sin(now*.008)*.009;z=.70;}
+      else if(avatarSide===parcelSide){x=side*.58;y=-.43+.028*step;z=.84+.033*step;}
       else if(avatarSide===claspSide){x=side*.68;y=-.86;z=.72;}
       else if(holding){
         const lift=Math.max(use,toasting);
@@ -244,7 +249,14 @@ export function makeFirstPersonView(T,createItemProp){
       if(mole&&side===1)palm.rotation.set(-.40,-.18,.20);
       peaceHand.visible=!mole&&!surfing&&acting?.kind==="peace"&&weight>.26;
       mitten.visible=!peaceHand.visible;
-      const gripping=mole||driving||holding||holdingUmbrella||carryingTray||seeingMeal&&side===1;
+      if(avatarSide===parcelSide){
+        palm.rotation.set(-.62,side*.35,side*.22);
+        parcel.position.copy(wrist);
+        parcel.position.z-=.024*size;
+        parcel.rotation.set(-.08+.12*step,side*.42,-.03*side);
+        parcel.scale.setScalar(.79*size);
+      }
+      const gripping=mole||driving||holding||holdingUmbrella||carryingTray||seeingMeal&&side===1||avatarSide===parcelSide;
       mitten.scale.y=gripping?.042:mix(.058,performanceHand?.curl<-.8?.043:.058,weight);
       if(surfing)mitten.scale.y=.060;
       const {pivot:itemPivot,show}=props[i];

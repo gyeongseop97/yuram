@@ -146,7 +146,7 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
   }
   const shadePanel=fabricPanel(T,12);
   function gate(){
-    const g=zone("캘리포니아비치 정문",entrance.x,entrance.z,Math.atan2(65,-32));
+    const g=zone("여울빛 워터파크 정문",entrance.x,entrance.z,Math.atan2(65,-32));
     deck(g,0,0,16,5,true);
     for(const side of [-1,1]){
       const x=side*5.3;
@@ -180,9 +180,9 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
       const p=box(crest,i%2?foam:turquoise,0,-.24+i*.106,.117,1.22-i*.1,.087,.074);
       p.rotation.z=.08;
     }
-    sign(g,"캘리포니아비치","CALIFORNIA BEACH",0,4.53,.457,7.20,1.04,"#197983","#fff2ca");
+    sign(g,"여울빛 워터파크","YEOUL WATERPARK",0,4.53,.457,7.20,1.04,"#197983","#fff2ca");
     const back=local(g,0,0,-.455,Math.PI);
-    sign(back,"경주월드","GYEONGJU WORLD",0,4.48,.004,5.80,.77,"#28586c");
+    sign(back,"달마루랜드","DALMARU LAND",0,4.48,.004,5.80,.77,"#28586c");
     for(let i=0;i<13;i++)bulb(g,(i-6)*.72,3.86,.37,.057);
     for(const s of [-1,1])box(g,gold,s*4.65,4.33,.422,.88,.075,.04);
   }
@@ -456,8 +456,8 @@ export function buildBeachResort(T,root,kit,{entrance,services,beds,walkways}){
       }
     }
     const g=zone("비치 안내 표지",6373,236);
-    fingerpost(g,2.8,-2.9,["산타모니카비치","선베드 · 라커동"],.35);
-    fingerpost(g,-70.3,-6.9,["웨이브캐년","트리플다운"],.28);
+    fingerpost(g,2.8,-2.9,["해뜰 파도풀","선베드 · 라커동"],.35);
+    fingerpost(g,-70.3,-6.9,["여울 유수풀","세 갈래 급류"],.28);
     fingerpost(g,-11.5,75.6,["츄러스 · 음료","슬라이드"],-.55);
   }
   gate();

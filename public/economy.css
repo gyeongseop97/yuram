@@ -1,0 +1,93 @@
+#game-shell .top #wallet-open{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
+  min-height:36px;padding:4px 10px;color:#fff2c9;background:#ffc45210;border:0;border-radius:9px;
+  box-shadow:none;text-shadow:0 1px 3px #15243599;font:650 14px/1 var(--travel-type);
+}
+#game-shell .top #wallet-open svg{color:#ffdf81}
+#game-shell .top #wallet-open:hover{background:#fddc7336}
+#game-shell #work-tracker{
+  text-align:left;pointer-events:auto;max-width:min(225px,100%);width:fit-content;
+  background:linear-gradient(135deg,#11394df0,#12304cd9);color:#f4faff;border:1px solid #73dafda6;
+  padding:7px 11px;box-shadow:var(--glass-shadow);border-radius:11px;font:600 13px/1.35 var(--travel-type);
+}
+#work-tracker small{display:block;color:#98f0ff;font-size:12px}
+#game-shell :is(.photo-active,.bungeo-active,.arcade-classic-active) #work-tracker{display:none}
+body dialog#wallet-dialog{
+  padding:16px;width:min(690px,calc(100vw - 20px));max-width:none;max-height:min(88dvh,790px);
+  overflow:hidden;background:linear-gradient(142deg,#193f5bf7,#102236fa 55%,#0b2036f7);
+  font-variant-numeric:tabular-nums;font-size:14px;line-height:1.45;
+}
+#wallet-dialog[open]{display:flex;flex-direction:column;gap:12px}
+#wallet-dialog .dialog-top{justify-content:start}
+#wallet-dialog .close{margin-left:auto}
+#wallet-dialog #wallet-summary{
+  display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:15px 18px;border:1px solid #8feaff4f;
+  border-radius:15px;position:relative;isolation:isolate;overflow:hidden;flex:none;
+  background:radial-gradient(ellipse at 100% 10%,#24abca61,transparent 70%),linear-gradient(118deg,#175fa7,#11447a);
+}
+#wallet-summary::after{content:"";position:absolute;border-radius:50%;width:170px;aspect-ratio:1;
+  right:-60px;bottom:-136px;border:1px solid #ccfeff46;box-shadow:0 0 0 16px #86e0f715,0 0 0 34px #86e0f712,0 0 0 55px #86e0f710;z-index:-1}
+#wallet-summary>div+div{border-left:1px solid #d3faff4d;padding-left:18px}
+#wallet-summary small{color:#d2f0ff;font-size:13px}
+#wallet-summary strong{display:block;font-size:clamp(18px,3vw,25px);letter-spacing:-.04em;overflow-wrap:anywhere}
+#wallet-summary #wallet-cash{color:#ffe8a4}
+#wallet-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;flex:none}
+#wallet-dialog #wallet-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;
+  padding:8px 2px;min-width:0;background:transparent;border:1px solid transparent;color:#bcd8ef;font-size:14px;box-shadow:none}
+#wallet-dialog #wallet-tabs button[aria-pressed=true]{color:#a9f1ff;background:#48c8ff22;border-color:#72d7ff7a}
+#wallet-tabs svg{flex:none}
+#wallet-dialog #wallet-page{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#acdff963 transparent;outline:0;padding-right:2px}
+#wallet-page .eco-page-inner{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;word-break:keep-all;overflow-wrap:anywhere}
+#wallet-page .eco-card{min-width:0;border:1px solid #bae6ff2e;background:#a8ceff0d;border-radius:14px;padding:15px;display:grid;gap:10px;align-content:start}
+#wallet-page .eco-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:10px}
+#wallet-page .eco-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+#wallet-page .eco-list{display:grid;gap:9px}
+#wallet-page :is(h3,p,h4){margin:0}
+#wallet-page strong{font-size:15px}
+#wallet-page .eco-muted{color:#b8d0e4;font-size:13px}
+#wallet-page .eco-amount{color:#82f1d1;font-weight:650}
+#wallet-page .eco-expense{color:#ffd09e}
+#wallet-page .eco-note{font-size:12.5px;color:#accee8;line-height:1.55}
+#wallet-dialog .eco-tag{display:inline-flex;align-items:center;gap:4px;background:#4fc6ff22;color:#9eeaff;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:650}
+#wallet-dialog #wallet-page button{
+  font-size:14px;min-height:38px;font-weight:600;background:#427caa38;color:#e5f6ff;box-shadow:none;
+  border:1px solid #abdeff47;border-radius:10px;padding:7px 13px;line-height:1.4;white-space:normal
+}
+#wallet-dialog #wallet-page button.eco-primary{background:linear-gradient(145deg,#0b88bb,#1266c3);border-color:#8adaff6b;color:white}
+#wallet-dialog #wallet-page button:disabled{opacity:.52}
+#wallet-dialog #wallet-page button:enabled:is(:hover,:focus-visible){border-color:#80eaff;filter:brightness(1.13)}
+#wallet-dialog[aria-busy] #wallet-page{pointer-events:none;opacity:.75}
+#wallet-message{flex:none;background:#54ead619;color:#92ffeb;padding:7px 12px;font-size:13px;border-radius:9px}
+#wallet-message.error{color:#ffe3a4;background:#ffc16319}
+#wallet-page .eco-transfer input{flex:1;min-width:70px;width:0;font-size:16px;padding:9px 12px}
+#wallet-page .eco-transfer .eco-row:last-child button{flex:auto;font-size:13px;padding:5px 7px}
+#wallet-page .eco-ledger .eco-row+.eco-row{border-top:1px solid #b9e0ff29;padding-top:10px}
+#wallet-page .eco-ledger small{display:block;font-size:12px}
+#wallet-page .eco-ledger .eco-row div:last-child{text-align:right;margin-left:auto}
+#wallet-page .eco-start{background:linear-gradient(100deg,#239ba526,#1f7da125)}
+@media(max-width:980px),(pointer:coarse){
+  #game-shell .top #wallet-open{padding:4px;min-height:44px;min-width:41px}
+  #wallet-balance{display:none}
+}
+@media(max-width:810px),(pointer:coarse){
+  #game-shell .game-info #food-effects-open[hidden]+#work-tracker{margin-top:56px}
+  #game-shell .game-info #work-tracker:not([hidden])~.scene-status{margin-top:0}
+  #game-shell #work-tracker{max-width:min(210px,calc(100vw - 145px));font-size:12px}
+}
+@media(max-width:580px),(max-height:600px){
+  body dialog#wallet-dialog{padding:12px;max-height:calc(100dvh - 18px);gap:8px}
+  #wallet-dialog #wallet-summary{padding:9px 13px}
+  #wallet-tabs{gap:2px}
+  #wallet-dialog #wallet-tabs button{flex-direction:column;gap:3px;font-size:12px;padding:5px 0}
+  #wallet-page .eco-card{padding:11px}
+  #wallet-page .eco-transfer .eco-row:last-child button{font-size:12px;padding:5px}
+}
+@media(max-width:354px){
+  #game-shell .top .game-identity{display:none}
+}
+@media(max-height:480px){
+  #wallet-dialog #wallet-summary{display:flex;justify-content:space-around;padding:4px}
+  #wallet-dialog #wallet-summary>div{display:flex;align-items:center;gap:6px}
+  #wallet-dialog #wallet-tabs button{flex-direction:row;gap:5px}
+  #wallet-dialog #wallet-tabs svg{width:16px;height:16px}
+}

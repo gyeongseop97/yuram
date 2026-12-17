@@ -173,7 +173,7 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
       for(let u=x0+1;u<x1-.2;u+=2.7)box(0xeee6c9,u,h+.012,z+1.5,1.35,.019,.095);
       for(const u of [x0+.4,x1-.4])box(0xa1a6a2,u,h+2.15,z0+.32,.34,4.3,.34);
       box(0x84979b,x,h+4.26,z0+.32,w-.4,.22,.33);
-      if(p.name.includes("주차동"))sign(x,h+2.88,z0+.8,"←  옥상정원","The Roof Atelier",0,5.2);
+      if(p.name.includes("주차동"))sign(x,h+2.88,z0+.8,"←  옥상정원","Sky Garden",0,5.2);
     }
     if(style==="arcade"){
       for(const [i,title] of ["카페","다이닝","아울렛"].entries())sign(x0+4.5+i*8.4,h+3.08,z0+.39,title,"4F",0,5.8);
@@ -229,7 +229,7 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
           if(bed.w>3)trees.shrub(u+1.3,bed.z,.62,"fresh");
         }
       }
-      sign(x0+3.35,h+2.25,z+4.6,"옥상정원","The Roof Atelier",Math.PI/2,3.5);
+      sign(x0+3.35,h+2.25,z+4.6,"옥상정원","Sky Garden",Math.PI/2,3.5);
     }
     yield;
   }

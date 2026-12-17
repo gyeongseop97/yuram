@@ -106,7 +106,7 @@ function timeRider(T,work,{wheelBase,wheel,cabins}){
   }
   for(const s of [-1,1])base.box(0,5.04,3.80+s*.83,12.45,.15,1.95,teal,s*.52);
   base.box(0,5.57,3.8,12.66,.20,.18,gilt);base.box(0,4.53,5.53,12.5,.26,.21,gilt);
-  standSign(T,wheelBase,"타임라이더","TIME RIDER",4.7,0,4.23,5.58,"#4e485d","#ffe4ab",.88);
+  standSign(T,wheelBase,"달빛관람차","MOON WHEEL",4.7,0,4.23,5.58,"#4e485d","#ffe4ab",.88);
   const dome=profile(T,[[.421,1.238,.982],[.49,1.256,.987],[.558,1.147,.911],
     [.678,.897,.673],[.775,.56,.427],[.811,.32,.235],[.82,.14,.12]],{
       power:.61,sides:16,shape:(x,z,y,a)=>[x,z,y+Math.cos(8*a)*.019]});
@@ -326,7 +326,7 @@ function draken(T,work,{coaster,track,trainRows,railPath}){
     for(const z of [-3.7,-1.85,0,1.85,3.7])s.disc(side*.90,-.30,z,.26,.15,.26,leather,0,0,Math.PI/2);
   }
   s.box(0,5.20,0,.24,.25,10.30,gilt);
-  standSign(T,station,"드라켄","DRAKEN VALLEY",3.77,0,4.14,5.05,"#514644","#f4ca81",.87);
+  standSign(T,station,"천마낙하","SKY DIVE",3.77,0,4.14,5.05,"#514644","#f4ca81",.87);
   const pad=bucket(T,"seat"),head=bucket(T,"head");
   for(let row=0;row<3;row++){
     const z=0,v=work.tools(trainRows[row]);

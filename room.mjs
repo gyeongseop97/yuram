@@ -589,6 +589,10 @@ export async function api(request,env){
     return json({error:"잘못된 산책방 정보예요."},400);
   }
   const {room,id,key=null,avatar,view,hand,feed,bus,bike,show,clink,leave,raft}=body;
+  if(body.economy!==undefined){
+    const {economyRequest}=await import("./server/economy.mjs");
+    return economyRequest(db,body,Date.now());
+  }
   if(body.coast!==undefined){
     const {coastRequest}=await import("./server/pohang.mjs");
     return coastRequest(db,body,Date.now());

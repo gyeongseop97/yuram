@@ -175,7 +175,7 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
       box(0xc2b8a4,-54.98,43.6,north-length/2+i*length/13,.23,68.4,.33);
     }
     entrance(east,north,77,30,true,0x536469,6.8);
-    label("현대해상 광화문 사옥",-52.39,north,8.25,24,true);
+    label("잔결손해보험 광화문 사옥",-52.39,north,8.25,24,true);
   }
 
   function government(){
@@ -220,7 +220,7 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
     }
     entrance(east,north,81,33,false,0x435d62,5.8);
     slab(0x536360,49.5,27,5.5,23,5.8,1.22);
-    label("교보문고",46.42,north,7.2,20,false);
+    label("책물결 서점",46.42,north,7.2,20,false);
   }
 
   function kt(){
@@ -243,7 +243,7 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
       }
     }
     entrance(east,north,69,38,false,0x47616a);
-    label("KT 광화문지사",47.16,north,24.9,22,false);
+    label("누리결통신 광화문지사",47.16,north,24.9,22,false);
   }
 
   // Adjacent 1960s mid-rise blocks have similar masses and different frontages.

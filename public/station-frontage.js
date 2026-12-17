@@ -204,7 +204,7 @@ export function buildStationFront(T,kit,{groupAt,beam,ground}){
     shade.position.set(-1.2,deck+6.6,1463.9);shade.castShadow=true;g.add(shade);box(0xb5c0c1,2.05,deck+6.5,1463.9,.24,.7,35.6,g);
     for(let z=1448;z<1482;z+=5.6)post(1.6,z,deck,deck+6.4,.13);
     const outletSign=new T.Group();outletSign.position.set(2.2,deck+6.52,1463.9);outletSign.rotation.y=Math.PI/2;g.add(outletSign);
-    lettering(T,outletSign,"LOTTE OUTLETS",0,0,0,11,.58,"#2b4f7a");
+    lettering(T,outletSign,"YURAM OUTLETS",0,0,0,11,.58,"#2b4f7a");
     const sign=new T.Group();sign.position.set(-4.4,top+3.9,1475.2);sign.rotation.y=Math.PI/2;g.add(sign);
     box(0x1f4f86,0,0,-.12,13.6,5.2,.24,sign);lettering(T,sign,"서울역",0,.1,.03,11.4,4);
     for(const u of [-5.6,0,5.6])box(0x8b979a,u,-3.25,-.5,.2,1.4,.2,sign);
@@ -231,7 +231,7 @@ export function buildStationFront(T,kit,{groupAt,beam,ground}){
     const o=outletFront,store=groupAt(o.x,o.y,o.angle);store.position.y=base+deck;
     box(0x24404c,0,3.1,-.2,o.w,6.2,.3,store);box(0xdfe4e2,0,6.5,.1,o.w+.6,.6,.9,store);
     for(let u=-o.w/2;u<=o.w/2+.01;u+=3)box(frame,u,3.1,.02,.16,6.2,.2,store);
-    lettering(T,store,"LOTTE OUTLETS",0,6.5,.58,12,.9,"#2b4f7a");
+    lettering(T,store,"YURAM OUTLETS",0,6.5,.58,12,.9,"#2b4f7a");
   }
   // ---- low wings ----
   {
@@ -243,7 +243,7 @@ export function buildStationFront(T,kit,{groupAt,beam,ground}){
     box(0x2d4b55,0,2.1,-.24,c.w,4.2,.3,cafe);box(0xe7ebe8,0,4.5,.2,c.w+.5,.5,1.3,cafe);
     for(let u=-c.w/2;u<=c.w/2+.01;u+=2.3)box(frame,u,2.1,-.04,.12,4.2,.16,cafe);
     box(0x7a5a42,0,.55,.42,5.2,1.1,.7,cafe);box(0xe9dcc3,0,1.13,.42,5.4,.08,.86,cafe);
-    lettering(T,cafe,"STARBUCKS",-2.4,4.5,.87,5,.42,"#2e5b46");lettering(T,cafe,"다이소",3.4,4.5,.87,2.6,.42,"#b3352d");
+    lettering(T,cafe,"TRACK BEAN",-2.4,4.5,.87,5,.42,"#2b537b");lettering(T,cafe,"한칸잡화",3.4,4.5,.87,2.6,.42,"#904e39");
     const arex=groupAt(-189.9,1571,-Math.PI/2);box(0x547580,0,2.1,-1.2,10.6,4.2,2.4,arex);box(steel,0,4.35,-1.2,11.4,.34,3.3,arex);
     lettering(T,arex,"공항철도  AREX",0,3.55,.18,8.5,.79);
   }
@@ -260,7 +260,7 @@ export function buildStationFront(T,kit,{groupAt,beam,ground}){
       wall(T,g,[a,b],-.6,deck-.02,look.granite,[2.4,2.4]);
     }
     // Shops under the escalators face the square around the glass rotunda.
-    for(const [i,title] of ["태극당","브릭샌드","금옥당"].entries()){
+    for(const [i,title] of ["별결제과","선로샌드","봄빛당"].entries()){
       const shop=groupAt(19.4+i*4.4,1428.5,Math.PI);
       box(0x2f4a52,0,1.7,-.05,4,3.4,.2,shop);box(0xe9dcc3,0,3.72,.12,4.2,.62,.5,shop);
       for(const u of [-1.9,0,1.9])box(frame,u,1.7,.08,.1,3.4,.14,shop);

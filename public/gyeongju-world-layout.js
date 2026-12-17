@@ -8,18 +8,18 @@ import {parkStationApproach,belowParkStation,parkEntryRailSolid} from "./gyeongj
 export const parkGuide="https://www.gjw.co.kr/images/contents/guidemap.pdf";
 const point=(x,z)=>({x,z});
 export const parkBoundary=[[5988,218],[5996,20],[6156,-473],[6483,-266],[6501,-192],[6465,-37],[6502,51],[6486,148],[6452,192],[6308,228],[5996,248]].map(([x,z])=>point(x,z));
-export const parkEntrance={x:6458,z:167,name:"경주월드 정문",heading:315};
+export const parkEntrance={x:6458,z:167,name:"달마루랜드 정문",heading:315};
 export const parkFountain=point(6424,138);
 export const parkRides=[
-  ["wheel","타임라이더",6237,-148,6254,-127,13,96,32,"친구와 한 곤돌라에 앉아 보문호와 파크의 전경을 둘러보세요."],
-  ["viking","킹바이킹",6233,-100,6251,-84,13,76,14,"친구와 나란히 앉으면 배가 점점 더 높이 올라가요."],
+  ["wheel","달빛관람차",6237,-148,6254,-127,13,96,32,"친구와 한 곤돌라에 앉아 보문호와 파크의 전경을 둘러보세요."],
+  ["viking","해적범선",6233,-100,6251,-84,13,76,14,"친구와 나란히 앉으면 배가 점점 더 높이 올라가요."],
   ["bumper","범퍼카",6341,68,6359,75,11,50,5,"각자 운전대를 잡고 방향키나 화면 버튼으로 서로 부딪혀 보세요."],
-  ["coaster","드라켄",6417,-222,6416,-164,0,122,12,"리프트 끝에서 열차가 잠시 멈춘 뒤 급강하해요."],
-  ["krake","크라크",6354,-232,6375,-210,15,46,12,"원형 좌석이 돌면서 거대한 팔이 머리 위까지 한 바퀴 돌아요."],
-  ["cups","댄싱컵",6208,-47,6223,-39,10,36,12,"친구와 컵에 앉아 손잡이를 돌리면 우리 컵이 더 돌아요."],
-  ["splash","섬머린스플래쉬",6255,43,6280,43,19,50,8,"보트가 리프트를 지나 32m 높이에서 수로로 떨어져요."],
-  ["carousel","페기의 캐로셀",6282,-20,6295,-18,9,40,12,"천천히 도는 회전목마에서 오르내리는 말을 타 보세요."],
-  ["phaethon","파에톤",6160,14,6194,16,17,48,8,"매달린 열차에서 발밑을 내려다보며 루프를 통과하세요."]
+  ["coaster","천마낙하",6417,-222,6416,-164,0,122,12,"리프트 끝에서 열차가 잠시 멈춘 뒤 급강하해요."],
+  ["krake","벼락고리",6354,-232,6375,-210,15,46,12,"원형 좌석이 돌면서 거대한 팔이 머리 위까지 한 바퀴 돌아요."],
+  ["cups","소용돌이컵",6208,-47,6223,-39,10,36,12,"친구와 컵에 앉아 손잡이를 돌리면 우리 컵이 더 돌아요."],
+  ["splash","벼랑물보라",6255,43,6280,43,19,50,8,"보트가 리프트를 지나 32m 높이에서 수로로 떨어져요."],
+  ["carousel","별숲 회전목마",6282,-20,6295,-18,9,40,12,"천천히 도는 회전목마에서 오르내리는 말을 타 보세요."],
+  ["phaethon","비천궤도",6160,14,6194,16,17,48,8,"매달린 열차에서 발밑을 내려다보며 루프를 통과하세요."]
 ].map(([id,name,x,z,gx,gz,radius,duration,capacity,description])=>{
   const ride={id,name,x,z,gate:point(gx,gz),radius,duration,capacity,description};
   ride.entryPath=parkStationApproach(ride);
@@ -27,11 +27,11 @@ export const parkRides=[
   return ride;
 });
 export const parkServices=[
- ["canyon","restaurant","캐니언빌리지",6189,-101,14,9,"엑스존 식당에서 식사를 주문하고 식탁에서 먹을 수 있어요."],
- ["splash-shop","snack","스플래쉬 매점",6275,75,7,5,"창구에서 츄러스와 아이스아메리카노, 슬러쉬를 골라 보세요."],
- ["glinda","cafe","글린다의 커피팔러",6380,113,10,7,"커피와 녹차라떼를 들고 광장의 벤치에서 쉬어 가세요."],
+ ["canyon","restaurant","솔바람 식당",6189,-101,14,9,"날개마당 식당에서 식사를 주문하고 식탁에서 먹을 수 있어요."],
+ ["splash-shop","snack","물방울 매점",6275,75,7,5,"창구에서 츄러스와 아이스아메리카노, 슬러쉬를 골라 보세요."],
+ ["glinda","cafe","달구름 다방",6380,113,10,7,"커피와 녹차라떼를 들고 광장의 벤치에서 쉬어 가세요."],
  ["center","info","고객센터",6449,132,8,6,"안내 데스크에서 파크 지도를 열 수 있어요."],
- ["restroom","restroom","가족 화장실",6307,-37,7.2,5.8,"위자드가든 산책로의 화장실과 세면대예요."],
+ ["restroom","restroom","가족 화장실",6307,-37,7.2,5.8,"별숲정원 산책로의 화장실과 세면대예요."],
  ["lockers","locker","정문 물품보관소",6430,111,7,5,"보관함에 손에 든 물건을 맡기고 돌아와 꺼낼 수 있어요."],
  ["firstaid","firstaid","의무실",6443,117,7,5.5,"정문 옆 의무실의 의자에 앉아 쉬어 가세요."]
 ].map(([id,type,name,x,z,w,d,description])=>({id,type,name,x,z,w,d,heading:0,description,gate:point(x,z+d/2+1.1)}));
@@ -70,7 +70,7 @@ export const parkWalkways=[
  [rideGate("krake"),point(6327,-184),point(6315,-144),north],
  ...parkRides.map(r=>r.entryPath)
 ];
-export const parkDestinations=[{...parkEntrance,description:"보문호 옆 놀이공원이에요. 분수광장을 지나 위자드가든, 엑스존과 드라켄밸리로 갈 수 있어요."},...parkRides.map(r=>({...r.boarding,name:r.name+" 탑승장",description:r.description,heading:(Math.atan2(r.x-r.boarding.x,r.boarding.z-r.z)*180/Math.PI+360)%360})),...parkServices.map(s=>({...s.gate,name:s.name,description:s.description,heading:0}))].map(p=>({...gyeongjuPoint(p),name:p.name,label:p.name,heading:p.heading,district:"경주월드",guide:{title:p.name,description:p.description,source:parkGuide,sourceLabel:"경주월드 공식 가이드맵"}}));
+export const parkDestinations=[{...parkEntrance,description:"보문호 옆 놀이공원이에요. 분수광장을 지나 별숲정원, 날개마당과 천마골짜기로 갈 수 있어요."},...parkRides.map(r=>({...r.boarding,name:r.name+" 탑승장",description:r.description,heading:(Math.atan2(r.x-r.boarding.x,r.boarding.z-r.z)*180/Math.PI+360)%360})),...parkServices.map(s=>({...s.gate,name:s.name,description:s.description,heading:0}))].map(p=>({...gyeongjuPoint(p),name:p.name,label:p.name,heading:p.heading,district:"달마루랜드",guide:{title:p.name,description:p.description,source:parkGuide,sourceLabel:"경주월드 공식 가이드맵"}}));
 
 export function inAmusementPark({x,z}){
   if(inCaliforniaBeach({x,z}))return true;

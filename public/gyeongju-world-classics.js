@@ -315,7 +315,7 @@ export function buildParkClassics(T,root,kit,rides){
     box(cream,0,8.24,side*6.12,21.3,.42,.38,stationHall);
     fence(stationHall,-9.72,side*5.76,9.72,side*5.76,15,3.06);
   }
-  standSign(T,stationHall,"파에톤","PHAETHON",5.9,0,8.15,6.36,"#453e3c","#efdaaa",1.12);
+  standSign(T,stationHall,"비천궤도","SKY LOOP",5.9,0,8.15,6.36,"#453e3c","#efdaaa",1.12);
   const rows=[];
   const harness=new T.TubeGeometry(new T.CatmullRomCurve3([
     [-.31,.31,.17],[-.31,.77,.18],[-.24,.95,-.01],[-.22,.69,-.28],[-.18,.44,-.37],

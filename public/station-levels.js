@@ -243,7 +243,7 @@ export const concourseParts=[
   slab("station-hall","4층 다이닝·아울렛",-8,19,-91,-76,9.6,"arcade"),
   slab("station-hall","4층 주차동 보행로",19,24.65,-100,-76,9.6,"parkLink"),
   slab("station-hall","옥상정원 연결 데크",3,19,-100,-93,9.6,"parkLink"),
-  slab("station-hall","더 루프 아틀리에 · 옥상정원",-9,10,-127,-100,9.6,"garden"),
+  slab("station-hall","하늘마루 · 옥상정원",-9,10,-127,-100,9.6,"garden"),
   slab("station-hall","2층 승강기 통로",20.35,23.15,-37.5,-18,0,"bridge"),
   slab("station-hall","3층 승강기 통로",17,20.25,-40.4,-37.6,5.1,"bridge"),
   slab("station-hall","4층 승강기 통로",20.35,23.15,-76,-40.5,9.6,"bridge"),

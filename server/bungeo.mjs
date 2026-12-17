@@ -8,6 +8,7 @@ import {validItemSlot} from "../public/held-items.js";
 const requestLifetime=4*60*60*1000;
 const fillingColumn="filling TEXT DEFAULT 'redBean' CHECK (filling IN ('redBean','custard'))";
 const hotteokColumn="hotteok_stage TEXT CHECK (hotteok_stage IN ('dough','sweetened','sealed','placed','pressed'))";
+const unpaidColumn="unpaid_qty INTEGER CHECK (unpaid_qty BETWEEN 1 AND 3)";
 const schema=[
   `CREATE TABLE IF NOT EXISTS bungeo_molds (
     room TEXT PRIMARY KEY, batch TEXT NOT NULL, poured INTEGER NOT NULL, flipped INTEGER
@@ -18,7 +19,7 @@ const schema=[
   )`,
   `CREATE TABLE IF NOT EXISTS bungeo_requests (
     room TEXT NOT NULL,player TEXT NOT NULL,request TEXT NOT NULL,at INTEGER NOT NULL,
-    quality TEXT, slot TEXT, PRIMARY KEY(room,player,request)
+    quality TEXT, slot TEXT, ${unpaidColumn}, PRIMARY KEY(room,player,request)
   )`,
   `CREATE TABLE IF NOT EXISTS bungeo_orders (
     room TEXT PRIMARY KEY, id TEXT NOT NULL, customer INTEGER NOT NULL, quantity INTEGER NOT NULL,
@@ -31,14 +32,14 @@ const schema=[
 ];
 const readyDatabases=new WeakMap();
 
-async function ensureCavityColumn(db,name,definition){
+async function ensureColumn(db,table,name,definition){
   const hasColumn=async()=>{
-    const {results}=await db.prepare("PRAGMA table_info(bungeo_cavities)").bind().all();
+    const {results}=await db.prepare(`PRAGMA table_info(${table})`).bind().all();
     return results.some(column=>column.name===name);
   };
   if(await hasColumn())return;
   try{
-    await db.prepare(`ALTER TABLE bungeo_cavities ADD COLUMN ${definition}`).bind().all();
+    await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${definition}`).bind().all();
   }catch(error){
     // Another runtime can complete the same migration between the check and ALTER.
     if(!await hasColumn())throw error;
@@ -62,8 +63,9 @@ export function ensureBungeoTables(db){
         db.prepare(`UPDATE ${table} SET stock=0 WHERE stock>0`).bind());
     }
     ready=db.batch([...schema.map(sql=>db.prepare(sql).bind()),...racks,migrate,db.prepare("DELETE FROM bungeo_molds").bind()])
-      .then(()=>ensureCavityColumn(db,"filling",fillingColumn))
-      .then(()=>ensureCavityColumn(db,"hotteok_stage",hotteokColumn))
+      .then(()=>ensureColumn(db,"bungeo_cavities","filling",fillingColumn))
+      .then(()=>ensureColumn(db,"bungeo_cavities","hotteok_stage",hotteokColumn))
+      .then(()=>ensureColumn(db,"bungeo_requests","unpaid_qty",unpaidColumn))
       .catch(error=>{readyDatabases.delete(db);throw error;});
     readyDatabases.set(db,ready);
   }
@@ -300,7 +302,12 @@ function serveOrder(db,context){
   const remove=db.prepare(`DELETE FROM bungeo_rack WHERE changes()=1 AND rowid IN (
     SELECT rowid FROM bungeo_rack WHERE room=? AND ${sellable} ORDER BY rowid
     LIMIT (SELECT quantity FROM bungeo_orders WHERE room=?))`).bind(room,room);
-  return [serve,receipt(db,context),remove];
+  // Capture the actual quantity on the seller's receipt before the next
+  // customer replaces this order. Unsuccessful and duplicate taps earn nothing.
+  const sale=db.prepare(`INSERT INTO bungeo_requests(room,player,request,at,unpaid_qty)
+    SELECT ?,?,?,?,quantity FROM bungeo_orders WHERE changes()=1 AND room=? AND id=? AND completed=?
+    ON CONFLICT(room,player,request) DO NOTHING`).bind(...actionArgs(context),now,room,bungeo.order,now);
+  return [serve,sale,remove];
 }
 
 export function bungeoStatements(db,context){

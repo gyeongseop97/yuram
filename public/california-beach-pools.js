@@ -208,7 +208,7 @@ function waveBeach(T,root,k,g){
   }
   k.piece(x,6.68,z,32.42,.20,.20,navy);
   k.piece(x,4.91,304.43,12.08,1.24,.21,navy);
-  k.sign("SANTA MONICA",x,4.93,304.29,11.83,1.09,Math.PI,"#316a75","#fff1ca");
+  k.sign("SUNRISE",x,4.93,304.29,11.83,1.09,Math.PI,"#316a75","#fff1ca");
   for(const px of [6321.6,6348.7]){
     k.column(px,5.86,304.84,.073,2.62,.073,wood);
     k.face([[px,7.17,304.84],[px+.98,6.96,304.87],[px+.74,6.66,304.78],[px,6.70,304.84]],[0,1,2,0,2,3],coral);
@@ -291,7 +291,7 @@ function canyon(T,k,g,jet){
       if(i%3===0)k.beam(at(u0,height(u0),v),at(u0,height(u0)+1.12,v),.065,wood);
     }
   }
-  const title=at(0,3.94,-1.06);k.sign("웨이브캐년",title.x,title.y,title.z,3.12,.52,railYaw+Math.PI,"#3c6768","#ffe6af");
+  const title=at(0,3.94,-1.06);k.sign("여울 유수풀",title.x,title.y,title.z,3.12,.52,railYaw+Math.PI,"#3c6768","#ffe6af");
   for(const i of [7,68,90]){
     const p=beachRiver[i],q=riverOffset(p,p.half+.61),angle=Math.atan2(p.tz,-p.tx);
     for(const side of [-1,1]){
@@ -341,15 +341,15 @@ function beachMarker(k,x,z,name,subtitle,tone){
 }
 
 export function buildBeachPools(T,root,kit){
-  const fixed=new T.Group();fixed.name="캘리포니아비치 수영장";root.add(fixed);
+  const fixed=new T.Group();fixed.name="여울빛 워터파크 수영장";root.add(fixed);
   const k=districtMeshes(fixed),g=garden(T,k),materials=beachPools.map(p=>poolSurface(T,root,p.kind));
   const jet={material:jetWater(T),geom:jetTube(T,(t,v)=>v.set(0,-t*t,.52*t),{from:.065,to:.092,sides:6,segments:12})};
   materials.push(jet.material);
   for(const p of beachPools){poolRim(k,p.outline,true,p.kind);for(const hole of p.holes)poolRim(k,hole,false,p.kind);}
   const buoys=waveBeach(T,root,k,g);canyon(T,k,g,jet);pebble(T,k,g,jet);
-  beachMarker(k,6336.1,248,"산타모니카비치","SANTA MONICA BEACH","#367e85");
-  beachMarker(k,6294.1,236,"웨이브캐년","WAVE CANYON","#427064");
-  beachMarker(k,6372.7,258,"페블비치","PEBBLE BEACH","#a85946");
+  beachMarker(k,6336.1,248,"해뜰 파도풀","SUNRISE WAVES","#367e85");
+  beachMarker(k,6294.1,236,"여울 유수풀","RIPPLE RIVER","#427064");
+  beachMarker(k,6372.7,258,"조약돌풀","TINY TIDE","#a85946");
   k.finish();
   buoys(0);
   return (clock,night)=>{const t=beachSeconds(clock);tickWater(materials,t,night??0);buoys(t);};

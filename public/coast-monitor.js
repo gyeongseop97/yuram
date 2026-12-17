@@ -7,7 +7,7 @@ import {stationSites} from "./station-layout.js";
 
 const presets=[
  ["영일대 해변","pohang",coastPoint({x:promenade(-90)-16,z:-90}),92],
- ["영일만 크루즈","pohang",null,28],["포항역","pohang",coastPoint(station),45],
+ ["물비늘 크루즈","pohang",null,28],["포항역","pohang",coastPoint(station),45],
  ["덕수궁","seoul",hall,5],["광화문","seoul",gwanghwamun,0],["서울역","seoul",stationSites[2],265],
 ];
 const origin=coastPoint({x:0,z:0}),coastBounds={minX:origin.x+limits.minX,maxX:origin.x+limits.maxX,minY:origin.y+limits.minZ,maxY:origin.y+limits.maxZ};

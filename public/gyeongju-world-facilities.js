@@ -19,7 +19,7 @@ function guideMap(T,group,w,x,y,z){
   ctx.fillStyle="#f1e7c7";ctx.fillRect(0,0,680,430);
   ctx.fillStyle="#315855";ctx.fillRect(0,0,680,57);
   ctx.fillStyle="#fff7de";ctx.font='bold 31px "Malgun Gothic",sans-serif';
-  ctx.fillText("경주월드 가이드맵",19,40);
+  ctx.fillText("달마루랜드 가이드맵",19,40);
   const bounds=parkBoundary.reduce((b,p)=>[Math.min(b[0],p.x),Math.min(b[1],p.z),Math.max(b[2],p.x),Math.max(b[3],p.z)],[Infinity,Infinity,-Infinity,-Infinity]);
   const pos=p=>[25+435*(p.x-bounds[0])/(bounds[2]-bounds[0]),78+325*(p.z-bounds[1])/(bounds[3]-bounds[1])];
   function trace(points){
@@ -260,9 +260,9 @@ export function buildParkFacilities(T,root,kit,services){
         box(color,x,3.20,edge+.36,shadeWidth/panels,.095,1.18).rotation.x=.19;
         box(color,x,3.02,edge+.92,shadeWidth/panels,.19,.08);
       }
-      sign(shop.name,"CANYON VILLAGE",0,4.15,edge+.15,w*.56,.95,"#703b2e");
+      sign(shop.name,"PINE BREEZE",0,4.15,edge+.15,w*.56,.95,"#703b2e");
       const cz=-d*.22;counter(0,cz,w*.69);
-      menuBoard(-w*.14,2.30,-edge+.15,w*.48,["꼬치어묵우동 · 덮밥","CANYON KITCHEN"],"#375348");
+      menuBoard(-w*.14,2.30,-edge+.15,w*.48,["꼬치어묵우동 · 덮밥","PINE KITCHEN"],"#375348");
       for(let i=0;i<3;i++){
         const x=(i-1)*.48-w*.19;
         cyl(steel,x,1.24,cz,.21,.18,1.10);cyl(0x9c7750,x,1.34,cz,.20,.02);

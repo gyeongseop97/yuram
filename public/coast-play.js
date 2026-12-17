@@ -1,3 +1,4 @@
+import {shopPrice,won} from "./economy.js";
 import {createVesselTrack,followVessel} from "./coast-vessel-motion.js";
 import {voyageAt,inSailingArea} from "./coast-voyage.js";
 import {cruiseSeats,cruiseSeatById,cruiseSeatInReach,cruiseSeatHeading,cruiseSeatSpot} from "./coast-vessel-seats.js";
@@ -499,7 +500,7 @@ export function createCoastPlay({me,visit,view,request,now,changed,reset,notice,
    }else openMonitor?.();
   },studio.marker);
   if(s.mode==="walk"&&inCafeBounds(p)&&(me.seat!=null||distance(p,cafeCounter)<2.6&&s.cafeFloor<cafeGround+.45)){
-   add("cafeCoffee","커피 주문하기",()=>receiveFood("coffee"),me.seat==null&&canReceiveFood()?{...cafeCounter,h:cafeGround}:null);
+   add("cafeCoffee","커피 · "+won(shopPrice("coffee")),()=>receiveFood("coffee"),me.seat==null&&canReceiveFood()?{...cafeCounter,h:cafeGround}:null);
   }
   const sailing=s.mode==="deck";
   const nearbyBay=Math.abs(p.x-shore(p.z))<720&&p.z>-1000&&p.z<360;

@@ -156,7 +156,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
     box(blue,0,-.04,0,3.25,.28,.96,train);
     for(let seat=0;seat<4;seat++)form(squab,train,brick,(seat-1.5)*.76,.47,.26,.681,.73,.301);
   }
-  const beachRoot=new T.Group();beachRoot.name="캘리포니아비치";root.add(beachRoot);
+  const beachRoot=new T.Group();beachRoot.name="여울빛 워터파크";root.add(beachRoot);
   let waterpark;
   const details=addRideDetails(T,kit,{wheelBase,wheel,cabins,vikingBase,ship,arena,cars,coaster,track,trainRows,railPath});
   const eye=new T.Vector3(),target=new T.Vector3(),up=new T.Vector3(0,1,0);

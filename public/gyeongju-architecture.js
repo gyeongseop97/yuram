@@ -133,7 +133,7 @@ export function drawBuilding(k,b,index,nearestRoad,insideBuilding,nearestPoseok)
   }else piece(u-spacing*.5+.10,h*.52,.11,.17,h-.21,.20,wood);
  }
  if((hwangStreet||index%8===0)&&road.gap<22&&len>4){
-  const name=b.name||["차방","도자기 공방","황남 다과","책방","소품 공방","황남 제과","수제 아이스크림","사진관","황남식당","찻집","황리단 잡화점"][index%11];
+  const name=b.name||["차방","도자기 공방","쌀빛 다과","책방","소품 공방","다복달 제과","수제 아이스크림","사진관","별그릇 식당","찻집","모래알 잡화점"][index%11];
   const hasAwning=hwangStreet&&index%4===0;
   // On low shopfronts the cloth drops below the lintel. Mount its sign on the outer fascia.
   const signY=hasAwning ? 2.29 : h-.29,signZ=hasAwning ? .87 : .23;

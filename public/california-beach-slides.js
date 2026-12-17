@@ -266,7 +266,7 @@ export function buildBeachSlides(T,root,kit,rides){
   }
   const triple=buildBase("beach-triple"),twist=buildBase("beach-twist"),funnel=buildBase("beach-x");
   const triplePaths=[],bodyAnchors=[];
-  tower(triple,"beach-triple","TRIPLE DOWN",0x4b9c9d);
+  tower(triple,"beach-triple","RAPID LANES",0x4b9c9d);
   pool(triple,...rides.find(r=>r.id==="beach-triple").pool);
   for(let lane=0;lane<3;lane++){
     const points=slideTracks["beach-triple"][lane];
@@ -283,7 +283,7 @@ export function buildBeachSlides(T,root,kit,rides){
     anchor("beach-triple",rider,0,.13,0,0,"bodySlide",[[0,.66,-.04],[0,.30,-3.4]],
       [[.42,1.18,1.0],[0,.51,.01]]);
   }
-  tower(twist,"beach-twist","TURBO TWIST",0x67a482);
+  tower(twist,"beach-twist","FLASH TUNNEL",0x67a482);
   pool(twist,...rides.find(r=>r.id==="beach-twist").pool);
   const twistPath=curve(slideTracks["beach-twist"][0]),twistRafts=[];
   flume(twist,twistPath,{to:.082,r:1.35,palette:[0xde4d42],samples:12});
@@ -299,7 +299,7 @@ export function buildBeachSlides(T,root,kit,rides){
 
   // The real X has a magenta and blue cone with a broad upstream mouth.
   // Concentric cross-sections give both the ride shell and the lateral raft sweeps.
-  tower(funnel,"beach-x","TORNADO X",0xdb9755);
+  tower(funnel,"beach-x","WHIRLWIND",0xdb9755);
   const coneV=[],coneColors=[],panels=24,bays=11,funnelColors=[new T.Color(blue),new T.Color(pink)];
   for(let i=0;i<bays;i++)for(let j=0;j<panels;j++){
     const a=j*turn/panels,b=(j+1)*turn/panels,u=i/bays,v=(i+1)/bays;
@@ -339,9 +339,9 @@ export function buildBeachSlides(T,root,kit,rides){
     anchor("beach-x",xRaft,Math.sin(a)*.86,-.02,Math.cos(a)*.86,a,"tube",
       [[.11,1.08,-.04],[-.20,.69,-3.0]],[[.34,1.60,.43],[0,.73,-1.05]]);
   }
-  entryQueue("beach-x",funnel,"TORNADO X");
-  entryQueue("beach-twist",twist,"TURBO TWIST");
-  entryQueue("beach-triple",triple,"TRIPLE DOWN");
+  entryQueue("beach-x",funnel,"WHIRLWIND");
+  entryQueue("beach-twist",twist,"FLASH TUNNEL");
+  entryQueue("beach-triple",triple,"RAPID LANES");
   function follow(g,path,t,bank=0){
     basis(path,t);g.position.copy(p);right.applyAxisAngle(d,bank);
     normal.crossVectors(right,d).normalize();back.copy(d).negate();

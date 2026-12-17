@@ -203,10 +203,10 @@ export function* assembleHwangudan(T,root,kit){
     node.position.set(x,y,z);node.rotation.y=angle;parent.add(node);
   }
   const captions={
-    "plaza-hotel":["THE PLAZA",576,85,340.2,Math.PI],
-    "president-hotel":["PRESIDENT HOTEL",684,86,244.1,-2.2],
-    westin:["THE WESTIN JOSUN SEOUL",744.4,6.4,361.3,Math.PI],
-    "lotte-hotel":["LOTTE HOTEL",798,144,271.3,Math.PI]
+    "plaza-hotel":["HOTEL MARUTTEUL",576,85,340.2,Math.PI],
+    "president-hotel":["HOTEL ONBIT",684,86,244.1,-2.2],
+    westin:["ON TTEUL SEOUL",744.4,6.4,361.3,Math.PI],
+    "lotte-hotel":["YURAM HOTEL",798,144,271.3,Math.PI]
   };
   function tower(spec){
     const {id,outline,height,levels}=spec,[baseTone,wallTone,blue,lightBlue,bandTone]=hotelColors[id];
@@ -549,11 +549,11 @@ export function* assembleHwangudan(T,root,kit){
     lamp.material=lightGold;
     round(group,0x5d5039,wx(x),wz(y),.16,.077,.6,8,.48);
   }
-  const hotelPorch=localGroup(hwangudanHotelPorch,"웨스틴 조선 서울 차량 진입부");
+  const hotelPorch=localGroup(hwangudanHotelPorch,"온뜰호텔 서울 차량 진입부");
   for(const z of [-3.8,3.8])for(const x of [-3.6,3.6])round(hotelPorch,0x968675,x,z,.24,4.2,.064,8);
   block(hotelPorch,0x7a796e,0,0,8.6,9.3,.45,4.14);
   block(hotelPorch,0x99937e,0,0,9,9.7,.19,4.57);
-  sign(hotelPorch,"THE WESTIN JOSUN",0,4.39,4.81,7.6,.46,{color:"#eee2c2",background:"#575449"});
+  sign(hotelPorch,"ON TTEUL",0,4.39,4.81,7.6,.46,{color:"#eee2c2",background:"#575449"});
   for(const part of group.children)if(part.isGroup&&!treeGroups.includes(part))batchLocal(part);
   batchLocal(group);
 

@@ -17,7 +17,7 @@ const categories={
     "coast-studioConsole","coast-deckStand","coast-stand","sit","coast-deckSit","coast-table","coast-changing","coast-rinse","hanbok-rental"
   ]},
   activity:{label:"체험",ids:[
-    "boat-catch","boat-fold","foot-kick","minigame","picnic","coast-festival","fountain-show","gyeongju-gjStars",
+    "work-action","stall-action","boat-catch","boat-fold","foot-kick","minigame","picnic","coast-festival","fountain-show","gyeongju-gjStars",
     "sport-extra","worship","wish","pet-cat","mmca-light"
   ]},
   guide:{label:"관람·안내",ids:["landmark-guide","visitor-guide","museum-exhibit","venue-guestbook"]},

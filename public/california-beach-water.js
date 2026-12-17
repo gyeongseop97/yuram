@@ -43,9 +43,9 @@ for(let i=0;i<=74;i++){
   waveLeft.push(point(left,z));waveRight.push(point(right,z));
 }
 export const beachPools=[
-  {id:"wave",kind:"wave",name:"산타모니카비치",gate:point(6331,246),center:point(6331,278),outline:[...waveLeft,...waveRight.reverse()],holes:[]},
-  {id:"river",kind:"river",name:"웨이브캐년",gate:point(6299,234),center:point(6299,239),outline:river.map(p=>riverOffset(p,p.half)),holes:[river.map(p=>riverOffset(p,-p.half)).reverse()]},
-  {id:"kids",kind:"kids",name:"페블비치",gate:point(6369,257),center:point(6369,269.4),outline:kidsOutline,holes:[]}
+  {id:"wave",kind:"wave",name:"해뜰 파도풀",gate:point(6331,246),center:point(6331,278),outline:[...waveLeft,...waveRight.reverse()],holes:[]},
+  {id:"river",kind:"river",name:"여울 유수풀",gate:point(6299,234),center:point(6299,239),outline:river.map(p=>riverOffset(p,p.half)),holes:[river.map(p=>riverOffset(p,-p.half)).reverse()]},
+  {id:"kids",kind:"kids",name:"조약돌풀",gate:point(6369,257),center:point(6369,269.4),outline:kidsOutline,holes:[]}
 ];
 
 // Vertices in the pool surfaces carry exactly these attributes. The phase

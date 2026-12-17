@@ -14,7 +14,7 @@ export function beachAppearance(player,clock){
   return {...player,beachSuit:player.beachGear?.suit??null,beachSwimming:inSwimmingDepth(water)};
 }
 const entryPoints={wave:{x:6331,z:272},river:{x:6299,z:239},kids:{x:6369,z:266}};
-const poolLabels={wave:"파도풀 들어가기",river:"유수풀 튜브 타기",kids:"페블비치 들어가기"};
+const poolLabels={wave:"파도풀 들어가기",river:"유수풀 튜브 타기",kids:"조약돌풀 들어가기"};
 export function createBeachControls({me,available,time,changed,toast,setActivity,walkTo,sound,reset}){
   const get=id=>document.getElementById(id),changing=get("cb-changing"),choices=get("beach-suits");
   function nearby(){
@@ -32,7 +32,7 @@ export function createBeachControls({me,available,time,changed,toast,setActivity
   const title=get("cb-changing-title"),vest=get("cb-rent-vest"),returnSuit=get("cb-return-suit");
   function showGear(){
     const rental=nearby()?.service?.type==="rental";
-    title.textContent=rental?"종합대여소":"캘리포니아비치 탈의실";
+    title.textContent=rental?"종합대여소":"여울빛 워터파크 탈의실";
     vest.hidden=!rental;returnSuit.hidden=!rental||!me.beachGear?.rentedSuit;
     vest.textContent=me.beachGear?.vest?"구명조끼 반납":"구명조끼 대여";
     for(const b of choices.children){

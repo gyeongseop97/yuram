@@ -306,7 +306,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
  const insideSolid=obstacleGrid();
  station.name="경주역 광장";town.name="경주 역사유적지구";temple.name="불국사";outdoors.add(station,town,temple);
  const amusement=new T.Group();
- amusement.name="경주월드";amusement.visible=false;outdoors.add(amusement);
+ amusement.name="달마루랜드";amusement.visible=false;outdoors.add(amusement);
  let updateAmusement,parkClock=Date.now();
  const poseBeach=createBeachBathers(T,kit);
  const marker=buildCoastActionMarker(outdoors,outdoors,()=>.01);

@@ -38,9 +38,8 @@ export function createGyeongjuActivities({me,takeItem,environment,notice,say,mov
   return Math.abs(p.x)<cafeLayout.width/2&&Math.abs(p.z)<cafeLayout.depth/2;
  };
  function order(quantity){
-  let served=0;
-  while(served<Math.min(2,quantity)&&takeItem("coffee"))served++;
-  if(served)notice("카페 직원 · 커피 "+served+"잔 나왔습니다!"+(served<quantity?" 나머지는 손을 비우고 주문해 주세요.":""));
+  const count=Math.min(2,quantity);
+  if(count>0&&takeItem("coffee",count))notice("카페 직원 · 커피 "+count+"잔 주문이요!");
  }
  function chat(text){
   if(!insideCafe())return false;

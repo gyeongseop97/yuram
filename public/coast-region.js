@@ -133,7 +133,7 @@ export function coastName(point){
  if(distance(p,paragliderSite.start)<16||distance(p,paragliderSite.lip)<12)return "환호공원 패러글라이딩 이륙장";
  if(inCafeBounds(p))return point.coast?.cafeFloor>cafeRoof-.38?"영일대 커피 · 루프탑":"영일대 커피";
  if(inPark(p))return Math.hypot(p.x-parkEntry.x,p.z-parkEntry.z)<85?"환호공원 스페이스워크":"환호공원 해안 산책로";
- if(point.coast?.mode==="deck")return "영일만 크루즈";
+ if(point.coast?.mode==="deck")return "물비늘 크루즈";
  if(point.coast?.mode==="bus")return "포항 버스";
  if(stationFloor(p)!==null||distance(p,station)<65||distance(p,stationHall)<55)return "포항역";
  if(tables.some(t=>distance(p,t)<7))return "영일대 바다야장";

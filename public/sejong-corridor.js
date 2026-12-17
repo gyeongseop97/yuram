@@ -343,7 +343,7 @@ function buildCorridorFacades({T,group,wx,wz,box,matte,block:buildBlock,obstacle
   block(0x393f3f,466.73,-47.8,.17,24.2,5.05,.32);
   block(0xd9d7cb,467.71,-47.8,2.5,17.4,.43,4.78);
   block(0x3d484a,467.65,-47.8,2.29,16.9,.085,4.72);
-  label("HOTEL KOREANA",469.01,-47.8,5.20,16.8,Math.PI/2,"#dedbd0","#404641");
+  label("HOTEL ACHIMGYEOL",469.01,-47.8,5.20,16.8,Math.PI/2,"#dedbd0","#404641");
   for(const y of [-68,-62,-32,-26]){
     block(0x454c49,466.52,y,.14,4.74,2.75,.21);
     block(0xa55c45,467.35,y,1.65,4.95,.19,3.07).rotation.z=-.16;
@@ -396,8 +396,8 @@ function buildCorridorFacades({T,group,wx,wz,box,matte,block:buildBlock,obstacle
   block(0x444e4d,435.60,-195.5,.31,48.5,4.3,.45);
   for(let y=-219;y<=-172;y+=3.0)block(0x8a928b,435.8,y,.15,.15,4.37,.39);
   block(0xbdb7aa,437.2,-196.3,4.3,42.5,.46,5.1);
-  label("동화면세점",436.2,-197,7.4,18.4,Math.PI/2,"#5b6158");
-  label("광화문빌딩",427.9,-196,82.1,23.8,Math.PI/2,"#848880");
+  label("여울면세점",436.2,-197,7.4,18.4,Math.PI/2,"#5b6158");
+  label("햇살문빌딩",427.9,-196,82.1,23.8,Math.PI/2,"#848880");
 
   // The original newspaper frontage across the road and rounded newer Donga Media Center.
   const ilmin={x:539.3,y:-226.0,w:13.7,d:36.4};
@@ -405,7 +405,7 @@ function buildCorridorFacades({T,group,wx,wz,box,matte,block:buildBlock,obstacle
   mass(0xbab39c,ilmin.x,ilmin.y,ilmin.w,ilmin.d,21.6);
   windows({...ilmin,base:1.8,levels:5,columns:7,pitch:3.45,side:-1,colors:[0x455b59,0x5d706a],ratio:.52,gap:.75});
   for(const level of [4.7,11.9,18.6,21.15])block(0xd1c5aa,532.11,ilmin.y,.56,36.55,.31,level);
-  label("일민미술관",532.17,-225,5.3,8,-Math.PI/2,"#a59c88","#3c4841");
+  label("종이빛미술관",532.17,-225,5.3,8,-Math.PI/2,"#a59c88","#3c4841");
   const donga={x:570.9,y:-191.5,w:47.8,d:19.0};
   at(donga.x,donga.y);
   mass(0x778e90,donga.x,donga.y,donga.w,donga.d,97.0);
@@ -414,15 +414,15 @@ function buildCorridorFacades({T,group,wx,wz,box,matte,block:buildBlock,obstacle
     block(0x5f838c,545.2+Math.cos(angle)*5.7,-191.3+Math.sin(angle)*7.9,3.7,4.2,93.0,2.5,angle);
   }
   windows({...donga,base:4.1,levels:21,columns:5,pitch:4.1,side:-1,colors:[0x436f7c,0x5b8591,0x4f7f8e],ratio:.81,gap:.83});
-  label("동아일보",545.4,-191.8,7.2,12,-Math.PI/2,"#435653");
+  label("아침결신문",545.4,-191.8,7.2,12,-Math.PI/2,"#435653");
 
   // The adjacent towers fill sightlines from the main pavement in their real block order.
   const backdrop=[
-    [391,-51,39,35,35,0x797e72,1,"TV조선"],[397,1,43,34,30,0x989789,1,"조선일보"],
+    [391,-51,39,35,35,0x797e72,1,"한마루TV"],[397,1,43,34,30,0x989789,1,"한마루신문"],
     [429,-127,13,13,8.4,0x9d9c91,1,"세종로파출소"],[441,-223,5.0,7.2,3.6,0x737c72,1,"관광안내"],
-    [572,-222,46,37,51,0xb2b7aa,-1,"광화문우체국"],[592,-69,69,27,124,0x8faaa8,-1,"서울파이낸스센터"],
-    [583,-18,22,29,60,0xb6af9d,-1,"뉴서울호텔"],[591,-114,40,19,65,0xa6ab9f,-1,"청계청사"],
-    [643,-186,30,22,72,0x7b8b87,-1,"청계11빌딩"],[649,-222,46,22,70,0x9ba89d,-1,""],
+    [572,-222,46,37,51,0xb2b7aa,-1,"광화문우체국"],[592,-69,69,27,124,0x8faaa8,-1,"새결금융센터"],
+    [583,-18,22,29,60,0xb6af9d,-1,"호텔 다온길"],[591,-114,40,19,65,0xa6ab9f,-1,"청계청사"],
+    [643,-186,30,22,72,0x7b8b87,-1,"물길열한빌딩"],[649,-222,46,22,70,0x9ba89d,-1,""],
     [370,-216,39,42,58,0xa6a694,1,""],[377,-155,41,35,43,0x8e9183,1,""],[364,-91,41,27,38,0xa4a392,1,""],
     [636,-16,31,37,72,0x84958c,-1,""],[643,50,39,34,55,0x96a098,-1,""]
   ];

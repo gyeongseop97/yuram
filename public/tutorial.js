@@ -2,6 +2,7 @@ const STEPS=[
   {title:"걷기와 달리기",text:"방향키·WASD로 이동해요. Shift를 한 번 누르면 달리고, 다시 누르면 걸어요. Space로 점프해요. 조작법은 ?에서 다시 볼 수 있어요.",touchText:"왼쪽 조이스틱을 살짝 밀면 천천히 걷고, 끝까지 밀면 달려요. 오른쪽 점프 버튼으로 뛰어올라요. 조작법은 ?에서 다시 볼 수 있어요.",target:"#controls-help-open",touchTarget:"#joystick"},
   {title:"시점 바꾸기",text:"장소명 옆에 눈이 보이면 1인칭, 프레임 속 사람이 보이면 3인칭이에요. 아이콘을 눌러 시점을 바꿔 보세요.",target:"#perspective"},
   {title:"지도 열기",text:"M으로 지도를 열고 닫아요. 마우스 휠로 확대하고, 가고 싶은 곳을 눌러 보세요. 가방은 I로 열어요.",touchText:"미니맵을 누르면 큰 지도가 열려요. 두 손가락으로 확대하고, 가고 싶은 곳을 눌러 보세요.",target:"#map-toggle,#overview-map"},
+  {title:"여행 지갑",text:"B를 누르면 지갑과 일거리가 열려요. 배달을 맡으면 왼쪽 위에 목적지가 나타나요.",touchText:"₩ 버튼으로 잔액을 보고 일거리를 찾아보세요. 배달을 맡으면 왼쪽 위에서 길 찾기를 할 수 있어요.",target:"#wallet-open"},
   {title:"버스 타기",text:"정류장에 가면 다음 버스 시간을 볼 수 있어요. 버스가 오면 좌석을 고르고 원하는 정류장에서 내리세요.",target:"#plaza-bus-target,#map-toggle"},
   {title:"따릉이 빌리기",text:"대여소에서 F를 누르면 따릉이를 빌려요. 버스나 기차를 탈 때도 F를 누르세요.",touchText:"지도에서 초록 점이 대여소예요. 대여소 가까이에서 따릉이를 빌리고 다른 대여소에 반납할 수 있어요.",target:"#map-toggle,#overview-map"}
 ];

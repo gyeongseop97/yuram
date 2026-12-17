@@ -105,6 +105,8 @@ import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,portable,validPacked,validSavedHand
 import {bindWalkBag} from "./walk-bag-client.js";
 import {bindSlots,slotKey} from "./quick-slots.js";
 import {createFoodEffects} from "./food-effects.js";
+import {bindEconomy} from "./economy-client.js";
+import {shopPrice,won} from "./economy.js";
 import {bindFoodEffects} from "./food-effects-ui.js";
 import {appendFoodHint} from "./food-preview.js";
 import {bindExpressionWheel} from "./expression-wheel.js";
@@ -174,7 +176,7 @@ function saveBag(){
   if(data!==lastBagSave)try{localStorage.setItem(bagSaveKey(session.nickname),data);lastBagSave=data;}catch{}
 }
 function bagLocked(){
-  return !!(bagCommand||picnicInventoryBusy()||bungeoInventoryPending()||feedingLocked(gameTime())||
+  return !!(bagCommand||economy.buying||picnicInventoryBusy()||bungeoInventoryPending()||feedingLocked(gameTime())||
     clinkLocked(gameTime())||queuedDining||ITEM_SLOTS.some(s=>itemAnimating(me[s],gameTime())));
 }
 function bagRequest(cmd){
@@ -188,6 +190,9 @@ function canQuickUse(){
     !photoMode.camera&&!bungeoMode&&!amusement.active&&!arcade.kind&&!minigames.active()&&
     !sports.active&&!me.bus&&!isCycling(me)&&!["glide","scooter","surf","swim","bus"].includes(me.coast?.mode);
 }
+const economy=bindEconomy({session:()=>session,city:activeCity,position:me,request,token,now:gameTime,toast,setActivity,
+  prepare:()=>{resetInput();closeActionMenus();mobileSettings.open=false;},
+  navigate:site=>showMapRoute(site),returnHome:site=>teleportToShortcut(site,true),refresh:()=>{dirty=true;wakeSync();}});
 const foodEffects=createFoodEffects();
 const foodHud=bindFoodEffects(foodEffects,()=>{resetInput();closeActionMenus();});
 const quickSlots=bindSlots({avatar:me,owner:()=>session?.nickname,ready:canQuickUse,
@@ -1409,7 +1414,7 @@ async function sync(){
   const bungeo=bungeoQueue[0],bungeoWatch=bungeo?.stall??nearbyCookingStall(me)?.id;
   const bowling=bowlingQueue[0],bowlingWatch=Boolean(bowling||interiorAt(me.x,me.y)===ARCADE_SITE.id);
   const rideCommand=amusement.packet(gameTime(sent));
-  const amusementWatch=Boolean(rideCommand||inGyeongju&&["경주월드","캘리포니아비치"].includes(region.coastDistrict(me)));
+  const amusementWatch=Boolean(rideCommand||inGyeongju&&["달마루랜드","여울빛 워터파크"].includes(region.coastDistrict(me)));
   syncStarted=sent;
   const sincePost=Date.now()-lastPost;
   const arcadePacket=arcade.kind&&arcade.kind!=="bowling"?arcadeSnapshot(arcade.state(sent)):null;
@@ -1474,6 +1479,7 @@ async function sync(){
       else if(liftRide)liftRide.retryAfter=gameTime()+5500;
     }
     const confirmed=data.walkers.find(row=>row.id===visit.id)?.avatar;
+    const purchased=economy.confirmed(confirmed);
     confirmTransport(confirmed,data.transport,bus,bike);
     positionBowler();
     if(tandemOffer?.requester===visit.id&&!data.bikeOffer&&!me.bikeRide&&bike?.action!=="cancelRide"){
@@ -1502,7 +1508,7 @@ async function sync(){
       if(me.coast)me.coast.paraglider=me.plushBack==="paraglider";
       if(me.coast&&confirmed.coast&&inventory?.kind==="surfboard")me.coast.board=confirmed.coast.board;
       for(const s of ITEM_SLOTS)me[s]=confirmed[s]??null;
-      if(confirmed.bagClaim!==inventory?.id)toast("친구가 손에 선물을 건넸어요.");
+      if(!purchased&&confirmed.bagClaim!==inventory?.id)toast("친구가 손에 선물을 건넸어요.");
       dirty=true;
     }
     if(inventory&&bagCommand===inventory&&data.bagResult?.id===inventory.id&&!data.bagResult.retry){
@@ -1663,7 +1669,7 @@ function returnToLobby(message=""){
   queuedRaft=raftBoardingStop=null;resetRaft();
   tandemOffer=null;$("bike-offer").hidden=true;
   alcoholSip=null;bikeFallHintSeen=false;hideBikeFallTip();
-  foodEffects.load(null);foodHud.reset();
+  economy.reset();foodEffects.load(null);foodHud.reset();
   fountainShow=queuedShow=queuedClink=null;clinks=[];heardClinks.clear();nextShowAudio=0;
   queuedPhoto=roomPhoto=queuedMinigame=queuedPicnic=null;minigames.reset();picnic.reset();photoMode.close();tutorial.close();
   if(bungeoMode)setBungeoCooking(false);
@@ -1797,7 +1803,7 @@ async function enterRoom(action,code){
       session={room:ticket.room,code:ticket.code,mode:ticket.mode,id,key,nickname:self.nickname,coat:self.coat};
       setPresence(data.walkers.length+"명 접속 중",data.walkers.length);
     }else session={room:data.room,code:data.code,mode:data.mode??"private",id,key,...data.profile};
-    foodEffects.load(session.nickname,gameTime());
+    economy.start();foodEffects.load(session.nickname,gameTime());
     ktxTrack=(returning?ticket.ktxTrack:resumed?saved.ktxTrack:null)??null;
     awaitingMapFrame=true;
     inviteAfterArrival=action==="create";
@@ -2395,7 +2401,7 @@ function pcPlayShortcut(event){
   if(event.defaultPrevented||event.repeat||event.isComposing||event.keyCode===229||
      event.altKey||event.ctrlKey||event.metaKey||touchControls.matches)return "";
   const code=event.code||("Key"+event.key.toUpperCase());
-  if(!["KeyQ","KeyE","KeyF","KeyG","KeyR","KeyT","KeyI","KeyM"].includes(code)||
+  if(!["KeyQ","KeyE","KeyF","KeyG","KeyR","KeyT","KeyI","KeyM","KeyB"].includes(code)||
      event.target.closest("input,textarea,select,[contenteditable]:not([contenteditable=false])"))return "";
   return code;
 }
@@ -2417,6 +2423,12 @@ window.addEventListener("keydown",event=>{
   const shortcut=pcPlayShortcut(event);
   if(shortcut==="KeyT"&&nearbyKeyboardAvailable()&&!event.target.closest("#map-panel,#mobile-settings")){
     event.preventDefault();expressionWheel.open(undefined,true);return;
+  }
+  if(shortcut==="KeyB"&&($("wallet-dialog").open||playShortcutsAvailable())){
+    event.preventDefault();
+    if($("wallet-dialog").open){$("wallet-dialog").close();focusGame();}
+    else economy.open();
+    return;
   }
   if(shortcut==="KeyI"||shortcut==="KeyM"){
     const bag=$("walk-bag");
@@ -2498,7 +2510,7 @@ function walkFromMap(event,source=event.target){
       setOverview(false,region.mapDistricts[Number(index)].box);
       showMapRegion(browsedMapBox);
       mapSurface.focus({preventScroll:true});
-    }else toast("경주역, 경주 시내, 경주월드, 불국사 중 둘러볼 곳을 눌러 주세요.");
+    }else toast("경주역, 경주 시내, 달마루랜드, 불국사 중 둘러볼 곳을 눌러 주세요.");
     return;
   }
   const site=mapPlaces[Number(source.closest("[data-map-place]")?.dataset.mapPlace)];
@@ -3345,13 +3357,8 @@ $("pet-cat").addEventListener("click",()=>{
 function collectAtCounter(station,kind){
   const time=gameTime();
   if(!station||!(station.stock??[station.kind]).includes(kind)||feedingLocked(time)||clinkLocked(time)||sickLocked(time))return;
-  const slot=freeItemSlot(me,time);
-  if(!slot){
-    if(!carryingDiningTray(time)&&(me.bag?.length??0)<BAG_SIZE)bagRequest({action:"collect",kind});
-    return;
-  }
-  me[slot]={kind,remaining:ITEMS[kind].uses,started:0};dirty=true;wakeSync();
-  toast(kind==="churu"?"츄르를 샀어요. 고양이 가까이에서 잠시 기다려 보세요.":ITEMS[kind].name+(station.stock?" 구입했어요.":" 받았어요."));
+  if(bagLocked()||carryingDiningTray(time))return;
+  void economy.buy(kind);
   focusGame();
 }
 $("take-item").addEventListener("click",()=>{
@@ -3361,7 +3368,7 @@ $("take-item").addEventListener("click",()=>{
   const dialog=$("coast-shop-dialog"),list=$("coast-shop-stock");
   $("coast-shop-title").textContent=station.name;list.replaceChildren();
   for(const kind of station.stock){
-    const choice=document.createElement("button");choice.type="button";choice.textContent=ITEMS[kind].name+" 사기";
+    const choice=document.createElement("button");choice.type="button";choice.textContent=ITEMS[kind].name+" · "+won(shopPrice(kind));
     appendFoodHint(choice,kind);
     choice.onclick=()=>{dialog.close();if(nearbyStation()===station&&me.seat==null)collectAtCounter(station,kind);};
     list.append(choice);
@@ -3471,7 +3478,11 @@ async function travelTo(destination){
     scheduleSync(0);toast("이동하지 못했어요. 다시 시도해 주세요.");
   }
 }
-function takeCoastFood(kind){
+function takeCoastFood(kind,qty=1){
+  if(kind==="coffee"){
+    if(bagLocked())return false;
+    void economy.buy(kind,qty);return true;
+  }
   const time=gameTime(),slot=freeItemSlot(me,time);
   if(bagLocked()||!slot){toast("손을 하나 비운 뒤 받아 주세요.");return false;}
   me[slot]={kind,remaining:ITEMS[kind].uses,started:0};dirty=true;wakeSync();toast(ITEMS[kind].name+" 받았어요.");return true;
@@ -3815,6 +3826,7 @@ function receiveBungeo(data,confirmed,command,watching){
     else toast(message);
     return;
   }
+  if(command.action==="serveOrder")void economy.baking(command.id);
   const kind=confirmed?.[command.slot]?.kind,item=ITEMS[kind];
   if((command.action==="take"||command.action==="takeTray")&&item){
     const message=item.name+"을 손에 들었어요.";
@@ -3827,9 +3839,9 @@ function receiveBungeo(data,confirmed,command,watching){
 function bungeoOrderMessage(order){
   switch(order?.phase){
     case "approaching":return "손님이 오고 있어요.";
-    case "waiting":return `“붕어빵 ${order.quantity}개 주세요!”`;
+    case "waiting":return `“붕어빵 ${order.quantity}개 주세요!” · 개당 ${won(shopPrice("bungeoppang"))}`;
     case "accepted":return order.stock>=order.quantity?`주문 ${order.quantity}개 · 건넬 수 있어요`:`주문 ${order.quantity}개 · ${order.quantity-order.stock}개 더 필요해요`;
-    case "complete":return `${order.quantity}개 판매 완료 · 이 방에서 총 ${order.totalSold}개`;
+    case "complete":return `${order.quantity}개 판매 · ${won(order.quantity*shopPrice("bungeoppang"))} · 누적 ${order.totalSold}개`;
     default:return "";
   }
 }
@@ -4096,6 +4108,7 @@ function updateActivities(time,guideNearby,coastMarkers){
   expressionWheel.refresh();
   const eligible=world&&session&&!me.sport&&!me.bus&&me.coast?.mode!=="glide"&&!isCycling(me)&&!queuedBus&&!queuedBike;
   updateSocial(time,eligible);
+  economy.update(time,eligible&&me.seat==null&&!riding&&!seaFishing.active&&!arcade.kind);
   updateBungeoControls(time);
   const atRodShop=canStandAndFish()&&atRodRental(seaPoint(me));
   setActivity("rod-rental",atRodShop?(holdsRentalRod()?"낚싯대 반납":"낚싯대 빌리기"):null,atRodShop&&bagLocked());
@@ -4140,9 +4153,9 @@ function updateActivities(time,guideNearby,coastMarkers){
   const busy=Boolean(riding||picnicInventoryBusy()||bungeoInventoryPending()||feeding||clinkLocked(time)||sickLocked(time));
   const free=!carryingDiningTray(time)&&freeItemSlot(me,time);
   const packAtCounter=!carryingDiningTray(time)&&(me.bag?.length??0)<BAG_SIZE;
-  const pickup=station&&(station.stock&&(free||packAtCounter)?(station.actionLabel??"편의점 상품 보기"):free?(station.kind==="churu"?"츄르 사기":ITEMS[station.kind].name+" 받기"):
-    packAtCounter?ITEMS[station.kind].name+" 가방에 담기":"손이나 가방을 비워 주세요");
-  setActivity("take-item",pickup,busy||!free&&!packAtCounter);
+  const pickup=station&&(station.stock&&(free||packAtCounter)?(station.actionLabel??"편의점 상품 보기"):free||packAtCounter?
+    ITEMS[station.kind].name+" · "+won(shopPrice(station.kind)):"손이나 가방을 비워 주세요");
+  setActivity("take-item",pickup,busy||bagLocked()||!free&&!packAtCounter);
   if(coastMarkers&&pickup&&!busy&&(free||packAtCounter)){
     const local=inGyeongju?{x:station.x-region.gyeongjuOrigin.x,z:station.y-region.gyeongjuOrigin.y}:seaPoint(station);
     coastMarkers.set("take-item",{...local,h:world.floorHeight(station),label:pickup});
@@ -4494,7 +4507,7 @@ function preferredNearbyAction(time){
   if(!$("sit").hidden&&!$("sit").disabled&&$("sit").dataset.footBath==="true")return "sit";
   if(!$("arcade-stairs").hidden)return "arcade-stairs";
   if(!venueDoorButton.hidden&&!venueDoorButton.disabled&&interiorAt(me.x,me.y))return venueDoorButton.id;
-  for(const id of ["bungeo-serve","bungeo-accept","bungeo-open","bungeo-gift","beach-piano-open","rod-rental","amusement-ride","walk-ride-stairs","park-service","waterpark-action","waterpark-splash"]){
+  for(const id of ["work-action","stall-action","bungeo-serve","bungeo-accept","bungeo-open","bungeo-gift","beach-piano-open","rod-rental","amusement-ride","walk-ride-stairs","park-service","waterpark-action","waterpark-splash"]){
     const action=$(id);
     if(!action.hidden&&!action.disabled)return id;
   }

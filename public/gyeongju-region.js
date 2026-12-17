@@ -68,7 +68,7 @@ const sites=[
  [travelStops.templeBus,"bus"],...templeSites.slice(1).map(site=>[{...site,...gyeongjuPoint(site),district:"불국사",label:site.name},site.kind])
 ];
 export const destinations=sites.map(([p])=>p);
-const defaultPlace={경주역:"경주역 출입구",황리단길:"황리단길",대릉원:"대릉원 정문","첨성대·계림":"첨성대 관람길","교촌·월정교":"월정교 북쪽 입구",불국사:"불국사 일주문",경주월드:"경주월드 정문",캘리포니아비치:"캘리포니아비치 입구"};
+const defaultPlace={경주역:"경주역 출입구",황리단길:"황리단길",대릉원:"대릉원 정문","첨성대·계림":"첨성대 관람길","교촌·월정교":"월정교 북쪽 입구",불국사:"불국사 일주문",달마루랜드:"달마루랜드 정문","여울빛 워터파크":"여울빛 워터파크 입구"};
 export const travelDistricts=Object.fromEntries(Object.entries(defaultPlace).map(([name,first])=>{
  const local=destinations.filter(p=>p.district===name);
  return [name,[local.find(p=>p.name===first),...local.filter(p=>p.name!==first)]];
@@ -104,7 +104,7 @@ export const sameGyeongjuArea=(a,b)=>walkingArea(a)===walkingArea(b);
 const busTerminals={
  station:{name:"경주역",board:travelStops.stationBus,arrive:travelStops.stationBus},
  town:{name:"황리단길",board:travelStops.townReturnBus,arrive:travelStops.townBus},
- park:{name:"경주월드",board:parkDestinations[0],arrive:parkDestinations[0]},
+ park:{name:"달마루랜드",board:parkDestinations[0],arrive:parkDestinations[0]},
  temple:{name:"불국사",board:travelStops.templeBus,arrive:travelStops.templeBus}
 };
 export function busDirection(to){
@@ -180,8 +180,8 @@ export function coastName(p){
  if(insideObservatory(local))return "첨성대 내부";
  const nearest=locate(p);
  if(nearestDistance<28**2)return nearest.name;
- if(inCaliforniaBeach(local))return "캘리포니아비치";
- if(inAmusementPark(local))return "경주월드";
+ if(inCaliforniaBeach(local))return "여울빛 워터파크";
+ if(inAmusementPark(local))return "달마루랜드";
  if(atStation(local))return "경주역 광장";
  if(inBulguksa(local)&&nearestDistance>=135**2)return "불국사 관람로";
  return nearestDistance<135**2?nearest.name+" 일대":"경주 역사유적지구";
@@ -200,8 +200,8 @@ const lawnBox=bounds(lawnEdge.map(gyeongjuPoint),8);
 export const mapDistricts=[
  {name:"경주역",point:travelStops.stationBus,box:stationBox},
  {name:"경주 시내",point:travelStops.townBus,box:townBox},
- {name:"경주월드",point:parkDestinations[0],box:amusementBox},
- {name:"캘리포니아비치",point:beachDestinations[0],box:beachBox},
+ {name:"달마루랜드",point:parkDestinations[0],box:amusementBox},
+ {name:"여울빛 워터파크",point:beachDestinations[0],box:beachBox},
  {name:"불국사",point:travelStops.templeBus,box:templeBox}
 ];
 export const cityMapBox=bounds(mapDistricts.map(d=>d.point),3400);

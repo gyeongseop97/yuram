@@ -1,4 +1,5 @@
 import {cupGrip} from "./cup-handle.js";
+import {deliveryParcel,parcelHand} from "./delivery-parcel.js";
 import {FEED_MS, PET_MS, JUMP_HEIGHT, avatarHands} from "./activities.js";
 import {absorbLanding,advanceGait,ankleHeight,lateralBeat,supportHeight} from "./foot-motion.js";
 import {swimwearOptions} from "./beach-swimming.js";
@@ -1144,6 +1145,11 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     model.surfboardCarrySide=position.coast?.board&&position.coast.mode==="walk"&&!seat&&!riding&&!position.bus&&
       position.photograph==null&&!tray?[-1,1].find(side=>!itemFor(side)&&side!==claspSide&&side!==petSide&&
         side!==umbrellaSide&&!performance.hand(side))??0:0;
+    const parcelSide=parcelHand(position,hands,performance,seat||riding||scooting||steeringGrips||clink||tavern);
+    if(parcelSide&&!model.parcel){
+      model.parcel=deliveryParcel(T);model.parcel.scale.setScalar(1/BODY);chest.add(model.parcel);
+    }
+    if(model.parcel)model.parcel.visible=Boolean(parcelSide);
     const bodyPose=acting&&gestureBody(acting);
     const blushLevel=alcoholLevel(position,clock);
     const woozy=alcoholGlasses(position,clock)>=2;
@@ -1387,6 +1393,22 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const peace=smiling&&performanceHand&&!steeringGrips;
       arm.hand.geometry=peace?peaceGeometry[i]:fist||steeringGrips||carryingRod||prop||riding||side===umbrellaSide
         ?fistGeometry[i]:performanceHand||position.rideHands?openHand[i]:handGeometry[i];
+      if(side===parcelSide){
+        // A loaded hand swings less than the free arm. The bag's center of
+        // mass trails the fist and stays upright as the chest leans.
+        const beat=side*armBeat*sway;
+        arm.hand.geometry=fistGeometry[i];
+        arm.target.set(side*.403,-.020+.054*sprint+.024*beat*beat+.15*airborne,.115+.070*beat);
+        pole.set(side*.55,-.48,-.86);
+        solve(arm,arm.target,pole);
+        pitch.setFromEuler(peaceWrist.set(.02,-side*1.10,-side*.08));
+        arm.end.quaternion.copy(globalLower).invert().multiply(pitch);
+        grip.set(0,-.044*HAND,.024*HAND);
+        model.parcel.position.copy(chest.worldToLocal(arm.end.localToWorld(grip)));
+        model.parcel.rotation.set(.14*beat-chest.rotation.x,-side*1.10,-chest.rotation.z,"XZY");
+        show(null);
+        continue;
+      }
       if(side===model.surfboardCarrySide){
         arm.hand.geometry=fistGeometry[i];
         arm.target.set(arm.upper.position.x+side*.097,.437+strideDip,.127);
