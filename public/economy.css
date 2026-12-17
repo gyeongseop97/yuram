@@ -62,7 +62,11 @@ body dialog#wallet-dialog{
 #wallet-page .eco-transfer input{flex:1;min-width:70px;width:0;font-size:16px;padding:9px 12px}
 #wallet-page .eco-transfer .eco-row:last-child button{flex:auto;font-size:13px;padding:5px 7px}
 #wallet-page .eco-ledger .eco-row+.eco-row{border-top:1px solid #b9e0ff29;padding-top:10px}
-#wallet-page .eco-ledger small{display:block;font-size:12px}
+#wallet-page .eco-ledger small,#wallet-page .eco-street small{display:block;font-size:12px}
+#wallet-page .eco-shop-links .eco-row{padding:8px 0;border-top:1px solid #b9e0ff26;gap:5px;flex-wrap:nowrap}
+#wallet-page .eco-shop-links .eco-row>div{flex:1}
+#wallet-dialog #wallet-page .eco-shop-links button{padding:6px 9px;font-size:13px;flex:none}
+@media(max-width:355px){#wallet-dialog #wallet-page .eco-shop-links button{padding-inline:6px}}
 #wallet-page .eco-ledger .eco-row div:last-child{text-align:right;margin-left:auto}
 #wallet-page .eco-start{background:linear-gradient(100deg,#239ba526,#1f7da125)}
 @media(max-width:980px),(pointer:coarse){

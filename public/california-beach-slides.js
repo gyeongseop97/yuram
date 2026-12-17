@@ -354,9 +354,14 @@ export function buildBeachSlides(T,root,kit,rides){
     ...twistRafts.map((mount,seat)=>({id:"beach-twist",seat,root:twist,mount,path:twistPath,width:.72})),
     ...bodyAnchors.map((mount,seat)=>({id:"beach-triple",seat,root:triple,mount,path:triplePaths[seat],width:.43}))
   ]);
+  let parked=false;
   function update(seconds,clock,sessions=[]){
     const tx=seconds("beach-x"),tt=seconds("beach-twist"),tb=seconds("beach-triple");
     flowTime.value=Number.isFinite(clock)?clock*.001%4096:tx;
+    // Keep the water flowing at the dock while the rafts sit motionless.
+    const idle=tx===0&&tt===0&&tb===0;
+    if(parked&&idle)return;
+    parked=idle;
     const xf=slideProgress("beach-x",tx),u=clamp((xf*fTotal-funnelEntry)/36);
     follow(xRaft,funnelPath,xf);
     const knot=xf*fTotal;

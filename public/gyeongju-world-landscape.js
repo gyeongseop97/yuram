@@ -450,9 +450,18 @@ function wayfinding(k,layout){
 // The historic district builder streams 90 m cells. This park is a single
 // compact scene, so combine nearby equal-geometry instance buffers once.
 function groupParkInstances(T,root){
-  const buckets=new Map();
+  const buckets=new Map(),plantShapes=new Set();
   for(const child of root.children){
     if(!child.isInstancedMesh)continue;
+    // Keep flowerbeds in the original 90 m cells. A single nearby planter
+    // otherwise forces hundreds of distant petals into the detailed pass.
+    if(child.geometry.type==="IcosahedronGeometry"&&child.material.side===T.DoubleSide){
+      if(!plantShapes.has(child.geometry)){
+        registerDistrictLod(child.geometry,new T.IcosahedronGeometry(1,0),80);
+        plantShapes.add(child.geometry);
+      }
+      continue;
+    }
     const p=child.boundingSphere.center;
     const key=[child.geometry.id,child.material.id,Math.floor(p.x/240),Math.floor(p.z/240)].join("/");
     if(!buckets.has(key))buckets.set(key,[]);
@@ -495,6 +504,8 @@ export function buildParkLandscape(T,root,kit,layout){
   for(const mesh of scenery.children){
     if(mesh.isInstancedMesh&&mesh.boundingSphere.center.x<5840)mesh.userData.viewRange=1150;
   }
+  const lastEye=new T.Vector3(Infinity,0,0);
+  let lastZoom=0;
   return (clock,night=0,camera)=>{
     const seconds=clock/1000;
     tickWater(materials,seconds%14400,night);
@@ -503,6 +514,10 @@ export function buildParkLandscape(T,root,kit,layout){
     const hours=seconds/3600+9;
     hands[0].rotation.z=-tau*(hours%12)/12;
     hands[1].rotation.z=-tau*(hours%1);
-    if(camera)updateDistrictBatches(scenery,camera,1);
+    if(!camera)return;
+    const zoom=Math.max(1,(camera.projectionMatrix?.elements[5]??1.84)/1.84);
+    if(lastEye.distanceToSquared(camera.position)<9&&Math.abs(zoom-lastZoom)<.02)return;
+    lastEye.copy(camera.position);lastZoom=zoom;
+    updateDistrictBatches(scenery,camera,zoom);
   };
 }

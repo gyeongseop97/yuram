@@ -65,6 +65,9 @@
   <link rel="stylesheet" href="./travel-overlays.css">
   <link rel="stylesheet" href="./food-effects.css">
   <link rel="stylesheet" href="./economy.css">
+  <link rel="stylesheet" href="./home.css">
+  <link rel="stylesheet" href="./fashion.css">
+  <link rel="stylesheet" href="./furniture-shop.css">
   <link rel="stylesheet" href="./economy-property.css">
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
   <script type="module" src="./walk.js"></script>
@@ -654,6 +657,46 @@
     <div class="dialog-head"><h2 id="park-locker-title">정문 물품보관함</h2><button id="park-locker-close" type="button" class="quiet">닫기</button></div>
     <p id="park-locker-count"></p><div id="park-locker-items" class="bag-equipped"></div>
   </dialog>
+  <aside id="home-ask" hidden aria-label="집 초대" aria-live="polite">
+    <div><strong></strong><small></small></div>
+    <button type="button" id="home-decline">거절</button><button type="button" id="home-accept" class="hl-blue">방문하기</button>
+  </aside>
+  <section id="home-room" hidden aria-label="우리 집" tabindex="-1">
+    <div id="home-viewport" aria-label="집 내부"></div>
+    <div id="home-bar">
+      <div class="hl-glass hl-name"><i data-hi="house"></i><div><small id="home-by"></small><strong id="home-title"></strong></div></div>
+      <div class="hl-glass hl-tools">
+        <button id="home-edit" aria-label="가구 배치"><i data-hi="chair"></i><span>가구 배치</span></button>
+        <button id="home-friends" aria-label="친구 초대"><i data-hi="invite"></i><span>친구 초대</span></button>
+        <button id="home-exit" aria-label="나가기"><i data-hi="exit"></i><span>나가기</span></button>
+      </div>
+    </div>
+    <div id="home-message" class="hl-glass" role="status" hidden></div>
+    <div id="home-play">
+      <div id="home-pad" aria-label="이동"><b></b></div>
+      <button id="home-context" class="hl-blue" hidden></button>
+      <form id="home-talk" class="hl-glass">
+        <i data-hi="chat"></i><input aria-label="집 안 채팅" placeholder="집 안에서 대화하기" maxlength="80" autocomplete="off"><button aria-label="보내기"><i data-hi="send"></i></button>
+      </form>
+      <button id="home-view" aria-label="시점 변경" class="hl-glass"><i data-hi="eye"></i></button>
+    </div>
+    <aside id="home-list" class="hl-glass" hidden aria-label="친구 초대">
+      <div class="hl-row"><strong>친구 초대</strong><button id="home-list-close" aria-label="닫기"><i data-hi="close"></i></button></div>
+      <p>같은 서버의 친구를 초대해 보세요. 집주인이 나가면 친구들도 원래 장소로 돌아가요.</p>
+      <div id="home-online"></div>
+    </aside>
+    <aside id="home-editor" class="hl-glass" hidden aria-label="가구 배치">
+      <div class="hl-row"><strong>가구 배치</strong><button id="home-reset"><i data-hi="reset"></i>기본 배치</button></div>
+      <div id="home-pieces"></div>
+      <p id="home-tip"></p>
+      <div class="hl-row hl-adjust">
+        <button id="home-undo" aria-label="되돌리기"><i data-hi="undo"></i></button>
+        <button id="home-rotate"><i data-hi="rotate"></i>회전</button>
+        <button id="home-cancel">취소</button>
+        <button id="home-save" class="hl-blue">저장</button>
+      </div>
+    </aside>
+  </section>
   <dialog id="wallet-dialog" aria-labelledby="wallet-title">
     <div class="dialog-top">
       <h2 id="wallet-title">여행 지갑</h2><span id="wallet-city" class="eco-tag"></span>
@@ -918,8 +961,27 @@
     <p id="exhibit-progress" class="exhibit-period" hidden></p>
     <a id="exhibit-source" target="_blank" rel="noopener"></a>
   </dialog>
+  <dialog id="fit-room" aria-labelledby="fit-title">
+    <header><div><small id="fit-location"></small><h2 id="fit-title"></h2></div>
+      <b id="fit-cash"></b><button id="fit-close" type="button" aria-label="닫기">×</button>
+    </header>
+    <nav id="fit-tabs" aria-label="착용 부위"></nav>
+    <div id="fit-body">
+      <div id="fit-mirror">
+        <canvas id="fit-preview" width="480" height="560" role="img" aria-label="옆으로 끌어 회전하는 착용 미리보기"></canvas>
+        <button id="fit-layer" type="button" hidden></button>
+        <button id="fit-turn" type="button">앞뒤 보기</button>
+      </div>
+      <section id="fit-picker"><div id="fit-choices"></div><div id="fit-colors" aria-label="색상"></div></section>
+    </div>
+    <footer>
+      <span id="fit-receipt" role="status"></span>
+      <button id="fit-reset" type="button">원래대로</button>
+      <button id="fit-confirm" type="button"></button>
+    </footer>
+  </dialog>
   <dialog id="character-dialog" aria-labelledby="character-title">
-    <div class="dialog-top"><h2 id="character-title">캐릭터 꾸미기</h2><button type="button" class="quiet close" aria-label="닫기">×</button></div>
+    <div class="dialog-top"><h2 id="character-title">캐릭터 꾸미기</h2><button id="fit-open" type="button">내 옷장</button><button type="button" class="quiet close" aria-label="닫기">×</button></div>
     <div class="character-settings">
       <div class="character-preview"><canvas id="character-preview" width="240" height="280" role="img" aria-label="꾸민 캐릭터 미리보기"></canvas></div>
       <div class="character-options">

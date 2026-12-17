@@ -1,3 +1,4 @@
+import {parkDetail} from "./park-detail.js";
 import {districtMeshes} from "./gyeongju-mesh.js";
 import {beachEntrance,beachBoundary,beachMainPaths,beachServices,beachBeds,beachRides} from "./california-beach-layout.js";
 import {beachPools} from "./california-beach-water.js";
@@ -19,7 +20,7 @@ export function buildCaliforniaBeach(T,root,kit){
   const pools=buildBeachPools(T,root,kit);
   const resort=buildBeachResort(T,root,kit,{entrance:beachEntrance,services:beachServices,beds:beachBeds,walkways:beachMainPaths});
   const slides=buildBeachSlides(T,root,kit,beachRides);
-  return {seats:slides.seats,update(seconds,clock,sessions,night,camera){
+  return {seats:slides.seats,detail:parkDetail(T,root.children),update(seconds,clock,sessions,night,camera){
     pools(clock,night,camera);resort(clock,night,camera);slides.update(seconds,clock,sessions);
   }};
 }

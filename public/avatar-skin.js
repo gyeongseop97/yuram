@@ -143,8 +143,11 @@ export function makeLimbSkin(T) {
   function surface({lengths:[a,b],index,upper},r1,r2,style,shinOnly) {
     const key=[index,upper.position.x,r1,r2,style,shinOnly].join("/");
     if(cache.has(key))return cache.get(key);
+    const tucked=style.endsWith("-boot");
+    if(tucked)style=style.slice(0,-5);
     const sleeve=index>=2, padded=style==="padded", short=style==="short",shorts=style==="shorts",skin=short||shorts||style==="skin"||style==="forearm";
-    const trousers=style==="trousers",joined=shorts||trousers;
+    const cuffs=style==="jogger",wide=style==="wide",straight=style==="straight";
+    const fabric=cuffs||wide||straight,trousers=style==="trousers"||fabric,joined=shorts||trousers;
     const knee=r1*.41+r2*.59;
     // Normalised distance from shoulder/hip, then radius. The centre row
     // belongs to both halves and has a single set of smooth normals.
@@ -162,6 +165,30 @@ export function makeLimbSkin(T) {
       [.51,r1*.77],[.525,r1*.761],[.59,r1*.741]);
     if(trousers)rings.splice(0,6,[-.19,.105],[-.155,.115],[.04,.122],[.17,.121],[.26,.118],
       [.315,.117],[.395,r1*1.056],[.52,r1*1.018]);
+    // Keep the joined waist and the shared knee loop. The outside seam
+    // carries the extra ease, while the inside seam clears the other leg.
+    if(fabric){
+      rings.length=8;
+      if(wide||cuffs)rings.splice(6,2,[.395,.116],[.52,.116]);
+      if(cuffs)rings.push([.61,.115],[.78,.112],[.95,.105],[1,.104],[1.1,.103],[1.23,.105],
+        [1.36,.106],[1.59,.099],[1.69,.093],[1.73,.091],[1.78,.09],[1.8,.076],
+        [1.81,.073],[1.865,.071],[1.88,.065],[2,.02]);
+      else{
+        const hem=wide?.122:.096;
+        rings.push([.61,wide?.117:.101],[.78,wide?.115:.098],[.94,wide?.115:.094],
+          [1,wide?.114:.096],[1.08,wide?.114:.094],[1.24,wide?.116:.096],
+          [1.47,hem],[1.71,hem],[1.81,hem*1.009],[1.85,hem*.986],[1.89,hem],
+          [1.91,hem*1.012],[1.96,hem*1.012],[1.965,hem*.86],[1.958,.056]);
+        if(straight)rings.splice(-7,7,[1.72,.098],[1.746,.096],[1.754,.098],[1.762,.096],[1.773,.067],[2,.042]);
+      }
+    }
+    // High boots receive a tucked cuff. Stop the lower leg inside
+    // the shaft, leaving room for the shoe to rotate as the foot rolls.
+    if(tucked){
+      const start=rings.findIndex(row=>row[0]>1.47);
+      rings.splice(start,rings.length-start,[1.515,cuffs?.102:.091],[1.555,.09],
+        [1.573,.078],[1.625,.058],[1.80,.052],[2,.045]);
+    }
     if(shorts)rings.splice(0,8,[-.19,.102],[-.155,.103],[.04,.111],[.17,.113],[.26,.114],
       [.315,.113],[.395,.112],[.52,r1*.99],[.618,r1*1.05],
       [.635,r1*1.028],[.685,r1*1.038],[.694,r1*.76],[.712,r1*.70],[.79,r1*.70]);
@@ -189,6 +216,17 @@ export function makeLimbSkin(T) {
         // centre seams and the saddle share the pelvis transform, so the
         // two leg openings can move independently without opening a gap.
         const side=index===0?-1:1,k=(sides+2+side*i)%sides;
+        if(fabric&&t>.395){
+          const ease=Math.min(1,(t-.395)*4),fold=.0035*Math.sin(5*theta+1.1*t)*ease;
+          const cuff=cuffs&&t>=1.8;
+          const ankle=Math.exp(-((t-1.83)**2)/.012);
+          const crease=fold*(cuff?.16:1)+ankle*.004*Math.sin(theta*3+t*34);
+          x+=Math.sin(theta)*crease;
+          z+=Math.cos(theta)*crease;
+          py+=.006*Math.cos(theta*2+.51*t)*ankle;
+          if(wide||cuffs)x+=side*Math.max(0,r-.097)*ease*.63;
+          if(t>=1.89&&wide)py+=.014*Math.max(0,Math.cos(theta));
+        }
         if(joined&&t<.52){
           const seam=k===0||k>=11,inside=k>11,angle=k*Math.PI/11;
           const fullness=Math.min(1,.82+(t+.19)*.62);

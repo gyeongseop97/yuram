@@ -1,5 +1,6 @@
 import * as T from "three";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
+import {cushion,turned} from "./model-profiles.js";
 import {surfboard} from "./pohang-surfboard.js";
 export {surfboard};
 import {beachParasols} from "./coast-beach-seats.js";
@@ -11,10 +12,10 @@ import {buildCoastalRetail} from "./coast-retail-model.js";
 import {buildPohangStation,buildCoastMarket,buildWaterfrontCafe} from "./pohang-station-model.js";
 import {buildTavernFront} from "./coast-tavern-model.js";
 import {tavernBlockIndex,tavernEdge,tavernPoint} from "./coast-tavern-layout.js";
-import {buildYeongildae} from "./pohang-pavilion-model.js";
+import {buildYeongildae,pavilionFinial} from "./pohang-pavilion-model.js";
 import {buildFestivalBooth} from "./pohang-festival-site-model.js";
 import {rodKiosk} from "./coast-rod-rental.js";
-import {roundPropDetail} from "./pohang-prop-lod.js";
+import {coastDetail,roundPropDetail} from "./pohang-prop-lod.js";
 
 import {hill,hillFloor,parkRoad} from "./space-walk-layout.js";
 import {makeTreeBuilder,treePalettes} from "./lowpoly-trees.js";
@@ -86,9 +87,14 @@ function ribbon(parent,a,b,color){
 function street(parent,a,b,w,h,y,color){
  const len=Math.hypot(a.x-b.x,a.z-b.z),m=box(parent,color,(a.x+b.x)/2,y,(a.z+b.z)/2,w,h,len+.06);m.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);return m;
 }
-function consolidate(root,paving){
+function consolidate(root,paving,detail){
  root.updateMatrixWorld(true);
  const groups=new Map(),palette=new Set(mats.values()),white=mat(0xffffff);
+ // These meshes all use unit local bounds. Keep every seat and post, but
+ // simplify subpixel carving on distant café furniture and bridge caps.
+ const lathe=new T.CylinderGeometry(.49,.49,1,7);
+ const shapes=new Map([[edgeProfile(T),boxGeo],[cushion(T),boxGeo],[cushion(T,"pad"),boxGeo],
+  [turned(T),lathe],[turned(T,"foot"),lathe],[turned(T,"table"),lathe],[pavilionFinial,new T.SphereGeometry(1,6,4)]]);
  root.traverse(o=>{
   if(!o.isMesh||o.isInstancedMesh)return;
   // Record horizontal paving, pier boards and low sills before batching
@@ -120,9 +126,11 @@ function consolidate(root,paving){
    o.removeFromParent();
   });
   root.add(batch);
+  const far=shapes.get(first.geometry);
+  if(far)detail.shape(batch,far,.25);
  }
 }
-function facades(root){
+function facades(root,detail){
  const aluminum=new T.Color(0x43525c),cap=new T.Color(0xe9decf),sill=new T.Color(0x807d74);
  const panes=[0x47636f,0x7c999d,0x526977,0x62818a].map(hex=>new T.Color(hex));
  const chunks=new Map();
@@ -133,15 +141,22 @@ function facades(root){
   if(!chunks.has(key))chunks.set(key,[]);chunks.get(key).push(block);}
  const surface=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
  for(const blocks of chunks.values()){
- const pos=[],colors=[];const palette=[0xd8c6aa,0xecdfd1,0xabb9bc,0xae9e91,0xbbb9a9].map(n=>new T.Color(n)),glass=new T.Color(0x526f79);
- function face(points,col){for(const p of points){pos.push(...p);colors.push(col.r,col.g,col.b);}}
- function quad(a,b,c,d,col){face([a,b,c,a,c,d],col);}
+ const pos=[],colors=[],main=[],trim=[];const palette=[0xd8c6aa,0xecdfd1,0xabb9bc,0xae9e91,0xbbb9a9].map(n=>new T.Color(n)),glass=new T.Color(0x526f79);
+ // Keep four independent corners per planar quad for hard edges. Group
+ // only the recessed window trim at the end of the same index buffer.
+ function face(points,col,indices=main){
+  const n=pos.length/3;
+  for(const p of points){pos.push(...p);colors.push(col.r,col.g,col.b);}
+  indices.push(n,n+1,n+2);
+  if(points.length===4)indices.push(n,n+2,n+3);
+ }
+ function quad(a,b,c,d,col,indices){face([a,b,c,d],col,indices);}
  for(let j=0;j<blocks.length;j++){
   const [h,ring]=blocks[j];if(ring.length<3)continue;const col=palette[j%5],top=1.85+h;
   const vs=ring.map(([x,z])=>new T.Vector2(x,z));
   const outward=T.ShapeUtils.isClockWise(vs)?-1:1;
   for(const [a,b,c] of T.ShapeUtils.triangulateShape(vs,[]))face([[vs[a].x,top,vs[a].y],[vs[b].x,top,vs[b].y],[vs[c].x,top,vs[c].y]],col);
-  for(let i=0;i<ring.length;i++){const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length];const groundOpening=ring===geo.blocks[tavernBlockIndex][1]&&i===tavernEdge;const sill=groundOpening?5.68:1.84;quad([x,sill,z],[u,sill,v],[u,top,v],[x,top,z],col);
+  for(let i=0;i<ring.length;i++){const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length];const groundOpening=ring===geo.blocks[tavernBlockIndex][1]&&i===tavernEdge;const baseHeight=groundOpening?5.68:1.84;quad([x,baseHeight,z],[u,baseHeight,v],[u,top,v],[x,top,z],col);
    const len=Math.hypot(u-x,v-z);if(len<3)continue;const n=Math.min(18,Math.max(1,Math.floor(len/3.7)));
    const N=outward*(v-z)/len,M=outward*(x-u)/len;
    const at=(t,y,offset)=>[x+(u-x)*t+N*offset,y,z+(v-z)*t+M*offset];
@@ -156,15 +171,17 @@ function facades(root){
     quad([X+(u-x)*a,y,Z+(v-z)*a],[X+(u-x)*b,y,Z+(v-z)*b],[X+(u-x)*b,y+1.45,Z+(v-z)*b],[X+(u-x)*a,y+1.45,Z+(v-z)*a],frontage?panes[(j+i+k)%4]:glass);
     if(frontage&&y<10){
       const mid=(a+b)*.5;
-      quad(at(a,y,.05),at(b,y,.05),at(b,y,.216),at(a,y,.216),cap);
-      quad(at(a,y,.216),at(b,y,.216),at(b,y-.11,.192),at(a,y-.11,.192),sill);
-      quad(at(mid,y,.051),at(mid+.067/len,y,.051),at(mid+.067/len,y+1.45,.051),at(mid,y+1.45,.051),aluminum);
-      for(const t of [a,b])quad(at(t,y,.038),at(t,y,.154),at(t,y+1.45,.154),at(t,y+1.45,.038),col);
+      quad(at(a,y,.05),at(b,y,.05),at(b,y,.216),at(a,y,.216),cap,trim);
+      quad(at(a,y,.216),at(b,y,.216),at(b,y-.11,.192),at(a,y-.11,.192),sill,trim);
+      quad(at(mid,y,.051),at(mid+.067/len,y,.051),at(mid+.067/len,y+1.45,.051),at(mid,y+1.45,.051),aluminum,trim);
+      for(const t of [a,b])quad(at(t,y,.038),at(t,y,.154),at(t,y+1.45,.154),at(t,y+1.45,.038),col,trim);
     }
    }
   }
  }
- const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(pos,3));g.setAttribute("color",new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();
+ const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(pos,3));g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+ g.setIndex(main.concat(trim));g.computeVertexNormals();
+ if(trim.length)detail.trim(g,main.length,.22);
  root.add(new T.Mesh(g,surface));
  }
 }
@@ -193,22 +210,42 @@ export function buildCoast(scene,paving){
  const bed=new T.BufferGeometry();bed.setAttribute("position",new T.Float32BufferAttribute(verts,3));bed.setAttribute("color",new T.Float32BufferAttribute(tints,3));
  bed.setIndex(faces);bed.computeVertexNormals();root.add(new T.Mesh(bed,new T.MeshStandardMaterial({vertexColors:true,roughness:.94,side:T.DoubleSide})));
  buildBeachFront(root,zList,{box,post});
- facades(root);
+ const detail=coastDetail(root);
+ facades(root,detail);
  let seed=9423;const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
- const green=new T.Group();green.position.y=1.85;root.add(green);
- const trees=makeTreeBuilder(T,green,{rand:random,clearance:{meshFits:()=>true,trim:()=>true}});
+ // One park and four promenade groves, instead of one kilometre-spanning
+ // bounding sphere per shade. Tints and leaf detail stay on the instances.
+ const groves=new Map(),crownLods=new Map();
+ let groundY=1.85,grove;
+ const trees=makeTreeBuilder(T,root,{rand:random,clearance:{meshFits:()=>true,trim:()=>true},
+  registerCrownLod:(near,far)=>crownLods.set(near,far),
+  snapshotPart(mesh){
+   const key=grove+"/"+mesh.geometry.uuid;
+   if(!groves.has(key))groves.set(key,{geometry:mesh.geometry,matrices:[],colors:[]});
+   const batch=groves.get(key);
+   mesh.position.y+=groundY;mesh.updateMatrix();
+   batch.matrices.push(mesh.matrix.clone());batch.colors.push(mesh.material.color);
+  }});
  for(let z=-814;z<268;z+=32){
   const site=plantedSpot(z);if(!site||Math.abs(z+805)<6)continue;const {x}=site;
+  grove=Math.floor(z/320);
   trees.grow(x,z,{height:4.8+random()*1.8,spread:3.9+random()*1.5,palette:treePalettes.pine,style:random()<.6?"cloud":"branchy"});
  }
  // Terraced woodland frames the open central clearing and the coastal footpath.
+ grove="park";
  for(let i=0;i<92;i++){
   const angle=i*2.39996,r=43+random()*86,x=hill.x+Math.cos(angle)*r,z=hill.z+Math.sin(angle)*r*.69;
   if(Math.abs(x-hill.x)<34&&Math.abs(z-hill.z)<33)continue;
   if(parkRoad.some((p,j)=>j&&segmentDistance({x,z},parkRoad[j-1],p)<9))continue;
-  const first=green.children.length;
+  groundY=hillFloor({x,z})-.07;
   trees.grow(x,z,{height:3.5+random()*4.7,spread:3.0+random()*3.4,palette:treePalettes.pine,style:i%3?"cloud":"branchy"});
-  for(let k=first;k<green.children.length;k++)green.children[k].position.y+=hillFloor({x,z})-green.position.y-.07;
+ }
+ for(const {geometry,matrices,colors} of groves.values()){
+  const material=trees.facet(0xffffff,geometry.type==="TreeCrownGeometry"?"evergreen":"");
+  const batch=new T.InstancedMesh(geometry,material,matrices.length);
+  for(let i=0;i<matrices.length;i++){batch.setMatrixAt(i,matrices[i]);batch.setColorAt(i,colors[i]);}
+  root.add(batch);
+  const far=crownLods.get(geometry);if(far)detail.shape(batch,far,.34);
  }
  const architecture={box,post,oval,rod,sign,street};
  const updateRinses=buildBeachAmenities(root,architecture);
@@ -259,7 +296,7 @@ export function buildCoast(scene,paving){
  // Industrial silhouette across the bay, seen behind the moving water.
  for(let i=0;i<33;i++){const x=440+i*28,z=680+Math.sin(i)*29;
   box(root,i%3?0x8d9b9d:0xb1a29a,x,6,z,18+i%7,12+i%9,17);post(root,0x8d8281,x+8,15+i%9,z,1.2,34+i%14,1.2);post(root,0xc99579,x+8,28+i%9,z,1.23,3,1.23);}
- consolidate(root,paving);
+ consolidate(root,paving,detail);
  const updateRoundProps=roundPropDetail(root,tubeGeo,ovalGeo);
  const lamps=[],colors=[];
  const dot=(x,y,z,c)=>{lamps.push(x,y,z);const col=new T.Color(c);colors.push(col.r,col.g,col.b);};
@@ -270,7 +307,7 @@ export function buildCoast(scene,paving){
  const disk=document.createElement("canvas");disk.width=disk.height=32;const ctx=disk.getContext("2d"),fade=ctx.createRadialGradient(16,16,0,16,16,16);
  fade.addColorStop(0,"#fff");fade.addColorStop(.18,"rgba(255,245,224,.8)");fade.addColorStop(1,"rgba(255,238,200,0)");ctx.fillStyle=fade;ctx.fillRect(0,0,32,32);
  const lightMat=new T.PointsMaterial({map:new T.CanvasTexture(disk),size:.52,vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending});
- scene.add(new T.Points(lp,lightMat));return (night,players=[],clock=0,camera)=>{lightMat.opacity=.08+night*.92;pavilionLights(night);updateRinses(players,clock);updateRoundProps(camera);};
+ scene.add(new T.Points(lp,lightMat));return (night,players=[],clock=0,camera,height)=>{lightMat.opacity=.08+night*.92;pavilionLights(night);updateRinses(players,clock);updateRoundProps(camera);detail.update(camera,height);};
 }
 export function busModel(){
  const g=new T.Group();box(g,0x317b96,0,1.35,0,2.65,2.3,9);

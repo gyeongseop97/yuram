@@ -1,4 +1,5 @@
 import {cities,cityOf,fishCapacity,fishPrice,initialCash,shopPrice,won} from "../public/economy.js";
+import {checkout} from "../public/fashion.js";
 import {bakingSale} from "./economy-baking.mjs";
 import {applyJob} from "../public/economy-jobs.js";
 import {applyStall,settleResidents} from "../public/economy-residents.js";
@@ -13,18 +14,8 @@ import {seaPoint,localGyeongju} from "../public/region-coordinates.js";
 const desktopCounters=[...regionalStations,...streetCounters,...railCounters,plazaCafe];
 const token=k=>typeof k==="string"&&/^[0-9a-f]{32}$/.test(k);
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
-const initialized=new WeakMap();
-function ensure(db){
-  let ready=initialized.get(db);
-  if(!ready){
-    ready=db.batch([db.prepare(`CREATE TABLE IF NOT EXISTS travel_accounts(
-      owner TEXT PRIMARY KEY, revision INTEGER NOT NULL, snapshot TEXT NOT NULL,
-      last_request TEXT, last_message TEXT)`).bind()]).catch(e=>{initialized.delete(db);throw e;});
-    initialized.set(db,ready);
-  }
-  return ready;
-}
-async function accountId(secret){
+
+export async function accountId(secret){
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("yuram/account/"+secret));
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
 }
@@ -64,6 +55,7 @@ async function atCounter(p,city,kind){
 }
 async function apply(state,cmd,ctx){
   const {now,city,credit,debit,position:p}=ctx;
+  if(cmd.type==="fashionBuy")return checkout(state,cmd,ctx);
   if(cmd.type==="deposit"||cmd.type==="withdraw"){
     const n=cmd.amount;
     if(!validMoney(n))throw Error("1원 단위의 금액을 입력해 주세요.");
@@ -118,7 +110,7 @@ export async function economyRequest(db,{room,id,key,economy:e},now){
   if(!token(key)||!token(e?.secret)||!token(e.request)||typeof e.cmd?.type!=="string"||e.cmd.type.length>36)
     return json({error:"지갑을 확인할 수 없어요."},400);
   const owner=await accountId(e.secret);
-  await ensure(db);
+
   for(let attempt=0;attempt<3;attempt++){
     const [walker,account]=await db.batch([
       db.prepare("SELECT avatar FROM walkers WHERE room=? AND id=? AND player_key=? AND updated>=?").bind(room,id,key,now-60000),

@@ -3,6 +3,38 @@ import * as T from "three";
 const distantTube=new T.CylinderGeometry(1,1,1,6);
 const distantSphere=new T.SphereGeometry(1,8,5);
 
+// Register local, static batches once. Use the nearest point of each batch
+// and the actual viewport height: a zoom lens or a high-DPI screen retains
+// the original detail farther away. Hysteresis avoids flicker on the boundary.
+export function coastDetail(root){
+ const levels=[],eye=new T.Vector3(),previous=new T.Vector3(Infinity,Infinity,Infinity);
+ let previousFocal=0;
+ function shape(mesh,far,detailSize){
+  const near=mesh.geometry;
+  mesh.computeBoundingBox();mesh.computeBoundingSphere();
+  levels.push({bounds:mesh.boundingBox,detailSize,distant:false,
+   apply:distant=>{mesh.geometry=distant?far:near;}});
+ }
+ function trim(geometry,count,detailSize){
+  geometry.computeBoundingBox();
+  levels.push({bounds:geometry.boundingBox,detailSize,distant:false,
+   apply:distant=>geometry.setDrawRange(0,distant?count:Infinity)});
+ }
+ function update(camera,height=1080){
+  if(!camera)return;
+  const focal=camera.projectionMatrix.elements[5]*height*.5;
+  root.worldToLocal(eye.copy(camera.position));
+  if(previousFocal===focal&&eye.distanceToSquared(previous)<1)return;
+  previous.copy(eye);previousFocal=focal;
+  for(const level of levels){
+   const distance=level.bounds.distanceToPoint(eye);
+   const far=distance>Math.max(105,level.detailSize*focal)*(level.distant ? .91 : 1.09);
+   if(far!==level.distant){level.distant=far;level.apply(far);}
+  }
+ }
+ return {shape,trim,update};
+}
+
 // Keep every instance and its original material. Only the cross section of
 // distant posts, roof tiles, rail caps and similar round parts changes.
 export function roundPropDetail(root,tube,sphere,stretch=1){

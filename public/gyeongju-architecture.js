@@ -36,6 +36,7 @@ function tiledRoof(U,V){
  return geo;
 }
 const tile=tiledRoof(112,5);
+tile.userData.districtRoof=true;
 registerDistrictLod(tile,tiledRoof(8,3),50);
 const ridge=profile(T,Array.from({length:17},(_,i)=>{
  const u=(i-8)/8;

@@ -174,7 +174,7 @@ export function createCoastScene(root,play,walkers,kit){
   updateScooters(players);
   sky.sky.position.copy(camera.position);sky.uniforms.night.value=night;
   sky.uniforms.storm.value=water.storm.value=studioStorm(p);sky.uniforms.clock.value=t;
-  lights(night,players,lastClock,camera);parkLights(night);water.night.value=night;water.uTime.value=t;
+  lights(night,players,lastClock,camera,height);parkLights(night,camera,height);water.night.value=night;water.uTime.value=t;
   water.reducedDetail.value=reducedDetail;
   water.skyReflection.value=quality==="high";
   if(!footprints&&quality==="high"&&Math.abs(p.x-shore(p.z))<100)footprints=shoreTracks(root);

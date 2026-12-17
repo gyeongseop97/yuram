@@ -123,9 +123,10 @@ export function sculptHand(T,side,pose="rest",passes=1) {
     else if(peace)pos.push(-side*x*.001*section,y*.001,z*.001*section);
     else pos.push(-side*(z*section-(gripping?36*open:0))*.001,-y*.001,x*.001*section);
   }
-  for(const [a,b,c,d] of quads){
-    if(side<0)tri.push(a,b,c,c,d,a);
-    else tri.push(a,c,b,c,a,d);
+  // The unsubdivided cage used at a distance has a six-sided thumb cap.
+  for(const face of quads)for(let j=1;j+1<face.length;j++){
+    if(side<0)tri.push(face[0],face[j],face[j+1]);
+    else tri.push(face[0],face[j+1],face[j]);
   }
   const geom=new T.BufferGeometry();
   geom.setAttribute("position",new T.Float32BufferAttribute(pos,3));

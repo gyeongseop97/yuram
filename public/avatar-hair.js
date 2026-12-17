@@ -10,7 +10,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 const ease = (from, to, n) => smooth((n - from) / (to - from));
 
 export const HAIR_STYLES = ["short", "crop", "parted", "curly", "bob", "long", "wavy", "ponytail", "twintails",
-  "braids", "bun", "topknot"];
+  "braids", "bun", "topknot", "curtain", "layered", "doublebun"];
 // Styles that stand above the crown, so name labels and hats know to make room.
 export const TALL_HAIR = new Set(["bun", "topknot", "ponytail"]);
 
@@ -25,7 +25,7 @@ function on(turn, drop, lift = 1.07) {
     depth * ring * ((depth > 0 ? .324 - .016 * smooth((height - .05) / .55) : .348) + .314 * (full * (depth > 0 ? 1.0 : .50) + round * (depth > 0 ? .35 : .6))) * lift * broad - .004];
 }
 
-export function makeHairGeometry(T, style) {
+export function makeHairGeometry(T, style, distant=false) {
   const positions = [], colors = [], indices = [], uv=[];
   const tangent = new T.Vector3(), out = new T.Vector3(), across = new T.Vector3(), point = new T.Vector3();
   const vertex = (x, y, z, shade) => { uv.push(0,0);positions.push(x, y, z); colors.push(shade, shade, shade); return positions.length / 3 - 1; };
@@ -33,6 +33,7 @@ export function makeHairGeometry(T, style) {
   // A lock of hair swept along a spine: rounded on the outside, flatter against the head,
   // swelling from the root and tapering to the tip.
   function clump(spine, width, thick, {tip = .10, root = .55, tint = 1, flat = .42, rings = 9, sides = 8, twist = 0, round = false} = {}) {
+    if(distant){rings=Math.max(5,Math.ceil(rings*.5));sides=Math.max(5,Math.ceil(sides*.55));}
     const curve = new T.CatmullRomCurve3(spine.map(p => new T.Vector3(p[0], p[1], p[2])), false, "centripetal");
     const base = positions.length / 3;
     for (let row = 0; row <= rings; row++) {
@@ -70,13 +71,15 @@ export function makeHairGeometry(T, style) {
   // Sweep the cut as a single sheet. Start each ring with the same point
   // count, turn the fringe sideways as it falls and roll the edge underneath.
   function salon(long,wavy=false) {
-    const around=112, rows=28, bob=style==="bob",curly=style==="curly",crop=style==="crop";
-    const parted=["parted","braids","bun","wavy"].includes(style);
+    const around=distant?56:112, rows=distant?14:28, bob=style==="bob",curly=style==="curly",crop=style==="crop";
+    const parted=["parted","braids","bun","wavy","curtain","layered"].includes(style);
     const profile=long
       ? [[-1.16,1.87],[-.85,1.54],[-.58,1.35],[-.22,1.15],[-.10,1.09],[.06,1.33],[.31,1.49],[.45,1.39],[.66,1.48],[.91,1.54],[1.15,1.87]]
       : [[-1.34,1.97],[-1.08,1.73],[-.82,1.54],[-.69,1.42],[-.61,1.51],[-.34,1.40],[-.14,1.27],[-.08,1.46],[.11,1.37],[.36,1.11],[.51,1.30],[.64,1.43],[.71,1.38],[.86,1.60],[1.09,1.67],[1.31,1.97]];
     const fringe=angle=>{
       const s=ease(.72,1.32,Math.abs(angle));
+      if(style==="curtain")return mix(.98+.38*ease(.06,.52,Math.abs(angle))+.04*Math.cos(angle*11),1.91,s);
+      if(style==="doublebun")return mix(1.40+.06*Math.sin(angle*8),1.91,s);
       if(parted)return mix(1.04+.47*ease(0,.87,Math.abs(angle+.08))+.06*Math.cos(angle*9),1.88,s);
       if(crop)return mix(.988-.08*Math.sin(angle*5+.3),1.64,s);
       if(curly)return mix(1.42+.102*Math.sin(angle*12-.4)+.042*Math.cos(angle*22),1.93,s);
@@ -107,10 +110,11 @@ export function makeHairGeometry(T, style) {
         const lift=1.088+(.027*ridge+body)*Math.sin(drop)+.063*Math.sin(t*Math.PI)-.13*roll**2;
         let [x,y,z]=on(theta,Math.min(drop,2.42),lift);
         if(fall>0&&t>.57){
-          const u=(t-.57)/.43, length=bob?.287+.016*ridge:.493+.29*back+.024*Math.cos(turn*6)+.026*ridge;
+          const u=(t-.57)/.43, length=style==="layered"?.335+.183*back+.046*ridge+.030*Math.cos(turn*7):bob?.287+.016*ridge:.493+.29*back+.024*Math.cos(turn*6)+.026*ridge;
           y-=length*u*fall;
           z-=.06*fall*ease(.25,1,u);
           const tuck=1+fall*(wave*3-(bob?.23:.13)*smooth(u)+.05*Math.sin(Math.PI*u));
+          if(style==="layered")x+=.042*side*fall*ease(.65,1,u);
           x*=tuck;z*=tuck;
         }
         y-=.015*Math.sin(Math.PI*roll);
@@ -134,10 +138,40 @@ export function makeHairGeometry(T, style) {
         .074,.025,{tip:.055,tint:.95,root:.1,sides:12});
     }
   } else {
-    salon(["bob","long","wavy"].includes(style),style==="wavy");
+    salon(["bob","long","wavy","layered"].includes(style),style==="wavy"||style==="layered");
     // Grow secondary locks out of the scalp. Each tie follows a continuous
     // centreline with a widening fall, a curved taper and a swept tip.
-    if(style==="ponytail"||style==="twintails"){
+    if(style==="curtain"){
+      for(const s of SIDE)for(let i=0;i<4;i++){
+        const offset=i*.11;
+        clump([on(s*.09,.36,1.13),on(s*(.11+offset),.68,1.22),on(s*(.29+offset),.99,1.27),
+          on(s*(.52+offset),1.22+.032*i,1.25),on(s*(.78+offset),1.33+.09*i,1.16)],
+          .068,.033,{root:.20,tip:.045,rings:13,sides:10,tint:1.12-.053*i});
+      }
+    }else if(style==="layered"){
+      for(const s of SIDE)for(let i=0;i<3;i++){
+        const a=.54+i*.29;
+        clump([on(s*a,.57,1.08),on(s*a,1.10,1.23),on(s*(a+.32),1.44,1.21),
+          [s*(.359+.021*i),-.131-.044*i,.208-.116*i],
+          [s*(.31+.044*i),-.271-.058*i,.204-.094*i],
+          [s*(.355+.053*i),-.299-.062*i,.246-.112*i]],.065,.035,
+          {root:.32,tip:.039,rings:17,sides:10,tint:.96+.061*i});
+      }
+    }else if(style==="doublebun"){
+      // Low braided chignons over the nape, leaving the crown clear for hats.
+      for(const s of SIDE){
+        for(let i=0;i<3;i++){
+          const path=[];
+          for(let j=0;j<=30;j++){
+            const t=j/30,a=TAU*t*1.52+i*TAU/3,r=.102*Math.sin(t*Math.PI)**.7;
+            path.push([s*(.239+.195*t),-.106-.115*t+r*Math.cos(a),-.23+r*Math.sin(a)]);
+          }
+          clump(path,.068,.051,{root:.55,rings:31,sides:9,tip:.12,flat:.9,tint:.89+i*.096});
+        }
+        clump([on(s*.87,.84),on(s*1.04,1.34,1.16),[s*.335,-.052,.187],
+          [s*.299,-.179,.165],[s*.32,-.236,.179]],.046,.021,{tip:.05,rings:15});
+      }
+    }else if(style==="ponytail"||style==="twintails"){
       const twin=style==="twintails";
       for(const side of twin?SIDE:[1]){
         const [x,y,z]=on(twin?side*1.98:Math.PI,twin?.99:.82,1.06);

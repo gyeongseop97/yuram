@@ -41,6 +41,7 @@ import {ensurePicnicTables,validPicnic,picnicStatements,selectPicnics,picnicPayl
 import {advanceBungeoOrder,ensureBungeoTables,validBungeo,bungeoStatements,selectBungeo,bungeoPayload,cleanupBungeo} from "./server/bungeo.mjs";
 import {BUNGEO_STALL,cookingStallById} from "./public/bungeo-data.js";
 import {handleGuestbook} from "./server/guestbook.mjs";
+import {homeRequest,homePresenceArgs,homePresenceFields,leaveHome,pruneHomes} from "./server/home-visits.mjs";
 import {diningService,ensureDiningService,isDiningVenue,pruneDiningService,selectDiningService,validDiningCommand} from "./server/dining-service.mjs";
 
 const json = (data, status = 200) => Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -589,6 +590,7 @@ export async function api(request,env){
     return json({error:"잘못된 산책방 정보예요."},400);
   }
   const {room,id,key=null,avatar,view,hand,feed,bus,bike,show,clink,leave,raft}=body;
+  if(body.homeVisit!==undefined)return homeRequest(db,body,Date.now());
   if(body.economy!==undefined){
     const {economyRequest}=await import("./server/economy.mjs");
     return economyRequest(db,body,Date.now());
@@ -621,6 +623,7 @@ export async function api(request,env){
     await db.batch([
       leaveClinks(db,{room,id,key,now:Date.now()}),
       leaveMinigames(db,{room,id,key,now:Date.now()}),
+      ...leaveHome(db,{room,id,key}),
       db.prepare(`
         DELETE FROM handholds WHERE room=? AND (leader=? OR follower=?)
         AND EXISTS (SELECT 1 FROM walkers WHERE room=? AND id=? AND player_key IS ?)
@@ -689,6 +692,7 @@ export async function api(request,env){
       operations.push(...cleanupSocial(db,room,now-86400000));
       operations.push(...cleanupMinigames(db,room,now-600000));
       operations.push(...cleanupPicnics(db,room,now));
+      operations.push(...pruneHomes(db,now));
       if(watchBungeo)operations.push(...cleanupBungeo(db,now));
       if(watchBowling)operations.push(pruneRoomBowling(db,now));
       if(watchAmusement)operations.push(pruneAmusement(db,now));
@@ -744,9 +748,9 @@ export async function api(request,env){
   const yieldsSelection=operations.push(selectYields(db,room,now))-1;
   operations.push(selectSocial(db,socialContext));
   operations.push(db.prepare(`
-    SELECT id,updated,avatar,view,player_key,nickname,coat FROM walkers
+    SELECT id,updated,avatar,view,player_key,nickname,coat,${homePresenceFields} FROM walkers
     WHERE room=? AND (updated>=? OR (updated>=? AND ${parkedBikeTime}>?)) ORDER BY id
-  `).bind(room,active,bikeCutoff-walkerLifetime,bikeCutoff));
+  `).bind(...homePresenceArgs(id,now),room,active,bikeCutoff-walkerLifetime,bikeCutoff));
   operations.push(db.prepare(`
     SELECT h.id,h.leader,h.follower,h.side,h.accepted,u.id IS NOT NULL AS umbrella
     FROM handholds h JOIN walkers a ON a.room=h.room AND a.id=h.leader
@@ -813,6 +817,7 @@ export async function api(request,env){
     if(chat?.text&&chat.at>now-chatLifetime)avatar.chat={id:chat.id,text:chat.text,at:chat.at};
     else delete avatar.chat;
     walkers.push({id:row.id,updated:row.updated,avatar,view:JSON.parse(row.view),
+      insideHome:row.insideHome?true:undefined,
       nickname:row.nickname||"동행",coat:row.coat??0x397e70,handholdAvailable:Boolean(row.player_key)});
   }
   const handholds=[],umbrellas=[];
@@ -822,6 +827,7 @@ export async function api(request,env){
   }
   return json({
     serverTime:now,busYields,bagResult,
+    homeInvite:ownRow.homeInvite?JSON.parse(ownRow.homeInvite):undefined,
     raft:body.raftWatch===true||raft||needsRaftPose(bus)?raftState:undefined,raftResult:raftFeedback?.raftResult,
     ...(watchLifts?await roomLifts(db,room,receiver.avatar,body.lift,now,results[liftSelection].results):{}),
     weather,

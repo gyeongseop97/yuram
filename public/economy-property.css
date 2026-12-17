@@ -27,10 +27,17 @@
 .eco-shipment>.eco-row{font-size:13px}
 .eco-shipment>button{margin-top:auto}
 .eco-purchase{display:grid;grid-template-columns:1fr 2fr;gap:8px}
-.eco-home-route{display:flex;flex-wrap:wrap;gap:6px}
-#wallet-dialog #wallet-page .eco-home-route button{font-size:13px;padding:6px 10px}
-.eco-room{isolation:isolate;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px var(--ui-line)}
-.eco-room svg{width:100%;height:auto;display:block}
+#wallet-page .eco-home{
+  --room-tint:#6ba9f933;
+  background:linear-gradient(125deg,var(--room-tint),#82b8ee0a 83%);
+}
+#wallet-page .eco-home[data-style=clay]{--room-tint:#e696692d}
+#wallet-page .eco-home[data-style=sea]{--room-tint:#37cbbc2b}
+#wallet-page .eco-home .eco-product-icon{color:#ffe4a1;border:1px solid #92dcff49}
+#wallet-page .eco-home strong{font-size:17px}
+#wallet-dialog #wallet-page .eco-home>button.eco-primary{min-height:44px;font-size:15px}
+.eco-home-route{display:flex;flex-wrap:wrap;gap:7px}
+#wallet-dialog #wallet-page .eco-home-route button{font-size:13px;padding:6px;flex:auto}
 .eco-palette{display:flex;flex-wrap:wrap;gap:5px}
 .eco-palette button{display:inline-flex;flex-direction:row-reverse;align-items:center;gap:5px}
 .eco-palette i{display:inline-block;width:13px;height:13px;border-radius:50%;box-shadow:inset 0 1px 1px #fff9}

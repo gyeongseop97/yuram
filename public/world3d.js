@@ -1,7 +1,10 @@
 import * as T from "three";
+import {eyeLead,makeEyeMask} from "./first-person-eyes.js";
+import {makeShoppingStreet} from "./shopping-scene.js";
 import {cloudMap,cloudShader} from "./travel-sky.js";
 import {levels as profiles,farGeometry} from "./render-quality.js";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
+import {previewSamples} from "./edge-quality.js";
 import {travelLight} from "./travel-light.js";
 import {pickBoardingStair} from "./park-boarding.js";
 import {createSportVenue,createIceMarks,poseSport} from "./outdoor-sports-scene.js";
@@ -309,7 +312,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const stations=regional?regional.stations??[]:[...addStands(T,transportRoot,makeKit(transportRoot)),...regionalStations,...railCounters,plazaCafe];
   const transportGround=transportRoot.children.slice(transportCount);
   outdoors.add(transportRoot);
+  const updateShopping=makeShoppingStreet(outdoors,city,origin,floorHeight);
   const picnicWorld=makePicnicWorld(T,outdoors,kit,floorHeight,createItemProp);
+  const drawFromEyes=makeEyeMask(T);
   let firstPersonView,firstPersonUmbrella;
   // Gyeongju has three local lights of its own. The Seoul lights are outside their range there.
   const spotLights=(historicCity?[]:[gate,middle,stoneHall]).map((point,i)=>{
@@ -956,7 +961,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     return map;
   }
   let walkerPreview;
-  function previewWalker(canvas,appearance){
+  function previewWalker(canvas,appearance,yaw=0,closeup=false){
     const context=canvas.getContext("2d");
     if(!context)return;
     const {width,height}=canvas;
@@ -967,7 +972,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       const key=new T.DirectionalLight(0xffe1ba,1.45);
       key.position.set(4,7,5);
       stage.add(new T.HemisphereLight(0xf5f1df,0x8b7863,2.05),key);
-      const target=new T.WebGLRenderTarget(width,height);
+      const target=new T.WebGLRenderTarget(width,height,{samples:previewSamples(renderer)});
       target.texture.colorSpace=T.SRGBColorSpace;
       walkerPreview={stage,camera,target,models:makeWalkerModels(T,stage,kit,createItemProp),
         model:null,coat:null,pixels:new Uint8Array(width*height*4),image:context.createImageData(width,height)};
@@ -978,7 +983,17 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       if(preview.model)preview.models.dispose(preview.model);
       preview.model=preview.models.create(coat,"",labelSprite,name);preview.coat=coat;preview.name=name;
     }
-    preview.models.update(preview.model,{x:origin.x,y:origin.y,heading:180,character:appearance.character,look:appearance.look},
+    const fitting=canvas.id==="fit-preview";
+    if(preview.target.width!==width||preview.target.height!==height){
+      preview.target.setSize(width,height);
+      preview.pixels=new Uint8Array(width*height*4);
+      preview.image=context.createImageData(width,height);
+    }
+    preview.stage.background.set(fitting?0xdaf0fb:0x203b56);
+    const a=(fitting?yaw:16)*Math.PI/180,radius=closeup?1.62:fitting?3.01:3.45;
+    preview.camera.position.set(Math.sin(a)*radius,closeup?1.36:1.04,Math.cos(a)*radius);
+    preview.camera.lookAt(0,closeup?1.2:.78,0);
+    preview.models.update(preview.model,{x:origin.x,y:origin.y,preview:true,heading:180,character:appearance.character,look:appearance.look},
       {now:performance.now(),clock:Date.now(),delta:.1,floor:0,turnEase:1,emojiTexture});
     const previous=renderer.getRenderTarget();
     try{
@@ -1233,6 +1248,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     loading?.classList?.toggle("loading-transition",blocked||waitingForEntryFloor);
     if(blocked)return;
     interactionMarkers?.update(state.photoCapture||anchor.bus?null:anchor,now);
+    updateShopping(indoors?null:anchor);
     picnicWorld.update(indoors?null:anchor,state.picnics);
     let weather=state.environment&&resolveSeoulEnvironment(state.environment,clock);
     const seaStorm=seaside?.stormAt(anchor)??0;
@@ -1595,7 +1611,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const worship=anchorModel?.worshipPose;
     if(worship)anchorPoint.y-=worship.kneel*(firstPerson?.24:.14)+worship.bow*(firstPerson?.67:.28);
     const useEyeJoint=anchorModel&&(tavernView||rowingView||walkingEyes&&typeof waterEye!=="number");
-    if(useEyeJoint)anchorModel.headJoint.localToWorld(anchorPoint.set(0,.35,.31));
+    if(useEyeJoint){
+      anchorModel.headJoint.localToWorld(anchorPoint.set(0,.38,0));
+      const lead=eyeLead(view.tilt+(tavernView?15:0),camera.fov);
+      anchorPoint.x+=lead*Math.sin(angle);anchorPoint.z-=lead*Math.cos(angle);
+    }
     if(carryingBoardView){
       // Lean over the carrying shoulder when looking down so the gripping hand fits even on a phone.
       const glance=Math.max(0,Math.min(1,(view.tilt-22)/38));
@@ -1626,7 +1646,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const sledRush=anchor.sport==="sled"&&!reducedMotion.matches&&!state.photoCamera?10*(-Math.expm1(-((anchor.vx??0)**2+(anchor.vy??0)**2)/620)):0;
     const rideFovBoost=state.amusementRide?.id.startsWith("beach-")?12:8;
     const cycleRush=isCycling(anchor)&&!reducedMotion.matches&&!state.photoCamera?3.2*Math.min(1,Math.hypot(anchor.vx??0,anchor.vy??0)/9.4):0;
-    const zoomFov=sledRush+cycleRush+(state.amusementRide?.firstPerson?eyeFov+rideFovBoost*state.amusementRide.speed:firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
+    const zoomFov=sledRush+cycleRush+(state.amusementRide?.firstPerson?eyeFov+rideFovBoost*(state.amusementRide.speed??0):firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
     const nearPlane=bodyView ? .055 : .15;
     if(camera.near!==nearPlane||Math.abs(zoomFov-camera.fov)>.01){
       camera.near=nearPlane;
@@ -1790,8 +1810,6 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     showLocalSprite(anchorModel,anchorModel?.emote,selfEmote,me.emote?.emoji);
     showLocalSprite(anchorModel,anchorModel?.chatSprite,selfChat,anchorModel?.chatSprite?chatText(me.chat.text):"");
     if(anchorModel){
-      anchorModel.headJoint.visible=!bodyView;
-      for(const skin of anchorModel.skinParts)skin.visible=!bodyView;
       if(bodyView){
         anchorModel.group.visible=true;
         if(anchorModel.label)anchorModel.label.visible=false;
@@ -1859,6 +1877,16 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const effects=quality.sparse?"low":quality.mode;
     seaside?.update(state,night,camera,renderer.domElement.height,effects==="low"||quality.ratio<.8,locals,effects);
     const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models,season,fog,effects)??0;
+    // A ride camera and its seats move after the regular walker pass. Use
+    // their final world positions, not the waiting area or the player's feet.
+    const headPixels=.30*renderer.domElement.height*camera.projectionMatrix.elements[5];
+    const distanceLimit=Math.max(12,headPixels/42);
+    for(const model of models.values()){
+      if(!model.group.visible||!model.group.parent)continue;
+      const limit=distanceLimit*(model.distant ? .89 : 1.10);
+      walkerModels.setDistant(model,!state.photoCapture&&model!==anchorModel&&
+        camera.position.distanceToSquared(model.group.position)>limit*limit);
+    }
     const downhill=me.sport==="sled"||me.sport==="luge";
     const windOff=reducedMotion.matches||state.photoCapture||state.photoCamera||state.monitorFocus;
     const windSpeed=windOff?0:
@@ -1885,7 +1913,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       camera.updateWorldMatrix(true,false);
       lightingPass.begin(camera,night,!indoors,skyUniforms.solar.value,atmosphere,clock);
     }
-    renderer.render(scene,camera);
+    if(bodyView&&anchorModel)drawFromEyes(renderer,scene,camera,anchorModel,sun.castShadow&&renderer.shadowMap.needsUpdate);
+    else renderer.render(scene,camera);
     if(enhance)lightingPass?.end();
     if(firstPerson&&!state.bungeoMode&&!bodyView){
       firstPersonView??=makeFirstPersonView(T,createItemProp);
@@ -1964,10 +1993,17 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     render({...state,firstPerson:false,photoCapture:true},performance.now());
     return renderer.domElement.toDataURL("image/jpeg",.92);
   }
-  const renderStats=()=>({...renderer.info.render,quality:quality.mode,pixelRatio:quality.ratio,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,
+  const renderStats=()=>({...renderer.info.render,quality:quality.mode,pixelRatio:quality.ratio,lightingSamples:lightingPass?.samples,previewSamples:walkerPreview?.target.samples,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,
     areas:{...Object.fromEntries(stationDistricts.map((d,i)=>["station-"+i,Boolean(d.chunks)])),west:Boolean(west.chunks),plaza:Boolean(plaza.chunks),palace:Boolean(palace.chunks),cheonggye:Boolean(cheonggye.chunks),songhyeon:Boolean(songhyeon.chunks),
       ...Object.fromEntries(Object.entries(indoorsById).map(([id,district])=>[id,Boolean(district.chunks)]))}});
-  return {render,setQuality,attachViewport,setVisitorRoom(id){cityVisitors.setRoom(id);if(id!==residentRoom){residentRoom=id;residents=createResidentLife(residentStreets,id,city);}},pick,pickCup,pickBungeo,pickMole,pickBaseballAim,pickClassicTap,previewWalker,clearChat,floorHeight,groundHeight,renderStats,capturePhoto,
+  return {render,setQuality,attachViewport,
+    // Reuse the active WebGL context and avatar meshes. Only the scene changes indoors.
+    shopRenderer:renderer,
+    homeViewport(target){
+      attachViewport(target);
+      return {renderer,walkerModels,origin,labelSprite,emojiTexture,chatTexture,
+        restore(){attachViewport();shadowDirty=true;}};
+    },setVisitorRoom(id){cityVisitors.setRoom(id);if(id!==residentRoom){residentRoom=id;residents=createResidentLife(residentStreets,id,city);}},pick,pickCup,pickBungeo,pickMole,pickBaseballAim,pickClassicTap,previewWalker,clearChat,floorHeight,groundHeight,renderStats,capturePhoto,
     benches,stations,parkLife,birds,palacePeople,museum,underDoldamAwning};
 }
 

@@ -4,6 +4,10 @@ import {coastalMasonry} from "./pohang-masonry.js";
 import {pavilionDecking} from "./pohang-pavilion-wood.js";
 import {pavilionPoint,pavilionYaw,apronStart,bridgeStart,pierHeight,lowerLevel,upperLevel,stairRun,pillars,upperBounds} from "./pohang-pavilion-layout.js";
 
+export const pavilionFinial=profile(T,[[-1,.675],[-.88,.777],[-.721,.648],[-.555,.897],
+ [-.28,1],[.234,.896],[.605,.566],[.75,.272],[.99,.051]],{key:"pavilion-finial",
+ sides:12,shape:(x,z,y,a)=>{const r=1+.084*Math.cos(6*a);return [x*r,z*r,y];}});
+
 export function buildYeongildae(parent,{box,post,rod,oval,sign}){
  const base=pavilionPoint(0,0),g=new T.Group();g.position.set(base.x,0,base.z);g.rotation.y=pavilionYaw;parent.add(g);
  const stone=0xc4c3b6,cap=0xe0dcd0,granite=0xadab9f,wood=0x874f32,rail=0xa16b43,dark=0x543a2b;
@@ -23,9 +27,6 @@ export function buildYeongildae(parent,{box,post,rod,oval,sign}){
  for(const v of [-11,-3.5,4.2,11])for(const u of [-12.2,-4.1,4.1,12.2])shaft(u,v,-3.8,terraceBottom,.54,litStone);
  for(let k=-13;k<=13;k++)beam(-14.48,k,lowerLevel+.005,14.48,k,.018,.014,granite);
  for(let k=-14;k<=14;k++)beam(k,-13.48,lowerLevel+.008,k,13.48,.019,.012,granite);
- const finial=profile(T,[[-1,.675],[-.88,.777],[-.721,.648],[-.555,.897],
-  [-.28,1],[.234,.896],[.605,.566],[.75,.272],[.99,.051]],{key:"pavilion-finial",
-  sides:12,shape:(x,z,y,a)=>{const r=1+.084*Math.cos(6*a);return [x*r,z*r,y];}});
  function stoneRail(x,z,X,Z,startY,endY){
   const dx=X-x,dz=Z-z,len=Math.hypot(dx,dz),count=Math.max(1,Math.round(len/1.94));
   span(x,z,startY+.16,X,Z,endY+.16,.28,.2,stone);
@@ -33,7 +34,7 @@ export function buildYeongildae(parent,{box,post,rod,oval,sign}){
   for(let k=0;k<=count;k++){
    const t=k/count,px=x+dx*t,pz=z+dz*t,y=startY+(endY-startY)*t;
    box(g,stone,px,y+.5,pz,.28,1,.28);
-   box(g,cap,px,y+.98,pz,.38,.1,.38);oval(g,cap,px,y+1.176,pz,.159,.173,.159).geometry=finial;
+   box(g,cap,px,y+.98,pz,.38,.1,.38);oval(g,cap,px,y+1.176,pz,.159,.173,.159).geometry=pavilionFinial;
    if(k===count)continue;
    for(let j=1;j<4;j++){
     const f=(k+j/4)/count;

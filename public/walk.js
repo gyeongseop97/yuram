@@ -105,6 +105,8 @@ import {BAG_SIZE,PARK_LOCKER_SIZE,belongings,portable,validPacked,validSavedHand
 import {bindWalkBag} from "./walk-bag-client.js";
 import {bindSlots,slotKey} from "./quick-slots.js";
 import {createFoodEffects} from "./food-effects.js";
+import {bindFitting,checkCloset} from "./fashion-client.js";
+import {bindHome} from "./home-client.js";
 import {bindEconomy} from "./economy-client.js";
 import {shopPrice,won} from "./economy.js";
 import {bindFoodEffects} from "./food-effects-ui.js";
@@ -190,9 +192,41 @@ function canQuickUse(){
     !photoMode.camera&&!bungeoMode&&!amusement.active&&!arcade.kind&&!minigames.active()&&
     !sports.active&&!me.bus&&!isCycling(me)&&!["glide","scooter","surf","swim","bus"].includes(me.coast?.mode);
 }
+const homeVisit=bindHome({session:()=>session,world:()=>world,city:activeCity,request,token,clock:gameTime,toast,
+  saveLayout:layout=>economy.saveLayout(layout),
+  prepare(){
+    $("wallet-dialog").close();
+    if(!world||!canQuickUse()||myLink()?.active||me.seat!=null||me.groundSit||liftRide||studioMonitor?.active||
+       queuedBike||queuedBus||coastPlay?.atSea()||clinkLocked(gameTime())||document.querySelector("dialog[open]")){
+      toast("지금 하던 활동을 마치고 서 있는 상태에서 입장해 주세요.");return false;
+    }
+    resetInput();closeActionMenus();mobileSettings.open=false;
+    me.vx=me.vy=0;me.running=false;dirty=true;wakeSync();
+    sound.bus(null);sound.parkRide(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
+    gameShell.inert=true;
+    return true;
+  },
+  release(){gameShell.inert=false;resetInput();dirty=true;wakeSync();focusGame();}
+});
 const economy=bindEconomy({session:()=>session,city:activeCity,position:me,request,token,now:gameTime,toast,setActivity,
+  enterHome:secret=>homeVisit.enter(secret),openShop,
+  checkWear(state){
+    const patch=checkCloset(me.look,state);
+    if(Object.keys(patch).length)applyLookPatch(patch);
+  },
   prepare:()=>{resetInput();closeActionMenus();mobileSettings.open=false;},
   navigate:site=>showMapRoute(site),returnHome:site=>teleportToShortcut(site,true),refresh:()=>{dirty=true;wakeSync();}});
+const fitting=bindFitting({state:economy.state,send:economy.send,world:()=>world,session:()=>session,me,apply:applyLookPatch,toast});
+async function openShop(shop){
+  if(!world||!session||homeVisit.active)return;
+  resetInput();closeActionMenus();mobileSettings.open=false;
+  if(shop?.kind!=="furniture"){fitting.open(shop);return;}
+  try{
+    const {openFurnitureShop}=await import("./furniture-shop.js");
+    if(session)openFurnitureShop({shop,state:economy.state,city:activeCity,send:economy.send,renderer:world.shopRenderer,openHouse:()=>economy.open("home"),toast});
+  }catch(error){console.error(error);toast("가구점을 열지 못했어요. 다시 시도해 주세요.");}
+}
+$("fit-open").onclick=()=>{$("character-dialog").close();openShop(null);};
 const foodEffects=createFoodEffects();
 const foodHud=bindFoodEffects(foodEffects,()=>{resetInput();closeActionMenus();});
 const quickSlots=bindSlots({avatar:me,owner:()=>session?.nickname,ready:canQuickUse,
@@ -999,7 +1033,9 @@ showLookGroup("hair");
 function refreshCharacterPreview(){
   for(const option of characterOptions)attr(option,"aria-pressed",option.dataset.character===me.character);
   for(const option of appearanceOptions){
-    attr(option,"aria-pressed",me.look[option.dataset.feature]===option.dataset.option);
+    const feature=option.dataset.feature;
+    const value=feature==="outfit"&&me.look.outer&&!["none","auto"].includes(me.look.outer)?me.look.outer:me.look[feature];
+    attr(option,"aria-pressed",value===option.dataset.option);
   }
   world?.previewWalker($("character-preview"),me);
 }
@@ -1035,8 +1071,13 @@ function chooseCharacter(character){
 characterOptions.forEach(option=>option.addEventListener("click",()=>chooseCharacter(option.dataset.character)));
 appearanceOptions.forEach(option=>option.addEventListener("click",()=>{
   const {feature,option:choice}=option.dataset;
-  if(me.look[feature]===choice)return;
-  applyLookPatch({[feature]:choice});
+  if(feature==="outfit"){
+    const jackets=["coat","puffer","jacket","varsity"];
+    if(jackets.includes(choice)){
+      const top=jackets.includes(me.look.outfit)||["hanbok","dress","overalls","shorts"].includes(me.look.outfit)?"tee":me.look.outfit;
+      applyLookPatch({outfit:top,outer:choice});
+    }else applyLookPatch({outfit:choice,outer:"none"});
+  }else if(me.look[feature]!==choice)applyLookPatch({[feature]:choice});
 }));
 function setEmotes(open){
   if(open){nearbyControls.close();peerControls.close();setGestures(false);}
@@ -1389,6 +1430,7 @@ function wakeSync(){
 }
 function syncCadence(){
   if(pendingRoomAction())return 100;
+  if(homeVisit.active)return 4000;
   if(amusement.driving||isRaftBus(me.bus?.index)||bungeoMode||liftRide||arcade.kind==="bowling")return 350;
   if(!people.size)return 4000;
   if(me.fishing||[...people.values()].some(p=>p.avatar.fishing&&near(p.position,me.x,me.y)<70))return 300;
@@ -1539,7 +1581,8 @@ async function sync(){
         if(passport.friendlyCatIds()!==previous)dirty=true;
       }
     }
-    receivePeople(people,data.walkers,visit.id,data.serverTime);
+    homeVisit.outside(data);
+    receivePeople(people,data.walkers.filter(p=>!p.insideHome),visit.id,data.serverTime);
     if(queuedPicnic===picnicCommand)queuedPicnic=null;
     picnic.receive(data.picnics??[],picnicCommand,data.picnicResult);
     if(claim)confirmSeat(claim,confirmed);
@@ -1669,7 +1712,7 @@ function returnToLobby(message=""){
   queuedRaft=raftBoardingStop=null;resetRaft();
   tandemOffer=null;$("bike-offer").hidden=true;
   alcoholSip=null;bikeFallHintSeen=false;hideBikeFallTip();
-  economy.reset();foodEffects.load(null);foodHud.reset();
+  homeVisit.reset();economy.reset();foodEffects.load(null);foodHud.reset();
   fountainShow=queuedShow=queuedClink=null;clinks=[];heardClinks.clear();nextShowAudio=0;
   queuedPhoto=roomPhoto=queuedMinigame=queuedPicnic=null;minigames.reset();picnic.reset();photoMode.close();tutorial.close();
   if(bungeoMode)setBungeoCooking(false);
@@ -2317,6 +2360,7 @@ function movementInput(){
   return {x,y,run,runBlend:Number(run)};
 }
 function beginBackgroundTrip(){
+  if(homeVisit.active)return;
   if(sports.active)return;
   if(backgroundTrip||!session||!world||seaFishing.active||riding||photoMode.camera||me.bus||me.coast?.mode==="surf"||me.coast?.mode==="glide"||me.seat!=null||isBikePassenger(me)||amFollowingHands()||
     arcade.frozen||bungeoMode||(!keys.size&&thumbId===undefined&&!course.length))return;
@@ -2360,7 +2404,9 @@ function advanceBackgroundTrip(){
     speed=travelSpeed(canRun?trip.runBlend:0,initialGait,at)*trip.strength;
     const step=Math.min(.42,remaining*speed,range),x=me.x,y=me.y;
     const gait=initialGait&&alcoholGait(me,at+step/speed*500,fast);
-    if(trip.x||trip.y)moveWithInput(trip.x,trip.y,step,link,false,gait);
+    const steering=(trip.x||trip.y)&&(isBikeDriver(me)||me.coast?.mode==="scooter");
+    if(steering)steerVehicle(trip.x,trip.y,step/speed,step,link,gait);
+    else if(trip.x||trip.y)moveWithInput(trip.x,trip.y,step,link,false,gait);
     else if(course.length)walkCourse(step,gait);
     else{backgroundTrip=null;break;}
     const distance=near(me,x,y);
@@ -2369,7 +2415,7 @@ function advanceBackgroundTrip(){
       backgroundTrip=null;break;
     }
     lastDx=(me.x-x)/distance;lastDy=(me.y-y)/distance;
-    moved=true;remaining-=distance/speed;range-=distance;
+    moved=true;remaining-=(steering?step:distance)/speed;range-=distance;
     if(isBikeDriver(me)&&me.blushUntil>clock&&Math.random()<bikeFallChance(me,clock,distance)){
       queuedBike={action:"fall"};resetInput();break;
     }
@@ -4207,7 +4253,7 @@ function mapDirection(dx,dy,cameraRelative){
   return [dx*Math.cos(angle)-dy*Math.sin(angle),dx*Math.sin(angle)+dy*Math.cos(angle)];
 }
 function freeLookHeading(time){
-  if(seaFishing.active)return null;
+  if(seaFishing.active||me.coast?.mode==="scooter")return null;
   if(!(firstPerson||gyeongjuActivities?.insideTower())||!session||!world||photoMode.camera||riding||bungeoMode||arcade.kind||minigames.active())return null;
   if(me.sport||me.bus||isCycling(me)||me.seat!=null||me.groundSit||coastPlay?.locked()||me.coast?.mode==="surf"||amFollowingHands())return null;
   if(worshipping(time)||feedingLocked(time)||clinkLocked(time)||sickLocked(time)||mealBiteLocked(time))return null;
@@ -4240,6 +4286,15 @@ function moveWithInput(dx,dy,speed,link,cameraRelative,gait,slide=false){
     me.heading=heading;dirty=true;
   }
   return true;
+}
+function steerVehicle(x,y,elapsed,distance,link,gait){
+  const turn=cycleInput(cycleMotion,me.heading,x,y,elapsed,me.coast?.mode==="scooter");
+  if(!turn)return false;
+  // The chord gives the displacement; the handlebars end tangent to the arc.
+  const blocked=moveWithInput(turn.x,turn.y,distance,link,false,gait);
+  if(blocked)cycleMotion.power=0;
+  if(me.heading!==turn.heading){me.heading=turn.heading;dirty=true;}
+  return blocked;
 }
 function walkCourse(speed,gait){
   const goal=course[0];
@@ -4313,7 +4368,8 @@ function motion(now,elapsed){
   const onFoot=!leader&&!water&&!link?.active&&!isCycling(me)&&!me.parkStair&&
     (!me.coast||me.coast.mode==="walk")&&!me.bus&&!queuedBus&&!queuedBike&&!arcade.kind;
   const airborne=onFoot&&worldJumpFeet(me,gameTime(now))!=null;
-  if(!isBikeDriver(me)||queuedBike||!input.x&&!input.y)cycleMotion.power=cycleMotion.turn=0;
+  const steering=isBikeDriver(me)||me.coast?.mode==="scooter";
+  if(!steering||queuedBike||!input.x&&!input.y)cycleMotion.power=cycleMotion.turn=0;
   if(!onFoot||course.length||!airborne&&!keys.size&&thumbId===undefined)strideMotion.vx=strideMotion.vy=0;
   let blocked=false;
   if(leader){
@@ -4334,13 +4390,9 @@ function motion(now,elapsed){
         if(course.length){dx=course[0].x-me.x;dy=course[0].y-me.y;}
       }
       blocked=coastPlay.rideBoard(elapsed,dx,dy,move);
-    }else if(manual&&isBikeDriver(me)){
+    }else if(manual&&steering){
       const [x,y]=mapDirection(input.x,input.y,relative);
-      const turn=cycleInput(cycleMotion,me.heading,x,y,elapsed);
-      if(turn){
-        blocked=moveWithInput(turn.x,turn.y,speed,link,false,gait);
-        if(blocked){cycleMotion.power=0;me.heading=turn.heading;dirty=true;}
-      }
+      blocked=steerVehicle(x,y,elapsed,speed,link,gait);
     }else if(onFoot&&(manual||airborne&&!course.length&&(strideMotion.vx||strideMotion.vy))){
       const [x,y]=mapDirection(input.x,input.y,relative);
       const pace=speed/(elapsed*Math.max(1,Math.hypot(x,y)));
@@ -4371,7 +4423,7 @@ function motion(now,elapsed){
     const location=placeName(me);
     if($("location").textContent!==location)$("location").textContent=location;
   }
-  const cap=isCycling(me)||me.coast?.mode==="surf"?12:8;
+  const cap=isCycling(me)||me.coast?.mode==="scooter"||me.coast?.mode==="surf"?12:8;
   const vx=moved&&elapsed?Math.max(-cap,Math.min(cap,(me.x-oldX)/elapsed)):0;
   const vy=moved&&elapsed?Math.max(-cap,Math.min(cap,(me.y-oldY)/elapsed)):0;
   const running=leader?Boolean(leader.avatar.running):me.coast?.mode!=="surf"&&!isCycling(me)&&(moved||blocked)&&pace;
@@ -4544,6 +4596,7 @@ function frame(now){
   requestAnimationFrame(frame);
   if(!session||leavingByKtx){sound.parkRide(null);liftRide=null;if(amusement.active)amusement.reset();return;}
   const time=gameTime(now);
+  if(homeVisit.active){homeVisit.frame(now,time,elapsed);return;}
   if(alcoholSip&&time>=alcoholSip.at){
     Object.assign(me,finishAlcoholSip(me,alcoholSip.at,alcoholSip.empty));
     alcoholSip=null;

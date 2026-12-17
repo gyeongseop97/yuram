@@ -304,9 +304,19 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
  const stationGlass=new T.MeshStandardMaterial({vertexColors:true,roughness:.36,emissive:reflectedSky,emissiveIntensity:.18});
  const bridgeRoof=illuminatedRoofMaterial();
  const insideSolid=obstacleGrid();
- station.name="경주역 광장";town.name="경주 역사유적지구";temple.name="불국사";outdoors.add(station,town,temple);
+ station.name="경주역 광장";town.name="경주 역사유적지구";temple.name="불국사";
  const amusement=new T.Group();
- amusement.name="달마루랜드";amusement.visible=false;outdoors.add(amusement);
+ amusement.name="달마루랜드";
+ // Invisible groups still update their entire matrix hierarchy. Keep district
+ // resources and partially built streets ready, but traverse only the active one.
+ let active;
+ function selectDistrict(next){
+  if(next===active)return;
+  active?.removeFromParent();
+  active=next;outdoors.add(active);
+  lastQuality=undefined;
+  kit.refreshShadows?.();
+ }
  let updateAmusement,parkClock=Date.now();
  const poseBeach=createBeachBathers(T,kit);
  const marker=buildCoastActionMarker(outdoors,outdoors,()=>.01);
@@ -339,33 +349,31 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
   hills(k,templeOrigin.x,templeOrigin.z+130,690,10834);
   yield* buildBulguksa(k,buildEye,(points,rng)=>templeWaters.push(waterFeature(temple,{points},rng)));
  }
+ const uploads=[];
  function ensure(isStation,isTemple,camera){
-  const active=isTemple?temple:isStation?station:town;
-  temple.visible=isTemple;station.visible=isStation&&!isTemple;town.visible=active===town;
-  if(active.userData.sceneryReady)return false;
+  selectDistrict(isTemple?temple:isStation?station:town);
+  uploads.length=0;
+  if(active.userData.sceneryReady)return;
   let steps=builders.get(active);
   if(!steps){
    steps=isTemple?buildTemple():buildDistrict(active,buildEye,isStation,kit,lampMaterial,waterMaterials,bridgeRoof,insideSolid,stationGlass);
    builders.set(active,steps);
   }
   buildEye.copy(camera.position);
-  const before=active.children.length,deadline=performance.now()+4;
-  let uploads=0;
+  const deadline=performance.now()+4;
   do{
    const step=steps.next();
    if(step.done){active.userData.sceneryReady=true;builders.delete(active);break;}
-   if(step.value?.isMesh)uploads++;
-  }while(uploads<8&&performance.now()<deadline);
-  return uploads>0||before!==active.children.length;
+   if(step.value?.isMesh)uploads.push(step.value);
+  }while(uploads.length<8&&performance.now()<deadline);
  }
  return {cupAngle:(...args)=>updateAmusement?.cupAngle(...args)??null,visitors:parkVisitors,benches:cityBenches,beachAppearance,poseBeach,playerWater,
   waterEye(player,clock,first){
    const w=playerWater(player,clock);
    return inSwimmingDepth(w)?w.level+(first?.29:.5):w?.kind==="river"?w.level+(first?.93:.80):null;
   },entryReady(camera){
-   if(amusement.visible)return Boolean(updateAmusement);
-   const district=temple.visible?temple:station.visible?station:town;
-   const floor=entryFloors.get(district);
+   if(active===amusement)return Boolean(updateAmusement);
+   const floor=entryFloors.get(active);
    return Boolean(floor?.length&&floor.every(mesh=>mesh.layers.test(camera.layers)));
   },surface(world){
    if(isRaftBus(world.bus?.index))return RAFT_DECK_HEIGHT+raftLift;
@@ -391,9 +399,8 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
   },update(state,night,camera,raft,rowing,models,season,fog=0,quality="high"){
    parkClock=state.clock??Date.now();
    const player={x:state.me.x-origin.x,z:state.me.y-origin.y};
-   amusement.visible=inAmusementPark(player);
-   if(amusement.visible){
-    station.visible=town.visible=temple.visible=false;
+   if(inAmusementPark(player)){
+    selectDistrict(amusement);
     displayLamp.intensity=0;
     updateAmusement??=buildGyeongjuWorld(T,amusement,kit,walkerModels.poseCupGrip);
     const seatSpeed=updateAmusement(camera,state.amusementRide,state.clock??Date.now(),state.amusementSessions??[],models,night,player);
@@ -407,7 +414,8 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
     marker(state.photoCapture?null:state.gyeongjuMarker,camera);
     return seatSpeed;
    }
-   const isStation=stationSide(camera.position.x),isTemple=inBulguksa(camera.position),changed=ensure(isStation,isTemple,camera);
+   const isStation=stationSide(camera.position.x),isTemple=inBulguksa(camera.position);
+   ensure(isStation,isTemple,camera);
    if(isTemple){
     updateTemple?.(camera.position);
     tickWater(templeWaters,((state.clock??Date.now())/1000)%14400,night);
@@ -435,12 +443,15 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
     updateObservatory??=createCheomseongdae(town,kit);
     updateObservatory(camera,zoomScale);
    }
-   if(changed||lastQuality!==quality||lastEye.distanceToSquared(camera.position)>64||Math.abs(zoomScale-lastZoom)>.025*zoomScale){
+   const rescan=lastQuality!==quality||lastEye.distanceToSquared(camera.position)>64||Math.abs(zoomScale-lastZoom)>.025*zoomScale;
+   if(rescan){
     lastQuality=quality;
     lastEye.copy(camera.position);
     lastZoom=zoomScale;
-    updateDistrictBatches(isTemple?temple:isStation?station:town,camera,zoomScale,quality==="low"?.56:quality==="medium"?.78:1);
    }
+   // A streamed mesh may extend an existing cell. Recheck it without visiting
+   // every previously published batch, even when only a handful arrived.
+   if(rescan||uploads.length)updateDistrictBatches(active,camera,zoomScale,quality==="low"?.56:quality==="medium"?.78:1,rescan?active.children:uploads);
    lampMaterial.emissiveIntensity=night*1.25;
    bridgeRoof.emissiveIntensity=night*.16;
    glow.intensity=night*13;

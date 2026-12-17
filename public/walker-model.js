@@ -19,6 +19,7 @@ import {FACE_SCALE,makeFaceAccessories} from "./avatar-face-accessories.js";
 import {HAIR_STYLES,TALL_HAIR,makeHairGeometry} from "./avatar-hair.js";
 import {LOOK_OPTIONS,SKIN_TONES} from "./look-options.js";
 import {sculptHand} from "./avatar-hands.js";
+import {makeTravelWardrobe} from "./travel-wardrobe.js";
 import {frontDrape,makeLimbSkin} from "./avatar-skin.js";
 
 const TAU = Math.PI * 2;
@@ -36,6 +37,8 @@ const HAIR = HAIR_STYLES;
 const EYES = LOOK_OPTIONS.eyes;
 const BROWS = LOOK_OPTIONS.brows, MOUTHS = LOOK_OPTIONS.mouth;
 const OUTFITS = LOOK_OPTIONS.outfit;
+const storeTops = ["sailor","anorak","baseball"];
+const fabricColor = value => typeof value==="string"&&/^#[a-f0-9]{6}$/i.test(value)?value:null;
 const SIDE = [-1, 1];
 // 3.5 heads including shoes, excluding stray hair. The world-space hand
 // targets and seat surface stay fixed when the limbs change length.
@@ -454,26 +457,30 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   const head = sculptedHead(T);
   const faceAccessories = makeFaceAccessories(T,head);
   const shadowGeometry = new T.CircleGeometry(.30,24);
-  const skinning=makeLimbSkin(T);
+  const skinning=makeLimbSkin(T),wardrobe=makeTravelWardrobe(T,combineParts);
   // A tailored open shell. Its rolled edge is part of the neckline, not a
   // pair of flat patches. Only the hem gathers when sitting or kneeling.
-  function outerLayer(long,ease=0) {
+  function outerLayer(long,ease=0,cut="") {
     const profile=long?[[.317,-.380,.88],[.342,-.367,.84],[.345,-.324,.76],
       [.320,-.19,.46],[.300,-.084,.24],[.287,.035,.155]]:
       [[.27,-.144,.58],[.292,-.135,.52],[.296,-.104,.48],[.286,.02,.48]];
     profile.push([.262,.118,long?.145:.48],[.286,.244,long?.20:.49],
       [.290,.33,long?.32:.52],[.277,.386,.54],[.235,.437,.62],[.184,.468,.64],
       [.144,.49,.45],[.109,.487,.38],[.098,.463,.34]);
+    const bomber=cut==="bomber";
+    if(bomber)profile.splice(0,5,[.265,-.137,.48],[.285,-.131,.48],[.29,-.087,.48],
+      [.309,-.081,.48],[.324,-.056,.48],[.325,.018,.48],[.305,.116,.48]);
     const points=[],color=[],indices=[],fold=[],open=[],n=44;
     for(const [radius,y,gap] of profile)for(let i=0;i<=n;i++) {
       const j=points.length/3, edge=Math.min(i,n-i);
       const a=gap+(TAU-2*gap)*i/n, roll=smooth((y-.20)/.22);
-      const r=radius+(.007+roll*.024)*Math.exp(-((edge/1.5)**2))+(y<-.18?.004*Math.cos(a*9):0);
+      const gather=bomber&&y>-.078&&y<.386?.021+.005*Math.cos(a*9):cut==="cardigan"?.003*Math.cos(a*22):0;
+      const r=radius+gather+(.007+roll*.024)*Math.exp(-((edge/1.5)**2))+(y<-.18?.004*Math.cos(a*9):0);
       const x=r*Math.sin(a),z=r*.823*Math.cos(a)+ease*frontDrape(y,Math.cos(a));
       points.push(x,y,z);fold.push(x*.085*Math.max(0,-y)*2,Math.max(0,-y-.01)*.74,z*.14*Math.max(0,-y));
       const spread=smooth((.025-y)/.263)*smooth((z+.06)/.21);
       open.push(Math.sign(x)*spread*.114,spread*.094,spread*.065);
-      const trim=edge===0?.74:edge===1?1.075:1;
+      const trim=edge===0?.74:edge===1?1.075:cut&&y<-.082?.73:cut==="cardigan"?.97+.043*Math.sin(a*26):1;
       const shade=trim*(1-.16*smooth((y-.37)/.13))*(1-.22*smooth((-y-.345)/.04));
       color.push(shade,shade,shade);
       if(i&&j>n)indices.push(j-n-2,j-n-1,j,j,j-1,j-n-2);
@@ -532,6 +539,12 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   const fittedTorso={...torsoGeometry,coat:fittedLining,hoodie:fittedHoodie,varsity:fittedHoodie,
     knit:fittedTop,shirt:fittedTop,dress:tuckedTop,school:tuckedTop,suit:fittedTop,jacket:fittedTop};
   const fittedCoat=outerLayer(true,.026),fittedJacket=outerLayer(false,.033);
+  const extraShells=new Map();
+  function shell(style,woman){
+    const key=style+woman;
+    if(!extraShells.has(key))extraShells.set(key,outerLayer(false,woman?.033:0,style));
+    return extraShells.get(key);
+  }
   const hoodRing = new T.TorusGeometry(.150,.050,10,26).rotateX(Math.PI/2);
   const neckRib = new T.TorusGeometry(.124,.034,8,24).rotateX(Math.PI/2);
   // Collars are drawn around their own base line so they can lean back against the chest.
@@ -572,6 +585,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   const beachFabric=new Map();
   function swimFabric(color){if(!beachFabric.has(color))beachFabric.set(color,matte(color,.70));return beachFabric.get(color);}
   const details = new T.MeshStandardMaterial({vertexColors:true,roughness:.86});
+  const shopTrim = new T.MeshStandardMaterial({vertexColors:true,roughness:.79,side:T.DoubleSide});
   // Each skin tone has a plain material, and a multiplier for parts whose colour is baked in.
   const skinBase = new T.Color(0xf0bc99), skinSets = new Map();
   function skinSet(name) {
@@ -596,6 +610,11 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   const brass = matte(0xd9b25f,.5), beltLeather = matte(0x3a2c26,.6);
   const innerTee = matte(0xf3ede0), bagLeather = matte(0xb98a5a,.7), bagStrap = matte(0x8a6442,.7);
   const pants = trousers.coat;
+  const legColors=new Map();
+  const dyedPants=color=>{
+    if(!legColors.has(color))legColors.set(color,matte(color));
+    return legColors.get(color);
+  };
   const ivory = matte(0xf0debd), scarfCloth = matte(0xe59636,.95);
   const earGeometry = modeledDetails(T,sphere,SIDE.flatMap(side => [
     [0xf0bc99,side*.355,-.108,.004,.054,.075,.045], [0xd8947e,side*.379,-.106,.035,.018,.039,.013]
@@ -668,6 +687,29 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   const peaceGeometry=SIDE.map(side=>sculptHand(T,side,"peace"));
   const openHand=SIDE.map(side=>sculptHand(T,side,"open"));
   const closeHands=new WeakMap();
+  // Distant visitors share a lighter version of the same cut, face and finger
+  // poses. Re-evaluate after posing so gestures, grips and seat changes survive.
+  const handShapes=new WeakMap(),distantCuts=new Map();
+  for(const [pair,pose] of [[handGeometry,"rest"],[fistGeometry,"grip"],[peaceGeometry,"peace"],[handleHands,"bar"],[openHand,"open"]]){
+    pair.forEach((full,i)=>handShapes.set(full,{full,pose,side:SIDE[i]}));
+  }
+  let distantHead;
+  function setDistant(model,distant){
+    if(!model.cut||!distant&&!model.distant)return;
+    model.distant=distant;
+    if(distant&&!distantCuts.has(model.cut))distantCuts.set(model.cut,makeHairGeometry(T,model.cut,true));
+    model.faceMesh.geometry=distant?(distantHead??=sculptedHead(T,true)):head;
+    model.hairMesh.geometry=distant?distantCuts.get(model.cut):hairGeometry(model.cut);
+    for(const {hand} of model.arms){
+      const shape=handShapes.get(hand.geometry);
+      if(!shape)continue;
+      if(distant&&!shape.small){
+        shape.small=sculptHand(T,shape.side,shape.pose,0);
+        handShapes.set(shape.small,shape);
+      }
+      hand.geometry=distant?shape.small:shape.full;
+    }
+  }
   function nearHand(shape,i){
     if(!closeHands.has(shape)){
       const pose=shape===handleHands[i]?"bar":shape===fistGeometry[i]?"grip":shape===peaceGeometry[i]?"peace":shape===openHand[i]?"open":"rest";
@@ -715,6 +757,27 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       });
     }
     return clothes.get(color);
+  }
+
+  // Rebind the original garment's fixed trim without tinting the shared
+  // material itself. Each actor can change colour without affecting a peer.
+  function rethread(model,color){
+    const next=outfitMaterials(color??model.baseDye),old=model.palette;
+    if(next===old)return;
+    const swap=new Map(["outer","trim","sleeve","collar","chima"].map(k=>[old[k],next[k]]));
+    model.garb.traverse(m=>{if(swap.has(m.material))m.material=swap.get(m.material);});
+    model.dressSkirt.material=model.skirt.material=next.chima;
+    model.jersey.material=next.jersey;
+    model.palette=next;
+  }
+  function accessory(model,id,geometry,parent){
+    let node=model[id];
+    if(!geometry){if(node)node.visible=false;return;}
+    if(!node){
+      node=model[id]=part(parent,geometry,shopTrim,0,0,0,1,1,1);
+      node.castShadow=true;
+    }
+    node.geometry=geometry;node.visible=true;
   }
 
   function part(parent, geometry, material, x, y, z, sx, sy, sz) {
@@ -878,7 +941,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     group.add(shadow);
     group.visible = false;
     group.traverse(mesh => { if (mesh.isMesh && mesh !== shadow) mesh.castShadow = true; });
-    return {group,body,rig,jersey,buttons,jacketFabric,floorY:null,headwear,bag,varsity,snaps,patch,tie,tieBlade,hoodie,knit,shirt,belt,dress,dressSkirt,overalls,shoesAside,skinParts:[collarbone,neck],skin:skinSet("light"),pelvis,chest,torso,waist,face,garb,faceMesh,ears,headJoint,hairMesh,pin,overcoat,hem,pufferCollar,hanbokDetails,jacket,skirt,legs,arms,label,
+    return {group,body,rig,jersey,buttons,jacketFabric,baseDye:coat??0xab5947,floorY:null,headwear,bag,varsity,snaps,patch,tie,tieBlade,hoodie,knit,shirt,belt,dress,dressSkirt,overalls,shoesAside,skinParts:[collarbone,neck],skin:skinSet("light"),pelvis,chest,torso,waist,face,garb,faceMesh,ears,headJoint,hairMesh,pin,overcoat,hem,pufferCollar,hanbokDetails,jacket,skirt,legs,arms,label,
       accessories,shadow,emote,chatSprite:null,chatMessage:null,itemPivots,tray,showTray,utensil:null,palette,offset,phase:(offset%100)/100,
       stride:0,sprint:0,seatBlend:0,groundBlend:0,petBlend:0,appearance:"",lastX:null,lastY:null,bike:null,hat:null,charm:null,umbrella:null};
   }
@@ -917,16 +980,36 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const hairColor = Object.hasOwn(HAIR_COLORS,look?.hairColor) ? look.hairColor : HAIR_SHADES[model.offset % HAIR_SHADES.length];
     const woman = position.character === "woman";
     const suitKey=position.beachSuit??position.coast?.swimwear,suit=Object.hasOwn(swimwearOptions,suitKey)?swimwearOptions[suitKey]:null;
-    const outfit = suit?"shorts":OUTFITS.includes(look?.outfit) ? look.outfit : "coat";
+    const chosen=OUTFITS.includes(look?.outfit)?look.outfit:"coat";
+    const outer=suit?"none":look?.outer&&look.outer!=="auto"&&LOOK_OPTIONS.outer.includes(look.outer)?
+      look.outer:chosen==="coat"?"coat":"none";
+    // A zipped puffer or varsity jacket covers the inner top. Keep the selected
+    // shirt and trousers intact so taking the jacket off restores both.
+    const closed=outer==="puffer"||outer==="varsity";
+    const baseTop=suit?"shorts":chosen==="coat"&&outer!=="coat"?"tee":chosen;
+    const outfit=closed?outer:baseTop;
+    const layered=!closed&&outer!=="none",shopLayer=outer==="cardigan"||outer==="bomber";
+    const extraTop=storeTops.includes(outfit);
+    const fit=["wide","slim","jogger"].includes(look?.pants)?look.pants:"straight";
+    const back=!(model.plushBack||suit||position.coast?.paraglider)&&["daypack","satchel"].includes(look?.back)?look.back:"none";
+    const shoes=look?.shoes==="trainer"||look?.shoes==="boot"?look.shoes:"auto";
+    const topColor=fabricColor(look?.topColor),pantsColor=fabricColor(look?.pantsColor),
+      outerColor=fabricColor(look?.outerColor),shoesColor=fabricColor(look?.shoesColor);
     const chima = outfit === "hanbok" && position.character === "woman";
-    const headwear=Object.hasOwn(wearables.headwear,look?.headwear)?look.headwear:"none";
+    const shopHat=look?.headwear==="cap"||look?.headwear==="bucket";
+    const headwear=!model.plushHead&&!suit&&(shopHat||Object.hasOwn(wearables.headwear,look?.headwear))?look.headwear:"none";
     const keepsake=Object.hasOwn(wearables.keepsakes,look?.keepsake)?look.keepsake:"none";
     const glasses=look?.glasses??"none", beard=look?.beard??"none";
-    const key = `${hair}/${eyes}/${outfit}/${chima}/${headwear}/${keepsake}/${woman}/${tone}/${hairColor}/${glasses}/${beard}/${bathing}/${suitKey??""}`;
+    const key = `${hair}/${eyes}/${baseTop}/${outfit}/${chima}/${headwear}/${keepsake}/${woman}/${tone}/${hairColor}/${glasses}/${beard}/${bathing}/${suitKey??""}/${outer}/${fit}/${back}/${shoes}/${topColor}/${pantsColor}/${outerColor}/${shoesColor}`;
     if (key !== model.appearance) {
       model.appearance = key;
-      model.hairMesh.geometry = hairGeometry(hair);
-      model.ears.visible=hair!=="long"&&hair!=="wavy"&&hair!=="bob";
+      const dye=outfitMaterials(outerColor??(chosen==="coat"&&outer==="coat"?topColor:null)??model.baseDye);
+      rethread(model,closed?outerColor:topColor);
+      const capOn=shopHat&&headwear!=="none";
+      model.cut=capOn&&TALL_HAIR.has(hair)?"crop":hair;
+      model.hairMesh.geometry=hairGeometry(model.cut);
+      model.hairMesh.scale.set(capOn?.954:1,capOn?.9:1,capOn?.956:1);
+      model.ears.visible=!["long","wavy","bob","layered"].includes(hair);
       model.hairMesh.material = hairMaterial(hairColor);
       faceAccessories.apply(model.accessories,glasses,beard,HAIR_COLORS[hairColor]);
       model.tallHair = TALL_HAIR.has(hair);
@@ -935,34 +1018,40 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       for (const arm of model.arms) arm.hand.material = model.skin.baked;
       model.pin.visible = ["long","bob","wavy"].includes(hair)&&headwear==="none";
       model.hat?.removeFromParent();model.charm?.removeFromParent();
-      model.hat=wearables.headwear[headwear]?.clone()??null;
+      model.hat=capOn?new T.Mesh(wardrobe.hat(headwear),shopTrim):wearables.headwear[headwear]?.clone()??null;
       model.charm=wearables.keepsakes[keepsake]?.clone()??null;
       if(model.hat){model.hat.name=headwear;model.headwear.add(model.hat);}
       if(model.charm){model.charm.name=keepsake;model.garb.add(model.charm);}
-      model.torso.geometry = (woman?fittedTorso:torsoGeometry)[outfit];
+      accessory(model,"travelBag",back==="none"?null:wardrobe.bag(back),model.garb);
+      accessory(model,"shirtDetail",extraTop&&!layered?wardrobe.bodice(outfit,woman):null,model.garb);
+      accessory(model,"outerDetail",shopLayer?wardrobe.trim(outer,woman):null,model.garb);
+      model.torso.geometry=(woman?fittedTorso:torsoGeometry)[layered?"coat":extraTop?"hoodie":outfit];
       model.hem.geometry=woman?fittedCoat:coatTop;
+      model.hem.material=dye.tailored;
+      model.jacketFabric.material=shopLayer||outer==="jacket"?dye.tailored:model.palette.tailored;
       model.buttons.geometry=woman?fittedButtons:buttonsGeometry;
-      model.jacketFabric.geometry=woman?fittedJacket:jacketShell;
+      model.jacketFabric.geometry=shopLayer?shell(outer,woman):woman?fittedJacket:jacketShell;
       const uniform = outfit === "school", pleats = uniform && woman;
       model.torso.material = outfit === "coat" ? model.palette.lining : outfit === "jacket" ? innerTee
         : outfit === "overalls" ? stripedTee : outfit === "varsity" ? model.palette.sleeve
-        : outfit === "suit" || uniform ? whiteShirt : model.palette.tops[outfit === "shorts" ? "tee" : outfit];
-      model.jacket.visible = outfit === "jacket" || outfit === "suit";
-      model.bag.visible = outfit === "jacket";
-      model.varsity.visible = outfit === "varsity";
+        : outfit === "suit" || uniform&&!topColor ? whiteShirt : extraTop||uniform?model.palette.sleeve
+        : model.palette.tops[outfit === "shorts" ? "tee" : outfit];
+      model.jacket.visible=shopLayer||outer==="jacket"||!layered&&(outfit==="jacket"||outfit==="suit");
+      model.bag.visible=outfit==="jacket"&&!layered&&back==="none";
+      model.varsity.visible=outfit==="varsity"&&!layered;
       if(model.varsity.visible){
         model.snaps.forEach((m,i)=>{m.position.z=woman?[.224,.221,.193,.212][i]:i===0?.196:.208;});
         model.patch.position.z=woman?.212:.176;
         model.patch.rotation.y=woman?-.44:0;
       }
-      model.tie.visible = outfit === "suit" || uniform;
+      model.tie.visible = !layered&&(outfit === "suit" || uniform);
       model.tieBlade.scale.y = uniform ? .070 : .150;
       model.tieBlade.position.y = uniform ? .350 : .270;
       model.tieBlade.position.z = woman ? (uniform?.209:.225) : (uniform?.166:.182);
       model.tieBlade.rotation.x = woman ? (uniform?-.32:-.062) : 0;
-      model.hoodie.visible = outfit === "hoodie";
-      model.knit.visible = outfit === "knit";
-      model.shirt.visible = outfit === "shirt" || outfit === "suit" || uniform;
+      model.hoodie.visible=outfit==="hoodie"&&!layered;
+      model.knit.visible=outfit==="knit"&&!layered;
+      model.shirt.visible = !layered&&(outfit === "shirt" || outfit === "suit" || uniform);
       model.belt.visible = outfit === "shirt" || uniform && !woman;
       model.dress.visible = outfit === "dress";
       model.dressSkirt.visible = outfit === "dress" || pleats;
@@ -975,16 +1064,18 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       model.garb.scale.set(WIDE*(woman?.958:1.088),1,WIDE*(woman ? .965 : 1.048));
       model.arms.forEach((arm,i)=>{arm.upper.position.x=SIDE[i]*SHOULDER*build;});
       model.torso.scale.set(chima ? .94 : 1,1,chima ? .94 : 1);
-      model.overcoat.visible = model.hem.visible = outfit === "coat";
-      model.pufferCollar.visible = outfit === "puffer";
-      model.jersey.visible=!suit&&(outfit==="tee"||outfit==="shorts");
+      model.overcoat.visible=model.hem.visible=outer==="coat";
+      model.pufferCollar.visible=outfit==="puffer"&&!layered;
+      model.jersey.visible=!suit&&!layered&&(outfit==="tee"||outfit==="shorts");
       model.torso.visible=!model.jersey.visible;
       model.hanbokDetails.visible = outfit === "hanbok";
       model.skirt.visible = chima;
       const tailoredPants=!suit&&!chima&&!pleats&&!["shorts","dress","hanbok"].includes(outfit);
       model.waist.visible = !tailoredPants&&(outfit !== "shorts" || Boolean(suit));
-      model.waist.material = outfit === "overalls" ? model.palette.sleeve : outfit === "suit" || uniform ? model.palette.trim
-        : trousers[outfit];
+      model.waist.material = pantsColor?dyedPants(pantsColor):outfit === "overalls" ? model.palette.sleeve : outfit === "suit" || uniform ? model.palette.trim
+        : trousers[baseTop]??trousers.jacket;
+      const footwear=shoes==="auto"&&!shoesColor?footGeometries[baseTop]??footGeometries.hoodie:wardrobe.shoe(shoes,shoesColor);
+      const legCut=(fit==="slim"||bathing?"trousers":fit)+(shoes==="boot"&&fit!=="wide"&&!bathing?"-boot":"");
       for (const leg of model.legs) {
         const roomy = outfit === "hanbok" && !chima;
         const bareLegs = outfit === "dress" || pleats;
@@ -993,29 +1084,29 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         const bareShin = bareLegs && !pleats || outfit === "shorts";
         const lowerCloth = bathing || bareShin ? model.skin.plain : pleats ? navySock : model.waist.material;
         // Soaking feet are bare: shoes and socks come off and long trousers are rolled to the knee.
-        leg.foot.geometry = bathing ? bareFootGeometry : footGeometries[outfit];
+        leg.foot.geometry=bathing?bareFootGeometry:footwear;
         leg.foot.material = bathing ? model.skin.baked : details;
         leg.roll.visible = bathing && !bareLegs && !chima && outfit !== "shorts";
         leg.roll.material = model.waist.material;
         const [thigh,trouser] = roomy ? LIMB.roomy : outfit === "shorts" ? [LIMB.roomy[0],LIMB.leg[1]*.92] : LIMB.leg;
         const calf = bathing && !bareShin ? LIMB.leg[1]*.90 : trouser;
         leg.roll.scale.set(trouser*1.27,.050,trouser*1.23);
-        skinning.fit(leg,thigh*(woman?.978:1.019),calf*(woman?.947:1.023),upperCloth,lowerCloth,outfit==="shorts"?"shorts":bareShin?"skin":tailoredPants?"trousers":"plain",chima);
+        skinning.fit(leg,thigh*(woman?.978:1.019),calf*(woman?.947:1.023),upperCloth,lowerCloth,outfit==="shorts"?"shorts":bareShin?"skin":tailoredPants?legCut:"plain",chima);
       }
-      for (const shoe of model.shoesAside.children) shoe.geometry = footGeometries[outfit];
+      for(const shoe of model.shoesAside.children)shoe.geometry=footwear;
       for (const arm of model.arms) {
-        const bare = outfit === "tee" || outfit === "dress" || outfit === "shorts", padded = outfit === "puffer";
-        const roomy = padded || outfit === "hoodie" || outfit === "varsity";
-        const textile = bare ? model.skin.plain : padded ? model.palette.padded
+        const bare=!layered&&["tee","dress","shorts","sailor","baseball"].includes(outfit),padded=!layered&&outfit==="puffer";
+        const roomy=padded||outer==="bomber"||!layered&&["hoodie","varsity","anorak"].includes(outfit);
+        const textile = layered?dye.sleeve:bare ? model.skin.plain : padded ? model.palette.padded
           : outfit === "overalls" ? stripedTee : outfit === "varsity" || uniform ? innerTee : model.palette.sleeve;
         const slim = woman ? .946 : 1.063;
         const [upperRadius,lowerRadius] = (bare ? LIMB.bare : roomy ? LIMB.padded : LIMB.arm).map(radius=>radius*slim);
-        skinning.fit(arm,bare?.081*slim:upperRadius,lowerRadius,bare?model.palette.sleeve:textile,textile,
+        skinning.fit(arm,bare?.081*slim:upperRadius,lowerRadius,bare?(outfit==="baseball"?navySock:model.palette.sleeve):textile,textile,
           bare?"short":padded?"padded":"plain");
         if(model.jersey.visible)skinning.fit(arm,woman?.056:.062,woman?.052:.056,textile,textile,"forearm");
         arm.cuff.scale.set(lowerRadius*1.089,.035,lowerRadius*1.089);
         arm.cuff.visible = !bare;
-        arm.cuff.material = outfit==="jacket"?ivory:model.palette.trim;
+        arm.cuff.material=layered?dye.trim:outfit==="jacket"?ivory:model.palette.trim;
       }
       if(model.swimTrim)model.swimTrim.visible=Boolean(suit);
       if(suit){
@@ -1208,7 +1299,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const biteAge=clock-snack?.started;
     const taste=biteAge>=410&&biteAge<1250?{bungeoppang:"grin",bungeoppangCustard:"grin",bungeoppangBurnt:"pout",bungeoppangTorn:"cat"}[snack.kind]:null;
     const bathing = Boolean(seat?.footBath) && seated > .5, hemLift = bathing ? 1 : 0;
-    const eyesClosed=blinkTick>3970&&blinkTick<4100||acting?.kind==="churchPrayer"&&acting.weight>.65;
+    const eyesClosed=!position.preview&&blinkTick>3970&&blinkTick<4100||acting?.kind==="churchPrayer"&&acting.weight>.65;
     appearance(model,position,eyesClosed,blushLevel,woozy,Boolean(sick?.weight>.38),smiling?"peace":taste,bathing);
     const stance = mix(.535,.317,sprint);
     const reportedSpeed = Math.hypot(position.vx??0,position.vy??0);
@@ -1621,5 +1712,5 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     arm.end.quaternion.copy(globalLower).invert();arm.hand.geometry=fistGeometry[index];
     model.itemPivots[index].pivot.visible=false;
   }
-  return {create,update,placeChat,clearChat,dispose,poseCupGrip,gripTool};
+  return {create,update,placeChat,clearChat,dispose,poseCupGrip,gripTool,setDistant};
 }

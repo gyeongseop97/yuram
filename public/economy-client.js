@@ -1,4 +1,5 @@
 import {cities,fishCapacity,fishPrice,won} from "./economy.js";
+import {shops} from "./shopping-street.js";
 import {homeSites} from "./economy-trade.js";
 import {jobTarget,localJobs} from "./economy-jobs.js";
 import {STALL_SITES,stallReach} from "./economy-residents.js";
@@ -26,7 +27,7 @@ const button=(text,click,cls="")=>{const b=el("button",cls,text);b.type="button"
 const row=(...nodes)=>{const r=el("div","eco-row");r.append(...nodes);return r;};
 const stamp=new Intl.DateTimeFormat("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
 
-function renderWallet(root,{state,send,select}){
+function renderWallet(root,{state,send,select,city,guide,visitShop,wardrobe}){
   const bank=el("section","eco-card eco-transfer");
   const input=el("input");input.inputMode="numeric";input.placeholder="금액 입력 (원)";
   input.setAttribute("aria-label","입출금 금액");input.maxLength=12;
@@ -36,7 +37,16 @@ function renderWallet(root,{state,send,select}){
     row(input,button("입금",()=>transfer("deposit"),"eco-primary"),button("출금",()=>transfer("withdraw"))),
     row(...[1000,5000,10000].map(n=>button("+"+won(n),()=>{input.value=Math.min(999999999999,Number(input.value)+n);})),
       button("초기화",()=>{input.value="";})));
-  root.append(bank);
+  const street=el("section","eco-card eco-street"),links=el("div","eco-shop-links");
+  street.append(row(el("strong","","쇼핑 거리"),button("내 옷장",wardrobe)));
+  for(const shop of shops[city]){
+    const strip=el("div","eco-row"),name=el("div");
+    name.append(el("strong","",shop.name),el("small","eco-muted",shop.district+" · "+({fashion:"옷가게",hair:"미용실",furniture:"가구점"})[shop.kind]));
+    strip.append(name,button("길 찾기",()=>guide(shop)),button("매장으로",()=>visitShop(shop),"eco-primary"));
+    links.append(strip);
+  }
+  street.append(links);
+  root.append(bank,street);
   if(state.history.length<=2){
     const start=el("section","eco-card eco-start");
     start.append(el("strong","","오늘은 어디서 일해 볼까요?"),el("p","eco-muted","배달을 마치면 바로 현금을 받아요. 15,000원으로 노점을 열어 손님을 맞을 수도 있어요."),
@@ -67,7 +77,7 @@ function renderFish(root,{state,city,send}){
   root.append(list);
 }
 const pages={wallet:renderWallet,jobs:renderWork,fish:renderFish,store:renderStalls,trade:renderTrade,home:renderHome};
-export function bindEconomy({request,token,session,city,position,now,prepare,toast,navigate,returnHome,refresh,setActivity}){
+export function bindEconomy({request,token,session,city,position,now,prepare,toast,navigate,returnHome,refresh,setActivity,enterHome,openShop,checkWear}){
   const dialog=$("wallet-dialog"),page=$("wallet-page"),notice=$("wallet-message"),tracker=$("work-tracker");
   let localTab=null;
   let state=null,revision=0,tab="wallet",secret=null,pending=null,nextPoll=0,lastTick=0,buyClaim=null,lastCatch=0;
@@ -91,6 +101,12 @@ export function bindEconomy({request,token,session,city,position,now,prepare,toa
     dialog.close();
     navigate({...point,exact:true});
   }
+  function wardrobe(){dialog.close();openShop(null);}
+  function visitShop(site){
+    dialog.close();
+    if(Math.hypot(position.x-site.x,position.y-site.y)>2.5)returnHome(site);
+    if(Math.hypot(position.x-site.x,position.y-site.y)<=2.5)openShop(site);
+  }
   function visitHome(){
     if(!state?.homes[city])return;
     dialog.close();
@@ -107,7 +123,7 @@ export function bindEconomy({request,token,session,city,position,now,prepare,toa
     const transfer=reading&&tab==="wallet"&&page.querySelector(".eco-transfer");
     if(transfer){
       const next=el("div");
-      renderWallet(next,{state,send,select});
+      renderWallet(next,{state,send,select,city,guide,visitShop,wardrobe});
       transfer.querySelector("small").textContent=next.querySelector("small").textContent;
       while(transfer.nextSibling)transfer.nextSibling.remove();
       next.firstChild.remove();
@@ -117,7 +133,7 @@ export function bindEconomy({request,token,session,city,position,now,prepare,toa
     const scroll=page.scrollTop;
     page.replaceChildren();
     const content=el("div","eco-page-inner");page.append(content);
-    if(state)pages[tab](content,{state,city,now:now(),position,send,guide,visitHome,select});
+    if(state)pages[tab](content,{state,city,now:now(),position,send,guide,visitHome,select,visitShop,wardrobe,enterHome:()=>enterHome(secret)});
     else content.append(el("p","eco-muted",secret?"지갑을 불러오는 중이에요.":"지갑을 쓰려면 이 사이트의 브라우저 저장을 허용해 주세요."),
       button("다시 연결",start));
     page.scrollTop=scroll;
@@ -152,6 +168,7 @@ export function bindEconomy({request,token,session,city,position,now,prepare,toa
         const first=!state,changed=revision!==data.revision;
         state=data.state;revision=data.revision;
         setResidentEconomy(state);
+        if(first)checkWear(state);
         if(!reading||changed||first||["jobs","store","trade"].includes(tab))render(reading);
       }
       if(data.error){
@@ -212,7 +229,10 @@ export function bindEconomy({request,token,session,city,position,now,prepare,toa
     localTab=null;
     let label=null;
     if(eligible&&state){
-      if(distance(homeSites[city])<4){
+      const shop=shops[city].find(s=>distance(s)<=2.5);
+      if(shop){
+        localTab=shop;label=({fashion:"옷 둘러보기",hair:"머리 바꾸기",furniture:"가구 보기"})[shop.kind];
+      }else if(distance(homeSites[city])<4){
         localTab="home";label=state.homes[city]?"내 집":"집 둘러보기";
       }else if(distance(stall)<=stallReach&&state.stalls[city]){
         localTab="store";label="내 가게";
@@ -247,12 +267,16 @@ export function bindEconomy({request,token,session,city,position,now,prepare,toa
     b.append(name);$("wallet-tabs").append(b);
   }
   $("wallet-open").onclick=()=>open();
-  $("stall-action").onclick=()=>{if(localTab)open(localTab);};
+  $("stall-action").onclick=()=>{if(localTab&&typeof localTab==="object"){prepare();openShop(localTab);}else if(localTab)open(localTab);};
   tracker.onclick=()=>{const t=state&&jobTarget(state,city,now());if(t)guide(t);};
   $("work-action").onclick=()=>{
     const t=state&&jobTarget(state,city,now());
     if(t?.command){prepare();refresh();void send(t.command);}
   };
-  return {start,reset,open,update,confirmed,baking:request=>send({type:"baking",request}),buy:(kind,qty=1)=>send({type:"buy",kind,qty}),
+  return {start,reset,open,update,confirmed,send,state:()=>state,
+    async saveLayout(layout){
+      const ok=await send({type:"homeLayout",city,layout});
+      return ok?state.homes[city]:null;
+    },baking:request=>send({type:"baking",request}),buy:(kind,qty=1)=>send({type:"buy",kind,qty}),
     get buying(){return pending?.type==="buy";}};
 }

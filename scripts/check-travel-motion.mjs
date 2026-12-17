@@ -29,6 +29,42 @@ for(const hz of [30,60,120]){
   assert(Math.abs(rider.handle)+Math.abs(rider.bankAngle)<.001);
 }
 
+// A diagonal and a right-angle turn should trace the same curve whether
+// rendered at full rate, on a slow phone, or during an occasional long frame.
+for(const scooter of [false,true]){
+  function ride(times){
+    let heading=350,x=0,y=0;
+    const state={power:1,turn:0};
+    for(const [goal,stick] of [[35,1],[125,1],[80,.58],[260,.8]]){
+      for(const dt of times){
+        const v=cycleInput(state,heading,Math.sin(goal*rad)*stick,-Math.cos(goal*rad)*stick,dt,scooter);
+        assert(Math.hypot(v.x,v.y)<=1+1e-8);
+        assert(Math.abs(diff(v.heading,heading))*rad<=(scooter?7.2:6.6)*dt+1e-8);
+        x+=v.x*dt;y+=v.y*dt;heading=v.heading;
+      }
+    }
+    return {x,y,heading};
+  }
+  const ref=ride(Array(120).fill(1/120));
+  for(const times of [Array(30).fill(1/30),Array(60).fill(1/60),Array(10).fill([.016,.051,.033]).flat()]){
+    const moved=ride(times);
+    assert(Math.hypot(moved.x-ref.x,moved.y-ref.y)<.003);
+    assert(Math.abs(diff(moved.heading,ref.heading))<.1);
+  }
+  const state={power:1};
+  const v=cycleInput(state,0,1,-1,1/60,scooter);
+  const bearing=Math.atan2(v.x,-v.y)/rad;
+  assert(bearing>0&&bearing<v.heading&&v.heading<1.5);
+  assert.equal(cycleInput(state,v.heading,0,0,1/60,scooter),null);
+  assert.equal(state.turn,0);
+  const u={power:1,turn:0};
+  let heading=0;
+  for(let i=0;i<9;i++){
+    const n=cycleInput(u,heading,i%2?.01:-.01,1,1/60,scooter);
+    assert(diff(n.heading,heading)>0);heading=n.heading;
+  }
+}
+
 class Point {
   fromArray(a){ [this.x,this.y,this.z]=a;return this; }
 }

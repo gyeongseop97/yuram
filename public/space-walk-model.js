@@ -1,4 +1,5 @@
 import {profile} from "./model-profiles.js";
+import {coastDetail} from "./pohang-prop-lod.js";
 import * as T from "three";
 import {hill,parkRoad,hillFloor,tracks,loop,landings,stairHalfWidth} from "./space-walk-layout.js";
 export function buildSpaceWalk(scene){
@@ -100,8 +101,14 @@ export function buildSpaceWalk(scene){
    }
   }
  }
+ // Keep every tread, lit rail and support. Only the cross-sections change
+ // by less than a pixel from the beach and the far side of the bay.
+ const detail=coastDetail(g),farRail=new T.CylinderGeometry(1,1,1,5);
+ const farSaddle=new T.CylinderGeometry(1,1,1,6).scale(1.36,1,.76);
  for(const {geometry,material,matrices} of batches.values()){
   const mesh=new T.InstancedMesh(geometry,material,matrices.length);matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));g.add(mesh);
+  if(geometry===tube)detail.shape(mesh,farRail,.08);
+  if(geometry===saddle)detail.shape(mesh,farSaddle,.16);
  }
- return n=>{led.emissiveIntensity=.14+2.4*n;};
+ return (n,camera,height)=>{led.emissiveIntensity=.14+2.4*n;detail.update(camera,height);};
 }

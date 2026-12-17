@@ -1,3 +1,4 @@
+import {bakeRideParts} from "./park-detail.js";
 import {bucket,lathe,placed,fabricPanel} from "./park-forms.js";
 import {profile} from "./model-profiles.js";
 import {cupMotion,cupHubHeight,cupSeatHeight,cupSeatDistance,cupRim} from "./cup-handle.js";
@@ -350,7 +351,7 @@ export function buildParkAttractions(T,root,kit,rides){
       seat("splash",boat,x,.015,z,0,[0,1.31,-.025],[.12,.76,-5.75]);
     }
   }
-  const bow=group(boat,0,0,-1.5);
+  const bow=mobile(boat,0,0,-1.5);
   for(const side of [-1,1]){
     const outline=[[.78,.02,-.34],[1.28,0,0],[1.67,-.04,.65],[1.96,-.06,1.6]]
       .map(([x,y,z])=>[side*x,y,z]);
@@ -420,7 +421,7 @@ export function buildParkAttractions(T,root,kit,rides){
 
   batchRideParts(T,groups);
   const frame=new T.Matrix4(),point=new T.Vector3(),direction=new T.Vector3();
-  let previousClock=null;
+  let previousClock=null,lastSplash;
   function update(seconds,clock,sessions=[],active=null){
     const blend=previousClock===null?1:1-Math.exp(-Math.max(0,clock-previousClock)/65);
     previousClock=clock;
@@ -438,6 +439,8 @@ export function buildParkAttractions(T,root,kit,rides){
       if(!motions?.[i]&&!active?.handPreview)wheel.rotation.y=target;
       else wheel.rotation.y+=(target-wheel.rotation.y)*blend;
     });
+    if(s===lastSplash)return;
+    lastSplash=s;
     const u=boatTiming(timing,s);
     flume.getPoint(u,point);flume.getTangent(u,direction);
     boat.position.copy(point);boat.position.y+=.31;
@@ -464,6 +467,8 @@ export function batchRideParts(T,groups){
   // Batch the station and each independently moving part in its own coordinate
   // system. The seat anchors remain available as ordinary Object3D instances.
   const batchMaterial=new T.MeshStandardMaterial({color:0xffffff,roughness:.76,metalness:.08});
+  const colored=new T.MeshStandardMaterial({vertexColors:true,roughness:.88});
+  const repeated=new T.MeshStandardMaterial({vertexColors:true,roughness:.76,metalness:.08});
   for(const base of groups){
     base.updateWorldMatrix(true,true);
     const inverse=base.matrixWorld.clone().invert(),pieces=new Map();
@@ -474,8 +479,22 @@ export function batchRideParts(T,groups){
       }else for(const child of node.children)collect(child);
     }
     for(const child of base.children)collect(child);
+    const single=[],small=[];
     for(const [geometry,list] of pieces){
-      if(list.length<2){list[0].receiveShadow=true;continue;}
+      // Keep signage and water shaders separate. A rigid shell with many one-off
+      // shapes (notably the carousel horses) is cheaper as a single coloured mesh.
+      if(list.some(({material:m})=>!m.isMeshStandardMaterial||m.map||m.transparent||m.vertexColors)){
+        for(const part of list)part.receiveShadow=true;
+        continue;
+      }
+      if(list.length===1){
+        const m=list[0];m.receiveShadow=true;
+        if(!m.castShadow&&geometry.attributes.normal&&geometry.attributes.position.count<1600)single.push(m);
+        continue;
+      }
+      if(list.length<=12&&geometry.attributes.normal&&geometry.attributes.position.count*list.length<=1900){
+        small.push(...list);continue;
+      }
       const mesh=new T.InstancedMesh(geometry,batchMaterial,list.length),local=new T.Matrix4();
       list.forEach((original,i)=>{
         mesh.setMatrixAt(i,local.multiplyMatrices(inverse,original.matrixWorld));
@@ -484,7 +503,9 @@ export function batchRideParts(T,groups){
       });
       mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
       mesh.castShadow=true;mesh.receiveShadow=true;
-      mesh.computeBoundingSphere();base.add(mesh);
+      mesh.computeBoundingSphere();mesh.matrixAutoUpdate=false;base.add(mesh);
     }
+    if(single.length>1)bakeRideParts(T,base,single,colored,false,true);
+    bakeRideParts(T,base,small,repeated,true);
   }
 }

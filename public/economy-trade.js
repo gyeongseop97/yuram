@@ -1,3 +1,5 @@
+import {defaultLayout,layoutIssue,pieces} from "./home-layout.js";
+
 // Shared market clock. No simulated prices or sale totals are accepted from the client.
 export const quotePeriod=15*60_000;
 export const properties={
@@ -13,10 +15,14 @@ export const homeSites={
   gyeongju:{name:properties.gyeongju.name+" 입구",x:29801.5,y:21684}
 };
 export const furnishings=[
-  {kind:"cabinet",name:"원목 수납장",price:26000,detail:"모든 도시에서 짐칸 2칸 추가"},
-  {kind:"cooler",name:"냉장고",price:32000,detail:"이 도시에서 새로 산 짐의 신선 시간 2배"},
-  {kind:"rug",name:"패턴 러그",price:8000,detail:"거실 바닥에 포근한 러그 깔기"},
-  {kind:"plant",name:"몬스테라",price:5500,detail:"창가에 초록빛 더하기"}
+  {kind:"cabinet",name:pieces.cabinet.name,price:26000,detail:"모든 도시에서 짐칸 2칸 추가"},
+  {kind:"cooler",name:pieces.cooler.name,price:32000,detail:"이 도시에서 새로 산 짐의 신선 시간 2배"},
+  {kind:"rug",name:pieces.rug.name,price:8000,detail:"거실 바닥에 포근한 러그 깔기"},
+  {kind:"plant",name:pieces.plant.name,price:5500,detail:"창가에 초록빛 더하기"},
+  {kind:"desk",name:pieces.desk.name,price:17000,detail:"여행 일기와 필기구가 놓인 책상"},
+  {kind:"chair",name:pieces.chair.name,price:8500,detail:"도톰한 방석과 포근한 등받이"},
+  {kind:"shelf",name:pieces.shelf.name,price:12000,detail:"사진과 책을 모아 둔 오단 책장"},
+  {kind:"radio",name:pieces.radio.name,price:14000,detail:"턴테이블과 스피커를 갖춘 빈티지 가구"}
 ];
 export const styles={sea:"바다",indigo:"저녁",clay:"노을"};
 export const specialties=[
@@ -94,11 +100,19 @@ export function applyTrade(state,cmd,{city,now,credit,debit}){
     home.style=cmd.style;
     return styles[home.style]+" 색으로 바꿨어요.";
   }
+  if(cmd.type==="homeLayout"){
+    const issue=layoutIssue(home,cmd.layout);
+    if(issue)throw Error(issue);
+    home.layout=defaultLayout({...home,layout:cmd.layout});
+    return "가구 배치를 저장했어요.";
+  }
   if(cmd.type==="homeFurnish"){
     const piece=furnishings.find(f=>f.kind===cmd.kind);
     if(!piece||home.furniture.includes(piece.kind))throw Error("구입할 수 없는 가구예요.");
+    const furniture=[...home.furniture,piece.kind];
+    const layout=defaultLayout({...home,furniture});
     debit(piece.price,property.name+" · "+piece.name);
-    home.furniture.push(piece.kind);
+    Object.assign(home,{layout,furniture});
     return piece.name+" 배치를 마쳤어요.";
   }
   throw Error("선택한 작업을 확인해 주세요.");

@@ -375,14 +375,22 @@ export function buildParkClassics(T,root,kit,rides){
     return (lo+(target-timeMap[lo])/(timeMap[hi]-timeMap[lo]))/segments;
   }
   batchRideParts(T,groups);
+  let lastCarousel,lastTrain;
   function update(seconds){
-    const t=seconds("carousel",40),phase=runningPhase(Math.max(0,t-.6),38.8,4)*tau;
-    platform.rotation.y=phase*2;
-    const amplitude=Math.max(0,Math.min(1,t/4,(40-t)/4))*.25;
-    for(let i=0;i<mounts.length;i++){
-      mounts[i].position.y=.62+amplitude*Math.sin(phase*7+i*2.19);
+    const t=seconds("carousel",40);
+    if(t!==lastCarousel){
+      lastCarousel=t;
+      const phase=runningPhase(Math.max(0,t-.6),38.8,4)*tau;
+      platform.rotation.y=phase*2;
+      const amplitude=Math.max(0,Math.min(1,t/4,(40-t)/4))*.25;
+      for(let i=0;i<mounts.length;i++){
+        mounts[i].position.y=.62+amplitude*Math.sin(phase*7+i*2.19);
+      }
     }
-    const distance=distanceAt(seconds("phaethon",48));
+    const train=seconds("phaethon",48);
+    if(train===lastTrain)return;
+    lastTrain=train;
+    const distance=distanceAt(train);
     rows.forEach((row,i)=>{
       const u=((distance-i*1.45/length)%1+1)%1;
       trackFrame(track.getUtoTmapping(u));row.position.copy(p);row.quaternion.copy(spinBasis);

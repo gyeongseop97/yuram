@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@libsql/client";
 import {adaptDatabase} from "../server/database.mjs";
@@ -25,6 +26,8 @@ async function wallet(cmd,revision=0,trace=token()){
   return response.json();
 }
 try{
+  const schema=await readFile(new URL("../database/schema.sql",import.meta.url),"utf8");
+  await exec(schema.match(/CREATE TABLE IF NOT EXISTS travel_accounts[^;]+/)[0]);
   // Simulate a room created before the unpaid receipt field existed.
   await exec("CREATE TABLE bungeo_requests(room TEXT,player TEXT,request TEXT,at INTEGER,quality TEXT,slot TEXT,PRIMARY KEY(room,player,request))");
   await exec("INSERT INTO bungeo_requests VALUES(?,?,?,?,NULL,NULL)",room,id,other,now);

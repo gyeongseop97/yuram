@@ -1,3 +1,4 @@
+import {bakeRideParts} from "./park-detail.js";
 import {bucket,lathe} from "./park-forms.js";
 import {profile} from "./model-profiles.js";
 import {standSign} from "./regional-stands.js";
@@ -11,29 +12,16 @@ function rideWorkshop(T,kit){
   const white=new T.MeshStandardMaterial({vertexColors:true,roughness:.76,metalness:.12});
   const lamps=new T.MeshBasicMaterial({vertexColors:true,color:0xffffff});
   const sphere=new T.SphereGeometry(1,12,8),disc=new T.CylinderGeometry(1,1,1,32);
-  const rings=new Map(),lit=new WeakSet(),v=new T.Vector3(),n=new T.Vector3(),nm=new T.Matrix3(),up=new T.Vector3(0,1,0);
+  const rings=new Map(),lit=new WeakSet(),v=new T.Vector3(),up=new T.Vector3(0,1,0);
   function batch(group){
-    const parts=new Map();
-    for(const m of [...group.children]){
+    const bulbs=[],solid=[];
+    group.updateWorldMatrix(true,true);
+    for(const m of group.children){
       if(!m.isMesh||m.isInstancedMesh||!m.material.isMeshStandardMaterial||m.material.map||m.material.transparent||m.children.length)continue;
-      const material=lit.has(m)?lamps:white;
-      if(!parts.has(material))parts.set(material,{xyz:[],normals:[],colors:[],indices:[]});
-      const {xyz,normals,colors,indices}=parts.get(material),color=m.material.color;
-      const p=m.geometry.attributes.position,normal=m.geometry.attributes.normal,index=m.geometry.index,offset=xyz.length/3;
-      m.updateMatrix();nm.getNormalMatrix(m.matrix);
-      for(let i=0;i<p.count;i++){
-        v.fromBufferAttribute(p,i).applyMatrix4(m.matrix);xyz.push(v.x,v.y,v.z);
-        n.fromBufferAttribute(normal,i).applyNormalMatrix(nm);normals.push(n.x,n.y,n.z);colors.push(color.r,color.g,color.b);
-      }
-      for(let i=0;i<(index?.count??p.count);i++)indices.push(offset+(index?index.getX(i):i));
-      group.remove(m);
+      (lit.has(m)?bulbs:solid).push(m);
     }
-    for(const [material,part] of parts){
-      const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(part.xyz,3));
-      g.setAttribute("normal",new T.Float32BufferAttribute(part.normals,3));g.setAttribute("color",new T.Float32BufferAttribute(part.colors,3));
-      g.setIndex(part.indices);g.computeBoundingSphere();const mesh=new T.Mesh(g,material);
-      mesh.castShadow=mesh.receiveShadow=material===white;group.add(mesh);
-    }
+    bakeRideParts(T,group,solid,white,true);
+    bakeRideParts(T,group,bulbs,lamps,false);
   }
   function tools(parent){
     function box(x,y,z,w,h,d,c,rx=0,ry=0,rz=0){

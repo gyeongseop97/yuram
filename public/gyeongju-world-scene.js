@@ -1,4 +1,6 @@
+import {parkDetail} from "./park-detail.js";
 import {profile,cushion} from "./model-profiles.js";
+import {eyeLead} from "./first-person-eyes.js";
 import {bucket,placed,lathe} from "./park-forms.js";
 import {slidePhase} from "./beach-slide-motion.js";
 import {buildDrakenRail} from "./draken-rail.js";
@@ -44,6 +46,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
   }
   paving.finish();
   const landscape=buildParkLandscape(T,root,kit,layout);
+  const rideStart=root.children.length;
   addParkStationStairs(T,root,kit,parkRides);
   const facilities=buildParkFacilities(T,root,kit,parkServices);
   const attractions=buildParkAttractions(T,root,kit,parkRides);
@@ -67,7 +70,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
     beam(wheel,[0,0,0],[x,y,0],.16,0xe6b84c);
     const pivot=at(wheel,x,y,0),cabin=at(pivot,0,-.86,0);
     // Suspend the cabin below its axle so the window clears the steel rim.
-    for(const s of [-1,1])beam(pivot,[0,0,s*.83],[0,-.43,s*.83],.09,steel);
+    for(const s of [-1,1])beam(cabin,[0,.86,s*.83],[0,.43,s*.83],.09,steel);
     const cabinColor=i%2?0x795691:0xddae4c;
     shape(shell,cabinColor,0,0,0,cabin);
     for(const side of [-1,1]){
@@ -156,11 +159,12 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
     box(blue,0,-.04,0,3.25,.28,.96,train);
     for(let seat=0;seat<4;seat++)form(squab,train,brick,(seat-1.5)*.76,.47,.26,.681,.73,.301);
   }
+  const details=addRideDetails(T,kit,{wheelBase,wheel,cabins,vikingBase,ship,arena,cars,coaster,track,trainRows,railPath});
+  const detail=parkDetail(T,root.children.slice(rideStart));
   const beachRoot=new T.Group();beachRoot.name="여울빛 워터파크";root.add(beachRoot);
   let waterpark;
-  const details=addRideDetails(T,kit,{wheelBase,wheel,cabins,vikingBase,ship,arena,cars,coaster,track,trainRows,railPath});
   const eye=new T.Vector3(),target=new T.Vector3(),up=new T.Vector3(0,1,0);
-  const facing=new T.Quaternion();
+  const facing=new T.Quaternion(),lookOffset=new T.Vector3();
   const seats={...attractions.seats,...classics.seats,
     wheel:Array.from({length:cabinCount*2},(_,i)=>({object:cabins[i>>1],x:0,y:-1.13,z:i%2?-.59:.59,yaw:i%2?0:Math.PI})),
     viking:Array.from({length:14},(_,i)=>({object:ship,x:i%2?.73:-.73,y:-.19,z:[0,-1,1,-2,2,-3,3][i>>1]*1.45,yaw:Math.PI})),
@@ -169,7 +173,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
   };
   const lengths=track.getLengths(),trackLength=track.getLength();
   const seatPosition=new T.Vector3(),previousPosition=new T.Vector3();
-  let previousSeat=null,previousElapsed=0;
+  let previousSeat=null,previousElapsed=0,lastTrackPosition,carsParked=false;
   function update(camera,active,clock,sessions,models,night,player){
     function seconds(kind,duration){
       const shared=sessions.find(ride=>ride.kind===kind);
@@ -186,21 +190,30 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
     wheel.rotation.z=wheelAngle(clock);
     for(const cabin of cabins)cabin.parent.rotation.z=-wheel.rotation.z;
     swing.rotation.x=vikingAngle(seconds("viking",76));
-    const t=drakenPosition(seconds("coaster",122)),index=t*(lengths.length-1),i=Math.floor(index);
-    const distance=lengths[i]+((lengths[i+1]??lengths[i])-lengths[i])*(index-i);
-    trainRows.forEach((row,n)=>{
-      const u=((distance-n*1.02+trackLength)%trackLength)/trackLength;
-      const at=track.getUtoTmapping(u);
-      track.getPoint(at,row.position);railPath.orientation(at,row.quaternion);
-    });
+    // Parked trains and both brake holds have a constant rail frame. Retain
+    // that transform while continuing to update every rider and camera.
+    const t=drakenPosition(seconds("coaster",122));
+    if(t!==lastTrackPosition){
+      lastTrackPosition=t;
+      const index=t*(lengths.length-1),i=Math.floor(index);
+      const distance=lengths[i]+((lengths[i+1]??lengths[i])-lengths[i])*(index-i);
+      trainRows.forEach((row,n)=>{
+        const u=((distance-n*1.02+trackLength)%trackLength)/trackLength;
+        const at=track.getUtoTmapping(u);
+        track.getPoint(at,row.position);railPath.orientation(at,row.quaternion);
+      });
+    }
     const sharedCars=sessions.find(ride=>ride.kind==="bumper")?.cars;
-    cars.forEach((car,i)=>{
-      if(sharedCars){
-        const {x,z,yaw}=sharedCars[i];car.position.set(x,.15,z);car.rotation.y=yaw;return;
-      }
-      const angle=[0,1,.5,1.34,1.67][i]*Math.PI;
-      car.position.set(Math.sin(angle)*5,.15,Math.cos(angle)*5);car.rotation.y=angle;
-    });
+    if(sharedCars||!carsParked){
+      carsParked=!sharedCars;
+      cars.forEach((car,i)=>{
+        if(sharedCars){
+          const {x,z,yaw}=sharedCars[i];car.position.set(x,.15,z);car.rotation.y=yaw;return;
+        }
+        const angle=[0,1,.5,1.34,1.67][i]*Math.PI;
+        car.position.set(Math.sin(angle)*5,.15,Math.cos(angle)*5);car.rotation.y=angle;
+      });
+    }
     for(const session of sessions){
       for(const rider of session.riders){
         const model=models.get(rider.id);
@@ -226,7 +239,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
         target.set(...look);
         if(eyeJoint){
           target.sub(eye);
-          mount.worldToLocal(eyeJoint.localToWorld(eye.set(0,.35,.31)));
+          mount.worldToLocal(eyeJoint.localToWorld(eye.set(0,.38,0)));
           target.add(eye);
         }
         if(active.lookYaw||active.lookPitch){
@@ -238,7 +251,15 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
         }
         camera.position.copy(mount.localToWorld(eye));
         camera.up.copy(up).applyQuaternion(mount.getWorldQuaternion(facing));
-        camera.lookAt(mount.localToWorld(target));
+        mount.localToWorld(target);
+        if(eyeJoint){
+          // Use the actual banked carriage's horizon, even when looking back.
+          lookOffset.subVectors(target,camera.position).normalize();
+          const pitch=-T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(lookOffset.dot(camera.up),-1,1)));
+          lookOffset.projectOnPlane(camera.up).setLength(eyeLead(pitch,camera.fov));
+          camera.position.add(lookOffset);target.add(lookOffset);
+        }
+        camera.lookAt(target);
         camera.up.copy(up);
       }
       const seat=seats[active.id][active.seat];
@@ -271,6 +292,8 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
         camera.translateY(forces.jolt+forces.heave);camera.rotateX(forces.jolt*.34);camera.rotateZ(forces.bank??0);
       }
     }else previousSeat=null;
+    detail(camera);
+    if(beachRoot.visible)waterpark.detail(camera);
     landscape(clock,night,camera);
     return seatSpeed;
   }

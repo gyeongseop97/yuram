@@ -29,3 +29,39 @@ CREATE TABLE IF NOT EXISTS handholds (
   accepted INTEGER,
   PRIMARY KEY (room, id)
 );
+
+CREATE TABLE IF NOT EXISTS travel_accounts (
+  owner TEXT PRIMARY KEY,
+  revision INTEGER NOT NULL,
+  snapshot TEXT NOT NULL,
+  last_request TEXT,
+  last_message TEXT
+);
+
+CREATE TABLE IF NOT EXISTS home_visits (
+  room TEXT NOT NULL,
+  player TEXT NOT NULL,
+  host TEXT NOT NULL,
+  visit TEXT NOT NULL,
+  owner TEXT,
+  city TEXT NOT NULL,
+  updated INTEGER NOT NULL,
+  pose TEXT NOT NULL,
+  chat TEXT,
+  PRIMARY KEY (room, player)
+);
+
+CREATE INDEX IF NOT EXISTS home_visits_members ON home_visits(room,visit);
+CREATE INDEX IF NOT EXISTS home_visits_updated ON home_visits(updated);
+
+CREATE TABLE IF NOT EXISTS home_invites (
+  room TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  host TEXT NOT NULL,
+  visit TEXT NOT NULL,
+  token TEXT NOT NULL,
+  expires INTEGER NOT NULL,
+  PRIMARY KEY (room, recipient)
+);
+
+CREATE INDEX IF NOT EXISTS home_invites_expires ON home_invites(expires);

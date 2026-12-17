@@ -1,4 +1,5 @@
 import * as T from "three";
+import {lightingSamples} from "./edge-quality.js";
 
 function lightNoise(){
   const data=new Uint8Array(128*128);
@@ -16,18 +17,15 @@ function lightNoise(){
 // light probes or normal buffer. The effect is only allocated in High.
 export function travelLight(renderer){
   if(!renderer.extensions?.has("EXT_color_buffer_float"))return null;
-  const gl=renderer.getContext();
-  const aa=renderer.domElement.width*renderer.domElement.height<1800000&&
-    !matchMedia("(pointer:coarse)").matches&&
-    gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)?.includes(4);
+  const samples=lightingSamples(renderer,matchMedia("(pointer:coarse)").matches);
   const target=new T.WebGLRenderTarget(1,1,{
-    samples:aa?4:0,
+    samples:0,
     type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
     minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false
   });
   const surface=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const uniforms={
-    grain:{value:lightNoise()},eye:{value:new T.Vector3()},rays:{value:new T.Matrix3()},
+    edgeWeight:{value:1},grain:{value:lightNoise()},eye:{value:new T.Vector3()},rays:{value:new T.Matrix3()},
     solar:{value:new T.Vector3()},weather:{value:new T.Vector4()},
     colorMap:{value:target.texture},depthMap:{value:target.depthTexture},
     pixel:{value:new T.Vector2()},clip:{value:new T.Vector2()},focal:{value:1},sun:{value:1}
@@ -42,7 +40,7 @@ export function travelLight(renderer){
       uniform vec3 eye,solar;
       uniform vec4 weather;
       uniform vec2 pixel,clip;
-      uniform float focal,sun;
+      uniform float focal,sun,edgeWeight;
       varying vec2 st;
       float depthAt(vec2 p){
         float depth=texture2D(depthMap,p).r;
@@ -65,13 +63,28 @@ export function travelLight(renderer){
         vec3 b=texture2D(colorMap,st+pixel*vec2(.65,.65)).rgb;
         vec3 c=texture2D(colorMap,st+pixel*vec2(-.65,-.65)).rgb;
         vec3 d=texture2D(colorMap,st+pixel*vec2(.65,-.65)).rgb;
-        vec2 edge=vec2(travelLuma(a+b-c-d),travelLuma(a+c-b-d));
-        float contrast=length(edge);
+        // Resolve along the contour, not across the silhouette. Relative
+        // contrast catches dark eaves as well as bright railings. Never sample
+        // history, so moving characters and camera turns leave no trails.
+        vec4 l=vec4(travelLuma(a),travelLuma(b),travelLuma(c),travelLuma(d));
+        float mid=travelLuma(center);
+        float hi=max(mid,max(max(l.x,l.y),max(l.z,l.w)));
+        float lo=min(mid,min(min(l.x,l.y),min(l.z,l.w)));
         vec3 color=center;
-        if(contrast>.12){
-          vec2 v=pixel*edge/max(contrast,.001)*.72;
-          vec3 along=.5*(texture2D(colorMap,st-v).rgb+texture2D(colorMap,st+v).rgb);
-          color=mix(center,along,.65*smoothstep(.12,.46,contrast));
+        float contrast=(hi-lo)/(.045+hi);
+        if(contrast>.095){
+          vec2 tangent=vec2(l.x+l.y-l.z-l.w,l.x+l.z-l.y-l.w);
+          vec2 dir=tangent/(max(abs(tangent.x),abs(tangent.y))+.025*(hi+.02));
+          vec2 v=pixel*dir;
+          vec3 closePair=.5*(texture2D(colorMap,st-.48*v).rgb+texture2D(colorMap,st+.48*v).rgb);
+          vec3 farPair=.5*(texture2D(colorMap,st-1.36*v).rgb+texture2D(colorMap,st+1.36*v).rgb);
+          vec3 line=mix(closePair,farPair,.44);
+          float level=travelLuma(line);
+          if(level<lo||level>hi)line=closePair;
+          // Crossed or very fine diagonals have no stable tangent.
+          float subpixel=smoothstep(.24,.81,abs(mid-dot(l,vec4(.25)))/max(hi-lo,.0001));
+          line=mix(line,.25*(a+b+c+d),.32*subpixel);
+          color=mix(center,line,edgeWeight*smoothstep(.095,.40,contrast));
         }
         float z=depthAt(st);
         vec3 ray=rays*vec3((st-.5)/(pixel*focal),-1.);
@@ -123,9 +136,14 @@ export function travelLight(renderer){
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),material);
   quad.frustumCulled=false;surface.add(quad);
   return {
+    get samples(){return target.samples;},
     begin(camera,night,outside,sky,weather,clock){
       const {width,height}=renderer.domElement;
-      target.setSize(width,height);
+      if(width!==target.width||height!==target.height){
+        target.samples=samples(width,height);
+        uniforms.edgeWeight.value=target.samples ? .38 : .84;
+        target.setSize(width,height);
+      }
       uniforms.pixel.value.set(1/width,1/height);
       uniforms.clip.value.set(camera.near*camera.far/(camera.far-camera.near),camera.far/(camera.far-camera.near));
       uniforms.focal.value=height*.5*camera.projectionMatrix.elements[5];

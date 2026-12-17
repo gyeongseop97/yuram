@@ -12,6 +12,11 @@ const clamp=(value,min=0,max=1)=>Math.max(min,Math.min(max,value));
 const ease=value=>{const t=clamp(value);return t*t*(3-2*t);};
 const mix=(a,b,t)=>a+(b-a)*t;
 const sides=[-1,1];
+const dye=value=>value&&value!=="auto"?value:null;
+const pantsBase={puffer:0x4d6787,tee:0xc7b089,hanbok:0xb9b295,jacket:0x5d7193,hoodie:0x8d919b,
+  knit:0x6f5b4b,shirt:0x353f58,dress:0xf0e6d6,varsity:0x5d7193,shorts:0x6d7f99,
+  sailor:0x5d7193,anorak:0x5d7193,baseball:0x5d7193};
+const shortSleeves=new Set(["tee","shorts","dress","sailor","baseball"]);
 
 export function makeFirstPersonView(T,createItemProp){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.045,4);
@@ -64,7 +69,7 @@ export function makeFirstPersonView(T,createItemProp){
   const mealForward=new T.Vector3(),mealRight=new T.Vector3(),cameraRotation=new T.Quaternion();
   const utensilRotation=new T.Euler(0,0,0,"YXZ");
   let phase=0,stride=0,lookKey="",parcel;
-  const sand=new T.Color(0xe1cab4);
+  const sand=new T.Color(0xffe0cb);
 
   function segment(mesh,from,to,radius,overlap=.02){
     const length=direction.subVectors(to,from).length();
@@ -84,14 +89,25 @@ export function makeFirstPersonView(T,createItemProp){
     const suit=swimwearOptions[position.beachSuit??position.coast?.swimwear],swimming=position.beachSwimming||position.coast?.mode==="swim";
     const surfing=position.coast?.mode==="surf",seconds=clock/1000%14400;
     const ride=position.coast?.surf,standing=clamp(ride?.rise??0),bank=clamp(ride?.bank??0,-1,1);
-    const outfit=suit?"swimsuit":position.look?.outfit==="hoodie"?"puffer":position.look?.outfit??"coat";
+    const look=position.look,chosen=look?.outfit??"coat";
+    const outer=look?.outer&&look.outer!=="auto"?look.outer:chosen==="coat"?"coat":"none";
+    const top=chosen==="coat"&&outer!=="coat"?"tee":chosen;
+    const outfit=suit?"swimsuit":outer==="none"?top:outer;
+    const fit=suit||top==="hanbok"||top==="shorts"||top==="dress"?"straight":look?.pants;
+    const width=fit==="wide"?1.15:fit==="jogger"?1.07:fit==="slim"?.9:1;
+    const short=suit?suit.cut!=="rash":shortSleeves.has(outfit);
+    const padded=outfit==="puffer"||outfit==="hoodie"||outfit==="bomber"||outfit==="anorak";
     const tone=LOOK_OPTIONS.skin.includes(position.look?.skin)?position.look.skin:"light";
-    const coat=suit?.top??position.coat??0xab5947,keyForLook=`${outfit}/${coat}/${tone}`;
+    const base=position.coat??0xab5947,upper=dye(look?.topColor)??base;
+    const coat=suit?.top??(outer!=="none"?dye(look?.outerColor)??(chosen==="coat"&&outer==="coat"?upper:base):
+      top==="baseball"?0x2f3a55:top==="varsity"||top==="school"||top==="overalls"?0xf3ede0:upper);
+    const pants=suit?.shorts??dye(look?.pantsColor)??(top==="overalls"||top==="school"||top==="suit"?upper:pantsBase[top]??0x3f4452);
+    const keyForLook=`${outfit}/${coat}/${tone}/${pants}`;
     if(lookKey!==keyForLook){
       lookKey=keyForLook;
-      fabric.color.set(coat).lerp(sand,.19);trim.color.copy(fabric.color).multiplyScalar(.76);
+      fabric.color.set(coat).lerp(sand,suit?0:.045);trim.color.copy(fabric.color).multiplyScalar(.76);
       fabric.roughness=outfit==="puffer"?.63:.86;
-      trouser.color.set(({puffer:0x4d6787,tee:0xc7b089,hanbok:0xb9b295})[outfit]??0x3f4452);
+      trouser.color.set(pants);
       const [r,g,b]=SKIN_TONES[tone];
       skin.color.setRGB(Math.min(1,skinBase.r*r),Math.min(1,skinBase.g*g),Math.min(1,skinBase.b*b),T.SRGBColorSpace);
     }
@@ -229,9 +245,8 @@ export function makeFirstPersonView(T,createItemProp){
         mallet.quaternion.setFromUnitVectors(up,malletDirection);
         mallet.rotateY(Math.PI/2);
       }
-      const short=outfit==="tee"||suit&&suit.cut!=="rash",padded=outfit==="puffer";
       sleeve.material=short&&suit?skin:fabric;
-      lower.material=short?skin:fabric;cuff.material=outfit==="hanbok"?ivory:trim;cuff.visible=!short;
+      lower.material=short?skin:fabric;cuff.material=outfit==="jacket"?ivory:trim;cuff.visible=!short;
       segment(sleeve,shoulder,elbow,(padded?.072:.060)*size);
       segment(lower,elbow,wrist,(short?.041:padded?.065:.054)*size);
       joint.copy(elbow).lerp(wrist,.91);segment(cuff,joint,wrist,(padded?.067:.056)*size,.018);
@@ -273,11 +288,11 @@ export function makeFirstPersonView(T,createItemProp){
       foldedShins[i].visible=Boolean(seat?.ground);
       if(seated){
         frame(knees[i].position,side*(seat?.ground?.58:.44),seat?.ground?-1.0:-1.12,.89);
-        knees[i].scale.set(.125*size,.094*size,.142*size);
+        knees[i].scale.set(.125*size*width,.094*size*width,.142*size);
         if(seat?.ground){
           const shin=foldedShins[i];
           frame(shin.position,side*.21,-1.04+i*.04,.85+i*.025);
-          shin.scale.set(.23*size,.062*size,.072*size);shin.rotation.y=side*.38;
+          shin.scale.set(.23*size,.062*size*width,.072*size*width);shin.rotation.y=side*.38;
         }
       }
     }

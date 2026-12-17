@@ -6,13 +6,69 @@ import {timberMaterial} from "./timber-material.js";
 // Each spatial batch keeps its instance transforms, colours, material and bounds.
 // Only the shared triangle mesh changes. Ranges are measured at the default 57° FOV.
 const geometryLevels=new WeakMap();
+// Most blocks fit one draw. Only a block crossing the close-up boundary needs
+// a second draw, or a single nearby roof would promote an entire street.
+const roofTails=new WeakMap();
+function allRoofs(mesh){
+ const tail=roofTails.get(mesh);
+ if(tail?.visible){mesh.count+=tail.count;tail.visible=false;}
+ return tail;
+}
+function swapRows(attribute,i,j){
+ const a=attribute.array,size=attribute.itemSize;
+ for(let p=i*size,q=j*size;p<(i+1)*size;p++,q++){
+  const v=a[p];a[p]=a[q];a[q]=v;
+ }
+}
+function roofDetail(mesh,levels,eye,range,far){
+ const wasNear=mesh.geometry===levels.near?mesh.count:0;
+ let tail=allRoofs(mesh);
+ if(far||mesh.count===1){mesh.geometry=far?levels.far:levels.near;return;}
+ const m=mesh.instanceMatrix.array,colors=mesh.instanceColor.array;
+ let near=0,changed=false;
+ for(let i=0;i<mesh.count;i++){
+  const j=i*16,dx=m[j+12]-eye.x,dy=m[j+13]-eye.y,dz=m[j+14]-eye.z;
+  // Include the farthest corner and retain the usual LOD hysteresis.
+  const extent=Math.sqrt((m[j]**2+m[j+2]**2+m[j+8]**2+m[j+10]**2)*.25+m[j+5]**2*1.3);
+  if(dx*dx+dy*dy+dz*dz>(extent+range*(i<wasNear?1:.86))**2)continue;
+  if(near!==i){
+   swapRows(mesh.instanceMatrix,near,i);swapRows(mesh.instanceColor,near,i);changed=true;
+  }
+  near++;
+ }
+ // Keep all transforms in the parent buffer, with the near rows first. A
+ // streaming append can always restore the full count without a readback.
+ if(changed){
+  // A queued append uploads only the suffix. Reordering can also alter rows
+  // that were already on the GPU, so upload the whole buffer on a swap.
+  mesh.instanceMatrix.clearUpdateRanges();mesh.instanceColor.clearUpdateRanges();
+  mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+ }
+ mesh.geometry=near?levels.near:levels.far;
+ if(!near||near===mesh.count)return;
+ const count=mesh.count-near;
+ if(!tail||tail.instanceMatrix.count<count){
+  if(tail){mesh.remove(tail);tail.dispose();}
+  tail=new T.InstancedMesh(levels.far,mesh.material,mesh.instanceMatrix.count);
+  tail.instanceColor=new T.InstancedBufferAttribute(new Float32Array(mesh.instanceColor.array.length),3);
+  tail.layers=mesh.layers;tail.castShadow=mesh.castShadow;tail.receiveShadow=mesh.receiveShadow;
+  tail.matrixAutoUpdate=false;mesh.add(tail);roofTails.set(mesh,tail);changed=true;
+ }
+ if(changed||wasNear!==near||tail.count!==count){
+  tail.instanceMatrix.array.set(m.subarray(near*16,mesh.count*16));
+  tail.instanceColor.array.set(colors.subarray(near*3,mesh.count*3));
+  tail.instanceMatrix.needsUpdate=true;tail.instanceColor.needsUpdate=true;
+  tail.count=count;tail.computeBoundingSphere();
+ }
+ mesh.count=near;tail.visible=true;
+}
 export function registerDistrictLod(near,far,range){
  const levels={near,far,range};
  geometryLevels.set(near,levels);geometryLevels.set(far,levels);
 }
-export function updateDistrictBatches(root,camera,zoomScale,detail=1){
+export function updateDistrictBatches(root,camera,zoomScale,detail=1,batches=root.children){
  const eye=camera.position;
- for(const mesh of root.children){
+ for(const mesh of batches){
   const range=mesh.userData.viewRange;
   if(!Number.isFinite(range))continue;
   const sphere=mesh.boundingSphere??mesh.geometry.boundingSphere;
@@ -24,7 +80,8 @@ export function updateDistrictBatches(root,camera,zoomScale,detail=1){
   // The whole cell must be distant, including the nearest crown or roof edge.
   const limit=sphere.radius+levels.range*zoomScale*detail*(mesh.geometry===levels.far ? .86 : 1);
   const far=dx*dx+dz*dz+(sphere.center.y-eye.y)**2>limit*limit;
-  mesh.geometry=far?levels.far:levels.near;
+  if(levels.near.userData.districtRoof)roofDetail(mesh,levels,eye,levels.range*zoomScale*detail,far);
+  else mesh.geometry=far?levels.far:levels.near;
  }
 }
 
@@ -44,7 +101,9 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
  const tint=new T.Color(),beamDirection=new T.Vector3(),beamRotation=new T.Quaternion();
  const materials=new Map(),labels=new Map(),box=new T.BoxGeometry(),post=new T.CylinderGeometry(.5,.5,1,10);
  const rounded=edgeProfile(T);
- if(lod)registerDistrictLod(rounded,box,70);
+ // A distant bevel must not share its LOD identity with ordinary flat panels.
+ // Otherwise approaching a street also bevels every paving slab and wall beam.
+ if(lod)registerDistrictLod(rounded,new T.BoxGeometry(),70);
  const oval=new T.IcosahedronGeometry(1,1),plane=new T.PlaneGeometry(),rough=new T.MeshStandardMaterial({roughness:.86,side:T.DoubleSide});
  if(lod){
   registerDistrictLod(post,new T.CylinderGeometry(.5,.5,1,6),110);
@@ -203,6 +262,7 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   mesh.userData.viewRange=Infinity;root.add(mesh);return mesh;
  }
  function instanceMesh({geo,mat,matrices,colors},mesh){
+  if(mesh&&geo.userData.districtRoof)allRoofs(mesh);
   const fresh=!mesh,offset=mesh?.count??0,count=offset+colors.length/3;
   if(!mesh){
    mesh=new T.InstancedMesh(geo,mat,count);

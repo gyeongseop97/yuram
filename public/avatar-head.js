@@ -33,7 +33,7 @@ export function frontBreadth(across, forward, y) {
 // Cross sections from crown to chin. Each defines the cheek span, front,
 // back and vertical position. The low jaw travels forward under the mouth
 // while the nape recedes, so the side silhouette is not a scaled sphere.
-export function sculptedHead(T) {
+export function sculptedHead(T,distant=false) {
   const profile=[
     [0,0,0,1.10],[.35,.30,.37,1.05],[.67,.59,.70,.89],
     [.87,.78,.93,.64],[.99,.92,1.05,.34],[1.016,.986,1.06,.07],
@@ -41,10 +41,10 @@ export function sculptedHead(T) {
     [.89,.94,.673,-.61],[.752,.866,.535,-.714],[.566,.765,.367,-.797],
     [.435,.63,.155,-.858],[.215,.488,-.06,-.892],[0,.286,-.286,-.902]
   ];
-  const geom=new T.BufferGeometry(),p=[],uv=[],faces=[],cols=64;
+  const geom=new T.BufferGeometry(),p=[],uv=[],faces=[],cols=distant?32:64;
   const curves=[0,1].map(k=>new T.CatmullRomCurve3(profile.map(row=>
     new T.Vector3(row[0],row[3],row[1+k]))));
-  const rows=(profile.length-1)*3;
+  const rows=(profile.length-1)*(distant?1:3);
   for(let j=0;j<=rows;j++){
     const {x:width,y,z:front}=curves[0].getPoint(j/rows),back=curves[1].getPoint(j/rows).z;
     const mid=(front-back)*.5, depth=(front+back)*.5;
