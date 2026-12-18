@@ -1,5 +1,6 @@
 import {buildTraffic} from "./daegu-traffic-scene.js";
 import {createTraffic} from "./daegu-traffic.js";
+import {rollAngle,rollLift} from "./daegu-roll.js";
 import {roadUsers} from "./daegu-contact.js";
 import {tyreSmoke} from "./daegu-car-smoke.js";
 import {makeRentalCar} from "./daegu-car-model.js";
@@ -31,12 +32,14 @@ function align(car,x,z,heading,ride,night,dt,time){
   }
   const blend=fresh?1:1-Math.exp(-dt*14);
   const pitch=group.rotation.x+(car.pitch-group.rotation.x)*blend;
-  const bank=group.rotation.z+(car.bank-group.rotation.z)*blend;
+  const previousBank=fresh?car.bank:car.slopeBank??car.bank;
+  const bank=car.slopeBank=previousBank+(car.bank-previousBank)*blend;
+  const roll=rollAngle(ride,time);
   const age=time-ride?.impactAt;
   const kick=age>=0&&age<500?Math.sin(age*.037)*Math.exp(-.009*age)*Math.min(1,ride.impact||0):0;
-  group.rotation.set(pitch+.07*kick,Math.PI-angle,bank+.036*kick,"YXZ");
+  group.rotation.set(pitch+.07*kick,Math.PI-angle,bank+roll+.036*kick,"YXZ");
   // Use the interpolated world position, even between remote snapshots.
-  group.position.set(x,car.ground,z);
+  group.position.set(x,car.ground+rollLift(roll,car.spec.width),z);
   // The model faces local +Z. Clockwise road steering and world yaw thus
   // have opposite signs. Reverse motion unwinds the wheel rotation.
   car.update(fresh?0:dx*sx-dz*cz,-(ride?.steer||0),!!ride?.braking,ride?night:0);
@@ -103,7 +106,7 @@ export function drawCars(parent){
     }
     smoke.draw(camera,night);
     const vehicles=traffic(state.clock,eye,dt,occupied);
-    draw(vehicles,camera);
+    draw(vehicles,camera,state.clock);
     for(const q of vehicles)roadUsers.push(q);
     // Retain at most one idle shell of each paint colour; shared geometry
     // remains live while a vehicle is visible elsewhere.

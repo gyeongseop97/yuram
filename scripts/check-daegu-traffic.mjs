@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import {Group,Matrix4} from "three";
 import {createTraffic} from "../public/daegu-traffic.js";
+import {buildTraffic} from "../public/daegu-traffic-scene.js";
+import {rollDuration} from "../public/daegu-roll.js";
+import {nearbySignals,signalColor} from "../public/daegu-signals.js";
 import {daeguWalkable} from "../public/daegu-layout.js";
-import {driveCar} from "../public/daegu-car-motion.js";
+import {carFits,driveCar} from "../public/daegu-car-motion.js";
 import {contact as collide} from "../public/daegu-contact.js";
 import {carRentals,carSpec} from "../public/daegu-car.js";
 
@@ -113,5 +117,77 @@ function pushTraffic(pedal){
 }
 const gentle=pushTraffic(.4),full=pushTraffic(1);
 assert(gentle>8&&full>gentle*2);
+
+// A T-bone rolls the struck car onto its far side. It keeps the impulse
+// but gets no power until upright. A second obstacle arrests the slide.
+function sideImpact(side,obstructed){
+  const stream=createTraffic(),car=stream(epoch,observer,0)[0];
+  const start=epoch+50;
+  stream(start,observer,.05,[blocker]);
+  const cx=-dz*side,cz=dx*side,offset=(car.spec.width+carSpec("suv").length)/2+.04;
+  const source={x:car.x-offset*cx,z:car.z-offset*cz,h:car.h,heading:car.heading+90*side,speed:32,model:"suv"};
+  assert(collide(source,{...source,x:source.x+cx*.12,z:source.z+cz*.12},carSpec("suv"),[car],start));
+  assert.equal(car.rollAt,start);assert.equal(car.rollSide,side);
+  const initial={...car},obstacle={...car,x:car.x+cx*7,z:car.z+cz*7,speed:0};
+  for(let t=50;t<rollDuration;t+=50){
+    assert(stream(start+t,observer,.05,obstructed?[obstacle]:[]).includes(car));
+    assert(car.speed===0&&car.braking&&daeguWalkable(car));
+    if(obstructed)assert(distance(obstacle,car)>=2.75);
+    if(t===1000)assert(distance(initial,car)>(obstructed?3:8));
+  }
+  const stopped={...car};
+  for(let t=rollDuration;t<=rollDuration+1000;t+=50)stream(start+t,observer,.05);
+  assert(car.speed>2&&distance(car,stopped)>1);
+  return initial;
+}
+for(const side of [-1,1]){
+  const car={...sideImpact(side,false),cab:true,type:0};
+  const group=new Group(),draw=buildTraffic(group),matrix=new Matrix4();
+  for(const [age,tilt] of [[0,0],[1000,side],[rollDuration,0]]){
+    draw([car],{position:car},car.rollAt+age);
+    let parts=0;
+    for(const mesh of group.children)for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,matrix);
+      assert(Math.abs(matrix.elements[1]-tilt)<1e-5,"roll every instanced part");
+      parts++;
+    }
+    assert.equal(parts,6,"shell, trim, taxi sign, both axles and lamps");
+    group.children[0].getMatrixAt(0,matrix);
+    assert(Math.abs(matrix.elements[13]-car.h-.012-Math.abs(tilt)*car.spec.width/2)<1e-4);
+  }
+}
+sideImpact(1,true);
+
+// The road south of Dongdaegu Station bends beside a building. A car
+// pushed far onto the shoulder must clear the wall before accelerating.
+const shoulder=createTraffic(),shifted=shoulder(epoch,observer,0).find(q=>distance(q,{x:2795,z:-935})<2);
+const before={...shifted},a=shifted.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+Object.assign(shifted,{kickX:shifted.vx+23*c,kickZ:shifted.vz+23*s,
+  rollAt:epoch,rollSide:1,impactUntil:epoch+rollDuration});
+for(let n=1;n<=170;n++){
+  shoulder(epoch+n*50,observer,.05);
+  assert(carFits({...shifted,model:"sedan"}),"keep the actual car clear on re-entry");
+  if(n===25)assert((shifted.x-before.x)*c+(shifted.z-before.z)*s>10);
+}
+assert(shifted.speed>5,"the recovered car should drive away");
+
+// Watch the northbound bar at Jungang. Moving the observer just outside
+// the ordinary queue cleanup radius must not delete a car waiting on red.
+const junction=carRentals.find(p=>p.place==="jungang"),city=createTraffic();
+const head=nearbySignals(junction.x,junction.z,75,[]).find(h=>h.uz<-.84);
+const toLine=p=>(head.stopX-p.x)*head.ux+(head.stopZ-p.z)*head.uz-p.spec.length*.5;
+let waiting,redTime=0;
+for(let i=0;i<550;i++){
+  const now=epoch+i*50,eye=waiting?{x:junction.x+109,z:junction.z}:junction;
+  const cars=city(now,eye,.05);
+  if(!waiting)waiting=cars.find(q=>q.speed===0&&distance(q,head)<12&&Math.abs(toLine(q)-.38)<.04);
+  if(!waiting)continue;
+  assert(cars.includes(waiting));
+  if(signalColor(head,now)==="red"){
+    assert(waiting.braking&&waiting.speed===0&&Math.abs(toLine(waiting)-.38)<.04);
+    redTime+=50;
+  }
+}
+assert(redTime>10000&&waiting.speed>3&&toLine(waiting)<0,"resume across the bar on green");
 console.log("NPC pushed for 6 s at 40% and 100% throttle (m):",gentle.toFixed(2),full.toFixed(2));
 console.log("Daegu traffic OK",{districtCounts,vehicles,samples,near,turns,brakes});

@@ -49,7 +49,8 @@ import { bikeFallAt } from "./avatar-gestures.js";
 import {eyeContact} from "./life-actions.js";
 import {footWeather,strideSlope} from "./life-weather.js";
 import { FOOT_BATH_PERIOD,footBathSeatBase,footKickAge,makeWalkerModels } from "./walker-model.js";
-import {cabinSeat} from "./daegu-car.js";
+import {cabinSeat,carSpec,handwheel} from "./daegu-car.js";
+import {rollAngle,rollDuration,rollLift} from "./daegu-roll.js";
 import { addMinigameMarkers, registerMinigameProps } from "./minigame-markers.js";
 import { makeMinigameWorld } from "./minigame-world.js";
 import { makeInteractionMarkers } from "./interaction-markers.js";
@@ -1018,11 +1019,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   // Targets in the rig's local frame, shared across the two seated IK solves.
   const carGrips=[new T.Vector3(),new T.Vector3()];
   function wheelGrips(seat){
-    const roll=-(seat.steer||0)*2.21;
+    const roll=(seat.steer||0)*handwheel.ratio;
     for(let i=0;i<2;i++){
-      const r=(i?1:-1)*.15;
-      const rise=r*Math.sin(roll);
-      carGrips[i].set(r*Math.cos(roll),.435-footBathSeatBase(0)+rise*Math.cos(.354),.49+rise*Math.sin(.354));
+      const r=(i?1:-1)*handwheel.radius, rise=r*Math.sin(roll);
+      carGrips[i].set(r*Math.cos(roll),handwheel.height-footBathSeatBase(0)+rise*Math.cos(handwheel.tilt),
+        handwheel.depth+rise*Math.sin(handwheel.tilt));
     }
     return carGrips;
   }
@@ -1030,9 +1031,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(daegu&&position.daeguRide?.kind==="car"){
       const a=position.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
       const ground=daeguCity.surface(position);
-      const chair=cabinSeat(position.daeguRide);
-      return {x:position.x-chair.x*c+chair.z*s,y:position.y-chair.x*s-chair.z*c,heading:position.heading,
-        base:footBathSeatBase(ground+chair.y),driver:!position.daeguRide.driver,chair,
+      const ride=position.daeguRide,chair=cabinSeat(ride),bank=rollAngle(ride,clock);
+      // Rotate the seated rig about the same longitudinal axis as the body.
+      const y=footBathSeatBase(ground+chair.y)-ground;
+      const side=chair.x*Math.cos(bank)-y*Math.sin(bank);
+      const base=ground+y*Math.cos(bank)+chair.x*Math.sin(bank)+rollLift(bank,carSpec(ride.model).width);
+      return {x:position.x-side*c+chair.z*s,y:position.y-side*s-chair.z*c,heading:position.heading,
+        base,bank,driver:!ride.driver,chair,
         steer:position.daeguRide.steer,groundY:ground};
     }
     if(daegu&&position.daeguRide?.cabin&&position.daeguRide.chair!=null){
@@ -1206,6 +1211,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(element.hidden===show)element.hidden=!show;
   }
   const coach=railRoomById["ktx-coach"];
+  let rush=0,cornerLean=0;
   let cameraAnchor=null,cameraOnBridge=false,lowerStream=false,cameraDistance=0,prevTime=0,governedAt=0,cullAt=0;
   let visibleRoot=outdoors,visibleInterior=null;
   let shadowTime=-Infinity,shadowFrame=-Infinity,shadowX=Infinity,shadowY=Infinity;
@@ -1268,7 +1274,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   function render(state,now){
     if(container.hidden)return;
     if(coastWildlife&&!coastWildlifeReady)coastWildlifeReady=coastWildlife.next().done;
-    const {me,peers,view,firstPerson,fountainShow,parkedBikes=[],clock=Date.now()}=state,delta=Math.min(.064,(now-(prevTime||now))/1000);
+    const {me,peers,view,fountainShow,parkedBikes=[],clock=Date.now()}=state,delta=Math.min(.064,(now-(prevTime||now))/1000);
+    // An exterior recovery view keeps the horizon upright and the lens
+    // out of the pavement. The player's own perspective resumes afterwards.
+    const onSide=me.daeguRide?.kind==="car"&&clock-me.daeguRide.rollAt<rollDuration;
+    const firstPerson=state.firstPerson&&!onSide;
     seaside?.setClock(clock);
     prevTime=now;
     const anchor=state.monitorFocus??me,angle=view.pan*Math.PI/180,insideId=state.monitorFocus?null:interiorAt(anchor.x,anchor.y),indoors=Boolean(insideId),
@@ -1575,6 +1585,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
           (atmosphere.windX*Math.cos((player.heading??0)*Math.PI/180)+atmosphere.windZ*Math.sin((player.heading??0)*Math.PI/180))*.64)),
         detailHands:player===me&&quality.mode==="high"&&!quality.sparse,
         turnEase:player===me&&!state.portraitFlash?1-Math.exp(-delta*22):1,steeringGrips:tableSeat?.driver?wheelGrips(tableSeat):player===pilot?rowing?.hands:null});
+      if(tableSeat?.bank||model.carBank){
+        model.carBank=tableSeat?.bank||0;model.group.rotation.z=model.carBank;
+      }
       if(tableSeat?.chair){
         if(model.plushBack)model.plushBack.visible=false;
         if(model.umbrella)model.umbrella.visible=false;
@@ -1666,6 +1679,16 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const busOrbit=outsideBus||(!firstPerson&&anchor.daeguRide?.kind==="bus"&&!anchor.daeguRide.cabin);
     const driving=seat?.chair&&!state.photoCamera;
     const carOrbit=driving&&!firstPerson;
+    const carSpeed=driving?Math.hypot(anchor.vx||0,anchor.vy||0):0;
+    const movingCar=driving&&!onSide&&!reducedMotion.matches&&!state.monitorFocus&&!state.photoCapture;
+    if(movingCar){
+      // Open the lens progressively through city and highway speeds. Filter
+      // remote velocities and brake transitions, not the driver's view input.
+      const target=Math.min(1,1.27*(1-Math.exp(-Math.max(0,carSpeed-3)/33)));
+      rush+=(target-rush)*(-Math.expm1(-delta*5.5));
+      const turn=Math.max(-1,Math.min(1,(seat.steer||0)*carSpeed*.31));
+      cornerLean+=(turn*rush-cornerLean)*(-Math.expm1(-delta*7));
+    }else{rush=cornerLean=0;}
     const stationLift=anchor.daeguRide?.kind==="lift",stationPlatform=["platform","hall","metroPlatform"].includes(anchor.daeguRide?.kind);
     const metroCabin=anchor.daeguRide?.cabin||anchor.daeguRide?.kind==="rail"||anchor.daeguRide?.kind==="metro"&&clock-anchor.daeguRide.start>=1630;
     const floor=seat?0:footing(anchor.bikeDriverPosition??anchor);
@@ -1696,7 +1719,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(driving){
       const a=anchor.heading*Math.PI/180;
       if(firstPerson)anchorPoint.set(wx(seat.x)+.08*Math.sin(a),seat.groundY+seat.chair.y+.79,wz(seat.y)-.08*Math.cos(a));
-      else anchorPoint.set(wx(anchor.x),seat.groundY+1.47,wz(anchor.y));
+      else anchorPoint.set(wx(anchor.x),seat.groundY+1.47-.23*rush,wz(anchor.y));
     }
     const useEyeJoint=!driving&&anchorModel&&(tavernView||rowingView||walkingEyes&&typeof waterEye!=="number");
     if(useEyeJoint){
@@ -1719,6 +1742,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const changed=cameraAnchor!==anchorKey||pivot.distanceToSquared(anchorPoint)>144;
     if(changed||outsideRaft||metroCabin||stationLift||stationPlatform||bodyView||anchor.coast?.mode==="deck"||firstPerson&&(bus||isBikePassenger(anchor)))pivot.copy(anchorPoint);
     else pivot.lerp(anchorPoint,1-Math.exp(-delta*20));
+    // Following a moving car via a positional lerp adds a frame-rate
+    // dependent chase gap. Only soften vertical terrain changes.
+    if(carOrbit){pivot.x=anchorPoint.x;pivot.z=anchorPoint.z;}
     cameraAnchor=anchorKey;
     const streamLevel=cheonggyeLevel(anchor);
     cameraOnBridge=Boolean(anchor.up&&streamLevel===.12);
@@ -1734,7 +1760,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const sledRush=anchor.sport==="sled"&&!reducedMotion.matches&&!state.photoCamera?10*(-Math.expm1(-((anchor.vx??0)**2+(anchor.vy??0)**2)/620)):0;
     const rideFovBoost=state.amusementRide?.id.startsWith("beach-")?12:8;
     const cycleRush=isCycling(anchor)&&!reducedMotion.matches&&!state.photoCamera?3.2*Math.min(1,Math.hypot(anchor.vx??0,anchor.vy??0)/9.4):0;
-    const zoomFov=sledRush+cycleRush+(state.amusementRide?.firstPerson?eyeFov+rideFovBoost*(state.amusementRide.speed??0):firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
+    const carFov=rush*(firstPerson?(camera.aspect<.78?9:13):camera.aspect<.78?18:23);
+    const zoomFov=carFov+sledRush+cycleRush+(state.amusementRide?.firstPerson?eyeFov+rideFovBoost*(state.amusementRide.speed??0):firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
     const nearPlane=bodyView ? .055 : .15;
     if(camera.near!==nearPlane||Math.abs(zoomFov-camera.fov)>.01){
       camera.near=nearPlane;
@@ -1743,7 +1770,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     const worshipPitch=worship?worship.weight*9+worship.bow*46:0;
     const viewPitch=firstPerson?Math.max(-87,Math.min(65,view.tilt+(tavernView?15:0)+worshipPitch)):
-      Math.max(-83,Math.min(62,(shipOrbit?24:busOrbit?23:outsideRaft?18:14)+(view.tilt<0?view.tilt*1.22:view.tilt)));
+      Math.max(-83,Math.min(62,(shipOrbit?24:busOrbit?23:outsideRaft?18:14)-(carOrbit?rush*5.8:0)+(view.tilt<0?view.tilt*1.22:view.tilt)));
     const bathView=!firstPerson&&seat?.footBath;
     const pitch=tightStreamView?Math.max(20,Math.min(41,viewPitch)):bathView?Math.max(23,viewPitch):viewPitch;
     const orbitPitch=firstPerson?pitch:Math.max(shipOrbit?8:carOrbit?7:busOrbit?4:coachSeat?9:-10,pitch);
@@ -1758,7 +1785,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       cameraDistance=0;
     }else{
       const ceiling=insideId==="ktx-coach"?2.4:sameStation(insideId,"station-hall")?(railHeight(anchor.x,anchor.y)??0)+8:arcadeFloors.has(insideId)?3.74:diningById[insideId]?4.5:4.97;
-      const walkDistance=anchor.daeguRide?.kind==="tennis"?(camera.aspect<.85?9.6:7.9)-view.zoom*.45:carOrbit?(camera.aspect<.85?7.6:6.45)+Math.hypot(anchor.vx||0,anchor.vy||0)*.064-view.zoom*.52:(fishingOrbit?3.35:4.55)-view.zoom*.42;
+      const walkDistance=anchor.daeguRide?.kind==="tennis"?(camera.aspect<.85?9.6:7.9)-view.zoom*.45:carOrbit?(camera.aspect<.85?7.6:6.45)-rush*.64-view.zoom*.52:(fishingOrbit?3.35:4.55)-view.zoom*.42;
       const flightDistance=(camera.aspect<.85?13:9.2)-view.zoom*.6;
       const distance=Math.min(shipOrbit?42-view.zoom*3:busOrbit?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?walkDistance+(flightDistance-walkDistance)*flightView:surfing?5.7-view.zoom*.50:walkDistance,
         indoors&&arm.y>0?(ceiling-pivot.y)/arm.y:Infinity,tightStreamView?2.36:bathView?3.3:Infinity);
@@ -1891,7 +1918,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       cameraDistance=camera.position.distanceTo(anchorPoint);
       guideMarker.visible=false;showMarker.visible=false;
     }
-    if(driving&&anchor.daeguRide?.impactAt){
+    if(cornerLean)camera.rotateZ(cornerLean*(firstPerson?.012:.026));
+    if(driving&&!reducedMotion.matches&&anchor.daeguRide?.impactAt){
       const t=clock-anchor.daeguRide.impactAt;
       if(t>=0&&t<500){
         const impulse=Math.min(1,anchor.daeguRide.impact||0)*Math.exp(-t*.009);
@@ -2001,12 +2029,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     const downhill=me.sport==="sled"||me.sport==="luge";
     const windOff=reducedMotion.matches||state.photoCapture||state.photoCamera||state.monitorFocus;
-    const windSpeed=windOff?0:
+    const windSpeed=windOff?0:movingCar?carSpeed:
       state.amusementRide?seatSpeed:gliding?glideWindSpeed(anchor.vx,anchor.vy):downhill||isCycling(me)||me.coast?.mode==="scooter"?Math.hypot(me.vx??0,me.vy??0):0;
     const rideId=state.amusementRide?.id;
     const waterRide=rideId==="splash"||Boolean(rideId?.startsWith("beach-"));
     if(windSpeed>0)rideWind??=createRideWind(T,scene);
-    rideWind?.(windSpeed,delta,camera.aspect,waterRide,anchorModel?.handle??0,windOff);
+    rideWind?.(windSpeed,delta,camera.aspect,waterRide,movingCar?cornerLean*.58:anchorModel?.handle??0,windOff||onSide,movingCar);
     if(waitingForEntryFloor){
       if(!historicCity.entryReady(camera))return false;
       waitingForEntryFloor=false;

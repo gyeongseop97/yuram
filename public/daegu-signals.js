@@ -1,0 +1,77 @@
+import {roads} from "./daegu-layout.js";
+import {lanePlan,laneGeometry} from "./daegu-lanes.js";
+
+// Use the painted stop bars, including reverse-only carriageways, as
+// ground truth. A divided intersection may span several road graph nodes.
+const cell=x=>Math.floor(x/80),key=(i,j)=>i*4096+j;
+let tiles;
+function build(){
+  const groups=[],index=new Map();
+  for(const road of roads){
+    const plan=lanePlan(road);
+    if(!plan||!["primary","secondary","tertiary"].includes(plan.highway)||plan.layer!==0||road.bridge)continue;
+    const {width,laneWidth,count,forward}=plan;
+    for(const {p,node,sign} of laneGeometry(road).stops){
+      const lanes=sign>0?forward:count-forward;
+      if(!lanes)continue;
+      const ux=p.dx*sign,uz=p.dz*sign,half=width/2,approach=laneWidth*lanes;
+      let group=groups.find(g=>(g.x-node.x)**2+(g.z-node.z)**2<32**2);
+      if(!group){
+        group={x:node.x,z:node.z,heads:[],offset:Math.abs(Math.round(node.x*271+node.z*467))%40000};
+        groups.push(group);
+      }
+      const right=half+.45,mid=half-approach/2;
+      // Pole on the kerb just beyond the stripes, bar 3.06 m before their centre.
+      const head={x:p.x+ux*1.55-uz*right,z:p.z+uz*1.55+ux*right,ux,uz,
+        stopX:p.x-ux*3.06-uz*mid,stopZ:p.z-uz*3.06+ux*mid,
+        width:approach,offset:right-mid,phase:group.offset,road};
+      if(group.heads.some(h=>h.ux*ux+h.uz*uz>.965&&Math.hypot(h.x-head.x,h.z-head.z)<12))continue;
+      group.heads.push(head);
+    }
+  }
+  for(const group of groups){
+    const list=group.heads;
+    if(list.length<2)continue;
+    const axis=list.reduce((a,b)=>a.width>b.width?a:b);
+    const cross=h=>Math.abs(axis.ux*h.uz-axis.uz*h.ux)>.68;
+    if(!list.some(cross))continue;
+    for(const h of list){
+      if(cross(h))h.phase+=20000;
+      const k=key(cell(h.x),cell(h.z));
+      if(!index.has(k))index.set(k,[]);
+      index.get(k).push(h);
+    }
+  }
+  return index;
+}
+// Synthetic shared clock. Each approach has 15 s green, 3 s amber,
+// then 2 s all red before the other direction receives green.
+export function signalColor(head,time){
+  const phase=(time+head.phase)%40000;
+  return phase<15000?"green":phase<18000?"amber":"red";
+}
+export function nearbySignals(x,z,radius,out){
+  tiles??=build();out.length=0;
+  for(let i=cell(x-radius);i<=cell(x+radius);i++)for(let j=cell(z-radius);j<=cell(z+radius);j++){
+    const bucket=tiles.get(key(i,j));
+    if(bucket)for(const h of bucket)if((x-h.x)**2+(z-h.z)**2<=radius*radius)out.push(h);
+  }
+  return out;
+}
+const scratch=[];
+export function signalAhead(v,time){
+  if(v.edge?.layer)return Infinity;
+  const ux=v.ux,uz=v.uz,speed=v.speed;
+  let room=Infinity;
+  for(const head of nearbySignals(v.x,v.z,76,scratch)){
+    if(ux*head.ux+uz*head.uz<.84)continue;
+    const dx=head.stopX-v.x,dz=head.stopZ-v.z;
+    const d=dx*head.ux+dz*head.uz-(v.car.spec.length/2+.38);
+    if(d<-.45||d>55||d>=room)continue;
+    if(Math.abs(dx*head.uz-dz*head.ux)>head.width*.5+.22)continue;
+    const light=signalColor(head,time);
+    if(light==="green"||light==="amber"&&speed>1&&d<speed*.42+speed*speed/10)continue;
+    room=Math.max(0,d);
+  }
+  return room;
+}

@@ -17,11 +17,11 @@ export function createRideWind(T,scene){
   geometry.setAttribute("corner",new T.Float32BufferAttribute(corners,2));
   geometry.setAttribute("seed",new T.Float32BufferAttribute(seeds,2));
   geometry.setIndex(indices);
-  const uniforms={power:{value:0},phase:{value:0},aspect:{value:1},water:{value:0},drift:{value:0}};
+  const uniforms={power:{value:0},phase:{value:0},aspect:{value:1},water:{value:0},drift:{value:0},car:{value:0}};
   const material=new T.ShaderMaterial({
     uniforms,transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide,toneMapped:false,
     vertexShader:`
-      uniform float power,phase,aspect,water,drift;
+      uniform float power,phase,aspect,water,drift,car;
       attribute vec2 corner,seed;
       varying vec2 stroke;
       varying float alpha;
@@ -35,6 +35,8 @@ export function createRideWind(T,scene){
         vec2 screenDir=normalize(dir*vec2(aspect,1.));
         vec2 normal=vec2(-screenDir.y/aspect,screenDir.x)*min(1.,aspect);
         float start=.77-.21*power+.09*seed.y+.50*age*age;
+        // Preserve the centre sightline and keep the dashboard readable.
+        start+=car*(.06+.06*power);
         float span=(.075+.24*power+.025*water)*(.53+.72*random);
         float width=(.002+.005*power+.001*water)*(.6+.66*seed.y)*mix(.4,1.,corner.y);
         float distanceOut=start+corner.y*span;
@@ -42,7 +44,7 @@ export function createRideWind(T,scene){
         gl_Position=vec4(p,0.,1.);
         float density=smoothstep(seed.y*.64,seed.y*.64+.32,power);
         float side=mix(.48,1.,abs(screenDir.x));
-        alpha=side*density*power*(.49+.46*random)*smoothstep(0.,.31,age)*(1.-smoothstep(.54,.94,age));
+        alpha=mix(side,abs(screenDir.x),car)*density*power*(.49+.46*random)*smoothstep(0.,.31,age)*(1.-smoothstep(.54,.94,age));
         stroke=corner;
       }`,
     fragmentShader:`
@@ -61,15 +63,16 @@ export function createRideWind(T,scene){
   const mesh=new T.Mesh(geometry,material);
   mesh.name="ride-wind";mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=100000;
   scene.add(mesh);
-  return function update(speed,dt,aspect,waterRide=false,turn=0,off=false){
+  return function update(speed,dt,aspect,waterRide=false,turn=0,off=false,driving=false){
     if(off){mesh.visible=false;uniforms.power.value=0;return;}
-    const onset=waterRide?1.8:3.5;
-    const target=-Math.expm1(-Math.max(0,speed-onset)/(waterRide?7.4:12));
+    uniforms.car.value=driving?1:0;
+    const onset=driving?9:waterRide?1.8:3.5;
+    const target=-Math.expm1(-Math.max(0,speed-onset)/(driving?21:waterRide?7.4:12));
     const strength=uniforms.power.value+=(target-uniforms.power.value)*(-Math.expm1(-dt*(target>uniforms.power.value?6:4.6)));
     uniforms.aspect.value=aspect;
     uniforms.water.value+=((waterRide?1:0)-uniforms.water.value)*(-Math.expm1(-dt*10));
     uniforms.drift.value+=(turn*.42-uniforms.drift.value)*(-Math.expm1(-dt*6));
-    uniforms.phase.value+=dt*(.64+2.45*strength);
+    uniforms.phase.value+=dt*(.64+(driving?3.45:2.45)*strength);
     mesh.visible=strength>.025;
   };
 }

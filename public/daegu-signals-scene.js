@@ -1,0 +1,139 @@
+import * as T from "three";
+import {nearbySignals,signalColor} from "./daegu-signals.js";
+import {surfaceAt} from "./daegu-art-grid.js";
+import {parts} from "./travel-parts.js";
+import {profile} from "./model-profiles.js";
+
+const height=5.43,pitch=.535,steel=0x9aa7aa,iron=0x43515b;
+const colors={red:0xff2617,amber:0xffbd16,green:0x12ff96};
+
+function mast(){
+  const p=parts(T),box=new T.BoxGeometry(),ring=new T.CylinderGeometry(1,1,1,10);
+  const band=(y,r,h,tint)=>p.add(ring,tint,0,y,0,r,h,r);
+  p.add(profile(T,[[-.16,.24],[.08,.24],[.105,.19],[.25,.168],[.285,.124],
+    [1.36,.114],[1.4,.104],[6.69,.078],[6.735,.065]],{sides:10}),steel);
+  band(.17,.195,.15,iron);
+  band(.64,.13,.78,0x273039);
+  for(const y of [.41,.65,.89])band(y,.134,.10,0xffbc1b);
+  for(const y of [1.06,1.36,5.86,6.57])band(y,.125,.065,iron);
+  // Service cover and reflective strip on the traffic side.
+  p.add(box,iron,0,1.76,.089,.15,.41,.078);
+  p.add(box,0xcad0ce,0,1.77,.136,.125,.34,.024);
+  p.add(box,0xffcc35,0,1.86,.15,.105,.072,.009);
+  band(6.74,.099,.044,iron);
+  return p.finish();
+}
+
+function arm(){
+  const p=parts(T);
+  // The whole span scales in X, with fixed cross-section and mount height.
+  p.add(new T.CylinderGeometry(.057,.083,1,8),steel,-.5,5.86,0,1,1,1,0,0,Math.PI/2);
+  p.tube(iron,.014,[[0,6.58,0],[-.38,6.19,0],[-.87,5.91,0]],8,5);
+  return p.finish();
+}
+
+function housing(){
+  const board=parts(T),box=new T.BoxGeometry();
+  // Rounded bezel, reflective edge, recessed lenses, and individual sun hoods.
+  board.add(profile(T,[[-.146,.776,.237],[-.105,.835,.304],[.063,.835,.304],
+    [.085,.814,.288]],{axis:"z",power:.24}),0x1b2429);
+  board.add(profile(T,[[.082,.809,.284],[.092,.805,.28]],{axis:"z",power:.24}),0x879396);
+  board.add(profile(T,[[.091,.792,.265],[.102,.791,.264]],{axis:"z",power:.24}),0x12191e);
+  for(const side of [-1,1]){
+    board.add(box,iron,.49*side,.37,0,.071,.18,.088);
+    board.add(box,iron,.49*side,.43,0,.098,.17,.16);
+  }
+  const visor=new T.CylinderGeometry(.214,.225,.175,12,1,true,1.31,3.663);
+  const rim=new T.CylinderGeometry(.206,.231,.04,20);
+  const lens=new T.CircleGeometry(.182,24);
+  for(const i of [-1,0,1]){
+    const x=i*pitch;
+    board.add(rim,0x35414a,x,0,.118,1,1,1,Math.PI/2);
+    board.add(lens,0x101a20,x,0,.14);
+    board.add(visor,0x111a21,x,0,.19,1,1,1,Math.PI/2);
+  }
+  return board.finish();
+}
+
+// One shared RGBA sprite. Keep the core opaque, with a fine LED matrix up
+// close and a soft falloff outside the lens. Mipmaps smooth distant LEDs.
+function lensMap(){
+  const n=192,pixels=new Uint8Array(n*n*4);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=4*(y*n+x),r=Math.hypot(x+.5-n/2,y+.5-n/2)/29;
+    const value=r<1&&(x%4===0||y%4===0)?192:255;
+    pixels[i]=pixels[i+1]=pixels[i+2]=value;
+    pixels[i+3]=r<1?255:Math.round(145*Math.exp(-2.4*(r-1)));
+  }
+  const tex=new T.DataTexture(pixels,n,n);
+  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;
+  tex.generateMipmaps=true;tex.needsUpdate=true;
+  return tex;
+}
+
+function makeBatches(parent){
+  const lit=new T.MeshLambertMaterial({vertexColors:true});
+  const dark=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  const led=new T.MeshBasicMaterial({map:lensMap(),transparent:true,depthWrite:false,toneMapped:false});
+  const geometry=[mast(),arm(),housing(),new T.PlaneGeometry(1.2,1.2)];
+  const materials=[lit,lit,dark,led],meshes=[];
+  let size=0;
+  return {meshes,led,reserve(count){
+    if(count>size){
+      size=Math.max(8,2**Math.ceil(Math.log2(count)));
+      for(const mesh of meshes){mesh.removeFromParent();mesh.dispose();}
+      meshes.length=0;
+      for(let i=0;i<geometry.length;i++){
+        const mesh=new T.InstancedMesh(geometry[i],materials[i],size);
+        mesh.name="대구 교차로 신호등";
+        mesh.frustumCulled=false;
+        mesh.receiveShadow=i<3;
+        parent.add(mesh);meshes.push(mesh);
+      }
+    }
+    for(const mesh of meshes){mesh.count=count;mesh.visible=count>0;}
+  }};
+}
+
+export function drawSignals(parent){
+  let batch,x=Infinity,z=Infinity,lastRadius;
+  const heads=[],levels=[],phases=[],m=new T.Matrix4(),tint=new T.Color();
+  // Local +Z faces incoming drivers and local +X points towards the kerb.
+  function matrix(h,y,reach=0,front=0,length=1){
+    const {ux,uz}=h;
+    return m.set(-uz*length,0,-ux,h.x+uz*reach-ux*front,
+      0,1,0,y,ux*length,0,-uz,h.z-ux*reach-uz*front,0,0,0,1);
+  }
+  return (time,camera,night=0,quality)=>{
+    const eye=camera.position,radius=quality==="low"?128:quality==="medium"?174:222;
+    if(radius!==lastRadius||(eye.x-x)**2+(eye.z-z)**2>16**2){
+      x=eye.x;z=eye.z;lastRadius=radius;
+      nearbySignals(x,z,radius,heads);
+      if(!heads.length&&!batch)return;
+      batch??=makeBatches(parent);
+      batch.reserve(heads.length);
+      phases.length=0;
+      const [poles,arms,boards]=batch.meshes;
+      for(let i=0;i<heads.length;i++){
+        const h=heads[i],y=levels[i]=surfaceAt(h.x,h.z);
+        poles.setMatrixAt(i,matrix(h,y));
+        arms.setMatrixAt(i,matrix(h,y,0,0,h.offset+.78));
+        boards.setMatrixAt(i,matrix(h,y+height,h.offset));
+      }
+      poles.instanceMatrix.needsUpdate=arms.instanceMatrix.needsUpdate=boards.instanceMatrix.needsUpdate=true;
+    }
+    if(!heads.length)return;
+    const bulbs=batch.meshes[3];
+    batch.led.color.setScalar(1+.35*night);
+    let dirty=false;
+    for(let i=0;i<heads.length;i++){
+      const h=heads[i],phase=signalColor(h,time);
+      if(phase===phases[i])continue;
+      dirty=true;phases[i]=phase;
+      const reach=h.offset+(phase==="red"?pitch:phase==="green"?-pitch:0);
+      bulbs.setMatrixAt(i,matrix(h,levels[i]+height,reach,.152));
+      bulbs.setColorAt(i,tint.setHex(colors[phase]));
+    }
+    if(dirty)bulbs.instanceMatrix.needsUpdate=bulbs.instanceColor.needsUpdate=true;
+  };
+}

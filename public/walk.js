@@ -211,7 +211,7 @@ const homeVisit=bindHome({session:()=>session,world:()=>world,city:activeCity,re
     }
     resetInput();closeActionMenus();mobileSettings.open=false;
     me.vx=me.vy=0;me.running=false;dirty=true;wakeSync();
-    sound.bus(null);sound.skid(null);sound.parkRide(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
+    sound.bus(null);sound.car(null);sound.parkRide(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
     gameShell.inert=true;
     return true;
   },
@@ -1753,7 +1753,7 @@ function returnToLobby(message=""){
   if(bungeoMode)setBungeoCooking(false);
   arcade.stop();
   bowlingQueue.length=0;bowlingMatch=lastBowlingPlace=null;
-  amusement.reset();sound.parkRide(null);sound.skid(null);
+  amusement.reset();sound.parkRide(null);sound.car(null);
   bungeoQueue.length=0;clearBungeoState();
   $("bungeo-status").hidden=$("bungeo-order-status").hidden=$("bungeo-hint").hidden=true;
   guestbook.close();diningMenu.close();galleryLight=0;
@@ -1762,7 +1762,7 @@ function returnToLobby(message=""){
   minigameKiteCuts=[];
   lastBuskingBeat=-1;umbrellaFolded=false;environment.liveWeather=null;
   parkedBikes=[];
-  sound.bus(null);sound.skid(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
+  sound.bus(null);sound.car(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
   busStatus.hidden=true;
   chatInput.value="";composingChat=false;lastChatAt=0;updateChatSend();
   $("invite").disabled=true;
@@ -2018,11 +2018,11 @@ window.addEventListener("pagehide",()=>{
   seaFishing.stop();
   saveBag();
   rememberWalkPosition();
-  active=false;pageVersion++;clearSyncTimer();sound.bus(null);sound.skid(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);if(!leavingByKtx&&!awaitingMapFrame&&!regional)leaveBeacon();
+  active=false;pageVersion++;clearSyncTimer();sound.bus(null);sound.car(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);if(!leavingByKtx&&!awaitingMapFrame&&!regional)leaveBeacon();
 });
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden)seaFishing.neutral();
-  if(document.hidden){beginBackgroundTrip();rememberWalkPosition();clearManualInput();exitPress=null;sound.bus(null);sound.skid(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);}
+  if(document.hidden){beginBackgroundTrip();rememberWalkPosition();clearManualInput();exitPress=null;sound.bus(null);sound.car(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);}
   else finishBackgroundTrip();
   clearSyncTimer();scheduleSync(document.hidden?backgroundCadence():0);
 });
@@ -3363,7 +3363,7 @@ function rideTransit(stop,{target,area,line}){
   rememberWalkPosition();
   const linkId=myLink()?.id??(queuedHand?.action==="offer"?queuedHand.id:null);
   if(linkId){queuedHand={action:"release",id:linkId};changeLinks(links);}
-  transitDialog.close();setMap(false);riding=true;resetInput();sound.bus(null);sound.skid(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
+  transitDialog.close();setMap(false);riding=true;resetInput();sound.bus(null);sound.car(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
   Object.assign(me,{vx:0,vy:0,blocked:false,running:false});dirty=true;wakeSync();
   $("transit-title").textContent=area;
   $("transit-line").textContent=line;
@@ -4575,6 +4575,7 @@ function actors(now,stepping){
     if(d?.daeguRide?.kind!=="car"||d.daeguRide.start!==ticket.start){
       delete p.daeguRide;continue;
     }
+    p.daeguRide={...ticket,rollAt:d.daeguRide.rollAt,rollSide:d.daeguRide.rollSide};
     Object.assign(p,{x:d.x,y:d.y,heading:d.heading,vx:d.vx,vy:d.vy,stepping:false,running:false});
   }
   function alignBikePassenger(passenger){
@@ -4728,7 +4729,7 @@ function preferredPeerAction(time){
 function frame(now){
   const frameMs=Math.max(0,now-lastFrame),elapsed=Math.min(56,frameMs)/1000;lastFrame=now;
   requestAnimationFrame(frame);
-  if(!session||leavingByKtx){sound.parkRide(null);sound.skid(null);liftRide=null;if(amusement.active)amusement.reset();return;}
+  if(!session||leavingByKtx){sound.parkRide(null);sound.car(null);liftRide=null;if(amusement.active)amusement.reset();return;}
   const time=gameTime(now);
   if(homeVisit.active){homeVisit.frame(now,time,elapsed);return;}
   if(alcoholSip&&time>=alcoholSip.at){
@@ -4764,9 +4765,12 @@ function frame(now){
   }
   const driving=daeguCar?.driving();
   const carPaused=driving&&(photoMode.camera||document.hidden||document.querySelector("dialog[open]:not(#food-effects-dialog)"));
-  const pad=carTouch?.sample(driving&&!me.daeguRide.driver&&!carPaused&&!riding&&session&&world,
-    stepTime,driving?Math.hypot(me.vx,me.vy):0);
-  const traveling=driving?daeguCar.tick(time,stepTime,keys,thumb,carPaused,pad):
+  // Cars already substep motion and swept collisions. Keep elapsed time on
+  // slower phones instead of losing everything over the walking frame cap.
+  const carStep=carPaused?0:Math.min(frameMs,160)/1000;
+  const pad=carTouch?.sample(driving&&!me.daeguRide.driver&&!carPaused&&!daeguCar.tipped(time)&&!riding&&session&&world,
+    carStep,driving?Math.hypot(me.vx,me.vy):0);
+  const traveling=driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad):
     roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,stepTime,keys,thumb):daeguTravel?.tick(time,stepTime,keys,thumb);
   if(streetMusic&&session&&world&&!document.hidden)streetMusic.listen(time);
   if(traveling)dirty=true;
@@ -4858,7 +4862,7 @@ function frame(now){
 
   if(inDaegu){
     const ride=world&&driving&&!carPaused&&!riding?me.daeguRide:null;
-    sound.skid(ride,ride?.drift?Math.hypot(me.vx||0,me.vy||0):0);
+    sound.car(ride,ride?Math.hypot(me.vx||0,me.vy||0):0);
   }
   sound.parkRide(inGyeongju&&world&&!riding?amusement.acoustics(time,me,ownView.pan):null);
   // Keep part of the chase view aligned with the actual line of travel.

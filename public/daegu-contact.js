@@ -1,5 +1,6 @@
 import {localDaegu} from "./region-coordinates.js";
 import {carSpec} from "./daegu-car.js";
+import {rollDirection,rollDuration,startRoll} from "./daegu-roll.js";
 // Local vehicle contact manifold. Keep the same objects that were drawn
 // last frame, including stationary rentals. Never move a remote player.
 export const roadUsers=[];
@@ -69,11 +70,16 @@ export function receiveImpact(car,ride,id,people,time){
     const age=time-q.impactAt,dx=q.impactX,dz=q.impactZ;
     if(!(age>=-80&&age<880&&Number.isFinite(dx)&&Number.isFinite(dz)))continue;
     const pos=localDaegu(p.avatar);
-    if(!(Math.hypot(pos.x-car.x,pos.z-car.z)<14&&Math.abs(q.impactAt-(car.lastContact?.get(peer)??-Infinity))>480))continue;
+    if(!(Math.hypot(pos.x-car.x,pos.z-car.z)<14))continue;
     const seen=car.received??=new Map();
     if((seen.get(peer)??-Infinity)>=q.impactAt)continue;
     seen.set(peer,q.impactAt);
     const magnitude=Math.hypot(dx,dz),scale=Math.min(1,16/Math.max(.01,magnitude));
+    // Interpolation can show the sender already slowing down. Accept a
+    // missing tip marker, but never echo our own strike or kick twice.
+    const striker=car.push?.impactTarget===peer&&car.push.impactRoll&&Math.abs(q.impactAt-car.bumpAt)<980;
+    if(!striker&&magnitude>=12&&q.impactRoll)startRoll(car,time,q.impactRoll);
+    if(Math.abs(q.impactAt-(car.lastContact?.get(peer)??-Infinity))<=480)continue;
     impulse(car,dx*scale,dz*scale);bump(car,time,magnitude);
     (car.lastContact??=new Map()).set(peer,time);
   }
@@ -88,7 +94,8 @@ export function contact(car,next,spec,others,time){
     const nx=hit.x,nz=hit.z,v=velocity(car);
     const vx=q.vx??Math.sin(q.heading*rad)*(q.speed||0);
     const vz=q.vz??-Math.cos(q.heading*rad)*(q.speed||0);
-    const closing=(v.x-vx)*nx+(v.z-vz)*nz;
+    const into=v.x*nx+v.z*nz,opposing=-vx*nx-vz*nz;
+    const closing=into+opposing;
 
     // Resolve only the closing component. A sideswipe keeps tangential
     // momentum. Anchored display cars and parked cars have zero inverse mass.
@@ -111,14 +118,23 @@ export function contact(car,next,spec,others,time){
     const amount=closing*(1+bounce)/(1+massRatio);
     const transfer=Math.min(q.ambient?32:16,amount*massRatio);
     if(key)(car.lastContact??=new Map()).set(key,time);
+    // Determine the striker from the pre-impact normal velocities. Both
+    // clients can see the same hit; at most one side may be the recipient.
+    const roll=mobile&&!held?rollDirection(q,car,nx,nz,into,opposing,transfer):0;
+    if(mobile&&!held&&opposing>into){
+      const side=rollDirection(car,q,-nx,-nz,opposing,into,Math.min(16,amount));
+      if(side)startRoll(car,time,side);
+    }
     impulse(car,-nx*amount,-nz*amount);
     const fresh=!held&&bump(car,time,closing);
     if(q.ambient){
-      q.impactUntil=time+480+Math.min(850,closing*30);
+      if(roll)startRoll(q,time,roll);
+      q.impactUntil=Math.max(time+480+Math.min(850,closing*30),(q.rollAt??-Infinity)+rollDuration);
       if(held)q.pressUntil=time+120;
       q.kickX=vx+nx*transfer;q.kickZ=vz+nz*transfer;
     }else if(q.driver&&fresh){
       car.push={impactTarget:q.driver,impactStart:q.start,impactX:nx*transfer,impactZ:nz*transfer};
+      if(roll)car.push.impactRoll=roll;
     }
     if(!held&&closing>3)car.braking=true;
     car.hit=false;

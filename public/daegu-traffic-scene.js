@@ -1,23 +1,26 @@
 import * as T from "three";
 import {profile} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
+import {addUnderbody} from "./daegu-car-model.js";
 
 // The traffic stream has its own compact, local-space meshes. Positive Z
 // points forward like the rental models. The taxi reuses the saloon shell.
 import {styles} from "./daegu-traffic.js";
+import {rollAngle,rollDuration,rollLift} from "./daegu-roll.js";
 const paints=[0xe4e5df,0x45525a,0xbcc2c0,0x39546e,0x973e39,0x33403e,0xbdd6dc,0xf8f5ec,0x716b69,0x282e3a];
 const dark=0x202731,metal=0xa5b5bb,rubber=0x24272c,white=0xffffff;
 const tyre=.303;
 const box=new T.BoxGeometry();
 const sides=[-1,1];
 
-function shell({length,top,rear,back,nose}){
+function shell({width,length,axle,top,rear,back,nose}){
   const body=parts(T),trim=parts(T),end=length*.5,base=.897;
   const loft=(kit,lines,color)=>kit.add(profile(T,lines,{sides:16,power:.245}),color);
   loft(body,[[.216,.786,end-.106],[.355,.856,end],[.627,.876,end-.015],
     [.783,.859,end-.071],[base,.802,end-.195]],white);
   // Dark lower sill, glass shoulders, roof, swept front and rear pillars.
   loft(trim,[[.174,.793,end-.11],[.238,.823,end-.083]],dark);
+  addUnderbody(trim,width*.5,axle*.5,.174);
   const cap=.402,h=top-base-.07;
   const row=(y,w,a,b)=>[y,w,(b-a)*.5,0,(a+b)*.5];
   loft(trim,[row(base-.024,.813,rear,nose),row(base+.058,.804,rear+.026,nose-.04),
@@ -126,12 +129,14 @@ export function buildTraffic(group){
   const wheels=batch(axle(),lit),taxi=batch(taxiSign(),lit),lights=batch(brakes(),bulbs,true);
   const tracked=new Map();
   let frame=0;
-  return (vehicles,camera)=>{
+  return (vehicles,camera,time)=>{
     frame++;
     for(const batch of sets)batch.clear();
     const eye=camera.position;
-    for(const {id,x,z,h,heading,braking,cab,type,paintIndex} of vehicles){
-      if((x-eye.x)**2+(z-eye.z)**2>140**2)continue;
+    for(const vehicle of vehicles){
+      const {id,x,z,h,heading,braking,cab,type,paintIndex}=vehicle;
+      const rolling=vehicle.rollAt!=null&&time<vehicle.rollAt+rollDuration;
+      if(!rolling&&(x-eye.x)**2+(z-eye.z)**2>140**2)continue;
       let p=tracked.get(id);
       if(!p){
         p={cab,type,paint:cab?0xe2e5e2:paints[paintIndex%paints.length],x,z,h,spin:0,pitch:0};
@@ -141,15 +146,19 @@ export function buildTraffic(group){
       const theta=heading*Math.PI/180;
       // Infer grade from actual travelled height, including bridges, without
       // an extra set of four terrain probes per vehicle per frame.
-      const step=(x-p.x)*Math.sin(theta)-(z-p.z)*Math.cos(theta);
+      const s=Math.sin(theta),c=Math.cos(theta),step=(x-p.x)*s-(z-p.z)*c;
       if(Math.abs(step)>.001){
         const slope=Math.max(-.19,Math.min(.19,-Math.atan((h-p.h)/step)));
         p.pitch+=Math.min(1,Math.abs(step)*.69)*(slope-p.pitch);
         p.spin=(p.spin+step/tyre)%(2*Math.PI);
       }
       p.x=x;p.z=z;p.h=h;p.frame=frame;
-      car.position.set(x,h+.012,z);
-      car.rotation.set(p.pitch,Math.PI-theta,0,"YXZ");
+      // Keep the centre of the cabin over its collision footprint when the
+      // shell rolls onto a side. Wheels, sign, lights and trim share this pose.
+      const angle=rolling?rollAngle(vehicle,time):0;
+      const offset=angle?Math.sin(angle)*spec.top*.5:0;
+      car.position.set(x-offset*c,h+.012+rollLift(angle,spec.width),z-offset*s);
+      car.rotation.set(p.pitch,Math.PI-theta,angle,"YXZ");
       car.updateMatrix();
       shape.paint(car.matrix,p.paint);
       shape.details(car.matrix);

@@ -70,6 +70,8 @@ function validDaeguRide(r){
     (r.pressTarget===undefined&&r.pressStart===undefined&&r.pressAt===undefined&&r.pressX===undefined&&r.pressZ===undefined||
       validId(r.pressTarget)&&validTime(r.pressStart)&&validTime(r.pressAt)&&
       finite(r.pressX,-5,5)&&finite(r.pressZ,-5,5)&&Math.hypot(r.pressX,r.pressZ)<=5.001)&&
+    (r.rollAt===undefined&&r.rollSide===undefined||validTime(r.rollAt)&&[1,-1].includes(r.rollSide))&&
+    (r.impactRoll===undefined||r.impactTarget!==undefined&&[1,-1].includes(r.impactRoll)&&Math.hypot(r.impactX,r.impactZ)>=12)&&
     (r.impactTarget===undefined||validId(r.impactTarget)&&validTime(r.impactStart)&&validTime(r.impactAt)&&
       finite(r.impactX,-16,16)&&finite(r.impactZ,-16,16))&&
     (r.impactAt===undefined&&r.impact===undefined||validTime(r.impactAt)&&finite(r.impact,0,1))&&
@@ -776,7 +778,7 @@ export async function api(request,env){
     }
   }
   if(currentFeed)operations.push(feedUpdate(db,room,id,key,feed,now));
-  if(carRequest)operations.push(boardCar(db,{room,id,key,driver:carRequest.driver,start:carRequest.start,online}));
+  if(carRequest)operations.push(boardCar(db,{room,id,key,driver:carRequest.driver,start:carRequest.start,online,now}));
   const bikeContext={room,id,key,bike,now,online,bikeCutoff,feedCutoff:now-FEED_MS,fallCutoff:now-BIKE_FALL_DURATION_MS};
   let bikeReplySelection=-1;
   if(bike?.action==="requestRide")operations.push(...requestBikeRide(db,bikeContext));

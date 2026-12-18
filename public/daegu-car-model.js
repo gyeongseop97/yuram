@@ -1,7 +1,7 @@
 import * as T from "three";
 import {profile,cushion} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
-import {carSpecs,validCarModel} from "./daegu-car.js";
+import {carSpecs,validCarModel,handwheel} from "./daegu-car.js";
 
 // Local +Z is forward, +X driver's side. All hard points use the dimensions
 // shared by vehicle physics, seated characters and the first-person camera.
@@ -29,6 +29,33 @@ function strip(rows,loop=false){
   g.setAttribute("position",new T.Float32BufferAttribute(rows.flat(2),3));
   g.setIndex(index);g.computeVertexNormals();
   return g;
+}
+
+// Underside exposed when a vehicle rolls. Bake just the road-facing
+// surfaces into the existing trim, with a folded lip on the metalwork.
+// Each section gives longitudinal position, lateral centre and half width.
+export function addUnderbody(kit,halfWidth,axle,floor){
+  function panel(color,depth,rows,fold=0){
+    const y=floor-depth;
+    kit.add(strip(rows.map(([z,x,w])=>fold?
+      [[x-w,y+fold,z],[x,y,z],[x+w,y+fold,z]]:
+      [[x-w,y,z],[x+w,y,z]])),color);
+  }
+  // Box rails, axle crossmembers and a vented front skid plate.
+  for(const s of sides){
+    const x=s*halfWidth*.55,z=s*axle;
+    panel(0x536575,.021,[[-axle,x,.068],[axle,x,.068]],.014);
+    panel(0x7c8a92,.03,[[z-.072,0,halfWidth*.76],[z+.072,0,halfWidth*.76]]);
+  }
+  panel(0x647681,.016,[[axle-.5,0,.21],[axle-.34,0,.397],[axle+.21,0,.397],[axle+.32,0,.29]],.009);
+  for(const d of [.07,.16,.25]){
+    panel(ink,.021,[[axle-d-.022,0,.24],[axle-d+.022,0,.24]]);
+  }
+  // The exhaust bends out of the central tunnel into an offset silencer.
+  panel(0xcab99c,.043,[[-axle-.46,.32,.04],[-axle+.57,.32,.04],
+    [-.24,.054,.04],[axle-.41,.054,.04]],.01);
+  panel(0xa2aeb4,.056,[[-axle-.21,.32,.105],[-axle-.14,.32,.172],
+    [-axle+.36,.32,.172],[-axle+.43,.32,.105]],.01);
 }
 
 function shop(){
@@ -104,6 +131,7 @@ function bodyShell(k,v){
       [[-w,y,z],[-.83*w,y,z+s*.025],[0,y,z+s*.039],[.83*w,y,z+s*.025],[w,y,z]])));
   }
   k.box(ink,0,base+.037,0,W*1.63,.102,L*1.79);
+  addUnderbody(k.detail,W,axle,base-.014);
   // Tubs at the rear axle flank the bench, never a solid tube through it.
   const liner=profile(T,[[-.128,tyre+.022],[.128,tyre+.022]],{axis:"x",sides:24,
     shape:(u,z,y)=>[Math.min(u,tyre-base+.031),z,y]});
@@ -260,7 +288,7 @@ function wheel(v){
 
 function steering(sport){
   const kit=parts(T),block=new T.BoxGeometry();
-  kit.add(new T.TorusGeometry(.153,.018,8,32),ink);
+  kit.add(new T.TorusGeometry(handwheel.radius,.018,8,32),ink);
   kit.add(new T.TorusGeometry(.131,.004,5,32),steel);
   for(const s of sides){
     kit.add(block,trim,s*.094,-.012,0,.125,.042,.029,0,0,s*.181);
@@ -318,7 +346,7 @@ function interior(k,v){
   k.soft(ink,0,seatY+.092,frontZ+.185,.119,.092,.171);
   k.soft(steel,0,seatY+.139,frontZ+.195,.071,.112,.062,-.244);
   k.soft(ink,0,seatY+.195,frontZ+.17,.086,.065,.088);
-  k.soft(ink,seatX,y-.023,z+.085,.106,.104,.192,.294);
+  k.soft(ink,seatX,y-.023,z+.041,.106,.104,.284,.16);
   k.soft(ink,0,belt-.247,v.rear+.037,1.392,.542,.147);
 }
 
@@ -356,8 +384,8 @@ export function makeRentalCar(color=0x2984c9,model="suv"){
   mesh(geom.front,light,false);
   mesh(geom.rear,tail,false);
   const hand=mesh(geom.handWheel,palette);
-  hand.position.set(v.seatX,v.seatY+.435,v.frontZ+.5);
-  hand.rotation.x=.354;
+  hand.position.set(v.seatX,v.seatY+handwheel.height,v.frontZ+handwheel.depth);
+  hand.rotation.x=handwheel.tilt;
   const tyres=[];
   for(const side of sides)for(const end of sides){
     const m=mesh(geom.wheel,palette);
@@ -368,7 +396,9 @@ export function makeRentalCar(color=0x2984c9,model="suv"){
   let spin=0;
   function update(distanceMetres=0,steerRadians=0,braking=false,night=0){
     spin=(spin+distanceMetres/v.tyre)%(pi*2);
-    hand.rotation.z=steerRadians*2.21;
+    // The tyre yaw uses local +Y. The top of the rim moves right on
+    // positive local Z rotation, opposite the sign of that yaw.
+    hand.rotation.z=-steerRadians*handwheel.ratio;
     for(const {m,side,front} of tyres){
       m.rotation.x=side*spin;
       m.rotation.y=(side===1?0:pi)+(front?steerRadians:0);

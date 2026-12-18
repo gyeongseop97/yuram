@@ -46,6 +46,26 @@ function driver(lot,model="suv",people=new Map(),id){
   };
   return {me,ctrl,buttons,step,press,enter};
 }
+// Include the automatic turn out of the Dongseong-ro 2·28 Park rental bay.
+// A full gas pedal and W must produce the same launch through the entire turn.
+const parkLot=carRentals.find(l=>l.place==="park");
+for(const rate of [10,20,60,120]){
+  const keyboard=driver(parkLot,"sport"),mobile=driver(parkLot,"sport");
+  const gas={split:true,turn:0,power:1,brake:false,drift:false};
+  const w=new Set(["w"]),empty=new Set(),start=Date.now();
+  keyboard.enter();mobile.enter();
+  let assisted=false,hundred;
+  for(let i=1;i<=4*rate;i++){
+    const time=start+i*1000/rate;
+    keyboard.ctrl.tick(time,1/rate,w,[0,0]);
+    mobile.ctrl.tick(time,1/rate,empty,[0,0],false,gas);
+    for(const key of ["x","y","vx","vy","heading"])assert.equal(mobile.me[key],keyboard.me[key],key);
+    assisted||=Math.abs(mobile.me.daeguRide.steer)>.01;
+    if(Math.hypot(mobile.me.vx,mobile.me.vy)*3.6>=100){hundred=i/rate;break;}
+  }
+  assert(assisted&&Math.abs(hundred-2.93)<.05+1/rate,"rental launch at "+rate+" Hz");
+  if(rate===60)console.log("2·28 Park sports car, W and pedal:",hundred.toFixed(2)+" s to 100 km/h");
+}
 // A full diagonal on the round mobile stick should command the same
 // throttle, steering and chase-camera turn as the corresponding key pair.
 for(const model of Object.keys(carSpecs))for(const dir of [-1,1]){
@@ -220,6 +240,12 @@ try{
   const impact=moving.me.daeguRide;
   assert.equal(impact.impactTarget,guest.id);
   await send(owner,{...moving.me,daeguRide:{...impact,impactX:17}},null,400);
+  const tip={...impact,impactX:14,impactZ:0,impactRoll:-1};
+  await send(owner,{...moving.me,daeguRide:tip});
+  assert.equal(avatarOf(await post("room",{room,...guest}),owner).daeguRide.impactRoll,-1);
+  for(const patch of [{impactRoll:2},{impactX:2},{impactTarget:undefined}]){
+    await send(owner,{...moving.me,daeguRide:{...tip,...patch}},null,400);
+  }
   await send(owner,moving.me);
   const received=avatarOf(await post("room",{room,...guest}),owner);
   assert.deepEqual(received.daeguRide,impact);
@@ -234,6 +260,40 @@ try{
   await send(guest,waiting.me);
   moving.step(55);assert.equal(moving.me.daeguRide.impactTarget,undefined);
   await send(owner,me);await send(guest,me);
+
+  // A convertible hits the occupied sedan from the left. The two clients
+  // and the server must agree on the same side and recovery clock.
+  {
+    const pilot=driver(spot,"sedan"),d=pilot.me;
+    pilot.enter();await send(owner,d);
+    const rider=driver(spot,"sedan",new Map([[owner.id,{avatar:d,position:d,id:owner.id}]]));
+    rider.press();
+    const ticket=rider.ctrl.request();
+    rider.ctrl.receive(avatarOf(await send(guest,rider.me,ticket),guest),ticket);
+    roadUsers.push({x:spot.x-2.87*Math.cos(angle),z:spot.z-2.87*Math.sin(angle),h:d.daeguRide.h,
+      heading:spot.heading+90,speed:100/3.6,driver:friends[1].id,start:1234,spec:carSpec("sport")});
+    try{pilot.step(1);}finally{roadUsers.length=0;}
+    const {rollAt,rollSide}=d.daeguRide;
+    assert(Number.isFinite(rollAt)&&rollSide===1);
+    for(const patch of [{rollAt:-1},{rollAt:undefined},{rollSide:undefined},{rollSide:0},{rollSide:"1"}]){
+      await send(owner,{...d,daeguRide:{...d.daeguRide,...patch}},null,400);
+    }
+    pilot.step(105,["w","a"]);pilot.ctrl.update(true);
+    assert(pilot.buttons["daegu-car"].hidden&&pilot.buttons["daegu-car-rescue"].hidden);
+    assert(d.daeguRide.braking&&!d.daeguRide.steer&&Math.hypot(d.vx,d.vy)<.1);
+    rider.step(1);
+    for(const p of [rider.me,avatarOf(await send(owner,d),guest)]){
+      assert.equal(p.daeguRide.rollAt,rollAt);assert.equal(p.daeguRide.rollSide,rollSide);
+      assert.equal(p.x,d.x);assert.equal(p.y,d.y);
+    }
+    pilot.step(55);pilot.ctrl.update(true);rider.step(1);
+    assert(!pilot.buttons["daegu-car"].hidden);
+    for(const p of [d,rider.me,avatarOf(await send(owner,d),guest)]){
+      assert.equal(p.daeguRide.rollAt,undefined);assert.equal(p.daeguRide.rollSide,undefined);
+    }
+    pilot.step(45,["w"]);assert(Math.hypot(d.vx,d.vy)>1);
+    await send(owner,me);await send(guest,me);
+  }
   for(const model of Object.keys(carSpecs)){
     const driverCar=driver(spot,model),d=driverCar.me;
     driverCar.enter();

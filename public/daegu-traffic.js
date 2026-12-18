@@ -1,7 +1,9 @@
 import {roads,daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {carFits} from "./daegu-car-motion.js";
+import {rollDuration} from "./daegu-roll.js";
 import {lanePlan} from "./daegu-lanes.js";
+import {signalAhead} from "./daegu-signals.js";
 
 // Distances are metres. Work on directed traffic lanes (never the pedestrian
 // navigation graph). Build once, then only visit nearby pieces when spawning.
@@ -128,7 +130,7 @@ function addNearby(active,ids,time,observer,drivers,initial){
   const candidates=[],seen=new Set(),stalled=new Set();
   // Keep a stationary queue from consuming the entire vehicle budget. A
   // dead-end route entering the visible area would have no safe exit.
-  for(const q of active)if(q.wait>2.5)stalled.add(q.edge.route);
+  for(const q of active)if(q.wait>2.5||q.waitingForLight&&q.speed<.3)stalled.add(q.edge.route);
   const {x,z}=observer;
   for(let i=bin(x-spawn-18);i<=bin(x+spawn+18);i++){
     for(let j=bin(z-spawn-18);j<=bin(z+spawn+18);j++){
@@ -163,7 +165,10 @@ function addNearby(active,ids,time,observer,drivers,initial){
   }
 }
 function avoid(v,p,player){
-  const dx=p.x-v.x,dz=p.z-v.z;
+  // The lane reference stays put while a struck car slides. Give way to
+  // its real position, including when it comes to rest in an adjacent lane.
+  const dx=p.x+(p.drift?.x??0)-v.x-(v.drift?.x??0);
+  const dz=p.z+(p.drift?.z??0)-v.z-(v.drift?.z??0);
   if(dx*dx+dz*dz>38**2||Math.abs(p.h-v.h)>2.6)return;
   const ahead=dx*v.ux+dz*v.uz,across=dx*v.uz-dz*v.ux;
   if(ahead<.01)return;
@@ -172,6 +177,7 @@ function avoid(v,p,player){
   const speed=p.speed??0;
   if(Math.abs(across)<(player?2.15:1.99)){
     const safe=player?6.15:5.46,lead=Math.max(0,dot*speed);
+    if(!player&&ahead<10&&p.waitingForLight)v.waitingForLight=true;
     v.room=Math.min(v.room,Math.max(0,ahead-safe+.45));
     v.target=Math.min(v.target,Math.max(0,(ahead-safe)*.89+lead*.74));
   }
@@ -186,12 +192,20 @@ function avoid(v,p,player){
 }
 function plan(v,active,drivers,time){
   v.target=v.edge.route.speed;v.room=Infinity;
+  v.waitingForLight=v.signal<Infinity;
+  if(v.waitingForLight){
+    // Follow a 3.7 m/s² braking curve, allowing for travel during a
+    // substep. Use a hard stop only for a last-second red or new spawn.
+    const room=v.signal<.025?0:v.signal;
+    v.room=room;
+    v.target=Math.min(v.target,Math.max(0,Math.sqrt(7.4*room)-.15));
+  }
   const e=v.edge,left=e.len-v.at;
   if(!e.next)v.target=Math.min(v.target,Math.max(0,left-2));
   else if(left<18&&e.ux*e.next.ux+e.uz*e.next.uz<.86)v.target=Math.min(v.target,4.8+.39*left);
   for(const p of drivers)avoid(v,p,true);
   for(const p of active)if(p!==v)avoid(v,p,false);
-  if(v.car.impactUntil>time){v.target=0;v.room=0;}
+  if(v.rolling||v.car.impactUntil>time){v.target=0;v.room=0;}
 }
 // Some bridge approaches narrow, and a handful of building footprints
 // intrude on the outer lane. Ease towards the centre before the obstruction.
@@ -234,19 +248,27 @@ function advance(v,dt,active){
   // through merges, even when the next piece has a different cross section.
   const dx=v.x-x,dz=v.z-z,dist=Math.hypot(dx,dz),cap=travel*1.085;
   if(dist>cap){v.x=x+dx*cap/dist;v.z=z+dz*cap/dist;}
+  const yaw=(v.heading-heading+540)%360-180,turn=dt*(111-2.4*v.speed);
+  v.heading=(heading+Math.max(-turn,Math.min(turn,yaw))+360)%360;
   let blocked=!daeguWalkable(v);
+  // The road itself may be clear while a displaced body is still on the
+  // shoulder. If it cannot drive ahead, ease back towards the lane first.
+  if(v.drift){
+    const d=v.drift;
+    d.rejoin=!carFits({x:v.x+d.x,z:v.z+d.z,heading:v.heading,model:"sedan"});
+    if(d.rejoin)blocked=true;
+  }
   for(const q of active){
     if(q===v||Math.abs(q.h-v.h)>2.6)continue;
-    const d=separation(q,v);
-    if(d<2.65**2&&d<(q.x-x)**2+(q.z-z)**2){blocked=true;break;}
+    const qx=q.x+(q.drift?.x??0)-(v.drift?.x??0),qz=q.z+(q.drift?.z??0)-(v.drift?.z??0);
+    const d=(qx-v.x)**2+(qz-v.z)**2;
+    if(d<2.65**2&&d<(qx-x)**2+(qz-z)**2){blocked=true;break;}
   }
   if(blocked){
     v.x=x;v.z=z;v.heading=heading;v.speed=0;v.braking=true;
     v.edge=edge;v.at=at;
-  }
+  }else if(v.signal<Infinity)v.signal=Math.max(0,v.signal-Math.hypot(v.x-x,v.z-z));
   v.h=surfaceAt(v.x,v.z);
-  const yaw=(v.heading-heading+540)%360-180,turn=dt*(111-2.4*v.speed);
-  v.heading=(heading+Math.max(-turn,Math.min(turn,yaw))+360)%360;
   v.ux=Math.sin(v.heading*rad);v.uz=-Math.cos(v.heading*rad);
 }
 
@@ -262,8 +284,16 @@ function slideTraffic(v,time,dt,active,drivers){
   if(!d)return;
   // A long push can move the car well beyond its original lane segment.
   // Never pull it back faster than it drives when control resumes.
-  const returnRate=time>p.impactUntil ? Math.min(.91,.58*v.speed/Math.max(.1,Math.hypot(d.x,d.z))) : 0;
-  const dx=d.vx-d.x*returnRate,dz=d.vz-d.z*returnRate;
+  const rolling=v.rolling,recovering=!rolling&&time>p.impactUntil;
+  const correction=d.rejoin?1.5:.58*v.speed;
+  const returnRate=recovering ? Math.min(.91,correction/Math.max(.1,Math.hypot(d.x,d.z))) : 0;
+  // A body skidding on its side has no tyre braking. Integrate drag at
+  // mid-step so a fast side impact carries the wreck across several lanes,
+  // even on phones rendering fewer frames. Stop before reversing velocity.
+  const decay=rolling?Math.max(0,1-dt*(.45+7.5/Math.max(.01,Math.hypot(d.vx,d.vz)))):
+    Math.exp(-dt*(time<p.pressUntil ? .14 : 3.3));
+  const average=rolling?(1+decay)*.5:1;
+  const dx=d.vx*average-d.x*returnRate,dz=d.vz*average-d.z*returnRate;
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)*dt/.2));
   let actual=0;
   const probe={heading:p.heading,model:"sedan"};
@@ -280,7 +310,7 @@ function slideTraffic(v,time,dt,active,drivers){
   }
   // Commit travel along the lane to the traffic simulation. The remaining
   // lateral offset can be recovered smoothly after the other driver lets go.
-  if(time<=p.impactUntil){
+  if(!recovering){
     const along=(p.x-v.x)*v.ux+(p.z-v.z)*v.uz;
     if(Math.abs(along)>.025){
       v.at+=Math.max(-32*dt,Math.min(32*dt,along));
@@ -291,9 +321,8 @@ function slideTraffic(v,time,dt,active,drivers){
     }
   }
   d.x=p.x-v.x;d.z=p.z-v.z;
-  const decay=Math.exp(-dt*(time<p.pressUntil ? .14 : 3.3));
   d.vx*=decay;d.vz*=decay;
-  p.vx+=dx*actual/steps*decay;p.vz+=dz*actual/steps*decay;
+  p.vx+=rolling?d.vx:dx*actual/steps*decay;p.vz+=rolling?d.vz:dz*actual/steps*decay;
   p.h=surfaceAt(p.x,p.z);
   if(Math.hypot(d.x,d.z,d.vx,d.vz)<.012)delete v.drift;
 }
@@ -312,8 +341,12 @@ export function createTraffic(){
     last=time;px=observer.x;pz=observer.z;
     for(let i=active.length-1;i>=0;i--){
       const v=active[i],distance=separation(v,observer);
-      v.wait=v.speed<.3?(v.wait??0)+seconds:0;
-      if(distance>despawn**2||distance>95**2&&(v.wait>7||!v.edge.next&&v.edge.len-v.at<3)){
+      const p=v.car;
+      // Keep rollAt through recovery for the shared re-impact cooldown.
+      v.rolling=p.rollAt!=null&&time<p.rollAt+rollDuration;
+      if(v.rolling){v.wait=0;continue;}
+      v.wait=v.speed<.3&&!v.waitingForLight?(v.wait??0)+seconds:0;
+      if(distance>despawn**2||distance>95**2&&!v.waitingForLight&&(v.wait>7||!v.edge.next&&v.edge.len-v.at<3)){
         ids.delete(v.id);active.splice(i,1);
       }
     }
@@ -321,6 +354,7 @@ export function createTraffic(){
       if(active.length<limit)addNearby(active,ids,time,observer,drivers,reset);
       next=time+420;
     }
+    if(seconds>0)for(const v of active)v.signal=signalAhead(v,time);
     for(let left=seconds;left>1e-6;left-=.08){
       for(const v of active)plan(v,active,drivers,time);
       for(const v of active)advance(v,Math.min(left,.08),active);

@@ -13,6 +13,7 @@ import {localDaegu} from "./region-coordinates.js";
 import {drawTransit} from "./daegu-transport.js";
 import {createTennisScene} from "./daegu-tennis-scene.js";
 import {createWaterPark,poseSwimmer} from "./daegu-pool-scene.js";
+import {drawSignals} from "./daegu-signals-scene.js";
 import {drawCars} from "./daegu-car-scene.js";
 export {residentStreets} from "./daegu-resident-streets.js";
 export function createDaeguWorld(parent,origin,kit,walkerModels){
@@ -23,7 +24,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
   let cathedral,park;
   const venueInside=p=>venueFloor(localDaegu(p))>=0;
   const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
-  const cars=drawCars(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
+  const cars=drawCars(parent),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
   return {
     poseSwimmer(p,m,t){poseSwimmer(p,m,t);poseBusker(p,m,t,walkerModels);},
     hideName:p=>venueInside(p)||p.daeguRide?.kind==="spark"||p.daeguRide?.kind==="busking",
@@ -64,6 +65,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       if(near&&!park)park=createSpark(parent,groundY);
       park?.(state.clock,night,near,state.me.daeguRide?.kind==="spark"?state.me.daeguRide.slot??null:null,distance2);
       transit(state,camera,night);
+      signals(state.clock,camera,night,quality);
       cars(state,camera,night,quality);
       sport(state,camera,models);pools(state,camera,night);
     }

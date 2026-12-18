@@ -28,6 +28,10 @@ export const lanePlan=road=>plans.get(road)??null;
 
 // Compute once in metres. The same junction cuts, mitres and dash phase
 // survive tile boundaries, changes in map resolution and very short links.
+export function laneGeometry(road){
+  const plan=lanePlan(road);
+  return plan.geometry??=geometry(road,plan);
+}
 function geometry(road,plan){
   const pts=[],cuts=[];
   let prev,d=0;
@@ -58,7 +62,7 @@ function geometry(road,plan){
     }
     if(arms>=3&&clearance>0){
       const gap=clearance+.65;
-      cuts.push([p.d-gap,p.d+gap]);
+      cuts.push([p.d-gap,p.d+gap,p]);
     }
   }
   const runs=[],stops=[];
@@ -73,14 +77,17 @@ function geometry(road,plan){
   function section(lo,hi,atStart,atEnd){
     if(hi-lo<1.5)return;
     const marked=urban&&hi-lo>(atStart&&atEnd?19:10)&&plan.width>=5.6;
-    if(marked&&atStart)stops.push({p:sample(lo+1.7),sign:-1,arrow:hi-lo>29});
-    if(marked&&atEnd)stops.push({p:sample(hi-1.7),sign:1,arrow:hi-lo>29});
+    if(marked&&atStart)stops.push({node:atStart,p:sample(lo+1.7),sign:-1,arrow:hi-lo>29});
+    if(marked&&atEnd)stops.push({node:atEnd,p:sample(hi-1.7),sign:1,arrow:hi-lo>29});
     if(marked){if(atStart)lo+=4.85;if(atEnd)hi-=4.85;}
     runs.push([sample(lo),...pts.filter(q=>q.d>lo&&q.d<hi),sample(hi)]);
   }
-  let start=0;
-  for(const [lo,hi] of cuts){section(start,lo,start>0,true);start=Math.max(start,hi);}
-  section(start,d,start>0,false);
+  let start=0,previous;
+  for(const [lo,hi,node] of cuts){
+    section(start,lo,previous,node);
+    if(hi>start){start=hi;previous=node;}
+  }
+  section(start,d,previous,null);
   return {runs,stops};
 }
 const white="#f0eee1",gold="#ffbe33";
@@ -112,7 +119,7 @@ export function paintLanes(g,segments,u,v,scale){
   for(const r of visible){
     const plan=lanePlan(r);
     const {width,count,forward,laneWidth,center}=plan;
-    plan.geometry??=geometry(r,plan);
+    laneGeometry(r);
     const half=width/2;
     function stripe(run,x,w,color){
       g.lineWidth=w;g.strokeStyle=color;g.beginPath();

@@ -1,3 +1,4 @@
+import {rollDuration} from "../public/daegu-roll.js";
 import {carSpec,carSpecs,carBoardDistance,carBoardSpeed} from "../public/daegu-car.js";
 
 // Boarding is one statement in the room transaction. Two requests for the
@@ -9,7 +10,7 @@ const squared=(field,relative=false)=>{
     (relative?"-json_extract(walkers.avatar,'$."+field+"')":"")+")";
   return term+"*"+term;
 };
-export function boardCar(db,{room,id,key,driver,start,online}){
+export function boardCar(db,{room,id,key,driver,start,online,now=Date.now()}){
   return db.prepare(`
     UPDATE walkers SET avatar=json_set(avatar,'$.daeguRide',json((
       SELECT json_set(json_extract(d.avatar,'$.daeguRide'),'$.driver',d.id,'$.seat',s.n)
@@ -17,6 +18,7 @@ export function boardCar(db,{room,id,key,driver,start,online}){
       WHERE d.room=walkers.room AND d.id=? AND d.id<>walkers.id AND d.updated>=?
         AND d.player_key IS NOT NULL AND json_extract(d.avatar,'$.daeguRide.kind')='car'
         AND json_extract(d.avatar,'$.daeguRide.driver') IS NULL
+        AND coalesce(json_extract(d.avatar,'$.daeguRide.rollAt'),0)<=?
         AND json_extract(d.avatar,'$.daeguRide.start')=? AND s.n<${seatLimit}
         AND ${squared("vx")}+${squared("vy")}<=?
         AND ${squared("x",true)}+${squared("y",true)}<=?
@@ -33,7 +35,7 @@ export function boardCar(db,{room,id,key,driver,start,online}){
       AND (json_extract(avatar,'$.bike') IS NULL OR json_extract(avatar,'$.bike.parked') IS NOT NULL)
       AND NOT EXISTS(SELECT 1 FROM handholds h WHERE h.room=walkers.room AND h.accepted IS NOT NULL
         AND (h.leader=walkers.id OR h.follower=walkers.id))
-  `).bind(driver,online,start,carBoardSpeed**2,carBoardDistance**2,online,start,room,id,key,online);
+  `).bind(driver,online,now-rollDuration,start,carBoardSpeed**2,carBoardDistance**2,online,start,room,id,key,online);
 }
 export function positionPassengers(avatars,online){
   for(const [id,p] of avatars){

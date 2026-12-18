@@ -51,7 +51,7 @@ export function makeSound(){
       const Audio=window.AudioContext||window.webkitAudioContext;
       if(!Audio)return null;
       try{context=new Audio();}catch{return null;}
-      context.addEventListener?.("statechange",()=>{if(context.state!=="running")stopSkid();});
+      context.addEventListener?.("statechange",()=>{if(context.state!=="running")stopCar();});
       master=context.createGain();master.gain.value=document.hidden?0:level/100;master.connect(context.destination);
       for(const name of ["bird-1","bird-2","cat-short","cat-long","mallet","board"])void loadRecording(context,name);
       const length=Math.floor(context.sampleRate*.5);
@@ -64,12 +64,12 @@ export function makeSound(){
   }
   const playing=()=>enabled&&!document.hidden&&context?.state==="running"?context:null;
   const parkRide=makeRideAudio(()=>playing()?{ctx:context,master,noise}:null);
-  globalThis.document?.addEventListener("visibilitychange",()=>{if(document.hidden){parkRide(null);stopSkid();}});
-  globalThis.addEventListener?.("pagehide",stopSkid);
+  globalThis.document?.addEventListener("visibilitychange",()=>{if(document.hidden){parkRide(null);stopCar();}});
+  globalThis.addEventListener?.("pagehide",stopCar);
   function setEnabled(value){
     enabled=value;save("jeongdong-sound",enabled?"on":"off");syncOutput();
     if(enabled)ready();
-    else{parkRide(null);stopSkid();stopEngine();stopShow();stopRain();stopStream();}
+    else{parkRide(null);stopCar();stopEngine();stopShow();stopRain();stopStream();}
   }
 
   let pianoLoading=false;
@@ -179,6 +179,116 @@ export function makeSound(){
     engine.tireLevel.gain.setTargetAtTime(.075+speed*.24,now,.16);
     engine.muffler.frequency.setTargetAtTime(inside?155+speed*115:265+speed*350,now,.19);
     engine.volume.gain.setTargetAtTime(proximity*(inside?.085:.115)*(.68+speed*.32),now,.11);
+  }
+  // Engine harmonics relative to crank speed. Shift speeds are in km/h and
+  // affect sound only. One oscillator and one noise source serve the cabin.
+  const engines={
+    suv:{rpm:4900,gears:[38,66,96,134],harmonics:[0,.52,1,.23,.41,.14,.18,.05,.09]},
+    sedan:{rpm:6100,gears:[47,78,109,151],harmonics:[0,.27,1,.14,.49,.13,.21,.07,.11]},
+    sport:{rpm:8100,gears:[63,101,139,177,214],harmonics:[0,.39,.25,1,.18,.23,.55,.11,.15,.31,.07,.06,.16]}
+  };
+  let cabin=null,cabinStop=null,passengerImpact=0;
+  function stopCabin(){
+    clearTimeout(cabinStop);cabinStop=null;
+    if(!cabin)return;
+    cabin.motor.stop();cabin.air.stop();
+    for(const node of cabin.nodes)node.disconnect();
+    cabin=null;
+  }
+  function stopCar(){stopCabin();stopSkid();}
+  function startCabin(ctx,tune){
+    const motor=ctx.createOscillator(),air=ctx.createBufferSource();
+    const exhaust=ctx.createBiquadFilter(),road=ctx.createBiquadFilter(),wind=ctx.createBiquadFilter();
+    const rev=ctx.createGain(),roll=ctx.createGain(),rush=ctx.createGain();
+    tune.wave??=ctx.createPeriodicWave(new Float32Array(tune.harmonics.length),new Float32Array(tune.harmonics));
+    motor.setPeriodicWave(tune.wave);motor.frequency.value=22;
+    air.buffer=noise;air.loop=true;
+    exhaust.type="lowpass";exhaust.Q.value=.7;
+    road.type=wind.type="bandpass";road.Q.value=1.1;wind.Q.value=.62;
+    rev.gain.value=roll.gain.value=rush.gain.value=0;
+    motor.connect(exhaust).connect(rev).connect(master);
+    air.connect(road).connect(roll).connect(master);
+    air.connect(wind).connect(rush).connect(master);
+    motor.start();air.start(ctx.currentTime,Math.random()*noise.duration);
+    cabin={tune,motor,air,exhaust,road,wind,rev,roll,rush,gear:0,at:-Infinity,speed:0,load:0,shift:-Infinity,
+      nodes:[motor,air,exhaust,road,wind,rev,roll,rush]};
+  }
+  // Bake one short bodywork impact on demand. A downward pitch sweep carries
+  // the weight, with irregular panel resonances audible on small speakers.
+  function crashSample(ctx){
+    const rate=24000,buffer=ctx.createBuffer(1,rate*.48,rate),data=buffer.getChannelData(0);
+    const tau=2*Math.PI;
+    let low=0;
+    for(let i=0;i<data.length;i++){
+      const t=i/rate,hz=tau*t,rattle=Math.max(0,t-.065);
+      const phase=54*hz+9*(1-Math.exp(-80*t));
+      const thud=(.86*Math.sin(phase)+.4*Math.sin(phase*2.09))*Math.exp(-13*t);
+      const ring=(.33*Math.sin(321*hz)+.23*Math.sin(697*hz)+.18*Math.sin(1463*hz))*Math.exp(-17*t);
+      const grit=Math.random()*2-1;
+      low+=(grit-low)*.22;
+      const metal=(1.2*low+.39*grit)*(Math.exp(-24*t)+.46*Math.exp(-39*Math.abs(t-.028)));
+      const rebound=(.28*Math.sin(196*tau*rattle)+.13*Math.sin(493*tau*rattle)+.65*low+.13*grit)*Math.exp(-14*rattle);
+      // Keep peak headroom for the tyres, air and nearby traffic.
+      data[i]=.68*Math.tanh(thud+ring+metal+(rattle?rebound:0))*Math.min(1,t*1000);
+    }
+    return buffer;
+  }
+  function carImpact(strength){
+    const force=fraction(strength),ctx=playing();
+    if(!ctx||!force)return;
+    if(force>=.35){
+      if(!recordings.has("car-impact"))recordings.set("car-impact",crashSample(ctx));
+      recorded("car-impact",.36+.64*force,1.08-.14*force+.04*Math.random());
+      return;
+    }
+    const gain=.17+.83*force;
+    tone(151,42,{gain:.21*gain,attack:.002,decay:.21});
+    burst({type:"bandpass",frequency:470,q:.86,gain:.28*gain,decay:.13});
+    burst({type:"highpass",frequency:1830,q:.6,gain:.074*gain,decay:.19});
+    tone(407,180,{gain:.058*gain,type:"triangle",attack:.002,decay:.12,delay:.025});
+  }
+  function car(ride,speed){
+    // Drivers receive the local collision callback. A passenger may receive
+    // the same impact in multiple network frames, including after a stop.
+    if(ride?.kind==="car"&&ride.driver&&ride.impactAt>passengerImpact){
+      passengerImpact=ride.impactAt;
+      carImpact(ride.impact);
+    }
+    skid(ride,speed);
+    const ctx=playing();
+    if(!ctx){if(cabin)stopCabin();return;}
+    if(ride?.kind!=="car"||!Number.isFinite(speed)||speed<.3){
+      if(!cabin||cabinStop!==null)return;
+      for(const voice of [cabin.rev,cabin.roll,cabin.rush])voice.gain.setTargetAtTime(0,ctx.currentTime,.029);
+      cabinStop=setTimeout(stopCabin,180);
+      return;
+    }
+    const tune=ride.model==="sport"?engines.sport:ride.model==="sedan"?engines.sedan:engines.suv;
+    if(cabin&&cabin.tune!==tune)stopCabin();
+    if(!cabin)startCabin(ctx,tune);
+    if(cabinStop!==null){clearTimeout(cabinStop);cabinStop=null;cabin.at=-Infinity;}
+    const c=cabin,now=ctx.currentTime,dt=now-c.at;
+    if(dt<1/30)return;
+    const kph=Math.min(speed*3.6,200),pace=kph/200,moving=fraction(speed/3);
+    // Separate up/down thresholds avoid searching for a gear at a steady speed.
+    const previous=c.gear;
+    while(c.gear<tune.gears.length-1&&kph>tune.gears[c.gear])c.gear++;
+    while(c.gear&&kph<tune.gears[c.gear-1]*.8)c.gear--;
+    if(c.gear>previous&&dt<.3)c.shift=now;
+    const demand=fraction((speed-c.speed)/dt/(tune===engines.sport?6:3)+fraction(ride.drift)*.5);
+    // Remote velocities can arrive in small steps. Let revs decay between packets.
+    c.load=ride.braking?0:Math.max(demand,c.load*Math.exp(-dt/.12));
+    c.speed=speed;c.at=now;
+    const rpm=1100+(tune.rpm-1100)*fraction(kph/tune.gears[c.gear]);
+    const cut=1-.76*fraction(1-(now-c.shift)/.115);
+    c.motor.frequency.setTargetAtTime(rpm/60*(1+.003*Math.sin(now*25)),now,.043);
+    c.exhaust.frequency.setTargetAtTime(260+rpm*.063+c.load*640,now,.056);
+    c.rev.gain.setTargetAtTime(moving*(.013+.072*c.load)*cut,now,.033);
+    c.air.playbackRate.setTargetAtTime(.74+.59*pace+.025*Math.sin(now*3.2),now,.1);
+    c.road.frequency.setTargetAtTime(145+pace*320,now,.1);
+    c.roll.gain.setTargetAtTime(.115*Math.sqrt(pace)*moving,now,.065);
+    c.wind.frequency.setTargetAtTime(440+pace*910,now,.105);
+    c.rush.gain.setTargetAtTime((tune===engines.sport?.195:.134)*pace**1.42,now,.09);
   }
   // One shared noise loop drives both road scrub and the much narrower tire resonance.
   // Reuse it through quick changes of direction so repeated steering cannot stack voices.
@@ -378,7 +488,7 @@ export function makeSound(){
       if(enabled!==(next>0))setEnabled(next>0);
       else{syncOutput();if(enabled)ready();}
     },
-    bus,plazaShow,rain,stream,preparePiano,pianoNote,parkRide,skid,
+    bus,plazaShow,rain,stream,preparePiano,pianoNote,parkRide,skid,car,carImpact,
     // A foot flicking the surface of the stream.
     washHands(){
       for(let i=0;i<5;i++)burst({type:"bandpass",frequency:1850+i%2*390,q:.62,gain:.048,attack:.13,decay:.52,delay:i*.44,rate:1.12});
@@ -423,13 +533,6 @@ export function makeSound(){
       if(!recorded(hit?"mallet":"board",hit?.56:.16,hit?1.1:.84,.09)){
         tone(hit?205:135,65,{gain:hit?.14:.045,attack:.003,decay:.105,delay:.09});
       }
-    },
-    carImpact(strength){
-      const gain=.17+.83*fraction(strength);
-      tone(151,42,{gain:.21*gain,attack:.002,decay:.21});
-      burst({type:"bandpass",frequency:470,q:.86,gain:.28*gain,decay:.13});
-      burst({type:"highpass",frequency:1830,q:.6,gain:.074*gain,decay:.19});
-      tone(407,180,{gain:.058*gain,type:"triangle",attack:.002,decay:.12,delay:.025});
     },
     basketImpact(kind,strength){
       const gain=fraction(strength);

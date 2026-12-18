@@ -1387,6 +1387,9 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         chest.rotation.z-=buddy.side*.085*buddy.weight;
         headJoint.rotation.z+=buddy.side*.054*buddy.weight;
       }
+      if(seat?.chair&&seat.driver){
+        body.position.z=.04;chest.rotation.x+=.205;headJoint.rotation.x-=.19;
+      }
       chest.rotation.x+=landing*1.34+model.lean;
       headJoint.rotation.x-=model.lean*.56;
       headJoint.rotation.y+=model.bank*.55;
@@ -1571,7 +1574,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       if(steeringGrips){
         // Convert the grip from the rider's local frame into the chest joint's frame.
         inverseChest.copy(chest.quaternion).invert();
-        pitch.setFromAxisAngle(xAxis,-.25);
+        pitch.setFromAxisAngle(xAxis,seat?.chair?-1.12:-.25);
         target.set(0,-.044,.024).applyQuaternion(pitch).multiplyScalar(scooting?BODY*HAND:BODY);
         arm.target.copy(steeringGrips[i]).sub(target).multiplyScalar(1/BODY)
           .addScaledVector(body.position,-1/BODY).sub(pelvis.position).sub(chest.position).applyQuaternion(inverseChest);
