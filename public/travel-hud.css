@@ -155,3 +155,97 @@ body:has(dialog[open]) #game-shell #quick-slots,#game-shell:has(#chat-input:focu
 }
 @media(prefers-reduced-transparency:reduce){#game-shell{--glass:#142a41}#quick-slots button.empty{background:#25364a}}
 @media(prefers-reduced-motion:reduce){#quick-slots button{transition:none}}
+
+/* Mobile driving. Keep the pedal row and steering pad fixed as nearby
+   actions appear, with space between the two thumbs for the road. */
+#car-controls-setting .quality-options{grid-template-columns:1fr 1fr}
+#game-shell .scene-wrap[data-car-pad]{
+  --drive-size:clamp(61px,17vw,74px);
+  --drive-left:max(12px,env(safe-area-inset-left));
+  --drive-right:max(12px,env(safe-area-inset-right));
+  --drive-width:calc(2 * var(--drive-size) + 8px);
+  --play-width:clamp(146px,45vw,174px);
+}
+#game-shell [data-car-pad] #joystick{
+  width:var(--drive-width);height:var(--drive-size);left:var(--drive-left);
+  border:0;border-radius:0;box-shadow:none;background:none;
+}
+#game-shell [data-car-pad] #joystick>span,
+#game-shell [data-car-pad] #nearby-controls .play-secondary #jump{display:none}
+#game-shell [data-car-pad] .game-hud{right:var(--drive-right)}
+#game-shell [data-car-pad] #car-steering,
+#game-shell [data-car-pad] #nearby-controls .play-secondary{
+  display:grid;grid-template-columns:repeat(2,var(--drive-size));gap:8px;
+  align-items:center;justify-items:center;justify-content:end;padding:0;
+  touch-action:none;-webkit-touch-callout:none;user-select:none;
+}
+#game-shell [data-car-pad] #car-steering button,
+#game-shell [data-car-pad] #nearby-controls .play-secondary :is(#car-brake,#car-gas){
+  display:grid;place-content:center;justify-items:center;gap:1px;
+  box-sizing:border-box;width:var(--drive-size);height:var(--drive-size);min-width:0;
+  touch-action:none;padding:0;border:1px solid #def5ffe0;border-radius:21px;
+  background:linear-gradient(155deg,#234366c9,#0a213cc9);
+  box-shadow:inset 0 2px #ffffff31,inset 0 -4px #05274636,0 3px 9px #07182d3d;
+  color:white;font:700 12px/1.35 var(--travel-type);text-shadow:0 1px 3px #08143378;
+}
+#game-shell [data-car-pad] #car-steering svg,
+#game-shell [data-car-pad] :is(#car-gas,#car-brake) svg{
+  pointer-events:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linejoin:round;
+  stroke-linecap:round;width:34px;height:26px;
+}
+#game-shell [data-car-pad] #car-steering svg{width:36px;height:36px;stroke-width:4.5}
+#game-shell [data-car-pad] #car-brake svg{color:#ffc7b5;stroke-width:2.6}
+#car-brake[data-reverse] .brake-icon,#car-brake:not([data-reverse]) .reverse-icon{display:none}
+#game-shell [data-car-pad] #car-brake[data-reverse] svg{color:#c6edff}
+#game-shell [data-car-pad] #nearby-controls .play-secondary #car-gas{
+  background:linear-gradient(150deg,#188cdcde,#0754abd9);border-color:#c0eeff;
+}
+#game-shell [data-car-pad] #nearby-controls .play-secondary #car-drift:not([hidden]){
+  width:var(--drive-size);height:51px;border-radius:18px;
+}
+#game-shell [data-car-pad] #car-steering button[data-held],
+#game-shell [data-car-pad] #nearby-controls .play-secondary :is(#car-gas,#car-brake,#car-drift)[data-held]{
+  transform:translateY(1px);background:#087bddef;border-color:white;
+  box-shadow:inset 0 0 0 3px #9cecff91,0 0 12px #71d4ff94;
+}
+#game-shell [data-car-pad] #nearby-controls .play-secondary #car-brake[data-held]{
+  background:#b34637e8;box-shadow:inset 0 0 0 3px #ffc5af8f;
+}
+#game-shell .scene-wrap[data-car-pad] .peer-hud{left:var(--drive-left);bottom:calc(75px + var(--drive-size))}
+#game-shell [data-car-pad] #nearby-controls #nearby-grid{
+  --context-row-height:45px;gap:4px;padding:1px 0 3px;
+}
+#game-shell [data-car-pad] #nearby-controls #nearby-grid .context-choice:not([hidden]){
+  align-items:center;justify-content:center;min-height:44px;padding:3px 5px;
+}
+#game-shell [data-car-pad] #nearby-controls #nearby-grid .context-choice small,
+#game-shell [data-car-pad] #nearby-grid[data-single] .context-choice::after{display:none}
+#game-shell [data-car-pad] #nearby-controls #nearby-grid[data-single] .context-choice:not([hidden]){
+  width:var(--drive-size);height:44px;border-radius:14px;justify-self:start;
+}
+#game-shell [data-car-pad] #nearby-grid[data-single] .context-choice span{
+  margin:0;padding:0;background:none;box-shadow:none;font-size:13px;
+}
+@media (orientation:landscape) and (max-height:520px){
+  #game-shell .scene-wrap[data-car-pad]{--drive-size:clamp(54px,16dvh,69px)}
+  #game-shell .scene-wrap[data-car-pad] .peer-hud{bottom:calc(16px + var(--drive-size))}
+  #game-shell .scene-wrap[data-car-pad] #quick-slots{
+    left:calc(var(--drive-left) + var(--drive-width) + 10px);
+    right:calc(var(--drive-right) + var(--drive-width) + 10px);
+    transform:none;margin-inline:auto;width:auto;max-width:424px;
+  }
+  #game-shell [data-car-pad] #nearby-controls .play-secondary #car-drift:not([hidden]){height:46px;min-width:0}
+  #game-shell [data-car-pad] #nearby-controls #nearby-grid:not([data-single]){
+    max-height:clamp(49px,calc(100dvh - 275px),100px);
+  }
+}
+@media (orientation:landscape) and (max-height:380px){
+  /* Use one row on short screens so parking and exiting need no scrolling. */
+  #game-shell .scene-wrap[data-car-pad]{--play-width:min(222px,45vw)}
+  #game-shell [data-car-pad] #nearby-controls #nearby-grid:not([data-single],[data-empty]){
+    display:flex;flex-wrap:wrap;justify-content:flex-start;max-height:49px;
+  }
+  #game-shell [data-car-pad] #nearby-controls #nearby-grid:not([data-single]) .context-choice:not([hidden]){
+    flex:0 0 calc((100% - 8px)/3);padding-inline:1px;font-size:12px;
+  }
+}

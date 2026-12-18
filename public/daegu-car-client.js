@@ -1,6 +1,7 @@
 import {carRentals,rentalById,carSpec,carBoardDistance,carBoardSpeed} from "./daegu-car.js";
 import {roadUsers,velocity,receiveImpact} from "./daegu-contact.js";
 import {chooseCar} from "./daegu-car-choice.js";
+export {createCarTouch} from "./daegu-car-touch.js";
 import {carFits,carExit,driveCar,endDrift} from "./daegu-car-motion.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
@@ -20,10 +21,10 @@ function button(id,action){
   };
 }
 export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,look,turnView,wakeSync,available,cancelTravel,
-  people=new Map(),selfId=()=>me.id,selectModel=chooseCar,impactSound}){
+  people=new Map(),selfId=()=>me.id,selectModel=chooseCar,impactSound,carTouch}){
   let car=null,brakeHeld=false,stop=false,lastBump=-Infinity;
   let pending=null,exitRequested=false;
-  // Track both Shift keys and a touch pointer independently.
+  // Both Shift keys work independently of touch.
   const driftInputs=new Set();
   function setDrift(source,down){
     if(source==null)driftInputs.clear();
@@ -141,7 +142,8 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     Object.assign(me,daeguPoint(car),{heading:car.heading,wave:0,kick:0});
     look(car.heading,3);sync();
     const touch=globalThis.matchMedia?.("(pointer:coarse)").matches;
-    toast(touch?"커브에서 ‘드리프트’를 꾹 누르세요 · 브레이크로 정지":"W 가속 · S 제동/후진 · 커브에서 Shift 꾹 눌러 드리프트 · Space 정지");
+    const guide=carTouch?.split?"왼쪽은 방향 · 오른쪽은 가속 · 가속에서 위로 밀면 드리프트":"커브에서 ‘드리프트’를 꾹 누르세요 · 브레이크로 정지";
+    toast(touch?guide:"W 가속 · S 제동/후진 · 커브에서 Shift 꾹 눌러 드리프트 · Space 정지");
   }
   function giveBack(){
     if(driving()){stepOut(true);return;}
@@ -168,7 +170,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       ready?(me.parkedCar?byCar()?"타기":null:lotHere()?"렌터카 빌리기":null):null);
     alternate(host&&lotHere()&&!me.parkedCar?"렌터카 빌리기":null);
     drop((active||ready&&me.parkedCar)&&lotHere(active?9:6)?"차량 반납":null);
-    brake(active?"브레이크":null);
+    brake(active&&!carTouch?.buttons?"브레이크":null);
     recover(active&&Math.hypot(car.speed,car.slide??0)<.5?"차량 구조":null);
   }
   function syncPressure(time,active){
@@ -182,7 +184,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       car.press=null;wakeSync();
     }
   }
-  function tick(time,dt,keys,thumb,paused=false){
+  function tick(time,dt,keys,thumb,paused=false,pad=null){
     if(passenger()){follow();return false;}
     if(!driving()||!car||!session())return false;
     if(paused){
@@ -198,8 +200,9 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     // diagonal command both throttle and steering, just like W + D.
     const [tx,ty]=thumb,axis=Math.max(Math.abs(tx),Math.abs(ty));
     const scale=axis?Math.min(1,Math.hypot(tx,ty))/axis:0;
-    let turn=tx*scale+key("d","ArrowRight")-key("a","ArrowLeft");
-    const pedal=-ty*scale+key("w","ArrowUp")-key("s","ArrowDown");
+    // Button steering and throttle are independent, even at partial lock.
+    let turn=(pad?.split?pad.turn:tx*scale)+key("d","ArrowRight")-key("a","ArrowLeft");
+    const pedal=(pad?.split?pad.power:-ty*scale)+key("w","ArrowUp")-key("s","ArrowDown");
     const heading=car.heading,wasMoving=!!car.speed||!!car.slide,prevSteer=car.steer,prevBrake=car.braking;
     // Ease across the parking shoulder on departure. Steering input takes
     // control immediately, even before the car clears the bay.
@@ -214,8 +217,8 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     car.h=me.daeguRide.h;
     const bump=car.bumpAt;
     receiveImpact(car,me.daeguRide,selfId(),people,time);
-    driveCar(car,Math.min(dt,.16),pedal,turn,brakeHeld||stop,roadUsers,time,
-      driftInputs.size>0&&!car.origin);
+    driveCar(car,Math.min(dt,.16),pedal,turn,brakeHeld||stop||!!pad?.brake,roadUsers,time,
+      (driftInputs.size>0||!!pad?.drift)&&!car.origin);
     syncPressure(time,!!car.driveAccel);
     if(bump!==car.bumpAt||me.daeguRide.impactAt!=null&&time-car.bumpAt>800){
       const r=me.daeguRide;

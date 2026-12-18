@@ -135,7 +135,7 @@ const buskingModule=inDaegu?await import("./daegu-busking.js"):null;
 const recreationModule=inDaegu?await import("./daegu-recreation.js"):null;
 const navModule=inDaegu?await import("./daegu-drive-guide.js"):null;
 const carModule=inDaegu?await import("./daegu-car-client.js"):null;
-let daeguCar;
+let daeguCar,carTouch;
 const coastModule=onCoast?await import("./coast-play.js"):null;
 const gyeongjuModule=inGyeongju?await import("./gyeongju-activities.js"):null;
 if(inDaegu)region.registerDaegu();else if(inGyeongju)region.registerGyeongju();else region?.registerCoast();
@@ -529,7 +529,10 @@ gameShell.addEventListener("pointerdown",event=>{
   if(mobileSettings.open&&!mobileSettings.contains(event.target))mobileSettings.open=false;
 });
 mobileSettings.addEventListener("toggle",()=>{
-  if(mobileSettings.open)closeActionMenus();
+  if(mobileSettings.open){
+    if(carTouch?.buttons)carTouch.clear();
+    closeActionMenus();
+  }
 });
 mobileSettings.addEventListener("keydown",event=>{
   if(event.key!=="Escape"||!mobileSettings.open||mobileHeader.matches)return;
@@ -2136,6 +2139,7 @@ function setMapMode(mode){
 }
 function setMap(open,{fold=false}={}){
   if(open&&seaFishing.active)seaFishing.stop();
+  if(open&&touchControls.matches&&daeguCar?.driving())clearManualInput();
   const panel=$("map-panel"),overlay=mobileHeader.matches||gameShell.classList.contains("game-fullscreen");
   const restoreFocus=!open&&panel.contains(document.activeElement)&&(overlay||fold);
   if(open){
@@ -2351,7 +2355,7 @@ function moveThumb(event){
 }
 joystick.addEventListener("pointerdown",event=>{
   event.stopPropagation();
-  if(event.button!==0||amFollowingHands()||isBikePassenger(me)&&!photoMode.camera)return;
+  if(event.button!==0||carTouch?.buttons||amFollowingHands()||isBikePassenger(me)&&!photoMode.camera)return;
   // A fresh primary press can replace a touch whose release was lost outside the page.
   if(thumbId!==undefined){
     if(!event.isPrimary)return;
@@ -2377,26 +2381,10 @@ function releaseThumb(){
 const finishThumb=event=>{if(event.pointerId===thumbId)releaseThumb();};
 for(const type of ["pointerup","pointercancel"])window.addEventListener(type,finishThumb,true);
 joystick.addEventListener("lostpointercapture",finishThumb);
-const driftButton=$("car-drift");
-let driftPointer;
-function releaseDrift(){
-  if(driftPointer==null)return;
-  daeguCar?.setDrift(driftPointer,false);
-  driftPointer=undefined;driftButton.removeAttribute("data-held");
-}
-driftButton.addEventListener("pointerdown",e=>{
-  if(e.button!==0||driftPointer!=null||driftButton.hidden||!daeguCar?.driving())return;
-  e.preventDefault();e.stopPropagation();
-  driftButton.setPointerCapture(e.pointerId);
-  driftPointer=e.pointerId;driftButton.setAttribute("data-held","");
-  daeguCar.setDrift(driftPointer,true);
-});
-for(const event of ["pointerup","pointercancel","lostpointercapture"])
-  driftButton.addEventListener(event,e=>{if(driftPointer===e.pointerId)releaseDrift();});
-driftButton.addEventListener("contextmenu",e=>e.preventDefault());
+carTouch=carModule?.createCarTouch({scene:sceneWrap,touch:touchControls,resetInput,beginManualMove});
 const cycleMotion={power:0,turn:0};
 const strideMotion={vx:0,vy:0,x:0,y:0};
-function clearManualInput(){releaseDrift();daeguCar?.setDrift(null);daeguCar?.setBrake(false);cycleMotion.power=cycleMotion.turn=0;pendingHopUntil=0;strideMotion.vx=strideMotion.vy=0;keys.clear();releaseThumb();clearSceneTouch();if(setRaftAxes(0,0,gameTime()))wakeSync();}
+function clearManualInput(){carTouch?.clear();daeguCar?.setDrift(null);daeguCar?.setBrake(false);cycleMotion.power=cycleMotion.turn=0;pendingHopUntil=0;strideMotion.vx=strideMotion.vy=0;keys.clear();releaseThumb();clearSceneTouch();if(setRaftAxes(0,0,gameTime()))wakeSync();}
 function resetInput(){coastalWalkRequest++;backgroundTrip=null;clearManualInput();course=[];pendingSeat=seatClaim=null;}
 function movementInput(){
   let [x,y]=thumb;
@@ -4776,7 +4764,9 @@ function frame(now){
   }
   const driving=daeguCar?.driving();
   const carPaused=driving&&(photoMode.camera||document.hidden||document.querySelector("dialog[open]:not(#food-effects-dialog)"));
-  const traveling=driving?daeguCar.tick(time,stepTime,keys,thumb,carPaused):
+  const pad=carTouch?.sample(driving&&!me.daeguRide.driver&&!carPaused&&!riding&&session&&world,
+    stepTime,driving?Math.hypot(me.vx,me.vy):0);
+  const traveling=driving?daeguCar.tick(time,stepTime,keys,thumb,carPaused,pad):
     roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,stepTime,keys,thumb):daeguTravel?.tick(time,stepTime,keys,thumb);
   if(streetMusic&&session&&world&&!document.hidden)streetMusic.listen(time);
   if(traveling)dirty=true;
@@ -4825,9 +4815,6 @@ function frame(now){
       recreation.update(visiting&&!streetMusic.active());
       daeguTravel.update(free&&!driving&&!recreation.active()&&!streetMusic.active()&&!roofVisit.active());
       daeguCar.update(free);
-      const showDrift=touchControls.matches&&driving&&!me.daeguRide.driver&&!carPaused;
-      if(!showDrift)releaseDrift();
-      if(driftButton.hidden===showDrift)driftButton.hidden=!showDrift;
       setText($("location"),daeguCar.title()||roofVisit.title()||streetMusic.title()||recreation.title()||daeguTravel.title()||region.coastName(me));
     }
     if(world&&!regional)passport.visit(me);
@@ -5738,7 +5725,7 @@ const daeguTravel=inDaegu?region.createDaeguTravel({...daeguHooks,people,selfId:
 const roofVisit=sparkModule?.createSparkVisit({...daeguHooks,people,eyes:()=>firstPerson,runBlend:()=>movementInput().runBlend});
 const streetMusic=buskingModule?.createBusking({...daeguHooks,people,sound,stereoPosition,eyes:()=>firstPerson});
 const recreation=recreationModule?.createRecreation({...daeguHooks,people,runBlend:()=>movementInput().runBlend,splash:()=>sound.splash()});
-daeguCar=carModule?.createCarClient({...daeguHooks,people,selfId:()=>session?.id,impactSound:strength=>sound.carImpact(strength),cancelTravel:daeguTravel.cancel,
+daeguCar=carModule?.createCarClient({...daeguHooks,people,carTouch,selfId:()=>session?.id,impactSound:strength=>sound.carImpact(strength),cancelTravel:daeguTravel.cancel,
   available:()=>transportReady(gameTime())&&!isCycling(me)&&!photoMode.camera&&!leavingByKtx&&!me.daeguShow});
 if(inDaegu)nearbyControls.collectButtons();
 function loadWorld(){
