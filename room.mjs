@@ -55,9 +55,22 @@ const validTime = (value) => finite(value,0,9999999999999);
 import {validCityTrip} from "./public/daegu-services.js";
 import {carSpec,validCarModel,rentalById} from "./public/daegu-car.js";
 import {boardCar,positionPassengers} from "./server/daegu-car.mjs";
+import {validTennis} from "./public/daegu-tennis-state.js";
 function validDaeguRide(r){
   if(!finite(r.h,-100,1100)||!validTime(r.start))return false;
+  if(r.kind==="tennis")return validTennis(r);
+  if(r.kind==="inline")return true;
+  if(r.kind==="spark")return r.slot===undefined&&r.seat===undefined||
+    Number.isInteger(r.slot)&&r.slot>=0&&r.slot<28&&Number.isInteger(r.seat)&&r.seat>=0&&r.seat<4;
+  if(r.kind==="busking")return r.strum===undefined||validTime(r.strum);
+  if(r.kind==="pool")return ["lanes","lagoon"].includes(r.pool)&&validTime(r.splash)&&
+    (r.slide===undefined&&r.side===undefined||r.pool==="lagoon"&&validTime(r.slide)&&[1,-1].includes(r.side));
   if(r.kind==="car")return rentalById.has(r.id)&&finite(r.steer,-.61,.61)&&typeof r.braking==="boolean"&&
+    (r.pressTarget===undefined&&r.pressStart===undefined&&r.pressAt===undefined&&r.pressX===undefined&&r.pressZ===undefined||
+      validId(r.pressTarget)&&validTime(r.pressStart)&&validTime(r.pressAt)&&
+      finite(r.pressX,-5,5)&&finite(r.pressZ,-5,5)&&Math.hypot(r.pressX,r.pressZ)<=5.001)&&
+    (r.impactTarget===undefined||validId(r.impactTarget)&&validTime(r.impactStart)&&validTime(r.impactAt)&&
+      finite(r.impactX,-16,16)&&finite(r.impactZ,-16,16))&&
     (r.impactAt===undefined&&r.impact===undefined||validTime(r.impactAt)&&finite(r.impact,0,1))&&
     (r.model===undefined||validCarModel(r.model))&&(r.driver===undefined?r.seat===undefined:
       validId(r.driver)&&Number.isInteger(r.seat)&&r.seat>0&&r.seat<carSpec(r.model).capacity);

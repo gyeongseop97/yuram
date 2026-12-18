@@ -25,8 +25,11 @@ export function pulseStreet(p){
 export const venuePosition=(level,x,z,heading=0)=>({
   ...daeguPoint({x:venueX+x,z:levels[level].z+z}),heading
 });
+export const clubBar={x:-5.24,z:8.52};
 export const venueCounters=[
-  {...venuePosition(1,-3,-5.8),name:"귤빛 카페",kind:"coffee",stock:["coffee","cake","yakgwa"],actionLabel:"카페 메뉴"}
+  {...venuePosition(1,-3,-5.8),name:"귤빛 카페",kind:"coffee",stock:["coffee","cake","yakgwa"],actionLabel:"카페 메뉴"},
+  ...[3,pulseFloor].map(n=>({...venuePosition(n,clubBar.x,clubBar.z-1.59,180),name:levels[n].title+" · 바",kind:"highball",
+    stock:["highball","beer","wine","fruitWine","icedAmericano","sikhye"],actionLabel:"바에서 주문"}))
 ];
 export const booth={x:-3.6,z:-5.9};
 export const cafeTables=[[-7,0],[-1,.35],[4,-2.2],[-6,5.9],[3,5.6]];
@@ -51,6 +54,8 @@ export function venueLocal(p){
 const box=(x,z,a,b,w,d)=>Math.abs(x-a)<w*.5&&Math.abs(z-b)<d*.5;
 const outerWall=(n,x,z)=>Math.abs(z)>10.55||x>10.55||x< -10.55&&(n!==0||Math.abs(z)>1.78);
 function obstructed(n,x,z){
+  if((n===3||n===pulseFloor)&&Math.abs(x-clubBar.x)<2.63&&z>clubBar.z-.77)return true;
+  if((n===3||n===pulseFloor)&&Math.abs(x-(n===3?-2.2:0))<1.48&&z< -7.3&&z> -8.38)return true;
   if(outerWall(n,x,z))return true;
   if(n===pulseFloor){
     const u=Math.abs(x);
@@ -117,7 +122,7 @@ export function venueActions(p){
   const {n,x,z}=a,near=(u,v,r)=>Math.hypot(x-u,z-v)<r;
   if(n===pulseFloor){
     if(near(0,9,3.04))return ["pulseExit"];
-    if(Math.abs(x)<3.56&&z< -3.69&&z> -9.95)return ["dj","dance"];
+    if(Math.abs(x)<3.56&&z< -3.26&&z> -9.95)return ["dj","dance"];
     return Math.abs(x)<7.82&&z<7.1?["dance"]:[];
   }
   if(n<4&&x>7.1&&z< -1.14&&z> -3.75)return ["up"];

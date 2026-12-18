@@ -4,22 +4,12 @@ import {parts} from "./travel-parts.js";
 
 // The traffic stream has its own compact, local-space meshes. Positive Z
 // points forward like the rental models. The taxi reuses the saloon shell.
-const styles=[
-  {length:4.19,axle:2.52,top:1.46,rear:-1.46,back:-.78,nose:.99},
-  {length:4.27,axle:2.58,top:1.72,rear:-1.96,back:-1.55,nose:1.09},
-  {length:3.68,axle:2.25,top:1.49,rear:-1.72,back:-1.33,nose:.92}
-];
+import {styles} from "./daegu-traffic.js";
 const paints=[0xe4e5df,0x45525a,0xbcc2c0,0x39546e,0x973e39,0x33403e,0xbdd6dc,0xf8f5ec,0x716b69,0x282e3a];
 const dark=0x202731,metal=0xa5b5bb,rubber=0x24272c,white=0xffffff;
 const tyre=.303;
 const box=new T.BoxGeometry();
 const sides=[-1,1];
-function stable(id){
-  const key=String(id);
-  let value=0x811c9dc5;
-  for(let i=0;i<key.length;i++)value=Math.imul(value^key.charCodeAt(i),16777619);
-  return (value^(value>>>16))>>>0;
-}
 
 function shell({length,top,rear,back,nose}){
   const body=parts(T),trim=parts(T),end=length*.5,base=.897;
@@ -140,12 +130,11 @@ export function buildTraffic(group){
     frame++;
     for(const batch of sets)batch.clear();
     const eye=camera.position;
-    for(const {id,x,z,h,heading,braking} of vehicles){
+    for(const {id,x,z,h,heading,braking,cab,type,paintIndex} of vehicles){
       if((x-eye.x)**2+(z-eye.z)**2>140**2)continue;
       let p=tracked.get(id);
       if(!p){
-        const key=stable(id),cab=key%6===0;
-        p={cab,type:cab?0:(key>>>5)%3,paint:cab?0xe2e5e2:paints[(key>>>10)%paints.length],x,z,h,spin:0,pitch:0};
+        p={cab,type,paint:cab?0xe2e5e2:paints[paintIndex%paints.length],x,z,h,spin:0,pitch:0};
         tracked.set(id,p);
       }
       const spec=styles[p.type],shape=models[p.type];

@@ -85,6 +85,7 @@ export function drawCars(parent){
       if(!near(q.x,q.z))continue;
       if(!ride&&occupied.some(p=>(q.x-p.x)**2+(q.z-p.z)**2<1.72**2))continue;
       const body={...q,h:ride?.h??surfaceAt(q.x,q.z),heading:pos.heading??0,
+        driver:ride?person.id:null,start:ride?.start,vx:pos.vx??0,vz:pos.vy??0,
         speed:Math.hypot(pos.vx??0,pos.vy??0),spec:carSpec((ride??pos).model)};
       occupied.push(body);
       if(person!==state.me)roadUsers.push(body);
@@ -99,7 +100,7 @@ export function drawCars(parent){
     }
     const vehicles=traffic(state.clock,eye,dt,occupied);
     draw(vehicles,camera);
-    for(const q of vehicles){q.ambient=true;roadUsers.push(q);}
+    for(const q of vehicles)roadUsers.push(q);
     // Retain at most one idle shell of each paint colour; shared geometry
     // remains live while a vehicle is visible elsewhere.
     for(const [key,car] of active){

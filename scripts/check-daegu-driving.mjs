@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import {bounds,buildings,roads,places,daeguWalkable} from "../public/daegu-layout.js";
 import {footprints} from "../public/daegu-geography.js";
-import {carFits} from "../public/daegu-car-motion.js";
+import {carFits,driveCar,carExit} from "../public/daegu-car-motion.js";
 import {lineOpen} from "../public/daegu-path.js";
-import {carRentals} from "../public/daegu-car.js";
+import {carRentals,carSpecs} from "../public/daegu-car.js";
+import {parkPoint} from "../public/daegu-pools.js";
+import {church} from "../public/daegu-cathedral.js";
 import {localDaegu} from "../public/region-coordinates.js";
 
 const terminal=buildings.find(b=>b.kind==="station");
@@ -14,6 +16,13 @@ assert.ok(Math.hypot(entrance.x-places.station.x,entrance.z-places.station.z)<24
 assert.ok(daeguWalkable(entrance)&&lineOpen(places.station,entrance));
 const rental=carRentals.find(p=>p.place==="station");
 assert.ok(lineOpen(places.station,localDaegu(rental.access)));
+
+// The nave and its aisles are open to pedestrians, never cars. A parked
+// rental inside must not allow a driver or passengers to resume there.
+const aisle={x:church.x,z:church.z+10,heading:0};
+assert(daeguWalkable(aisle));
+for(const model of Object.keys(carSpecs))assert(!carFits({...aisle,model}));
+assert.equal(carExit(aisle),null);
 
 let samples=0,bridges=0;
 for(const [index,{kind,points,name,bridge}] of roads.entries()){
@@ -36,3 +45,44 @@ for(const [index,{kind,points,name,bridge}] of roads.entries()){
 }
 assert.ok(samples>500000&&bridges>1000);
 console.log("Daegu driving:",samples,"centreline points including",bridges,"bridge samples, KTX doors and rental approach passed.");
+
+// Leave the road at Daegu station and return across the same forecourt.
+// The loose surface adds drag and reduces grip, without locking the car.
+const lot=carRentals.find(p=>p.place==="daegu");
+const loose={...lot,heading:80,speed:18,steer:0};
+for(let n=0;n<85;n++)driveCar(loose,.05,1,0,false);
+assert(loose.x>lot.x+55&&loose.speed>7&&loose.speed<14&&!loose.hit&&carExit(loose));
+loose.heading+=180;
+for(let n=0;n<140&&loose.x>lot.x+1;n++)driveCar(loose,.05,1,0,false);
+assert(!loose.hit&&Math.hypot(loose.x-lot.x,loose.z-lot.z)<1.5);
+for(const p of [parkPoint(0,0),parkPoint(50,28),{x:-3100,z:2788},{x:1230,z:760}]){
+  assert(!carFits({...p,heading:0}),"pool, pond or river");
+}
+
+// Real road coordinates on the straight segment of the expressway.
+const start={x:-5298.1,z:-2854.7,heading:252.522188,speed:0,steer:0};
+const expected={suv:[8.85,37.52],sedan:[7.4,35.44],sport:[4.4,33.42]};
+for(const rate of [20,60,120])for(const [model,spec] of Object.entries(carSpecs)){
+  const car={...start,model},stop={...start,model,speed:100/3.6};
+  let hundred;
+  for(let i=1;i<=rate*18;i++){
+    driveCar(car,1/rate,1,0,false);
+    assert(!car.hit);
+    if(car.speed*3.6>=100)hundred??=i/rate;
+    if(car.speed*3.6>=spec.kph-.001)break;
+  }
+  assert(Math.abs(hundred-expected[model][0])<=.08&&Math.abs(car.speed*3.6-spec.kph)<.01,model+" acceleration");
+  for(let i=0;i<rate*4&&stop.speed;i++)driveCar(stop,1/rate,0,0,true);
+  const distance=Math.hypot(stop.x-start.x,stop.z-start.z);
+  assert(stop.speed===0&&Math.abs(distance-expected[model][1])<.35,model+" braking");
+  if(rate===60)console.log(model,hundred.toFixed(2)+" s to 100 km/h",distance.toFixed(2)+" m braking",spec.kph+" km/h max");
+}
+const coasting={...start,speed:16};
+for(let i=0;i<60;i++)driveCar(coasting,1/60,0,0,false);
+assert(coasting.speed>14&&coasting.speed<16);
+for(let i=0;i<150&&coasting.speed>0;i++)driveCar(coasting,1/60,-1,0,false);
+assert.equal(Math.abs(coasting.speed),0);
+for(let i=0;i<12;i++)driveCar(coasting,1/60,-1,0,false);
+assert.equal(Math.abs(coasting.speed),0,"stop before engaging reverse");
+for(let i=0;i<30;i++)driveCar(coasting,1/60,-1,0,false);
+assert(coasting.speed<-.5,"hold reverse to drive backwards");

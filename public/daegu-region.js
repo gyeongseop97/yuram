@@ -17,10 +17,12 @@ export {daeguOrigin,localDaegu} from "./region-coordinates.js";
 export {createVenueClient} from "./daegu-venue-client.js";
 export {createDaeguTravel} from "./daegu-travel.js";
 
-export const enteringBikeInterior=(from,to)=>venueFloor(localDaegu(from))<0&&venueFloor(localDaegu(to))>=0;
+import {insideChurch} from "./daegu-cathedral.js";
+export {churchAction,churchDoor,churchEntry,altar} from "./daegu-cathedral.js";
+export const enteringBikeInterior=(from,to)=>insideChurch(localDaegu(to))||venueFloor(localDaegu(from))<0&&venueFloor(localDaegu(to))>=0;
 const notes={
  square:"옛 대구백화점 앞, 동성로와 동성로6길이 만나는 열린 무대예요. 기둥 사이를 걸어 보고 광장 남쪽에서 커피도 주문해 보세요.",
- club:"동성로4길 클럽골목이에요. 펄스 클럽에 들어가면 춤을 추거나 DJ 부스에서 음악을 고를 수 있어요.",
+ club:"동성로4길 클럽골목이에요. 펄스 클럽 안쪽 DJ 부스에서 음악을 고르고, 입구 옆 바에서 술을 주문해 보세요.",
  station:"동대구역 광장에서 여행을 시작해요. 역 앞 도시철도 표지에서 중앙로로 이동하면 동성로가 가까워요. 다른 도시로 갈 때는 이곳에서 KTX를 선택하세요.",
  jungang:"동쪽으로 한 블록만 걸으면 동성로예요. 남쪽 큰길은 반월당으로 이어집니다.",
  dongseong:"야외무대와 작은 상점이 이어지는 보행자 거리예요. 남쪽으로 걸어서 오른편 상점을 구경하고 맞은편 반짝상가에도 들어가 보세요.",
@@ -29,10 +31,10 @@ const notes={
  park:"교동과 동성로 사이의 녹지예요. 벤치에서 친구와 만나 산책을 시작해 보세요.",
  gyodong:"골목의 간판에 불이 들어오는 저녁, 심야식당에서 친구와 한잔해 보세요.",
  samdeok:"작은 가게를 지나 동남쪽으로 가면 방천시장과 김광석길이 나와요.",
- kim:"벽화와 음악이 있는 산책길이에요. 방천 다방에서 음료를 사서 동쪽 신천까지 걸어 보세요.",
+ kim:"야외공연장 마이크 앞에서 기타를 연주해 보세요. 친구에게도 연주가 들려요.",
  sincheon:"물길을 따라 남북으로 이어진 둔치예요. 강 건너로 가는 길은 다리를 따라 안내해요.",
  seomun:"간식을 골라 보고 꿀떡 배달도 맡아 보세요. 동쪽 서문시장역에서 명덕역으로 가는 모노레일을 탈 수 있어요.",
- gyesan:"성당의 두 첨탑과 낮은 한옥을 지나 서쪽 서문시장으로 이어지는 골목이에요.",
+ gyesan:"두 첨탑 사이의 정문으로 들어가세요. 성당 안 중앙 통로를 따라 제대 앞에 서면 기도할 수 있어요.",
  suseong:"북쪽 선착장에서 오리배를 빌릴 수 있어요. 호숫가 길은 한 바퀴 걸어서 돌아오기 좋아요.",
  apsan:"중앙 승강장에서 문이 열린 객실에 타세요. 산정승강장에서 내리면 전망대까지 걸어갈 수 있어요.",
  dureau:"동쪽은 2·28자유광장, 서쪽은 야외음악당이에요. 남쪽 숲길은 성당못과 문화예술회관으로 이어져요.",
@@ -77,7 +79,11 @@ const food=stands.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading??0,cat
 const sights=(sites,district)=>sites.map(p=>({...daeguPoint(p),name:p.name,label:p.name,
   heading:p.heading??0,priority:p.priority??3,category:p.category==="park"?"park":p.category==="culture"?"heritage":"activity",
   guide:{title:p.name,description:p.description},district}));
-const walks=[...sights(duryuLabels,"두류공원"),...sights(cableLabels.slice(1),"앞산")];
+import {sparkDoor} from "./daegu-spark.js";
+import {buskingSpot} from "./daegu-busking.js";
+const walks=[sparkDoor,{...buskingSpot,category:"activity",district:"김광석길·신천",priority:3,
+  guide:{title:buskingSpot.name,description:"마이크 앞에 서서 기타 버스킹을 시작하세요. 연주 중에 기타 치기를 누르면 직접 코드를 울릴 수 있어요."}},
+  ...sights(duryuLabels,"두류공원"),...sights(cableLabels.slice(1),"앞산")];
 function nearestSight(p,range){
   let closest,limit=range*range;
   for(const site of walks){
@@ -99,6 +105,7 @@ export const coastDistrict=p=>nearestSight(p,65)?.district??byPlace.get(locate(p
 // actually facing at a shopfront, rack or stop instead of an unrelated mall.
 const doorstep=[...shops.daegu,homeSites.daegu,...food,...carStops,...rentals,...services];
 export function coastName(p){
+  if(insideChurch(localDaegu(p)))return "계산성당 · 성전";
   const room=levels[venueFloor(localDaegu(p))];
   if(room)return room.title;
   let closest,range=4.1**2;
@@ -114,10 +121,14 @@ export function coastName(p){
   return near.name;
 }
 export function nearbyGuide(p){
+  if(insideChurch(localDaegu(p)))return null;
   if(venueFloor(localDaegu(p))!==-1)return null;
   const site=nearestSight(p,11)??byPlace.get(locate(p));return Math.hypot(p.x-site.x,p.y-site.y)<11?site.guide:null;
 }
-export const coastWalkable=(x,y,passage)=>daeguWalkable(localDaegu({x,y}),passage?.from&&localDaegu(passage.from));
+export function coastWalkable(x,y,passage){
+  const p=localDaegu({x,y});
+  return (!passage?.from||insideChurch(p)===insideChurch(localDaegu(passage.from)))&&daeguWalkable(p);
+}
 export const coastDrySpot=coastWalkable;
 export const spaceWalkRoute=route;
 export function registerDaegu(){

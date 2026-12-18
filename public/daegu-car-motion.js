@@ -1,10 +1,15 @@
 import {roads,daeguWalkable} from "./daegu-layout.js";
-import {contact} from "./daegu-contact.js";
+import {surfaceAt} from "./daegu-art-grid.js";
+import {seongdang} from "./daegu-duryu.js";
+import {parkCoords} from "./daegu-pools.js";
+import {river} from "./daegu-water.js";
+import {contact,impulse,velocity,bump} from "./daegu-contact.js";
 import {venueFloor} from "./daegu-venue.js";
+import {insideChurch} from "./daegu-cathedral.js";
 import {carSpec,carRentals} from "./daegu-car.js";
 
 const rad=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const outdoor=p=>venueFloor(p)<0&&daeguWalkable(p);
+const outdoor=p=>venueFloor(p)<0&&!insideChurch(p)&&daeguWalkable(p);
 const bin=n=>Math.floor(n/40),key=(u,v)=>u*4096+v;
 let lanes;
 // Build once, only when somebody actually starts driving. The road network
@@ -17,9 +22,9 @@ function streetIndex(){
     for(let i=1;i<r.points.length;i++){
       const a=r.points[i-1],b=r.points[i],dx=b.x-a.x,dz=b.z-a.z,d2=dx*dx+dz*dz;
       if(d2<.001)continue;
-      const link={a,dx,dz,d2,radius};
-      for(let u=bin(Math.min(a.x,b.x)-radius);u<=bin(Math.max(a.x,b.x)+radius);u++){
-        for(let v=bin(Math.min(a.z,b.z)-radius);v<=bin(Math.max(a.z,b.z)+radius);v++){
+      const link={a,dx,dz,d2,radius},pad=radius+7;
+      for(let u=bin(Math.min(a.x,b.x)-pad);u<=bin(Math.max(a.x,b.x)+pad);u++){
+        for(let v=bin(Math.min(a.z,b.z)-pad);v<=bin(Math.max(a.z,b.z)+pad);v++){
           const k=key(u,v);
           if(!index.has(k))index.set(k,[]);
           index.get(k).push(link);
@@ -29,27 +34,57 @@ function streetIndex(){
   }
   return index;
 }
-function onStreet(x,z){
+// Roads describe grip, not an invisible fence. Transition continuously
+// across the pavement and shoulder into loose ground.
+function roughness(x,z){
   lanes??=streetIndex();
   const links=lanes.get(key(bin(x),bin(z)));
+  let gap=7;
   if(links)for(const {a,dx,dz,d2,radius} of links){
     const u=x-a.x,v=z-a.z,t=clamp((u*dx+v*dz)/d2,0,1);
-    if((u-dx*t)**2+(v-dz*t)**2<=radius*radius)return true;
+    const d2edge=(u-dx*t)**2+(v-dz*t)**2;
+    if(d2edge<=radius*radius)return 0;
+    if(d2edge<(gap+radius)**2)gap=Math.sqrt(d2edge)-radius;
   }
-  return carRentals.some(l=>(x-l.x)**2+(z-l.z)**2<5.3**2);
+  for(const l of carRentals){
+    const d2=(x-l.x)**2+(z-l.z)**2;
+    if(d2<5.3**2)return 0;
+    if(d2<(gap+5.3)**2)gap=Math.sqrt(d2)-5.3;
+  }
+  return gap/7;
 }
-export function carFits({x,z,heading,model}){
-  if(!onStreet(x,z))return false;
+// Pedestrians can walk on the pond boardwalk or between pool basins. The
+// whole outdoor deck is closed to cars, including the changing areas.
+function safePatch(x,z,unsealed){
+  if(x< -2600&&z>1550&&z<3240){
+    if(seongdang.has(x,z))return false;
+    const {u,v}=parkCoords(x,z);
+    if(u>=-58&&u<=60&&Math.abs(v)<=30)return false;
+  }
+  if(unsealed&&river.has(x,z))return false;
+  return outdoor({x,z});
+}
+function drivableSlope(x,z,c,s,w,d){
+  const front=surfaceAt(x+s*d,z-c*d),back=surfaceAt(x-s*d,z+c*d);
+  const left=surfaceAt(x-c*w,z-s*w),right=surfaceAt(x+c*w,z+s*w);
+  return Math.abs(front-back)<d*.8&&Math.abs(left-right)<w*.7&&
+    Math.abs(front+back-left-right)<1.05;
+}
+export function carFits({x,z,heading,model},blocked){
   const c=Math.cos(heading*rad),s=Math.sin(heading*rad);
   const spec=carSpec(model),w=spec.width*.5,d=spec.length*.5-.04;
+  const unsealed=roughness(x,z)>0;
   for(let j=-3;j<=3;j++){
     const v=j*d/3;
     for(let i=-1;i<=1;i++){
-      const u=w*i;
-      if(!outdoor({x:x+c*u+s*v,z:z+s*u-c*v}))return false;
+      const u=w*i,px=x+c*u+s*v,pz=z+s*u-c*v;
+      if(!safePatch(px,pz,unsealed)){
+        if(blocked){blocked.x=px;blocked.z=pz;}
+        return false;
+      }
     }
   }
-  return true;
+  return !unsealed||drivableSlope(x,z,c,s,w,d);
 }
 export function carExit({x,z,heading},seat=0){
   const c=Math.cos(heading*rad),s=Math.sin(heading*rad);
@@ -61,31 +96,92 @@ export function carExit({x,z,heading},seat=0){
   return null;
 }
 const approach=(n,target,amount)=>n+clamp(target-n,-amount,amount);
+// Longitudinal and lateral speeds are local to the chassis. Integrate drive
+// force, tyre grip, slope, coast drag and service brake independently.
+function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
+  const pushed=car.pressX||car.pressZ;
+  if(pushed)impulse(car,car.pressX*dt,car.pressZ*dt);
+  const v=car.speed,speed=Math.abs(v),opposite=v*pedal<0;
+  if(brake||!pedal||v*pedal>0)car.shift=0;
+  if(opposite)car.shift=.28;
+  const waiting=!v&&car.shift>0;
+  if(waiting)car.shift=Math.max(0,car.shift-dt);
+  car.braking=brake||opposite||waiting;
+  car.throttle=car.braking||!pedal?0:approach(car.throttle??0,pedal,dt/.23);
+  const pressure=brake?1:opposite ? .87*Math.abs(pedal) : 0;
+  car.pressure=pressure?approach(car.pressure||0,pressure,dt/(brake ? .075 : .16)):0;
+  const grip=1-.4*rough,dir=Math.sign(v)||Math.sign(pedal);
+  const steering=Math.atan2(.68*spec.axle,.996*spec.axle+.073*v*v/grip);
+  car.steer+=(clamp(turn,-1,1)*steering-car.steer)*(1-Math.exp(-dt*9));
+  const load=Math.min(.94,Math.abs(Math.tan(car.steer))*speed*speed/(spec.axle*spec.brake*grip));
+  const available=grip*Math.sqrt(1-load*load);
+  const power=dir<0?3.4:Math.min(spec.acceleration,spec.power/Math.max(1,speed));
+  const drive=Math.abs(car.throttle)*power*available;
+  const drag=.145+spec.drag*speed*speed+rough*(.48+Math.min(9,.021*speed*speed));
+  car.driveAccel=dir*Math.max(0,drive-drag);
+  // In a coupled pair the pushed wheels roll freely unless the driver
+  // applies the brakes. A small throttle input can still move both cars.
+  const coast=!pedal&&!brake ? (pushed ? .06 : .33)+.011*speed : 0;
+  const force=drive-drag-coast-spec.brake*car.pressure*available-dir*grade;
+  const cap=dir<0?Math.max(speed,6):spec.kph/3.6;
+  car.speed=!v&&(!drive||waiting)?0:dir*clamp(speed+force*dt,0,cap);
+  // Restore lateral traction after the tyres skid from a sideswipe.
+  car.slide=approach(car.slide||0,0,dt*grip*((pushed&&!brake ? .85 : 5.7)+Math.abs(car.slide||0)*.73));
+  const scale=Math.max(1,Math.hypot(car.speed,car.slide)*3.6/spec.kph);
+  car.speed/=scale;car.slide/=scale;
+}
+
+function wallContact(car,hit,time){
+  const v=velocity(car);
+  let nx=0,nz=0;
+  // Estimate the wall normal at the blocked bumper sample. If the driver
+  // clips a corner, keep the component parallel to the wall.
+  if(hit.x!=null)for(let i=0;i<12;i++){
+    const c=Math.cos(i*Math.PI/6),s=Math.sin(i*Math.PI/6);
+    if(!safePatch(hit.x+.31*c,hit.z+.31*s,true)){nx+=c;nz+=s;}
+  }
+  if(!nx&&!nz){nx=v.x;nz=v.z;}
+  const norm=Math.hypot(nx,nz)||1;nx/=norm;nz/=norm;
+  const speed=Math.max(0,nx*v.x+nz*v.z);
+  const bounce=speed>3?1.12:1;
+  impulse(car,-nx*speed*bounce,-nz*speed*bounce);
+  car.throttle=0;car.braking=true;car.hit=true;
+  bump(car,time,speed);
+}
+
 export function driveCar(car,dt,pedal,turn,brake,others=[],time=0){
-  const v=car.speed,spec=carSpec(car.model);
-  const opposite=pedal*v<0;
-  const max=spec.kph/3.6;
-  const target=brake||opposite?0:clamp(pedal,-1,1)*(pedal<0?6:max);
-  const force=brake?spec.brake:opposite?spec.brake*.84:!pedal?2.6+.07*Math.abs(v):
-    pedal<0?3.4:spec.acceleration*(1-.32*(v/max)**2);
-  car.braking=brake||opposite;
-  car.speed=approach(v,target,dt*force);
-  const limit=.599/(1+(car.model==="sport"?.012:.016)*v*v);
-  car.steer+=(clamp(turn,-1,1)*limit-car.steer)*(1-Math.exp(-dt*9));
-  const distance=(v+car.speed)*dt*.5;
-  if(!distance)return;
-  // Integrate the wheelbase in short arcs, including reverse steering.
-  // Sampling at 22 cm also prevents tunnelling on a dropped frame.
-  const steps=Math.ceil(Math.abs(distance)/.22),travel=distance/steps;
-  const yaw=Math.tan(car.steer)*travel/spec.axle;
-  for(let i=0;i<steps;i++){
-    const mid=car.heading*rad+yaw*.5;
-    const next={x:car.x+Math.sin(mid)*travel,z:car.z-Math.cos(mid)*travel,
-      heading:(car.heading+yaw/rad+360)%360};
-    if(others.length&&contact(car,next,spec,others,time))return;
-    if(!carFits({...next,model:car.model})){
-      car.speed=0;car.braking=true;car.hit=true;return;
+  if(!(dt>0))return;
+  const spec=carSpec(car.model);
+  pedal=clamp(pedal,-1,1);
+  const a=car.heading*rad,dx=Math.sin(a)*spec.axle*.5,dz=-Math.cos(a)*spec.axle*.5;
+  // The same two contact heights as the renderer. Limit extreme gradients
+  // from survey noise and the edges of bridge decks.
+  const slope=(surfaceAt(car.x+dx,car.z+dz)-surfaceAt(car.x-dx,car.z-dz))/spec.axle;
+  const grade=9.81*clamp(slope,-.18,.18);
+  const rough=roughness(car.x,car.z);
+  const frames=Math.ceil(dt*60),step=dt/frames;
+  for(let f=0;f<frames;f++){
+    const v=car.speed,side=car.slide||0;
+    pedalStep(car,spec,step,pedal,turn,brake,grade,rough);
+    const distance=(v+car.speed)*step*.5,lateral=(side+car.slide)*step*.5;
+    if(!distance&&!lateral){
+      if(others.length&&contact(car,{...car},spec,others,time))return;
+      continue;
     }
-    Object.assign(car,next);car.hit=false;
+    // Integrate short arcs even on a dropped frame. A bumper moves at
+    // most 22 cm between collision checks, including sideways impacts.
+    const steps=Math.max(1,Math.ceil(Math.hypot(distance,lateral)/.22));
+    const travel=distance/steps,slide=lateral/steps,yaw=Math.tan(car.steer)*travel/spec.axle;
+    for(let i=0;i<steps;i++){
+      const mid=car.heading*rad+yaw*.5,c=Math.cos(mid),s=Math.sin(mid);
+      const next={x:car.x+s*travel+c*slide,z:car.z-c*travel+s*slide,heading:(car.heading+yaw/rad+360)%360,model:car.model};
+      if(others.length&&contact(car,next,spec,others,time))return;
+      const hit={};
+      if(!carFits(next,hit)){
+        wallContact(car,hit,time);
+        return;
+      }
+      car.x=next.x;car.z=next.z;car.heading=next.heading;car.hit=false;
+    }
   }
 }

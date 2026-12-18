@@ -1,6 +1,12 @@
 // OpenStreetMap contributors via Geofabrik South Korea, ODbL 1.0.
 // Metres in Daegu's shared local coordinate frame. Store each ring only once,
 // shared by terrain cutouts, wayfinding and collision.
+import {basin,parkCoords,parkPoint} from "./daegu-pools.js";
+export const tennis=[];
+for(const i of [-2,-1,0,1,2])for(const j of [-1,1]){
+  const a=-.37,x=i*20.3,z=j*22.8;
+  tennis.push([-2880+x*Math.cos(a)+z*Math.sin(a),2094-x*Math.sin(a)+z*Math.cos(a),a]);
+}
 function patch(name,kind,xy){
   const points=[];
   let x1=Infinity,x2=-Infinity,z1=Infinity,z2=-Infinity;
@@ -92,9 +98,9 @@ export function duryuBlocked(x,z){
   if(x< -3960||x> -2650||z<1550||z>3230)return false;
   if(seongdang.has(x,z))return !byDeck(x,z)&&!islandRings.some(q=>q.has(x,z));
   if((x+3230)**2+(z-1904)**2<4.8**2)return true;
-  if(playgrounds[1].has(x,z)){
-    const u=(x+2998)*.78-(z-2488)*.626,v=(z-2488)*.78+(x+2998)*.626;
-    if(Math.abs(u-33)<26&&Math.abs(v)<18||((u+30)/24)**2+(v/25)**2<1)return true;
+  if(Math.abs(x+2998)<80&&Math.abs(z-2488)<68){
+    const {u,v}=parkCoords(x,z);
+    if(basin(u,v))return true;
   }
   return false;
 }
@@ -113,9 +119,9 @@ export const duryuLabels=[
   pin("인물동산",-3268.5,2097.8,22,"나무 사이로 기념비와 흉상이 이어지는 산책길이에요. 북쪽으로 나오면 공원순환로입니다."),
   pin("금봉숲길",-3344,2364,148,"금봉산 등산로를 따라 정자까지 올라가 보세요.",1),
   pin("두류정",-3313.5,2384.5,280,"숲길 중간에 쉬어 갈 수 있는 정자와 벤치가 있어요.",1),
-  pin("두류테니스장",-2880,2094,11,"자유광장 동쪽의 테니스 코트예요. 남쪽 산책길은 수영장으로 이어져요."),
-  pin("두류워터파크",-2979,2518,332,"두류수영장 옆 야외 물놀이 시설이에요. 남쪽에 스케이트장이 있어요."),
-  pin("인라인스케이트장",-2946,2643,51,"공원 남동쪽의 야외 트랙이에요.",1),
+  pin("두류테니스장",-2880,2094,11,"빈 코트에서 테니스를 시작하세요. 좌우로 이동해 공을 따라가며 서브와 스윙으로 먼저 5점을 따세요.",3,"activity"),
+  pin("두류워터파크",parkPoint(2,0).x,parkPoint(2,0).z,51,"직선 풀에서는 길이 수영을 하고, 반대편 원형 풀에서는 두 갈래 슬라이드를 타 보세요.",3,"activity"),
+  pin("인라인스케이트장",-2946,2643,51,"인라인을 신고 붉은 트랙을 한 바퀴 달려 보세요. 회전과 점프도 할 수 있어요.",3,"activity"),
   pin("대구문화예술회관",-3240,2683,332,"작품을 전시하는 전시관과 공연을 여는 팔공홀이 있어요. 공원순환로를 건너면 성당못입니다.",4),
   pin("팔공홀",-3290,2750,264,"성당못 북쪽에 있는 대구문화예술회관의 공연장이에요.",1),
   pin("성당못",-3212.1,2787.3,158,"예술회관 남쪽 연못이에요. 산책 데크와 다리를 따라 수면에 비친 정자를 감상해 보세요.",4),

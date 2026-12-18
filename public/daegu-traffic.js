@@ -1,9 +1,22 @@
 import {roads,daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
+import {carFits} from "./daegu-car-motion.js";
 import {lanePlan} from "./daegu-lanes.js";
 
 // Distances are metres. Work on directed traffic lanes (never the pedestrian
 // navigation graph). Build once, then only visit nearby pieces when spawning.
+export const styles=[
+  {width:1.76,mass:1490,length:4.19,axle:2.52,top:1.46,rear:-1.46,back:-.78,nose:.99},
+  {width:1.76,mass:1810,length:4.27,axle:2.58,top:1.72,rear:-1.96,back:-1.55,nose:1.09},
+  {width:1.76,mass:1150,length:3.68,axle:2.25,top:1.49,rear:-1.72,back:-1.33,nose:.92}
+];
+function stable(id){
+  const key=String(id);
+  let value=0x811c9dc5;
+  for(let i=0;i<key.length;i++)value=Math.imul(value^key.charCodeAt(i),16777619);
+  return (value^(value>>>16))>>>0;
+}
+
 const cell=96,limit=26,spawn=193,despawn=244,rad=Math.PI/180;
 const bin=n=>Math.floor(n/cell),key=(x,z)=>x*4096+z;
 const node=p=>Math.round(p.x*10)*200000+Math.round(p.z*10);
@@ -144,7 +157,9 @@ function addNearby(active,ids,time,observer,drivers,initial){
   for(const v of candidates){
     if(active.length>=limit)break;
     if(active.some(q=>separation(q,v)<8**2)||drivers.some(q=>separation(q,v)<10**2))continue;
-    v.car={id:v.id};active.push(v);ids.add(v.id);
+    const key=stable(v.id),cab=key%6===0,type=cab?0:(key>>>5)%3;
+    v.car={id:v.id,ambient:true,type,cab,paintIndex:key>>>10,spec:styles[type]};
+    active.push(v);ids.add(v.id);
   }
 }
 function avoid(v,p,player){
@@ -235,6 +250,54 @@ function advance(v,dt,active){
   v.ux=Math.sin(v.heading*rad);v.uz=-Math.cos(v.heading*rad);
 }
 
+// Keep a short displacement beside the lane coordinate, so braking traffic
+// can be pushed out of line without teleporting back on its next update.
+function slideTraffic(v,time,dt,active,drivers){
+  const p=v.car;
+  if(p.kickX!=null){
+    v.drift={x:v.drift?.x??0,z:v.drift?.z??0,vx:p.kickX,vz:p.kickZ};
+    delete p.kickX;delete p.kickZ;
+  }
+  const d=v.drift;
+  if(!d)return;
+  // A long push can move the car well beyond its original lane segment.
+  // Never pull it back faster than it drives when control resumes.
+  const returnRate=time>p.impactUntil ? Math.min(.91,.58*v.speed/Math.max(.1,Math.hypot(d.x,d.z))) : 0;
+  const dx=d.vx-d.x*returnRate,dz=d.vz-d.z*returnRate;
+  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)*dt/.2));
+  let actual=0;
+  const probe={heading:p.heading,model:"sedan"};
+  const nearer=q=>{
+    const x=q.x-probe.x,z=q.z-probe.z;
+    return x*x+z*z<2.75**2&&x*x+z*z<(q.x-p.x)**2+(q.z-p.z)**2&&Math.abs(q.h-v.h)<2.4;
+  };
+  for(let j=0;j<steps;j++){
+    probe.x=p.x+dx*dt/steps;probe.z=p.z+dz*dt/steps;
+    if(!carFits(probe)||drivers.some(nearer)||active.some(q=>q!==v&&nearer(q.car))){
+      d.vx=d.vz=0;break;
+    }
+    p.x=probe.x;p.z=probe.z;actual++;
+  }
+  // Commit travel along the lane to the traffic simulation. The remaining
+  // lateral offset can be recovered smoothly after the other driver lets go.
+  if(time<=p.impactUntil){
+    const along=(p.x-v.x)*v.ux+(p.z-v.z)*v.uz;
+    if(Math.abs(along)>.025){
+      v.at+=Math.max(-32*dt,Math.min(32*dt,along));
+      while(v.at>v.edge.len&&v.edge.next){v.at-=v.edge.len;v.edge=v.edge.next;}
+      while(v.at<0&&v.edge.prev){v.edge=v.edge.prev;v.at+=v.edge.len;}
+      v.at=Math.max(0,Math.min(v.edge.len,v.at));
+      pose(v);
+    }
+  }
+  d.x=p.x-v.x;d.z=p.z-v.z;
+  const decay=Math.exp(-dt*(time<p.pressUntil ? .14 : 3.3));
+  d.vx*=decay;d.vz*=decay;
+  p.vx+=dx*actual/steps*decay;p.vz+=dz*actual/steps*decay;
+  p.h=surfaceAt(p.x,p.z);
+  if(Math.hypot(d.x,d.z,d.vx,d.vz)<.012)delete v.drift;
+}
+
 // Caller retains control of vehicle impact feedback. The per-car public
 // objects and result array stay allocated while in range. Simulation state
 // and the road graph never enter the network snapshot.
@@ -265,7 +328,10 @@ export function createTraffic(){
     visible.length=0;
     for(const v of active){
       const p=v.car;
-      p.x=v.x;p.z=v.z;p.h=v.h;p.heading=v.heading;p.braking=v.braking;p.speed=v.speed;
+      p.x=v.x+(v.drift?.x??0);p.z=v.z+(v.drift?.z??0);p.h=v.h;
+      p.heading=v.heading;p.braking=v.braking;p.speed=v.speed;
+      p.vx=v.speed*v.ux;p.vz=v.speed*v.uz;
+      if(v.drift||p.kickX!=null)slideTraffic(v,time,seconds,active,drivers);
       visible.push(p);
     }
     return visible;

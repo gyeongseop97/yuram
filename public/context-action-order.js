@@ -8,19 +8,19 @@ const categories={
     "coast-disembark","coast-exitBus","raft-moor","ktx-destination","daegu-subway","daegu-citybus","daegu-ride","daegu-rail-skip","daegu-metro","raft-helm","bus-action","coast-embark",
     "coast-moor","coast-release","coast-helm","coast-return","coast-tour","gyeongju-train","coast-train","subway",
     "gyeongju-boardBus","coast-bus","coast-cityBus","bike-action","bike-park","bike-tandem",
-    "coast-parkScooter","sport-ride","sport-lift","coast-scooter","coast-surf","coast-board","coast-paraglider","station-lift"
+    "coast-parkScooter","daegu-play","daegu-trick","daegu-finish","sport-ride","sport-lift","coast-scooter","coast-surf","coast-board","coast-paraglider","station-lift"
   ]},
   food:{label:"음식·음료",ids:[
     "dining-eat","dining-order","dining-call","bungeo-serve","bungeo-accept","bungeo-open","bungeo-gift",
     "coast-order","coast-drink","coast-fish","coast-clam","coast-grill","coast-bell","coast-wine","coast-cheese","coast-cafeCoffee"
   ]},
   facility:{label:"시설·좌석",ids:[
-    "museum-door","daegu-venue-pulseEnter","daegu-venue-pulseExit","daegu-venue-enter","daegu-venue-exit","daegu-venue-lift","gyeongju-gjObservatory","arcade-stairs","coast-studioDoor","coast-studioClimb","coast-studioWater",
+    "museum-door","daegu-spark","daegu-church","daegu-venue-pulseEnter","daegu-venue-pulseExit","daegu-venue-enter","daegu-venue-exit","daegu-venue-lift","gyeongju-gjObservatory","arcade-stairs","coast-studioDoor","coast-studioClimb","coast-studioWater",
     "coast-studioConsole","coast-deckStand","coast-stand","sit","daegu-seat","coast-deckSit","coast-table","coast-changing","coast-rinse","hanbok-rental"
   ]},
   activity:{label:"체험",ids:[
     "work-action","stall-action","boat-catch","boat-fold","foot-kick","minigame","picnic","coast-festival","fountain-show","gyeongju-gjStars",
-    "sport-extra","worship","wish","pet-cat","mmca-light"
+    "sport-extra","daegu-busk","daegu-busk-end","worship","wish","pet-cat","mmca-light"
   ]},
   guide:{label:"관람·안내",ids:["landmark-guide","visitor-guide","museum-exhibit","venue-guestbook"]},
   item:{label:"소지품",ids:["take-item","rod-rental","use-item","use-second-item","umbrella"]}

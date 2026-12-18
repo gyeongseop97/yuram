@@ -103,6 +103,22 @@ const composite=new T.MeshStandardMaterial({vertexColors:true,roughness:.46,meta
 const equipmentCache=new Map();
 function makeGear(kind){
  const {add,tube,finish}=parts(T);
+ if(kind==="inline"){
+  const wheel=new T.CylinderGeometry(.041,.041,.028,16).rotateZ(Math.PI/2);
+  const hub=new T.CylinderGeometry(.024,.024,.032,12).rotateZ(Math.PI/2);
+  const axle=new T.CylinderGeometry(.009,.009,.048,8).rotateZ(Math.PI/2);
+  const block=new T.BoxGeometry();
+  for(const s of [-1,1])add(block,0x2e4a66,s*.02,-.052,.049,.009,.039,.331);
+  for(const z of [-.079,.007,.093,.179]){
+   add(wheel,0x18243a,0,-.055,z);
+   add(hub,0xff762b,0,-.055,z);
+   add(axle,0xe6f6ff,0,-.055,z);
+  }
+  add(block,0x11314f,0,-.03,.043,.111,.034,.309);
+  add(block,0x249ee8,0,.019,-.064,.13,.117,.05);
+  add(block,0xff903d,0,.054,-.044,.137,.024,.106);
+  return finish();
+ }
  if(kind==="skate"){
   // Runner has toe rocker, heel flare and two separate boot mounts.
   const runner=profile(T,[[-.102,.004,.006,0,.076],[-.09,.006,.013,0,.081],[-.04,.006,.014,0,.081],
@@ -169,12 +185,12 @@ function equipment(model,kind){
   const mesh=new T.Mesh(equipmentCache.get(kind),composite);
   mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
  };
- if(kind==="skate")group.userData.blades=model.legs.map(leg=>mount(leg.end));
+ if(kind==="skate"||kind==="inline")group.userData.blades=model.legs.map(leg=>mount(leg.end));
  else mount(group);
  model.group.add(group);return group;
 }
 export function poseSport(model,p,clock,floor){
- const kind=p.sport;
+ const kind=p.daeguRide?.kind==="inline"?"inline":p.sport;
  if(kind!==model.sportKind){
   if(model.sportKind==="sled"||model.sportKind==="luge")model.body.rotation.x=0;
   model.body.rotation.y=0;
@@ -182,7 +198,7 @@ export function poseSport(model,p,clock,floor){
   model.sportKind=kind;model.sportGear=kind?equipment(model,kind):null;
  }
  if(!kind)return;
- if(kind!=="skate"){
+ if(kind!=="skate"&&kind!=="inline"){
   const yaw=(p.heading??270)*Math.PI/180;
   const ahead={x:p.x+.65*Math.sin(yaw),y:p.y-.65*Math.cos(yaw)};
   const pitch=Math.atan2(sportFloor(p)-sportFloor(ahead),.65);

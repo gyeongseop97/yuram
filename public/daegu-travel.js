@@ -20,7 +20,9 @@ const norm=h=>(h+360)%360;
 // The same server clock and measured route drive the passenger, carriage and
 // spectators. A slow or late room snapshot must not restart the ride.
 const boatHeight=time=>lakeSurface+.26+.045*Math.sin(time/430);
+import {wheelSeat} from "./daegu-spark.js";
 export function sampleDaeguRide(ride,time){
+  if(ride.kind==="spark")return ride.slot!=null?wheelSeat(ride,time):null;
   const {kind,from,to,start,back}=ride;
   if(ride.cabin){
     const p=vehicle(ride,time);return p&&onFloor(p,ride);

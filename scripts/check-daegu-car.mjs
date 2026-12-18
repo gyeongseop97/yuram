@@ -6,6 +6,7 @@ import {getRoomWeather} from "../server/room-weather.mjs";
 import {api} from "../room.mjs";
 import {carRentals,maxCarSpeed,carSpec,carSpecs,cabinSeat} from "../public/daegu-car.js";
 import {carFits,carExit,driveCar} from "../public/daegu-car-motion.js";
+import {roadUsers} from "../public/daegu-contact.js";
 import {createCarClient} from "../public/daegu-car-client.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
 import {registerDaegu} from "../public/daegu-region.js";
@@ -15,12 +16,12 @@ import {contextKeyPages} from "../public/context-action-keys.js";
 
 registerDaegu();
 const noop=()=>{};
-function driver(lot,model="suv",people=new Map()){
+function driver(lot,model="suv",people=new Map(),id){
   const me={...lot.access,heading:lot.heading},buttons={};
   const old=globalThis.document;
   globalThis.document={createElement:()=>({dataset:{}}),getElementById:()=>({append:b=>{buttons[b.id]=b;}})};
   let now=Date.now(),pan=0;
-  const ctrl=createCarClient({me,people,selectModel:done=>done(model),available:()=>!me.bus&&!me.bike&&!me.daeguRide,toast:noop,gameTime:()=>now,session:()=>true,
+  const ctrl=createCarClient({me,people,selfId:()=>id,selectModel:done=>done(model),available:()=>!me.bus&&!me.bike&&!me.daeguRide,toast:noop,gameTime:()=>now,session:()=>true,
     resetInput:noop,focusGame:noop,look:h=>{pan=h;},turnView:deg=>{pan+=deg;},wakeSync:noop,cancelTravel:noop});
   if(old)globalThis.document=old;else delete globalThis.document;
   const step=(n,keys=[],thumb=[0,0])=>{
@@ -51,12 +52,12 @@ for(const l of carRentals){
   assert.ok(route(daeguPoint(places[l.place]),l.access).length,l.id+" walk route");
   const {me,enter,ctrl,press,step,buttons}=driver(l);
   me.bike={};ctrl.update(true);assert.ok(buttons["daegu-car"].hidden);delete me.bike;
-  enter();step(94,["w"]);
+  enter();step(151,["w"]);
   assert.ok(Math.hypot(me.x-l.x-50000,me.y-l.z-40000)>8,l.id+" departure");
-  press("-brake");step(62);assert.equal(Math.hypot(me.vx,me.vy),0);
+  press("-brake");step(90);assert.equal(Math.hypot(me.vx,me.vy),0);
   press();assert.ok(me.parkedCar&&!ctrl.driving()&&daeguWalkable(localDaegu(me)));
-  press();step(30,[],[.5,-.75]);assert.ok(me.daeguRide.steer>.12&&Math.hypot(me.vx,me.vy)>1);
-  ctrl.setBrake(true);step(20);ctrl.setBrake(false);step(14,["ArrowDown"]);
+  press();step(48,[],[.5,-.75]);assert.ok(me.daeguRide.steer>.12&&Math.hypot(me.vx,me.vy)>1);
+  ctrl.setBrake(true);step(32);ctrl.setBrake(false);step(14,["ArrowDown"]);
   assert.ok(me.vx*Math.sin(me.heading*Math.PI/180)-me.vy*Math.cos(me.heading*Math.PI/180)<0);
   ctrl.setBrake(true);step(12);
   press("-rescue");assert.ok(me.parkedCar&&daeguWalkable(localDaegu(me)));
@@ -65,18 +66,88 @@ for(const l of carRentals){
 for(const p of [{x:13,z:20},{x:13,z:-4800},{x:2075,z:4550},{x:1069,z:785}]){
   assert.ok(!carFits({...p,heading:0}));
 }
-const collision={...carRentals[0],heading:95,speed:13,steer:0};
-driveCar(collision,.9,1,0,false);assert.ok(collision.hit&&collision.speed===0&&carFits(collision));
+// Drive off the old lane edge and brake on the pavement. Test crashes at
+// the actual west facade of the mall, not at the former invisible kerb.
+const shoulder={...carRentals[0],heading:95,speed:13,steer:0};
+driveCar(shoulder,.9,1,0,false);assert.ok(!shoulder.hit&&shoulder.x>carRentals[0].x+10);
+const facade={x:-5,z:20,heading:90,steer:0};
+const collision={...facade,speed:13};
+driveCar(collision,.9,1,0,false);assert.ok(collision.hit&&collision.speed<0&&carFits(collision));
 for(const [model,spec] of Object.entries(carSpecs)){
   const pilot=driver(carRentals[2],model);
   pilot.enter();pilot.step(408,["ArrowUp"]);
-  assert.equal(Math.round(Math.hypot(pilot.me.vx,pilot.me.vy)*3.6),spec.kph);
-  const crash={...carRentals[0],model,heading:95,speed:spec.kph/3.6,steer:0};
+  assert.ok(Math.hypot(pilot.me.vx,pilot.me.vy)*3.6>70); // Top speed is covered in check-daegu-driving.
+  const crash={...facade,model,speed:spec.kph/3.6};
   driveCar(crash,.9,1,0,false);assert.ok(crash.hit&&carFits(crash));
   for(const lot of carRentals){
-    const car=driver(lot,model);car.enter();car.step(68,[],[0,-1]);assert.ok(Math.hypot(car.me.vx,car.me.vy)>6);
+    const car=driver(lot,model);car.enter();car.step(140,[],[0,-1]);assert.ok(Math.hypot(car.me.vx,car.me.vy)>6);
   }
 }
+
+// Two independent rental clients on a straight road, starting with the
+// bumpers 6 mm apart. Exchange snapshots at 10 Hz, not on every frame.
+function pushPair(rate,pedal,brake=false,lag=false){
+  const heading=252.522188,theta=heading*Math.PI/180,dx=Math.sin(theta),dz=-Math.cos(theta);
+  function entry(key,model,offset){
+    const id=key.repeat(32),people=new Map(),u=driver(carRentals[2],model,people,id);
+    const start=daeguPoint({x:-5298.1+offset*dx,z:-2854.7+offset*dz});
+    u.press();Object.assign(u.me.parkedCar,start,{heading});Object.assign(u.me,start);u.press();
+    return {...u,people,id,start};
+  }
+  const rear=entry("e","suv",0),front=entry("b","sedan",(carSpec("suv").length+carSpec("sedan").length)/2+.006);
+  function send({id,me},receiver){
+    const peer=receiver.people.get(id)??{id};
+    peer.avatar=structuredClone(me);receiver.people.set(id,peer);
+  }
+  const distance=u=>(u.me.x-u.start.x)*dx+(u.me.y-u.start.y)*dz;
+  const stamp=Date.now();
+  let previous=0,packet;
+  const history=[];
+  for(let n=0;n<6*rate;n++){
+    if(lag){
+      // Motion frames arrive more often than room data. Model 120 ms
+      // frames and 420 ms snapshots with an extra 333 ms room delay.
+      history.push([structuredClone(rear.me),structuredClone(front.me)]);
+      const [a,b]=history[Math.max(0,n-20)];
+      if(n%25===0){send({id:rear.id,me:a},front);send({id:front.id,me:b},rear);}
+      if(n%7===0){
+        const [a,b]=history[Math.max(0,n-5)];
+        for(const [peer,pose] of [[rear.people.get(front.id),b],[front.people.get(rear.id),a]]){
+          peer.position=pose;
+          peer.live={frames:[{...pose,car:pose.daeguRide.model,at:stamp+Math.max(0,n-5)*1000/rate}]};
+        }
+      }
+    }else if(n%(rate/10)===0){send(rear,front);send(front,rear);}
+    for(const u of [rear,front]){
+      const {id,avatar,position}=[...u.people.values()][0],p=position??avatar,r=avatar.daeguRide;
+      roadUsers.push({...localDaegu(p),h:r.h,heading:p.heading,driver:id,start:r.start,vx:p.vx,vz:p.vy,spec:carSpec(r.model)});
+      u.ctrl.setBrake(u===front&&brake);
+      u.ctrl.tick(stamp+n*1000/rate,1/rate,new Set(),[0,u===rear?-pedal:0]);
+      roadUsers.length=0;
+    }
+    if(rear.me.daeguRide.pressTarget&&!packet)packet=structuredClone(rear.me);
+    assert(!rear.me.daeguRide.impactAt,"continuous pressure should be silent");
+    const gap=distance(front)-distance(rear)+.006;
+    assert(gap>=-.005&&gap<1.2,"keep bumper contact without overlap");
+    if(!brake&&(n+1)%rate===0){
+      assert(distance(front)>previous,"keep moving while pressed");
+      previous=distance(front);
+    }
+  }
+  assert.equal(packet.daeguRide.pressTarget,front.id);
+  assert.equal(packet.daeguRide.pressStart,front.me.daeguRide.start);
+  rear.ctrl.tick(stamp+6000,1/rate,new Set(),[0,0]);
+  assert.equal(rear.me.daeguRide.pressTarget,undefined,"release ends pressure");
+  return {travel:distance(front),packet};
+}
+const delayed=pushPair(60,.4,false,true);
+assert(delayed.travel>6);
+console.log("Delayed multiplayer 40% throttle (m):",delayed.travel.toFixed(2));
+const low=pushPair(60,.2),normal=pushPair(60,.4),full=pushPair(60,1),resist=pushPair(60,1,true);
+assert(low.travel>1&&normal.travel>8&&full.travel>20&&resist.travel<.1);
+for(const rate of [20,120])assert(Math.abs(pushPair(rate,.4).travel-normal.travel)<.1);
+console.log("Front car travel in 6 s at 20%, 40%, 100% throttle and 100% against held brakes (m):",
+  [low,normal,full,resist].map(p=>p.travel.toFixed(2)).join(", "));
 
 const client=createClient({url:"file::memory:"}),db=adaptDatabase(client);
 try{
@@ -90,7 +161,7 @@ try{
   }
   const {room,code}=await post("rooms",{...owner,view,avatar:me,action:"create",nickname:"차량 점검"});
   await post("rooms",{...guest,view,avatar:me,action:"join",code,nickname:"관찰자"});
-  enter();step(188,["w"]);
+  enter();step(286,["w"]);
   assert.ok(Math.hypot(me.vx,me.vy)>17);
   const sync=async()=>{
     await post("room",{room,...owner,avatar:me,view});
@@ -99,10 +170,18 @@ try{
   assert.deepEqual((await sync()).daeguRide,me.daeguRide);
   await post("room",{room,...owner,avatar:{...me,bike:{dock:"dg-park"}},view},400);
   await post("room",{room,...owner,avatar:{...me,vx:maxCarSpeed+1},view},400);
-  ctrl.setBrake(true);step(128);press();
+  ctrl.setBrake(true);step(168);press();
   assert.deepEqual((await sync()).parkedCar,me.parkedCar);
   Object.assign(me,carRentals[0].access);press("-return");
   const returned=await sync();assert.ok(!returned.parkedCar&&!returned.daeguRide);
+  const pressure=normal.packet.daeguRide;
+  await post("room",{room,...owner,avatar:normal.packet,view});
+  const echoed=(await post("room",{room,...guest})).walkers.find(p=>p.id===owner.id).avatar;
+  assert.deepEqual(echoed.daeguRide,pressure);
+  for(const extra of [{pressX:4,pressZ:4},{pressStart:undefined},{pressTarget:"bogus"}]){
+    await post("room",{room,...owner,avatar:{...normal.packet,daeguRide:{...pressure,...extra}},view},400);
+  }
+  await post("room",{room,...owner,avatar:me,view});
   const friends=[guest,...["c","d","f"].map(n=>({id:n.repeat(32),key:n.repeat(32)}))];
   for(const [i,p] of friends.slice(1).entries()){
     await post("rooms",{...p,view,avatar:me,action:"join",code,nickname:"탑승"+i});
@@ -110,6 +189,41 @@ try{
   const spot=carRentals[2];
   const avatarOf=(res,p)=>res.walkers.find(row=>row.id===p.id).avatar;
   const send=(user,avatar,carBoard,status=200)=>post("room",{room,...user,view,avatar,carBoard},status);
+  // Deliver a real collision through a room snapshot after a skipped
+  // render frame. The stopped peer should move once and report its new pose.
+  const friendsInView=new Map();
+  const moving=driver(spot,"sedan"),waiting=driver(spot,"sport",friendsInView,guest.id);
+  moving.enter();waiting.press();
+  const angle=spot.heading*Math.PI/180;
+  const place=daeguPoint({x:spot.x+9*Math.sin(angle),z:spot.z-9*Math.cos(angle)});
+  Object.assign(waiting.me.parkedCar,place);Object.assign(waiting.me,place);
+  waiting.press();
+  const other=waiting.me.daeguRide;
+  const target={...localDaegu(waiting.me),heading:spot.heading,h:other.h,spec:carSpec(other.model),driver:guest.id,start:other.start};
+  await send(guest,waiting.me);
+  let elapsed=0;
+  while(!moving.me.daeguRide.impactTarget&&elapsed++<210){
+    roadUsers.push(target);
+    moving.step(1,["w"]);
+    roadUsers.length=0;
+  }
+  const impact=moving.me.daeguRide;
+  assert.equal(impact.impactTarget,guest.id);
+  await send(owner,{...moving.me,daeguRide:{...impact,impactX:17}},null,400);
+  await send(owner,moving.me);
+  const received=avatarOf(await post("room",{room,...guest}),owner);
+  assert.deepEqual(received.daeguRide,impact);
+  waiting.step(elapsed+4);
+  friendsInView.set(owner.id,{id:owner.id,avatar:received,position:received});
+  waiting.step(1);
+  const pushed=Math.hypot(waiting.me.vx,waiting.me.vy);
+  assert(pushed>1);
+  waiting.step(8);
+  assert(Math.hypot(waiting.me.vx,waiting.me.vy)<pushed);
+  assert(Math.hypot(waiting.me.x-place.x,waiting.me.y-place.y)>.2);
+  await send(guest,waiting.me);
+  moving.step(55);assert.equal(moving.me.daeguRide.impactTarget,undefined);
+  await send(owner,me);await send(guest,me);
   for(const model of Object.keys(carSpecs)){
     const driverCar=driver(spot,model),d=driverCar.me;
     driverCar.enter();

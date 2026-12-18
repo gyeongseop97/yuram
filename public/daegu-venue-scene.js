@@ -3,7 +3,7 @@ import {batch} from "./home-scene.js";
 import {localDaegu} from "./region-coordinates.js";
 import {booth,cafeTables,levels,venueLocal,stagePerformers,venueX} from "./daegu-venue.js";
 import {tracks,venueTracks,houseMix} from "./daegu-venue-audio.js";
-import {pulseFloor} from "./daegu-venue.js";
+import {clubBar,pulseFloor} from "./daegu-venue.js";
 
 const pi=Math.PI,navy=0x203956,mint=0x76ebd6,vanilla=0xfff1cd,pink=0xff7e98,amber=0xffbb55,
   steel=0x8ea6b5,oak=0xd09966,ink=0x191f35;
@@ -286,6 +286,7 @@ function mug(b,x,y,z,col){
 }
 function cafe({b,g,label}){
   b.box(0x984926,-3,.61,-7.41,9.54,1.14,1.18);
+  b.box(oak,-3,.346,-8.636,6.45,.594,1.03,.03);
   for(let j=0;j<37;j++)b.box(oak,j*.247-7.446,.6,-6.788,.177,1.08,.072);
   b.box(0xffe7b9,-3,1.169,-7.39,9.76,.15,1.46,.056);
   b.box(0x4c473c,-3,1.633,-10.5,9.96,3.24,.29);
@@ -572,11 +573,41 @@ function terrace({b,g,label}){
   g.oval(pink,8,27.52,-58,.44,.44,.44);
   b.cyl(0x43566f,0,-19.25,0,91,91,2,60);
 }
+function clubCounter({b,g,label},n){
+  const {x,z}=clubBar,accent=n===3?pink:mint;
+  b.box(ink,x,.535,z,4.68,1,.89,.09);
+  b.box(steel,x,1.061,z,4.83,.09,1.069,.038);
+  for(const h of [.13,.957])g.box(accent,x,h,z-.454,4.51,.038,.018);
+  b.box(ink,x,1.93,10.51,4.73,3.72,.22);
+  label("B A R    /    음료 주문",x,3.19,10.32,3.8,.56,pi,ink,accent);
+  label(n===3?"R H Y T H M":"P U L S E",x,.54,z-.48,2.37,.4,pi,ink,accent);
+  for(let j=0;j<3;j++){
+    const y=1.006+j*.57;
+    b.box(navy,x,y,10.239,4.65,.064,.339);
+    g.box(accent,x,y+.048,10.142,4.46,.024,.125);
+    for(let i=0;i<16;i++){
+      const u=x+(i-7.5)*.263,v=y+.068,h=.232+.043*((i+j)%3);
+      const hue=[0x764a83,0x31898b,0xf6aa56,0x37755e,0x689bcc][(i*3+j)%5];
+      b.cyl(hue,u,v+h/2,10.21,.075,.079,h,10);
+      b.cyl(hue,u,v+h+.025,10.21,.03,.075,.05,10);
+      b.cyl(hue,u,v+h+.096,10.21,.03,.03,.105,10);
+      b.cyl(amber,u,v+h+.155,10.21,.036,.036,.024,10);
+      b.cyl(vanilla,u,v+.118,10.21,.081,.082,.082,10);
+    }
+  }
+  for(let i=0;i<4;i++)mug(b,x-1.96+i*.29,1.11,z,i%2?vanilla:pink);
+  b.box(ink,x+1.47,1.29,z,.65,.38,.156,.03,-.22);
+  g.box(mint,x+1.47,1.32,z-.091,.52,.17,.031,0,-.22);
+  const center=n===3?-2.2:0;
+  b.box(ink,center,n===3?.569:.34,-7.94,2.67,n===3?1.04:.60,.758,.04);
+  b.box(ink,x,.286,9.5,4.51,.5,1.02,.03);
+}
 function buildFloor(n){
   const room=makeRoom(n);
   shell(room,n);
   if(n===0)ground(room);
   if(n===1)cafe(room);
+  if(n===3||n===pulseFloor)clubCounter(room,n);
   if(n===4)terrace(room);
   const animate=n===pulseFloor?pulseClub(room):n===2||n===3?stage(room,n):null;
   return {...room.finish(),animate};
@@ -620,7 +651,7 @@ export function createVenue(outdoors,kit,ground=0){
     }
     if(!active.animate)return;
     const players=stagePerformers(state,n);
-    active.animate(state.clock,players.find(p=>p.event.mode!=="tambourine"));
+    active.animate(state.clock,players.find(p=>p.event.mode!=="tambourine")??(n===3?houseMix(state.clock):null));
     let used=0;
     for(const {event,actor,age,duet} of players){
       if(event.mode==="dj"||used>=12)continue;

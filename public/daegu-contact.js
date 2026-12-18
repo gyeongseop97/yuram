@@ -1,8 +1,10 @@
+import {localDaegu} from "./region-coordinates.js";
+import {carSpec} from "./daegu-car.js";
 // Local vehicle contact manifold. Keep the same objects that were drawn
 // last frame, including stationary rentals. Never move a remote player.
 export const roadUsers=[];
 const rad=Math.PI/180;
-function overlap(p,a,q,b){
+function overlap(p,a,q,b,slack=0){
   const dx=q.x-p.x,dz=q.z-p.z;
   const ac=Math.cos(p.heading*rad),as=Math.sin(p.heading*rad);
   const bc=Math.cos(q.heading*rad),bs=Math.sin(q.heading*rad);
@@ -10,44 +12,121 @@ function overlap(p,a,q,b){
   for(const [nx,nz] of [[ac,as],[as,-ac],[bc,bs],[bs,-bc]]){
     const ra=Math.abs(ac*nx+as*nz)*a.width+Math.abs(as*nx-ac*nz)*a.length;
     const rb=Math.abs(bc*nx+bs*nz)*b.width+Math.abs(bs*nx-bc*nz)*b.length;
-    const d=nx*dx+nz*dz,margin=(ra+rb)*.5-Math.abs(d);
+    const d=nx*dx+nz*dz,margin=(ra+rb)*.5-Math.abs(d)+slack;
     if(margin<=0)return null;
     if(margin<depth){depth=margin;x=d<0?-nx:nx;z=d<0?-nz:nz;}
   }
   return {x,z,depth};
 }
 
-const sedan={width:1.76,length:4.12};
+const sedan={width:1.76,length:4.12,mass:1490};
+export function velocity(car){
+  const a=car.heading*rad,c=Math.cos(a),s=Math.sin(a),side=car.slide||0;
+  return {x:s*car.speed+c*side,z:-c*car.speed+s*side};
+}
+export function impulse(car,dx,dz){
+  const a=car.heading*rad,c=Math.cos(a),s=Math.sin(a);
+  car.speed+=s*dx-c*dz;car.slide=(car.slide||0)+c*dx+s*dz;
+  const cap=(car.spec?.kph??carSpec(car.model).kph)/3.6;
+  const speed=Math.hypot(car.speed,car.slide);
+  if(speed>cap){car.speed*=cap/speed;car.slide*=cap/speed;}
+}
+export function bump(car,time,strength){
+  if(strength<1.1||time-(car.bumpAt??-Infinity)<260)return false;
+  car.bumpAt=time;car.force=Math.min(1,strength/22);
+  delete car.push;
+  return true;
+}
+// Ongoing bumper pressure is an acceleration, not another impact. Check
+// the position at send time because our end can be several frames ahead.
+function pressureFrom(car,person,q,time){
+  // Allow two 420 ms room updates plus jitter. If a newer motion frame
+  // arrived after release, check the bumpers there instead.
+  const age=time-q.pressAt,x=q.pressX,z=q.pressZ;
+  if(!(age>=-80&&age<980&&Number.isFinite(x)&&Number.isFinite(z)&&Math.hypot(x,z)<=5.001))return;
+  const live=person.live?.frames.at(-1);
+  const newer=live?.car===q.model&&live?.at>q.pressAt;
+  const p=newer?live:person.avatar;
+  const pos=localDaegu(p),v=velocity(car),t=Math.max(0,newer?time-live.at:age)*.001;
+  const then={x:car.x-v.x*t,z:car.z-v.z*t,heading:car.heading};
+  const near=overlap({...pos,heading:p.heading},carSpec(q.model),then,carSpec(car.model),.55);
+  if(!near||near.x*x+near.z*z<.8*Math.hypot(x,z))return;
+  // Keep the strongest pressing car only. Multiple stale packets cannot
+  // build up unbounded acceleration or move a different rental.
+  if(x*x+z*z>car.pressX**2+car.pressZ**2){car.pressX=x;car.pressZ=z;}
+}
+// A delayed room report can arrive after two cars have already separated.
+// Only accept the specific driver/ride pair near us, at most once. Local
+// contact takes precedence if we already observed the same collision.
+export function receiveImpact(car,ride,id,people,time){
+  car.pressX=car.pressZ=0;
+  if(!id)return;
+  for(const [peer,p] of people){
+    const q=p.avatar?.daeguRide;
+    if(q?.kind!=="car"||q.driver||!(Math.abs(q.h-car.h)<2.4))continue;
+    if(q.pressTarget===id&&q.pressStart===ride.start)pressureFrom(car,p,q,time);
+    if(q.impactTarget!==id||q.impactStart!==ride.start)continue;
+    const age=time-q.impactAt,dx=q.impactX,dz=q.impactZ;
+    if(!(age>=-80&&age<880&&Number.isFinite(dx)&&Number.isFinite(dz)))continue;
+    const pos=localDaegu(p.avatar);
+    if(!(Math.hypot(pos.x-car.x,pos.z-car.z)<14&&Math.abs(q.impactAt-(car.lastContact?.get(peer)??-Infinity))>480))continue;
+    const seen=car.received??=new Map();
+    if((seen.get(peer)??-Infinity)>=q.impactAt)continue;
+    seen.set(peer,q.impactAt);
+    const magnitude=Math.hypot(dx,dz),scale=Math.min(1,16/Math.max(.01,magnitude));
+    impulse(car,dx*scale,dz*scale);bump(car,time,magnitude);
+    (car.lastContact??=new Map()).set(peer,time);
+  }
+}
 export function contact(car,next,spec,others,time){
   for(const q of others){
     if((q.x-next.x)**2+(q.z-next.z)**2>25||Math.abs(q.h-car.h)>2.25)continue;
     const size=q.spec??sedan,hit=overlap(next,spec,q,size);
     if(!hit)continue;
-    // Two network snapshots may already overlap. Always let either car
-    // steer or back out when that reduces penetration.
     const prior=overlap(car,spec,q,size);
     if(prior&&hit.depth<prior.depth-1e-6)continue;
-    const nx=hit.x,nz=hit.z;
-    const normal=nx*Math.sin(next.heading*rad)-nz*Math.cos(next.heading*rad);
-    const otherNormal=nx*Math.sin(q.heading*rad)-nz*Math.cos(q.heading*rad);
-    const approach=Math.max(0,car.speed*normal-(q.speed||0)*otherNormal);
-    const strength=Math.min(1,approach/22);
-    const direct=Math.abs(normal)>.58;
-    if(approach>1.1&&time-(car.bumpAt??-Infinity)>380){
-      car.bumpAt=time;car.force=strength;
-      if(q.ambient)q.impactUntil=time+750+strength*750;
+    const nx=hit.x,nz=hit.z,v=velocity(car);
+    const vx=q.vx??Math.sin(q.heading*rad)*(q.speed||0);
+    const vz=q.vz??-Math.cos(q.heading*rad)*(q.speed||0);
+    const closing=(v.x-vx)*nx+(v.z-vz)*nz;
+
+    // Resolve only the closing component. A sideswipe keeps tangential
+    // momentum. Anchored display cars and parked cars have zero inverse mass.
+    const mobile=q.ambient||q.driver;
+    const massRatio=mobile?spec.mass/(size.mass??sedan.mass):0;
+    const key=q.driver??q.id,previous=car.lastContact?.get(key);
+    const held=previous!=null&&time-previous<300;
+    if(q.driver&&car.driveAccel&&closing>-.25&&(held||closing<1.1)){
+      const a=car.heading*rad,thrust=car.driveAccel*(Math.sin(a)*nx-Math.cos(a)*nz);
+      if(thrust>.05){
+        // Force available at the tyres accelerates the combined mass.
+        const accel=Math.min(5,thrust*massRatio/(1+massRatio));
+        const push=car.press??={};
+        push.pressTarget=q.driver;push.pressStart=q.start;push.pressAt=time;
+        push.pressX=nx*accel;push.pressZ=nz*accel;
+      }
     }
-    if(direct){
-      car.speed=approach>3?-Math.sign(car.speed)*Math.min(3.1,approach*.115):0;
-      car.braking=true;
-    }else{
-      // Slide along the tangent on a sideswipe instead of sticking to it.
-      const gap=Math.max(0,hit.depth-(prior?.depth??0))+.012;
-      next.x-=nx*gap;next.z-=nz*gap;
-      car.speed*=1-Math.min(.38,.012+.58*normal*normal);
+    if(closing<=0)continue;
+    const bounce=held?0:Math.min(.19,.06+closing*.004);
+    const amount=closing*(1+bounce)/(1+massRatio);
+    const transfer=Math.min(q.ambient?32:16,amount*massRatio);
+    if(key)(car.lastContact??=new Map()).set(key,time);
+    impulse(car,-nx*amount,-nz*amount);
+    const fresh=!held&&bump(car,time,closing);
+    if(q.ambient){
+      q.impactUntil=time+480+Math.min(850,closing*30);
+      if(held)q.pressUntil=time+120;
+      q.kickX=vx+nx*transfer;q.kickZ=vz+nz*transfer;
+    }else if(q.driver&&fresh){
+      car.push={impactTarget:q.driver,impactStart:q.start,impactX:nx*transfer,impactZ:nz*transfer};
     }
+    if(!held&&closing>3)car.braking=true;
     car.hit=false;
-    return direct;
+    if(!held&&Math.abs(v.x*nx+v.z*nz)>.55*Math.hypot(v.x,v.z))return true;
+    // Remove only movement into the obstacle. Avoid pushing a stationary
+    // driver backwards a millimetre every frame or locking side movement.
+    const gap=Math.max(0,hit.depth-(prior?.depth??0));
+    next.x-=nx*gap;next.z-=nz*gap;
   }
   return false;
 }

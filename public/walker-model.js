@@ -979,7 +979,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const tone = LOOK_OPTIONS.skin.includes(look?.skin) ? look.skin : "light";
     const hairColor = Object.hasOwn(HAIR_COLORS,look?.hairColor) ? look.hairColor : HAIR_SHADES[model.offset % HAIR_SHADES.length];
     const woman = position.character === "woman";
-    const suitKey=position.beachSuit??position.coast?.swimwear,suit=Object.hasOwn(swimwearOptions,suitKey)?swimwearOptions[suitKey]:null;
+    const suitKey=position.daeguRide?.kind==="pool"?(position.beachGear?.suit??"tide"):position.beachSuit??position.coast?.swimwear,suit=Object.hasOwn(swimwearOptions,suitKey)?swimwearOptions[suitKey]:null;
     const chosen=OUTFITS.includes(look?.outfit)?look.outfit:"coat";
     const outer=suit?"none":look?.outer&&look.outer!=="auto"&&LOOK_OPTIONS.outer.includes(look.outer)?
       look.outer:chosen==="coat"?"coat":"none";

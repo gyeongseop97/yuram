@@ -260,7 +260,9 @@ for(const [i,source] of [...northFootprints,...infillFootprints,...centreFootpri
 }
 for(const list of [lakeFootprints,quarterFootprints,musicFootprints])for(const f of list)lot(f.points,f.h);
 frontages.clear();
+import {insideChurch,churchFloor} from "./daegu-cathedral.js";
 export function daeguWalkable(p){
+  if(insideChurch(p))return churchFloor(p);
   const {x,z}=p;
   if(bankBarrier(x,z)||apsanBarrier(x,z)||duryuBlocked(x,z))return false;
   if(venueFloor(p)>=0)return venueWalkable(p);

@@ -213,6 +213,25 @@ dialog input,dialog code{display:block;width:100%;padding:9px;border-radius:7px;
 .walking-guide small{font-size:11px;line-height:1.3;color:#d3dfd3;font-variant-numeric:tabular-nums}
 #walking-guide-stop{pointer-events:auto;flex:none;min-width:44px;min-height:44px;padding:0 5px;background:transparent;border:0;color:#f4e4b6;font-size:12px}
 .scene-wrap.photo-active .walking-guide{display:none}
+#game-shell .game-info #driving-guide:not([hidden]){
+  padding:4px 2px 4px 9px;max-width:min(100%,255px);border-radius:13px;
+  background:linear-gradient(120deg,rgba(6,51,86,.96),rgba(7,39,72,.89))!important;
+  border:1px solid #b2ebff73;box-shadow:0 3px 10px #092c5142;gap:7px;
+}
+#game-shell #driving-guide>svg{color:#72fff1;filter:drop-shadow(0 1px 2px #007f84)}
+#game-shell #driving-guide strong{font-size:15px;letter-spacing:-.02em;color:white;font-variant-numeric:tabular-nums}
+#game-shell #driving-guide small{color:#cef0ff}
+#driving-guide-stop{flex:none;pointer-events:auto;min-height:44px;min-width:44px;border:0;background:transparent;color:#e0f7ff;font-size:12px;padding:1px 3px}
+#mini-route-path.driving polyline{stroke:#4bfff6;stroke-width:3;filter:drop-shadow(0 0 1px #003750)}
+/* The compact toolbar occupies the second row of the mobile HUD. */
+@media(max-width:810px),(pointer:coarse){
+  #game-shell .game-info :is(#driving-guide,#walking-guide):not([hidden]){
+    margin-top:56px;max-width:min(255px,calc(100vw - 164px));gap:5px
+  }
+  #game-shell .game-info .walking-guide:not([hidden])~.scene-status:not([hidden]){margin-top:0}
+}
+@media(max-width:520px){#game-shell .game-info #driving-guide:not([hidden]){gap:5px}
+#game-shell #driving-guide strong{font-size:13px}}
 .boat-colors{display:flex;flex-wrap:wrap;gap:6px;border:0;padding:0;margin:0 0 17px}
 .boat-colors legend{margin-bottom:8px}
 .boat-colors label{padding:7px 9px;border:1px solid var(--paper);border-radius:8px}

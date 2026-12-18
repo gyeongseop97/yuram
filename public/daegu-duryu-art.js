@@ -1,14 +1,10 @@
-import {duryu,hall,freedom,playgrounds,seongdang,islandRings,boardwalks} from "./daegu-duryu.js";
+import {tennis,duryu,hall,freedom,playgrounds,seongdang,islandRings,boardwalks} from "./daegu-duryu.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
 
 const pi=Math.PI,iron=0x25404a,wood=0x91583a,bone=0xf4edd6,teal=0x196663,gold=0xd79a41;
 const near=(tile,x,z,r)=>Math.abs(tile.x-x)<=SIZE/2+r&&Math.abs(tile.z-z)<=SIZE/2+r;
 const owns=(tile,x,z)=>Math.floor(x/SIZE)===tile.u&&Math.floor(z/SIZE)===tile.v;
-const tennis=[];
-for(const i of [-2,-1,0,1,2])for(const j of [-1,1]){
-  const a=-.37,x=i*20.3,z=j*22.8;
-  tennis.push([-2880+x*Math.cos(a)+z*Math.sin(a),2094-x*Math.sin(a)+z*Math.cos(a),a]);
-}
+
 const turf="#99bc6e",sand="#ddb985",pave="#d7cdb8",stone="#897f72";
 export function paintDuryu(g,tile,u,v,scale){
   if(!near(tile,duryu.x,duryu.z,900))return;
@@ -65,9 +61,7 @@ export function paintDuryu(g,tile,u,v,scale){
     g.save();g.translate(x,z);g.rotate(-a);
     g.fillStyle="#418a7f";g.fillRect(-9.58,-18.2,19.16,36.4);
     g.fillStyle="#4781a8";g.fillRect(-5.49,-11.89,10.98,23.78);
-    g.lineWidth=.128;g.strokeStyle="#fffcdd";
-    g.strokeRect(-5.49,-11.89,10.98,23.78);g.strokeRect(-4.12,-11.89,8.24,23.78);
-    g.strokeRect(-4.12,-6.4,8.24,12.8);path([[0,-6.4],[0,6.4]],"#fffcdd",.12);g.restore();
+    g.restore();
   }
   if(near(tile,-2946,2643,70)){
     for(const [r,c] of [[34,"#ddd6c7"],[30.4,"#ba7568"],[21,"#609391"]])ring(-2946,2643,r,r,c);
@@ -238,19 +232,17 @@ export function duryuFacade(k,b,f,w,d,base){
 function waterPark(k){
   const f=k.frame(-2998,2488,.676);
   for(let i=-4;i<=4;i++){
-    f.box(33,.114,i*3.8,51.9,.135,.121,bone);
-    f.mass(59.41,.182,i*3.8+1.9,.72,.37,.72,teal);
+    f.box(33,.444,i*3.8,51.9,.089,.095,i%2?0xfcba50:bone);
+    f.mass(59.57,.39,i*3.8+1.9,.86,.82,.78,teal);
   }
   for(const i of [-1,1])for(const j of [-1,1])f.mass(-30+i*2,4.1,j*2,.39,8.7,.39,iron);
   f.mass(-30,8.46,0,6,.39,6,bone);
   for(const s of [-1,1]){
-    let p=[-30+s*2,8.8,0];
     for(let i=1;i<=30;i++){
       const t=i/30,r=3+14*t,a=t*pi*2.36;
       const q=[-30+s*r*Math.cos(a),8.8-8.6*t,s*r*Math.sin(a)];
-      f.beam(p,q,.85,s>0?gold:0x197cbc);
+      // The channels share their path with the playable slide.
       if(i%7===0)f.pole(q[0],q[1]*.5,q[2],.142,q[1],iron);
-      p=q;
     }
   }
 }
@@ -278,7 +270,6 @@ export function duryuDetails(k,tile){
   for(const [x,z,a] of tennis)if(owns(tile,x,z)){
     const f=k.frame(x,z,a);
     for(const s of [-1,1])f.pole(6.19*s,.537,0,.052,1.14,iron);
-    f.box(0,.48,0,12.4,.874,.024,0x476665);
     f.box(0,.953,0,12.4,.054,.054,bone);
   }
   if(owns(tile,-2998,2488))waterPark(k);

@@ -66,7 +66,8 @@ export function iceTrick(ride,p,kind,time){
  if(!ride||ride.kind!=="skate"||!["spin","hop"].includes(kind)||iceEvent(p,time))return false;
  p.sportMove=kind;p.sportAt=time;return true;
 }
-export function advanceSkater(r,p,dt,input,time){
+export function advanceSkater(r,p,dt,input,time,track=rink){
+ const wheels=track!==rink;
  const length=Math.hypot(input.x,input.y),scale=Math.max(1,length),event=iceEvent(p,time);
  const speed=Math.hypot(r.vx,r.vy),grip=event?.kind==="fall"?0:event?.kind==="hop"?.18:1;
  const opposition=speed>0&&length>0?-(r.vx*input.x+r.vy*input.y)/(speed*length):0;
@@ -74,16 +75,21 @@ export function advanceSkater(r,p,dt,input,time){
   p.sportMove="fall";p.sportAt=time;
  }
  p.sportPush=length>.12&&!iceEvent(p,time);
- const fallen=iceEvent(p,time)?.kind==="fall",drag=Math.exp(-dt*(fallen?2.5:length?.42:.20));
+ const fallen=iceEvent(p,time)?.kind==="fall",drag=Math.exp(-dt*(fallen?2.5:wheels?(length?.47:.36):length?.42:.20));
+ // Wheel frames roll easily along the direction of travel and resist skidding sideways.
+ if(wheels&&length>.12&&grip===1){
+  const slip=(r.vx*input.y-r.vy*input.x)/length*(1-Math.exp(-dt*3.75));
+  r.vx-=slip*input.y/length;r.vy+=slip*input.x/length;
+ }
  r.vx=r.vx*drag+(fallen?0:input.x/scale*6*grip*dt);
  r.vy=r.vy*drag+(fallen?0:input.y/scale*6*grip*dt);
  const limit=Math.max(1,Math.hypot(r.vx,r.vy)/8.4);r.vx/=limit;r.vy/=limit;
  if(!length&&Math.hypot(r.vx,r.vy)<.1)r.vx=r.vy=0;
  let x=p.x+r.vx*dt,y=p.y+r.vy*dt;
- const rx=rink.rx-.48,ry=rink.ry-.48,edge=Math.hypot((x-rink.x)/rx,(y-rink.y)/ry);
+ const rx=track.rx-.48,ry=track.ry-.48,edge=Math.hypot((x-track.x)/rx,(y-track.y)/ry);
  if(edge>1){
-  x=rink.x+(x-rink.x)/edge;y=rink.y+(y-rink.y)/edge;
-  const nx=(x-rink.x)/rx**2,ny=(y-rink.y)/ry**2,n=Math.hypot(nx,ny);
+  x=track.x+(x-track.x)/edge;y=track.y+(y-track.y)/edge;
+  const nx=(x-track.x)/rx**2,ny=(y-track.y)/ry**2,n=Math.hypot(nx,ny);
   const hit=(r.vx*nx+r.vy*ny)/n;
   if(hit>0){r.vx-=1.14*hit*nx/n;r.vy-=1.14*hit*ny/n;}
   if(hit>4.7&&!fallen){p.sportMove="fall";p.sportAt=time;}

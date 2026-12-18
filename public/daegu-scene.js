@@ -4,6 +4,7 @@ import {parcelBuilding} from "./daegu-boulevard.js";
 import {artKit} from "./daegu-art-kit.js";
 import {groundDetails,skyline} from "./daegu-art-ground.js";
 import {waterside,shores} from "./daegu-art-water.js";
+import {spark} from "./daegu-spark.js";
 import {aboveCity} from "./daegu-apsan.js";
 import {overlooks} from "./daegu-art-overlooks.js";
 import {streetside} from "./daegu-art-streets.js";
@@ -112,6 +113,10 @@ export function createDaeguScene(outdoors,origin,kit={}){
   scenery.name="Daegu — outdoor districts";
   scenery.add(district);outdoors.add(scenery);
   const grid=cityGrid(layout),k=artKit(district,kit);
+  // Keep the surveyed walls in the collision index. Only the dedicated
+  // model draws this parcel, even at skyline distance.
+  const parcel=grid.at(spark.x,spark.z);
+  parcel.lots=parcel.lots.filter(b=>Math.abs(b.x-spark.x)>.1||Math.abs(b.z-spark.z)>.1);
   const terrain=terrainTiles(scenery,kit),silhouette=skyline(scenery);
   const water=waterside(scenery,layout);
   for(const b of layout.buildings)if(b.kind==="tower")landmark(k,b);
@@ -194,8 +199,8 @@ export function createDaeguScene(outdoors,origin,kit={}){
       return false;
     },
     entryReady(){return true;},
-    update(state,night,camera,quality="high"){
-      scenery.visible=camera.position.z>layout.bounds.minZ-480;
+    update(state,night,camera,quality="high",indoors=false){
+      scenery.visible=!indoors&&camera.position.z>layout.bounds.minZ-480;
       const ride=state.me?.daeguRide?.kind;
       const airborne=ride==="tower"||ride==="cable"||aboveCity(camera.position.x,camera.position.z);
       if(airborne&&!viewscape)viewscape=panorama(scenery,silhouette);

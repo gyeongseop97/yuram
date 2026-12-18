@@ -159,7 +159,7 @@ export function createVenueClient({me,movePlayerTo,toast,focusGame,resetInput,ga
       doorstep=localDaegu(me);
       if(soundEnabled())audio.wake();
       visit(pulseFloor,pulseArrival.x,pulseArrival.z,pulseArrival.heading);
-      toast("무대 앞 DJ 부스에서 음악을 고를 수 있어요.");
+      toast("입구 옆 바에서 음료를 주문하고 무대 앞에서 DJ에게 곡을 신청해 보세요.");
       return;
     }
     if(id==="pulseExit"){
@@ -204,7 +204,7 @@ export function createVenueClient({me,movePlayerTo,toast,focusGame,resetInput,ga
     if(recording){expose(now,a);return;}
     if(n===2||n===3||n===pulseFloor){
       const stage=lastScene(),here=stage?stagePerformers({...stage,clock:now},n):[];
-      if(n===pulseFloor&&!here.length)here.push(houseMix(now));
+      if((n===pulseFloor||n===3)&&!here.length)here.push(houseMix(now));
       const song=here.find(p=>p.event.mode!=="tambourine");
       const roomSong=song&&!song.house&&venueTracks(n)[song.event.track];
       if(roomSong){

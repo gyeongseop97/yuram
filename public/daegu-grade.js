@@ -20,11 +20,11 @@ pad(cableTop,11,11,74,17);
 pad(lookout,13,10,62,12);
 // Form level terraces inside the park facilities. Preserve the surveyed
 // elevation at the new west gate and on the original forest landing.
+pad({x:-2880,z:2094},67,74,29);
 pad({...freedom,y:sample(places.dureau.x,places.dureau.z)},110,95,34);
 pad(hall,34,34,35);
 pad(seongdang,138,124,44);
-pad({x:-2880,z:2094},67,74,29);
-pad({x:-2998,z:2488},77,62,31);
+pad({x:-2998,z:2488},77,65,31);
 pad({x:-2946,z:2643},57,57,24);
 pad({x:-3230,z:1904},11,11,24);
 pad({x:park.x-17,z:park.z-4,y:sample(park.x,park.z)},30,16,75,16,3);

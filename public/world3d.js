@@ -1039,6 +1039,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       const ride=position.daeguRide;
       return {x:position.x,y:position.y,heading:position.heading,base:footBathSeatBase(ride.h+ride.seatHeight)};
     }
+    if(daegu&&position.daeguRide?.kind==="pool"&&position.daeguRide.slide)
+      return {x:position.x,y:position.y,heading:position.heading,base:footBathSeatBase(position.daeguRide.h+.13)};
+    if(daegu&&position.daeguRide?.kind==="spark"&&position.daeguRide.slot!=null)
+      return {x:position.x,y:position.y,heading:position.heading,base:footBathSeatBase(position.daeguRide.h+.49)};
     if(daegu&&position.daeguRide?.kind==="boat")return {x:position.x,y:position.y,heading:position.heading,base:footBathSeatBase(position.daeguRide.h+.46)};
     if(seaside&&position.coast?.mode==="deck"&&position.coast.deckSeat){
       const seat=seaside.cruiseSeatPose(position.coast.deckSeat);
@@ -1420,6 +1424,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       guideMarker.material.opacity=state.guideNearby?1:.82;
     }
     hemi.intensity=indoors?1.72:1.42-night*.88+cloud*(1-night)*.12;
+    if(me.daeguRide?.kind==="spark"&&night>.05){
+      const fill=state.portraitFlash?1:.36;
+      hemi.color.lerp(ambientDay,night*fill);
+      hemi.intensity+=night*fill*1.36;
+    }
     sun.intensity=indoors?0:3.05*(1-night)*(1-cloud*.83)*(1-fog*.68)*(1-twilight*.38);
     moonLight.intensity=indoors?0:night*.95*(1-cloud*.52);
     sun.visible=sun.intensity>0;
@@ -1554,7 +1563,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         wind:indoors||reducedMotion.matches||quality.sparse?0:Math.max(-1,Math.min(1,
           (atmosphere.windX*Math.cos((player.heading??0)*Math.PI/180)+atmosphere.windZ*Math.sin((player.heading??0)*Math.PI/180))*.64)),
         detailHands:player===me&&quality.mode==="high"&&!quality.sparse,
-        turnEase:player===me?1-Math.exp(-delta*22):1,steeringGrips:tableSeat?.driver?wheelGrips(tableSeat):player===pilot?rowing?.hands:null});
+        turnEase:player===me&&!state.portraitFlash?1-Math.exp(-delta*22):1,steeringGrips:tableSeat?.driver?wheelGrips(tableSeat):player===pilot?rowing?.hands:null});
       if(tableSeat?.chair){
         if(model.plushBack)model.plushBack.visible=false;
         if(model.umbrella)model.umbrella.visible=false;
@@ -1567,6 +1576,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
           gliderModelLoading=import("./coast-paraglider-model.js").then(module=>{outsideGliderPose=module.poseParaglider;})
             .catch(()=>{gliderModelLoading=null;});
       }
+      daeguCity?.poseSwimmer(player,model,clock);
       historicCity?.poseBeach(player,model,clock,parkRiders.get(player.id));
       minigameWorld.pose(player,model,state.photoCapture);
       if(arcadeFloors.has(insideId)){
@@ -1651,12 +1661,16 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const fallWeight=firstPerson?(bikeFallAt(anchor,clock)?.weight??0):0;
     // In a train seat the lens rides above the headrests, so the rows behind never cover it.
     const coachSeat=insideId==="ktx-coach"&&Boolean(seat)&&!firstPerson;
-    const waterEye=historicCity&&!state.amusementRide&&historicCity.waterEye(anchor,clock,firstPerson);
+    const waterEye=anchor.daeguRide?.kind==="pool"&&!anchor.daeguRide.slide?floor+(firstPerson?.30:.59):historicCity&&!state.amusementRide&&historicCity.waterEye(anchor,clock,firstPerson);
     const eyeHeight=typeof waterEye==="number"?waterEye:outsideBus?2.115+(coastBus?1.85:busGround(bus)):seat?(firstPerson?1.30:coachSeat?1.5:1.22)+(seat.base??0):
       (firstPerson?1.28:1.20)+floor+renderedJumpLift(anchor,clock,floor)+(isCycling(anchor)?.12:0)-fallWeight*.87;
     const cameraPoint=(outsideBus||outsideRaft)&&bus?bus:seat??anchor;
     const watchLift=seaside?.watchLift()??0;
     anchorPoint.set(wx(cameraPoint.x),eyeHeight+watchLift,wz(cameraPoint.y));
+    if(!firstPerson&&anchor.daeguRide?.kind==="tennis"){
+      anchorPoint.x+=Math.sin(angle)*2.35;
+      anchorPoint.z-=Math.cos(angle)*2.35;
+    }
     if(!reducedMotion.matches&&!seat&&!bus&&!state.photoCamera&&!state.amusementRide)
       anchorPoint.y-=(anchorModel?.compression??0)*(firstPerson?.53:.28);
     if(fishingOrbit){
@@ -1733,7 +1747,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       cameraDistance=0;
     }else{
       const ceiling=insideId==="ktx-coach"?2.4:sameStation(insideId,"station-hall")?(railHeight(anchor.x,anchor.y)??0)+8:arcadeFloors.has(insideId)?3.74:diningById[insideId]?4.5:4.97;
-      const walkDistance=carOrbit?(camera.aspect<.85?7.6:6.45)+Math.hypot(anchor.vx||0,anchor.vy||0)*.064-view.zoom*.52:(fishingOrbit?3.35:4.55)-view.zoom*.42;
+      const walkDistance=anchor.daeguRide?.kind==="tennis"?(camera.aspect<.85?9.6:7.9)-view.zoom*.45:carOrbit?(camera.aspect<.85?7.6:6.45)+Math.hypot(anchor.vx||0,anchor.vy||0)*.064-view.zoom*.52:(fishingOrbit?3.35:4.55)-view.zoom*.42;
       const flightDistance=(camera.aspect<.85?13:9.2)-view.zoom*.6;
       const distance=Math.min(shipOrbit?42-view.zoom*3:busOrbit?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?walkDistance+(flightDistance-walkDistance)*flightView:surfing?5.7-view.zoom*.50:walkDistance,
         indoors&&arm.y>0?(ceiling-pivot.y)/arm.y:Infinity,tightStreamView?2.36:bathView?3.3:Infinity);
@@ -1882,7 +1896,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     for(const model of models.values())if(model.group.visible&&model.chatSprite)walkerModels.placeChat(model,cameraUp);
     bungeoCustomer.placeChat(cameraUp);
     if(anchorModel&&(state.amusementRide?state.amusementRide.firstPerson:cameraDistance<1.08))anchorModel.group.visible=false;
-    if((stationPlatform||stationLift||metroCabin||driving||arcadeFloors.has(insideId)&&cameraDistance<3.2)&&anchorModel?.label)anchorModel.label.visible=false;
+    if((daeguCity?.hideName(anchor)||stationPlatform||stationLift||metroCabin||driving||arcadeFloors.has(insideId)&&cameraDistance<3.2)&&anchorModel?.label)anchorModel.label.visible=false;
     const umbrella=firstPerson&&!bodyView&&anchor.sharedUmbrella&&anchorModel?.umbrella?.visible&&anchorModel.umbrella;
     if(umbrella?.visible){
       if(!firstPersonUmbrella){firstPersonUmbrella=umbrella.clone();outdoors.add(firstPersonUmbrella);}

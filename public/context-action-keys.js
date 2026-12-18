@@ -1,7 +1,7 @@
 // daegu-metro is the instant-travel menu, not an actual boarding point.
-export const daeguBoarding=new Set(["daegu-car","daegu-subway","daegu-citybus","daegu-ride"]);
+export const daeguBoarding=new Set(["daegu-car","daegu-subway","daegu-citybus","daegu-ride","daegu-play"]);
 const boarding=new Set([
-  ...daeguBoarding,
+  ...daeguBoarding,"daegu-spark","daegu-busk","daegu-church",
   "sport-ride","bike-action","bike-park","bike-tandem","bus-action","subway",
   "gyeongju-boardBus","gyeongju-train","coast-bus","coast-cityBus","coast-exitBus","coast-train",
   "coast-embark","coast-disembark","coast-scooter","coast-parkScooter","coast-board","coast-surf","coast-paraglider"
@@ -31,7 +31,7 @@ export function contextKeyPages(buttons){
     if(rides.length)page.F=rides[pages.length%rides.length];
     // While waiting on the platform, F stays reserved for the train.
     // A tap just before the doors open must not send the rider downstairs.
-    else if(action<actions.length&&!actions.some(a=>(a.id==="daegu-rail-skip"||a.id==="daegu-metro")&&a.dataset?.waiting==="1"))
+    else if(action<actions.length&&!actions.some(a=>a.id==="daegu-finish"||(a.id==="daegu-rail-skip"||a.id==="daegu-metro")&&a.dataset?.waiting==="1"))
       page.F=actions[action++];
     if(action<actions.length)page.R=actions[action++];
     if(!hands.Q&&action<actions.length)page.Q=actions[action++];

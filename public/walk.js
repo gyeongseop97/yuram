@@ -129,6 +129,10 @@ const arrivalRegion=travelTicket?.room&&travelTicket.id&&travelTicket.key&&trave
   (regional?travelTicket.region==="boarding"&&(travelTicket.destination??"pohang")===activeCity:travelTicket.region==="returning")?activeCity:null;
 let awaitingMapFrame=false,inviteAfterArrival=false,leavingByKtx=false,waitForShipUntil=0;
 const region=inDaegu?await import("./daegu-region.js"):inGyeongju?await import("./gyeongju-region.js"):onCoast?await import("./coast-region.js"):null;
+const sparkModule=inDaegu?await import("./daegu-spark.js"):null;
+const buskingModule=inDaegu?await import("./daegu-busking.js"):null;
+const recreationModule=inDaegu?await import("./daegu-recreation.js"):null;
+const navModule=inDaegu?await import("./daegu-drive-guide.js"):null;
 const carModule=inDaegu?await import("./daegu-car-client.js"):null;
 let daeguCar;
 const coastModule=onCoast?await import("./coast-play.js"):null;
@@ -1732,7 +1736,7 @@ function returnToLobby(message=""){
   rememberWalkPosition();
   if(sports.active)sports.stop();
   leaveBeacon();session=null;clearSyncTimer();resetInput();
-  daeguCar?.cancel();daeguTravel?.cancel();
+  streetMusic?.cancel();recreation?.cancel();daeguCar?.cancel();daeguTravel?.cancel();
   nearbyControls.reset();peerControls.reset();paperBoats.reset();
   queuedHand=queuedFeed=queuedChat=null;people.clear();changeLinks([]);resetLocationGuides();
   queuedBus=queuedBike=lastBusHeading=lastBikeHeading=selectedBus=null;
@@ -2390,7 +2394,7 @@ function movementInput(){
 }
 function beginBackgroundTrip(){
   if(homeVisit.active)return;
-  if(sports.active)return;
+  if(sports.active||me.daeguRide)return;
   if(backgroundTrip||!session||!world||seaFishing.active||riding||photoMode.camera||me.bus||me.coast?.mode==="surf"||me.coast?.mode==="glide"||me.seat!=null||isBikePassenger(me)||amFollowingHands()||
     arcade.frozen||bungeoMode||(!keys.size&&thumbId===undefined&&!course.length))return;
   const input=movementInput(),length=Math.hypot(input.x,input.y);
@@ -2556,6 +2560,8 @@ window.addEventListener("keydown",event=>{
     return;
   }
   if(event.code==="Space"&&!photoMode.camera&&!event.target.closest("button,a")&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+    if(streetMusic?.active()){event.preventDefault();if(!event.repeat)streetMusic.space();return;}
+    if(recreation?.active()){event.preventDefault();if(!event.repeat)recreation.space();return;}
     if(daeguCar?.driving()){event.preventDefault();daeguCar.setBrake(true);return;}
     event.preventDefault();if(!event.repeat)jump();return;
   }
@@ -2600,7 +2606,7 @@ function walkFromMap(event,source=event.target){
   const point=target?{x:Number(target.dataset.walkX),y:Number(target.dataset.walkY)}:
     new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
   if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||pointCity(point)!==activeCity||
-     !mapWalkable(point.x,point.y)){toast("걸을 수 있는 지점을 선택해 주세요.");return;}
+     (!daeguCar?.driving()&&!mapWalkable(point.x,point.y))){toast("걸을 수 있는 지점을 선택해 주세요.");return;}
   const name=target?.getAttribute("aria-label")||target?.textContent.trim()||"선택한 지점";
   showMapRoute({x:point.x,y:point.y,name,exact:true},{fit:inGyeongju&&!region.sameGyeongjuArea(me,point)});
 }
@@ -3489,7 +3495,7 @@ function useHeldItem(slot){
 ITEM_SLOTS.forEach((slot,index)=>$(useItemButtons[index]).addEventListener("click",()=>useHeldItem(slot)));
 function movePlayerTo(destination,place){
   if(daeguCar?.driving())daeguCar.cancel();
-  if(inDaegu)daeguTravel?.cancel();
+  if(inDaegu){streetMusic?.cancel();recreation?.cancel();daeguTravel?.cancel();}
   seaFishing.stop();
   if(denyBeachEntry(destination)){destination=beachRentalPoint;place="종합대여소";}
   delete me.parkStair;
@@ -3701,7 +3707,18 @@ venueDoorButton.addEventListener("click",()=>{
   const portal=portalNearby();
   if(venueAction(portal)===venueDoorButton.dataset.actionTarget)useVenueDoor(portal);
 });
+$("daegu-church").addEventListener("click",()=>{
+  if(!inDaegu||!world||!session||$("daegu-church").hidden||me.daeguRide||isCycling(me)||me.bus||me.jump)return;
+  const action=region.churchAction(me);
+  if(action!=="enter"&&action!=="exit")return;
+  const entering=action==="enter";
+  clearMapRoute();
+  movePlayerTo(entering?region.churchEntry:region.churchDoor,entering?"계산성당 · 성전":"근대골목 · 계산성당");
+  if(entering)toast("중앙 통로 끝, 제대 앞에서 기도할 수 있어요.");
+  focusGame();
+});
 function worshipPlace(){
+  if(inDaegu)return region.churchAction(me)==="pray"?region.altar:null;
   if(inGyeongju)return region.templeWorshipAt(me);
   if(onCoast)return null;
   const point=chapelById[interiorAt(me.x,me.y)]?.prayerPoint;
@@ -4732,9 +4749,11 @@ function frame(now){
   }
   const driving=daeguCar?.driving();
   const carPaused=driving&&(photoMode.camera||document.hidden||document.querySelector("dialog[open]:not(#food-effects-dialog)"));
-  const traveling=driving?daeguCar.tick(time,stepTime,keys,thumb,carPaused):daeguTravel?.tick(time,stepTime,keys,thumb);
+  const traveling=driving?daeguCar.tick(time,stepTime,keys,thumb,carPaused):
+    roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,stepTime,keys,thumb):daeguTravel?.tick(time,stepTime,keys,thumb);
+  if(streetMusic&&session&&world&&!document.hidden)streetMusic.listen(time);
   if(traveling)dirty=true;
-  const stepping=traveling&&daeguTravel?.walking()?true:driving||daeguCar?.request()||traveling||studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
+  const stepping=roofVisit?.active()?roofVisit.walking():traveling&&(recreation?.walking()||daeguTravel?.walking())?true:driving||daeguCar?.request()||traveling||studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
   foodHud.update(time);
   if(me.blushLevel&&time>=me.blushUntil){me.blushLevel=0;me.blushUntil=0;me.alcoholGlasses=0;me.sickAt=0;dirty=true;}
   faceFirstPersonView(time);
@@ -4770,10 +4789,16 @@ function frame(now){
     if(inGyeongju)updateGyeongjuActivities(coastMarkers);
     if(inDaegu){
       const free=Boolean(world&&session&&me.seat==null&&!myLink()?.active&&!photoMode.camera&&!riding&&!me.jump&&!isCycling(me)&&!queuedBike);
+      const visiting=free&&!driving&&!me.bus&&!me.daeguShow&&!me.groundSit;
+      const door=visiting&&!me.daeguRide&&region.churchAction(me);
+      setActivity("daegu-church",door==="enter"?"성당 들어가기":door==="exit"?"나가기":null);
+      roofVisit.update(visiting&&!streetMusic.active()&&!recreation.active());
+      streetMusic.update(visiting&&!recreation.active());
       daeguVenue.update(free&&!me.daeguRide);
-      daeguTravel.update(free&&!driving);
+      recreation.update(visiting&&!streetMusic.active());
+      daeguTravel.update(free&&!driving&&!recreation.active()&&!streetMusic.active()&&!roofVisit.active());
       daeguCar.update(free);
-      setText($("location"),daeguCar.title()||daeguTravel.title()||region.coastName(me));
+      setText($("location"),daeguCar.title()||roofVisit.title()||streetMusic.title()||recreation.title()||daeguTravel.title()||region.coastName(me));
     }
     if(world&&!regional)passport.visit(me);
     const tutorialPaused=Boolean(photoMode.camera||riding||amusement.active||minigames.active()||document.hidden||document.querySelector("dialog[open]"));
@@ -5365,6 +5390,8 @@ async function refreshMapRoute(fit=false){
   const guide=mapRoute;
   if(guide.walking&&course===guide.steps)course=[];
   const previousSite=guide.site,previousInside=guide.inside,start={x:me.x,y:me.y};
+  const drive=daeguCar?.driving();
+  guide.drive=null;
   guide.site=inGyeongju&&!region.sameGyeongjuArea(me,guide.requested)?region.transferStop(me):guide.requested;
   guide.busDirection=inGyeongju&&guide.site!==guide.requested?region.busDirection(guide.requested):null;
   guide.inside=interiorAt(me.x,me.y);
@@ -5380,13 +5407,17 @@ async function refreshMapRoute(fit=false){
   const request=(guide.request??0)+1;guide.request=request;
   mapRoutePanel.hidden=false;setText($("map-route-name"),guide.requested===guide.site?guide.site.name:guide.requested.name+" · "+guide.site.name+" 경유");
   let steps=[];
-  if(guide.destination&&!guide.loading){
+  if(drive&&!guide.loading){
+    guide.drive=navModule.planDrive(guide,me,performance.now());
+    navModule.followDrive(guide,me,performance.now());
+    steps=guide.steps;
+  }else if(guide.destination&&!guide.loading){
     guide.planning=true;drawMapRoute();
     const current=()=>mapRoute===guide&&guide.request===request;
     steps=regional?await coastalMapSteps(guide.destination):await seoulMapSteps(guide.destination,current);
     if(!current())return;
   }
-  guide.planning=false;guide.start=start;guide.steps=steps;
+  guide.planning=false;if(!guide.drive)guide.start=start;guide.steps=steps;
   const end=guide.steps.at(-1);
   // The pathfinder may end at the nearest reachable cell when a path is obstructed.
   if(end&&near(guide.destination,end.x,end.y)>1.2)guide.steps=[];
@@ -5419,7 +5450,11 @@ function fitMapRoute(points){
 function walkingDistance(meters){
   return meters>=1000?(meters/1000).toFixed(1)+"km":Math.ceil(meters)+"m";
 }
+const drivingCard=$("driving-guide");
+$("driving-guide-stop").addEventListener("click",()=>{clearMapRoute();focusGame();});
 function updateWalkingGuide(){
+  if(mapRoute?.drive)navModule.showDriveCard(drivingCard,mapRoute);
+  else if(!drivingCard.hidden)drivingCard.hidden=true;
   const guide=mapRoute,card=$("walking-guide");
   if(!guide?.walking||!course.length||course!==guide.steps){
     if(!card.hidden)card.hidden=true;
@@ -5433,6 +5468,7 @@ function updateWalkingGuide(){
 $("walking-guide-stop").addEventListener("click",()=>{clearMapRoute();focusGame();});
 function drawMapRoute(){
   const guide=mapRoute;
+  miniRoutePath.classList.toggle("driving",!!guide?.drive);
   if(!guide){attr(mapRoutePath,"visibility","hidden");attr(miniRoutePath,"visibility","hidden");return;}
   const {destination,steps,indoors,loading,walking}=guide;
   const start=walking?me:guide.start;
@@ -5448,8 +5484,10 @@ function drawMapRoute(){
   if(loading||guide.planning)text="도보 경로 찾는 중…";
   else if(length<.25&&near(destination??guide.site,me.x,me.y)<1.2)text=bus?bus+" 버스 타기":guide.stairs?.name??(guide.leaving?"출구":"도착");
   else if(!steps.length)text=me.coast?.mode==="deck"?"크루즈에서 내린 뒤 도보 안내를 시작하세요.":"이 위치에서 걸어가는 길을 찾지 못했어요";
+  if(guide.drive)text=guide.drive.cue?guide.drive.summary:"연결된 차량 도로를 찾지 못했어요";
+  setText(mapRouteWalk,guide.drive?"주행 안내 보기":"이 길로 걷기");
   setText($("map-route-distance"),text);
-  mapRouteWalk.disabled=walking||guide.planning||!steps.length||length<.25||isCycling(me)||!canWalkTo();
+  mapRouteWalk.disabled=guide.drive?!guide.drive.cue:walking||guide.planning||!steps.length||length<.25||isCycling(me)||!canWalkTo();
   attr(mapRoutePath,"visibility",destination?"visible":"hidden");
   attr(miniRoutePath,"visibility",destination?"visible":"hidden");
   if(!destination)return;
@@ -5471,6 +5509,9 @@ $("map-route-clear").addEventListener("click",()=>{
   $("world").focus({preventScroll:true});
 });
 mapRouteWalk.addEventListener("click",async()=>{
+  if(mapRoute?.drive){
+    mapRoute.followPlayer=true;setOverview(false);setMap(false,{fold:true});focusGame();return;
+  }
   if(!mapRoute||mapRoute.walking||mapRoute.planning||!canWalkTo()||isCycling(me))return;
   const guide=mapRoute,input=manualInputAt;
   if(guide.needsReplan||near(guide.start,me.x,me.y)>.4){
@@ -5558,6 +5599,10 @@ function updateMaps(self,others){
   }
   if(mapRoute){
     if(mapRoute.inside!==inside||mapRoute.loading&&(world||worldFailed))refreshMapRoute(true);
+    else if(!mapRoute.loading&&!!mapRoute.drive!==!!daeguCar?.driving())refreshMapRoute();
+    else if(mapRoute.drive){
+      if(navModule.followDrive(mapRoute,self,performance.now())||fullMap)drawMapRoute();
+    }
     else if(!mapRoute.walking&&!mapRoute.loading&&!mapRoute.planning&&mapRoute.destination&&
       mapRoute.site===mapRoute.requested&&!mapRoute.stairs&&!mapRoute.leaving&&
       near(mapRoute.selectedAt,self.x,self.y)>.45&&near(mapRoute.destination,self.x,self.y)<.45)clearMapRoute();
@@ -5652,7 +5697,10 @@ const daeguHooks={viewYaw:()=>ownView.pan,me,movePlayerTo,toast,focusGame,resetI
   look:(pan,tilt=0)=>{ownView={...ownView,pan,tilt};}};
 const daeguVenue=inDaegu?region.createVenueClient(daeguHooks):null;
 const daeguTravel=inDaegu?region.createDaeguTravel({...daeguHooks,people,selfId:()=>session?.id,eyes:()=>firstPerson}):null;
-daeguCar=carModule?.createCarClient({...daeguHooks,people,impactSound:strength=>sound.carImpact(strength),cancelTravel:daeguTravel.cancel,
+const roofVisit=sparkModule?.createSparkVisit({...daeguHooks,people,eyes:()=>firstPerson,runBlend:()=>movementInput().runBlend});
+const streetMusic=buskingModule?.createBusking({...daeguHooks,people,sound,stereoPosition,eyes:()=>firstPerson});
+const recreation=recreationModule?.createRecreation({...daeguHooks,people,runBlend:()=>movementInput().runBlend,splash:()=>sound.splash()});
+daeguCar=carModule?.createCarClient({...daeguHooks,people,selfId:()=>session?.id,impactSound:strength=>sound.carImpact(strength),cancelTravel:daeguTravel.cancel,
   available:()=>transportReady(gameTime())&&!isCycling(me)&&!photoMode.camera&&!leavingByKtx&&!me.daeguShow});
 if(inDaegu)nearbyControls.collectButtons();
 function loadWorld(){

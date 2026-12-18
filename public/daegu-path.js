@@ -308,13 +308,16 @@ function outdoors(a,b){
   return null;
 }
 
+import {insideChurch} from "./daegu-cathedral.js";
 export function route(start,end){
   if(![start?.x,start?.y,end?.x,end?.y].every(Number.isFinite))return [];
   const a=localDaegu(start),b=localDaegu(end),fa=venueFloor(a),fb=venueFloor(b);
   if(!daeguWalkable(a)||!daeguWalkable(b))return [];
   if((fa>0||fb>0)&&fa!==fb)return [];
   let path;
-  if(fa===fb&&fa>=0)path=grid(a,b,.4,4100);
+  if(insideChurch(a)!==insideChurch(b))return [];
+  if(insideChurch(a))path=grid(a,b,.34,14500);
+  else if(fa===fb&&fa>=0)path=grid(a,b,.4,4100);
   else{
     const door={x:venueX-13,z:levels[0].z};
     const prefix=fa===0?grid(a,door,.4,4800):[a];
