@@ -19,6 +19,8 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
     const glide=frame.glide;
     if(glide!=null&&(!inCoastSpace(motion)||!validGlidePose(glide)))return null;
     const car=frame.car;
+    if(frame.drift!==undefined&&(!car||!within(frame.drift,0,1)))return null;
+    if(frame.steer!==undefined&&(!car||!within(frame.steer,-.61,.61)))return null;
     if(car!=null&&(!inDaeguSpace(motion)||!validCarModel(car)||Math.hypot(vx,vy)>carSpec(car).kph/3.6+.001))return null;
     const limit=car?carSpec(car).kph/3.6:glide?maxGlideSpeed:Math.max(16,hillVelocityAllowance(motion));
     if(!Number.isSafeInteger(seq)||seq<=0||!within(at,now-5000,now+2000)||!within(heading,0,360)||
@@ -28,7 +30,7 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
     const stair=frame.parkStair;
     if(stair!=null&&boardingHeight({x,y,parkStair:stair})==null)return null;
     const packet=JSON.stringify({x,y,heading,vx,vy,running,blocked,at:Math.min(at,now),arcade:arcade||null,
-      ...(car?{car}:null),
+      ...(car?{car,steer:frame.steer,drift:frame.drift}:null),
       ...(glide?{glide:{height:glide.height,bank:glide.bank,pitch:glide.pitch??0,approach:glide.approach,deployment:glide.deployment,
         landing:glide.landing,water:glide.water,impact:glide.impact}}:{}),parkStair:stair==null?stair:{id:stair.id,at:stair.at}});
     operations.push(db.prepare(`INSERT INTO motion_frames(room,player,seq,updated,x,y,packet)

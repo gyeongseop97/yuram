@@ -35,15 +35,15 @@ export function createMotionStream(request){
       wasActive=inMotion;
       const parkStair=me.parkStair??null;
       const glide=me.coast?.mode==="glide"?me.coast.glide:null;
-      const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade,parkStair,glide]);
-      const send=key!==lastKey||now-lastSend>=1000;
       const car=me.daeguRide?.kind==="car"?me.daeguRide:null;
+      const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade,parkStair,glide,car?.drift,car?.steer]);
+      const send=key!==lastKey||now-lastSend>=1000;
       next=now+(car?120:arcade?150:220);
       const motion={x,y};
       if(send&&!car?.driver){
         motion.frame={seq:++sequence,at:clock,heading,vx,vy,running:Boolean(running),blocked:Boolean(blocked),arcade,parkStair};
         if(glide)motion.frame.glide=glide;
-        if(car)motion.frame.car=car.model;
+        if(car)Object.assign(motion.frame,{car:car.model,steer:car.steer,drift:car.drift??0});
         lastKey=key;lastSend=now;
       }
       inflight++;
@@ -130,6 +130,12 @@ export function drawLiveMotion(person,clock,seconds,projectionLimit){
     person.drawnGlide={height:blend("height"),bank:blend("bank"),pitch:blend("pitch"),approach:blend("approach"),deployment:blend("deployment",1)};
     if(a.glide.landing!=null||b.glide.landing!=null&&t===1)
       Object.assign(person.drawnGlide,{landing:blend("landing"),water:b.glide.water,impact:b.glide.impact});
+  }
+  // Match the tyres to the interpolated vehicle, not a later room snapshot.
+  if(last.car&&!avatar.daeguRide?.driver&&a.car&&b.car){
+    const start=a.drift??0,steer=a.steer??avatar.daeguRide?.steer??0;
+    const fade=Math.max(0,Math.min(1,(last.at+620-renderAt)/320));
+    person.drawnCar={steer:steer+((b.steer??steer)-steer)*t,drift:(start+((b.drift??0)-start)*t)*fade};
   }
   const ahead=Math.max(0,renderAt-last.at)/1000;
   const horizon=Math.max(.20,Math.min(.46,spacing*.00125));

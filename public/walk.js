@@ -19,6 +19,7 @@ import {createSportControls} from "./sport-controls.js";
 import {bindMapGestures} from "./map-gestures.js";
 import {drawMapGround,fitMapBounds,mapFormat,nearbyMap} from "./map-format.js";
 import {bindMapLabels} from "./map-labels.js";
+import {createRentalPins} from "./map-rentals.js";
 import {getGameSound} from "./sound.js";
 import {beachPiano} from "./beach-market-layout.js";
 import {createBeachPiano} from "./beach-piano.js";
@@ -210,7 +211,7 @@ const homeVisit=bindHome({session:()=>session,world:()=>world,city:activeCity,re
     }
     resetInput();closeActionMenus();mobileSettings.open=false;
     me.vx=me.vy=0;me.running=false;dirty=true;wakeSync();
-    sound.bus(null);sound.parkRide(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
+    sound.bus(null);sound.skid(null);sound.parkRide(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
     gameShell.inert=true;
     return true;
   },
@@ -1749,7 +1750,7 @@ function returnToLobby(message=""){
   if(bungeoMode)setBungeoCooking(false);
   arcade.stop();
   bowlingQueue.length=0;bowlingMatch=lastBowlingPlace=null;
-  amusement.reset();sound.parkRide(null);
+  amusement.reset();sound.parkRide(null);sound.skid(null);
   bungeoQueue.length=0;clearBungeoState();
   $("bungeo-status").hidden=$("bungeo-order-status").hidden=$("bungeo-hint").hidden=true;
   guestbook.close();diningMenu.close();galleryLight=0;
@@ -1758,7 +1759,7 @@ function returnToLobby(message=""){
   minigameKiteCuts=[];
   lastBuskingBeat=-1;umbrellaFolded=false;environment.liveWeather=null;
   parkedBikes=[];
-  sound.bus(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
+  sound.bus(null);sound.skid(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
   busStatus.hidden=true;
   chatInput.value="";composingChat=false;lastChatAt=0;updateChatSend();
   $("invite").disabled=true;
@@ -2014,11 +2015,11 @@ window.addEventListener("pagehide",()=>{
   seaFishing.stop();
   saveBag();
   rememberWalkPosition();
-  active=false;pageVersion++;clearSyncTimer();sound.bus(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);if(!leavingByKtx&&!awaitingMapFrame&&!regional)leaveBeacon();
+  active=false;pageVersion++;clearSyncTimer();sound.bus(null);sound.skid(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);if(!leavingByKtx&&!awaitingMapFrame&&!regional)leaveBeacon();
 });
 document.addEventListener("visibilitychange",()=>{
   if(document.hidden)seaFishing.neutral();
-  if(document.hidden){beginBackgroundTrip();rememberWalkPosition();clearManualInput();exitPress=null;sound.bus(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);}
+  if(document.hidden){beginBackgroundTrip();rememberWalkPosition();clearManualInput();exitPress=null;sound.bus(null);sound.skid(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);}
   else finishBackgroundTrip();
   clearSyncTimer();scheduleSync(document.hidden?backgroundCadence():0);
 });
@@ -2376,9 +2377,26 @@ function releaseThumb(){
 const finishThumb=event=>{if(event.pointerId===thumbId)releaseThumb();};
 for(const type of ["pointerup","pointercancel"])window.addEventListener(type,finishThumb,true);
 joystick.addEventListener("lostpointercapture",finishThumb);
+const driftButton=$("car-drift");
+let driftPointer;
+function releaseDrift(){
+  if(driftPointer==null)return;
+  daeguCar?.setDrift(driftPointer,false);
+  driftPointer=undefined;driftButton.removeAttribute("data-held");
+}
+driftButton.addEventListener("pointerdown",e=>{
+  if(e.button!==0||driftPointer!=null||driftButton.hidden||!daeguCar?.driving())return;
+  e.preventDefault();e.stopPropagation();
+  driftButton.setPointerCapture(e.pointerId);
+  driftPointer=e.pointerId;driftButton.setAttribute("data-held","");
+  daeguCar.setDrift(driftPointer,true);
+});
+for(const event of ["pointerup","pointercancel","lostpointercapture"])
+  driftButton.addEventListener(event,e=>{if(driftPointer===e.pointerId)releaseDrift();});
+driftButton.addEventListener("contextmenu",e=>e.preventDefault());
 const cycleMotion={power:0,turn:0};
 const strideMotion={vx:0,vy:0,x:0,y:0};
-function clearManualInput(){daeguCar?.setBrake(false);cycleMotion.power=cycleMotion.turn=0;pendingHopUntil=0;strideMotion.vx=strideMotion.vy=0;keys.clear();releaseThumb();clearSceneTouch();if(setRaftAxes(0,0,gameTime()))wakeSync();}
+function clearManualInput(){releaseDrift();daeguCar?.setDrift(null);daeguCar?.setBrake(false);cycleMotion.power=cycleMotion.turn=0;pendingHopUntil=0;strideMotion.vx=strideMotion.vy=0;keys.clear();releaseThumb();clearSceneTouch();if(setRaftAxes(0,0,gameTime()))wakeSync();}
 function resetInput(){coastalWalkRequest++;backgroundTrip=null;clearManualInput();course=[];pendingSeat=seatClaim=null;}
 function movementInput(){
   let [x,y]=thumb;
@@ -2567,7 +2585,12 @@ window.addEventListener("keydown",event=>{
   }
   const key=movementKey(event);
   if(event.key==="Shift"){
-    if(daeguCar?.driving())return;
+    if(daeguCar?.driving()){
+      if(!event.repeat&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!photoMode.camera&&!document.querySelector("dialog[open]")){
+        event.preventDefault();daeguCar.setDrift(event.code||"Shift",true);
+      }
+      return;
+    }
     if(event.repeat||event.altKey||event.ctrlKey||event.metaKey||event.isComposing||
        event.target.closest("button,a,summary")||photoMode.camera||arcade.kind||(!world&&!worldFailed)||
        amFollowingHands()||sharingUmbrella()||me.bus||isCycling(me)||queuedBus||queuedBike)return;
@@ -2582,12 +2605,15 @@ window.addEventListener("keydown",event=>{
   beginManualMove();keys.add(key);
 });
 window.addEventListener("keyup",event=>{
+  if(event.key==="Shift"||event.code==="ShiftLeft"||event.code==="ShiftRight")daeguCar?.setDrift(event.code||"Shift",false);
   if(event.code==="Space")daeguCar?.setBrake(false);
   seaFishing.key(event,false);
   arcade.keyUp(event);
   keys.delete(movementKey(event));
 });
 function walkFromMap(event,source=event.target){
+  const rental=rentalPins.siteFor(source);
+  if(rental){showMapRoute(rental);return;}
   if(inGyeongju&&browsedMapBox===region.cityMapBox){
     const index=source.closest("[data-map-district]")?.dataset.mapDistrict;
     if(index!==undefined){
@@ -2612,7 +2638,7 @@ function walkFromMap(event,source=event.target){
 }
 $("world").addEventListener("click",walkFromMap);
 $("world").addEventListener("keydown",event=>{
-  if(!["Enter"," "].includes(event.key)||!event.target.matches("[data-map-place],[data-stamp-id],[data-map-district]"))return;
+  if(!["Enter"," "].includes(event.key)||!event.target.matches("[data-map-place],[data-stamp-id],[data-map-district],[data-map-rental]"))return;
   event.preventDefault();event.stopPropagation();walkFromMap(event);
 });
 const canTapToWalk=started=>thumbId===undefined&&!keys.size&&started>manualInputAt;
@@ -3349,7 +3375,7 @@ function rideTransit(stop,{target,area,line}){
   rememberWalkPosition();
   const linkId=myLink()?.id??(queuedHand?.action==="offer"?queuedHand.id:null);
   if(linkId){queuedHand={action:"release",id:linkId};changeLinks(links);}
-  transitDialog.close();setMap(false);riding=true;resetInput();sound.bus(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
+  transitDialog.close();setMap(false);riding=true;resetInput();sound.bus(null);sound.skid(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);
   Object.assign(me,{vx:0,vy:0,blocked:false,running:false});dirty=true;wakeSync();
   $("transit-title").textContent=area;
   $("transit-line").textContent=line;
@@ -4544,6 +4570,7 @@ function actors(now,stepping){
   for(const person of people.values()){
     others.set(person.id,{...person.avatar,...person.position,id:person.id,nickname:person.nickname,
       coat:person.coat,stepping:person.stepping,running:person.running,sharedUmbrella:0,umbrellaShelter:null,
+      ...(person.drawnCar&&person.avatar.daeguRide?.kind==="car"?{daeguRide:{...person.avatar.daeguRide,...person.drawnCar}}:{}),
       ...(person.drawnGlide&&person.avatar.coast?.mode==="glide"?{coast:{...person.avatar.coast,glide:person.drawnGlide}}:{}),
       arcade:inArcade?visibleArcade(currentArcade(person,time),time):null});
   }
@@ -4713,7 +4740,7 @@ function preferredPeerAction(time){
 function frame(now){
   const frameMs=Math.max(0,now-lastFrame),elapsed=Math.min(56,frameMs)/1000;lastFrame=now;
   requestAnimationFrame(frame);
-  if(!session||leavingByKtx){sound.parkRide(null);liftRide=null;if(amusement.active)amusement.reset();return;}
+  if(!session||leavingByKtx){sound.parkRide(null);sound.skid(null);liftRide=null;if(amusement.active)amusement.reset();return;}
   const time=gameTime(now);
   if(homeVisit.active){homeVisit.frame(now,time,elapsed);return;}
   if(alcoholSip&&time>=alcoholSip.at){
@@ -4798,6 +4825,9 @@ function frame(now){
       recreation.update(visiting&&!streetMusic.active());
       daeguTravel.update(free&&!driving&&!recreation.active()&&!streetMusic.active()&&!roofVisit.active());
       daeguCar.update(free);
+      const showDrift=touchControls.matches&&driving&&!me.daeguRide.driver&&!carPaused;
+      if(!showDrift)releaseDrift();
+      if(driftButton.hidden===showDrift)driftButton.hidden=!showDrift;
       setText($("location"),daeguCar.title()||roofVisit.title()||streetMusic.title()||recreation.title()||daeguTravel.title()||region.coastName(me));
     }
     if(world&&!regional)passport.visit(me);
@@ -4839,8 +4869,20 @@ function frame(now){
   const perspective=currentPerspective();
   labelPerspective(perspective);
 
+  if(inDaegu){
+    const ride=world&&driving&&!carPaused&&!riding?me.daeguRide:null;
+    sound.skid(ride,ride?.drift?Math.hypot(me.vx||0,me.vy||0):0);
+  }
   sound.parkRide(inGyeongju&&world&&!riding?amusement.acoustics(time,me,ownView.pan):null);
-  lastScene={paperBoats:paperBoats.states(),me:self,peers:[...others.values()],parkedBikes,view:ownView,coastMarker,gyeongjuMarker:inGyeongju?coastMarker:null,
+  // Keep part of the chase view aligned with the actual line of travel.
+  // The body can yaw out underneath it without changing look controls.
+  let renderView=ownView;
+  if(driving&&me.daeguRide.drift>0&&!perspective.first&&!photoMode.camera&&!studioMonitor?.active){
+    const track=Math.atan2(me.vx,-me.vy)*180/Math.PI;
+    const slip=Math.max(-40,Math.min(40,angleDelta(me.heading,track)));
+    renderView={...ownView,pan:normalize(ownView.pan+slip*.76*Math.min(1,me.daeguRide.drift*2))};
+  }
+  lastScene={paperBoats:paperBoats.states(),me:self,peers:[...others.values()],parkedBikes,view:renderView,coastMarker,gyeongjuMarker:inGyeongju?coastMarker:null,
     firstPerson:perspective.first&&!amusementRide,amusementRide,amusementSessions:amusement.rides,
     photoCamera:photoMode.camera,photoCapture:Boolean(photoMode.camera),environment,guideNearby,destination:course.at(-1),clock:time,fountainShow,galleryLight,
     diningService:diningService?.venue===currentDining()?.id?diningService?.tickets??[]:[],
@@ -4876,10 +4918,11 @@ const mapPlaces=[],mapCategory=$("map-category"),mapLabels=bindMapLabels($("worl
 const miniLabelLayer=svg($("mini-world"),"g",{class:"mini-map-labels","pointer-events":"none"});
 $("mini-world").insertBefore(miniLabelLayer,$("mini-route-path"));
 const miniLabels=bindMapLabels($("mini-world"),miniLabelLayer,{mini:true});
+const rentalPins=createRentalPins({map:$("world"),mini:$("mini-world"),svg,city:activeCity,
+  bikeName,bikeParkDuration,pointCity,mapLabels,miniLabels});
 if(inGyeongju||inDaegu){
   mapCategory.querySelector('option[value="bike"]').textContent=bikeName;
   $("map-key").querySelector('[data-map-legend="bike"]').lastChild.textContent=bikeName;
-  $("parked-bike-pin").querySelector("title").textContent="내가 세워둔 "+bikeName;
   bikeFallTip.setAttribute("aria-label",bikeName+" 안내");
   bikeFallTip.querySelector("p").textContent="술을 마시고 자전거를 타면 넘어질 수 있어요. 일어난 뒤 다시 탈 수 있어요.";
 }
@@ -5560,13 +5603,6 @@ function updateMaps(self,others){
     $("world").classList.toggle("overview-map",overview);
     if(overviewLayer)attr(overviewLayer,"visibility",overview?"visible":"hidden");
     overviewButton.hidden=indoors;
-    const parked=self.bike?.parked,parkedPin=$("parked-bike-pin");
-    attr(parkedPin,"visibility",parked&&!indoors?"visible":"hidden");
-    if(parked){
-      attr(parkedPin,"cx",parked.x);attr(parkedPin,"cy",parked.y);
-      attr(parkedPin,"data-walk-x",parked.x);attr(parkedPin,"data-walk-y",parked.y);
-      attr(parkedPin,"r",mapFormat.playerDot*mapViewport.units);
-    }
     attr($("my-avatar").querySelector("circle"),"fill",coat);
     if(mapCoatKey.style.getPropertyValue("--coat")!==coat)mapCoatKey.style.setProperty("--coat",coat);
     $("world").classList.toggle("museum-map",indoors);
@@ -5587,6 +5623,8 @@ function updateMaps(self,others){
   attr($("mini-world"),"viewBox",indoors?(sameStation(inside,"station-hall")?[self.x-23,self.y-23,46,46].join(" "):indoorViewBoxes[inside]):[
     (self.x-mapFormat.miniSpan/2).toFixed(1),(self.y-mapFormat.miniSpan/2).toFixed(1),mapFormat.miniSpan,mapFormat.miniSpan
   ].join(" "));
+  rentalPins.update(self,gameTime(),indoors,fullMap?mapViewport:null);
+  if(mapRoute?.requested?.rental&&!rentalPins.has(mapRoute.requested))clearMapRoute();
   if(fullMap&&!indoors){
     const radius=mapFormat.destinationDot*mapViewport.units;
     for(const [id,pin] of stampPins){

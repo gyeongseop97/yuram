@@ -81,7 +81,13 @@ function place(x,y,w,h,important,mini,width,height,boxes){
 export function bindMapLabels(svg,layer,{mini=false}={}){
   const labels=[],doc=svg.ownerDocument,measure=doc.createElement("canvas").getContext("2d");
   const filter=doc.getElementById("map-category");
-  let viewport=null,frame=0,ordered=null,fontFamily="",fontScale=0,player=null;
+  let viewport=null,frame=0,ordered=null,fontFamily="",fontScale=0,player=null,rentals=[];
+  function reserveRentals(boxes){
+    if(boxes.length===rentals.length&&boxes.every((b,i)=>
+      Math.abs(b.left-rentals[i].left)<1&&Math.abs(b.top-rentals[i].top)<1&&b.width===rentals[i].width))return;
+    rentals=boxes;
+    request();
+  }
   function request(){
     if(viewport&&!frame)frame=requestAnimationFrame(draw);
   }
@@ -135,6 +141,7 @@ export function bindMapLabels(svg,layer,{mini=false}={}){
       const x=(player.x-view.x)*scale+offsetX,y=(player.y-view.y)*scale+offsetY,r=mini?8:13;
       boxes.push({left:x-r,right:x+r,top:y-(mini?r:29),bottom:y+r});
     }
+    boxes.push(...rentals);
     const filtered=filter&&filter.value!=="all",names=new Map();
     let count=0;
     for(const label of ordered){
@@ -197,5 +204,5 @@ export function bindMapLabels(svg,layer,{mini=false}={}){
     for(const label of labels){label.width=0;label.slot=undefined;}
     request();
   });
-  return {add,request,setView,setPlayer};
+  return {add,request,setView,setPlayer,reserveRentals};
 }

@@ -1,6 +1,7 @@
 import {buildTraffic} from "./daegu-traffic-scene.js";
 import {createTraffic} from "./daegu-traffic.js";
 import {roadUsers} from "./daegu-contact.js";
+import {tyreSmoke} from "./daegu-car-smoke.js";
 import {makeRentalCar} from "./daegu-car-model.js";
 import {carRentals,carSpec} from "./daegu-car.js";
 import {surfaceAt} from "./daegu-art-grid.js";
@@ -43,12 +44,13 @@ function align(car,x,z,heading,ride,night,dt,time){
 
 export function drawCars(parent){
   const active=new Map(),spare=new Map(),claimed=new Set(),occupied=[];
-  const traffic=createTraffic(),draw=buildTraffic(parent);
+  const traffic=createTraffic(),draw=buildTraffic(parent),smoke=tyreSmoke(parent);
   let previous;
   return (state,camera,night,quality)=>{
     const eye=camera.position;
     const dt=Math.max(0,Math.min(.12,(state.clock-(previous??state.clock))/1000||0));
     previous=state.clock;
+    smoke.begin(state.clock,camera,quality);
     const range=quality==="low"?85:quality==="medium"?126:172;
     const near=(x,z)=>(x-eye.x)**2+(z-eye.z)**2<range**2;
     function show(key,id,x,z,heading,ride,model="suv"){
@@ -66,6 +68,7 @@ export function drawCars(parent){
       }
       car.group.visible=true;
       align(car,x,z,heading,ride,night,dt,state.clock);
+      if(ride?.drift>0)smoke.emit(car,ride);
     }
     claimed.clear();
     occupied.length=0;roadUsers.length=0;
@@ -98,6 +101,7 @@ export function drawCars(parent){
       roadUsers.push(body);occupied.push(body);
       show(lot.id,lot.id,lot.x,lot.z,lot.heading,null);
     }
+    smoke.draw(camera,night);
     const vehicles=traffic(state.clock,eye,dt,occupied);
     draw(vehicles,camera);
     for(const q of vehicles)roadUsers.push(q);

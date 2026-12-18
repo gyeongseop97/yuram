@@ -265,10 +265,13 @@ try{
     }
     await send(owner,{...d,vx:carSpec(model).kph/3.6,vy:10},undefined,400);
     const frame={seq:Date.now(),at:Date.now(),car:model,vx:d.vx,vy:d.vy,heading:d.heading,blocked:false,running:false};
+    frame.drift=.62;frame.steer=-.32;
     const motion={x:d.x,y:d.y,frame};
+    await post("room",{room,...owner,motion:{...motion,frame:{...frame,drift:1.01}}},400);
+    await send(owner,{...d,daeguRide:{...d.daeguRide,drift:-.1}},undefined,400);
     await post("room",{room,...owner,motion});
     const live=await post("room",{room,...guest,motion:{x:d.x,y:d.y}});
-    assert.ok(live.frames.some(s=>s.id===owner.id&&s.car===model));
+    assert.ok(live.frames.some(s=>s.id===owner.id&&s.car===model&&s.drift===.62&&s.steer===-.32));
     rider.press();rider.press();assert.ok(!rider.ctrl.driving());
     await send(guest,rider.me);
     const retry=await send(guest,{x:d.x,y:d.y,heading:0},request);

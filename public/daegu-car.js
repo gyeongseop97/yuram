@@ -20,7 +20,7 @@ export const carRentals=lots.map(([place,label,x,z,heading,side=1])=>{
   const access=daeguPoint({x:x+2*side*Math.cos(a),z:z+2*side*Math.sin(a)});
   return {id:"car-"+place,place,name,x,z,heading,side,access,
     guide:{title:name,description:"무료로 차를 빌려 대구를 여행하세요. 다른 렌터카 지점에서도 반납할 수 있어요.",
-      directions:"차 옆에서 빌린 뒤 타세요. 앞뒤로 가속·제동하고 뒤로 계속 당기면 후진해요. 좌우로 방향을 바꿔 보세요."}};
+      directions:"차 옆에서 빌린 뒤 타세요. 앞뒤로 가속·제동하고 뒤로 계속 당기면 후진해요. 달리다 커브에서 Shift 키나 화면의 드리프트 버튼을 길게 누르면 뒷바퀴가 미끄러져요. 놓으면 다시 접지력이 돌아와요."}};
 });
 export const rentalById=new Map(carRentals.map(r=>[r.id,r]));
 // Metres in the vehicle frame, +Z forward, +X to the driver's left.
@@ -28,9 +28,9 @@ export const rentalById=new Map(carRentals.map(r=>[r.id,r]));
 // Game tuning in SI units. Drive force is traction-limited at launch and
 // power-limited at speed. Power is wheel watts per kilogram, drag is per m.
 export const carSpecs={
-  suv:{name:"SUV",width:1.69,length:3.65,seatX:.34,seatY:.58,frontZ:.035,rearZ:-.76,capacity:4,kph:125,mass:1740,acceleration:4.15,power:63,drag:.00034,brake:10.2,axle:2.21},
-  sedan:{name:"세단",width:1.78,length:4.16,seatX:.36,seatY:.45,frontZ:.09,rearZ:-.81,capacity:4,kph:145,mass:1510,acceleration:4.8,power:75,drag:.00029,brake:10.85,axle:2.57},
-  sport:{name:"오픈 스포츠카",width:1.84,length:4.09,seatX:.385,seatY:.445,frontZ:-.15,rearZ:null,capacity:2,kph:200,mass:1350,acceleration:7.25,power:136,drag:.00027,brake:11.55,axle:2.48}
+  suv:{name:"SUV",width:1.69,length:3.65,seatX:.34,seatY:.58,frontZ:.035,rearZ:-.76,capacity:4,kph:125,mass:1740,acceleration:4.15,power:63,drag:.00034,brake:10.2,axle:2.21,driftAngle:.45},
+  sedan:{name:"세단",width:1.78,length:4.16,seatX:.36,seatY:.45,frontZ:.09,rearZ:-.81,capacity:4,kph:145,mass:1510,acceleration:4.8,power:75,drag:.00029,brake:10.85,axle:2.57,driftAngle:.52},
+  sport:{name:"오픈 스포츠카",width:1.84,length:4.09,seatX:.385,seatY:.445,frontZ:-.15,rearZ:null,capacity:2,kph:200,mass:1350,acceleration:7.25,power:136,drag:.00027,brake:11.55,axle:2.48,driftAngle:.59}
 };
 export const validCarModel=model=>typeof model==="string"&&Object.hasOwn(carSpecs,model);
 export const carSpec=model=>validCarModel(model)?carSpecs[model]:carSpecs.suv;

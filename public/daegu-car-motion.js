@@ -116,6 +116,37 @@ function steerCar(car,spec,dt,input,speed,grip){
   const response=!turn?20:turn*car.steer<0?23:15-6*fast+3*assist;
   car.steer+=(target-car.steer)*(1-Math.exp(-dt*response));
 }
+// Body yaw and travel direction separate when the rear tyres lose grip.
+// Resolve the existing velocity in the rolling frame before applying forces,
+// then back into the chassis frame for contact, passengers and networking.
+// A rotation never adds energy or discards a previous sideswipe.
+function rotateVelocity(car,angle){
+  const c=Math.cos(angle),s=Math.sin(angle),v=car.speed,side=car.slide||0;
+  car.speed=v*c-side*s;
+  car.slide=v*s+side*c;
+}
+export function endDrift(car){
+  car.slipAngle=car.drift=0;
+}
+function slipStep(car,spec,dt,input,held,brake,rough){
+  const angle=car.slipAngle||0;
+  if(!held&&!angle)return 0;
+  const speed=car.speed,turn=clamp(input,-1,1);
+  // A straight line, a parking manoeuvre or reversing must never kick
+  // the tail out. Require actual steering, including on countersteer.
+  const rolling=clamp((speed-4)/5,0,1);
+  const lock=clamp((Math.abs(turn)-.12)/.88,0,1);
+  const tire=spec.driftAngle;
+  const target=held&&!brake&&!car.braking&&!car.hit&&car.steer*turn>0?
+    Math.sign(turn)*tire*rolling*lock*(1+.1*rough):0;
+  const reversing=angle*turn<0;
+  const rate=brake||reversing?10:!target?6.7:5.5;
+  let next=angle+(target-angle)*(1-Math.exp(-dt*rate));
+  if(Math.abs(next)<.002||speed<.6)next=0;
+  car.slipAngle=next;
+  car.drift=clamp(Math.abs(next)/tire*Math.min(1,Math.max(0,speed/8)),0,1);
+  return next;
+}
 // Longitudinal and lateral speeds are local to the chassis. Integrate drive
 // force, tyre grip, slope, coast drag and service brake independently.
 function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
@@ -143,7 +174,7 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const coast=!pedal&&!brake ? (pushed ? .06 : .33)+.011*speed : 0;
   // Preserve useful braking while carving a tight bend. Tyre scrub
   // bleeds speed under full lock without penalising straight-line driving.
-  const scrub=load*load*Math.min(2.3,speed*.13);
+  const scrub=load*load*Math.min(2.3,speed*.13)+(car.drift||0)*Math.min(2.6,speed*.15);
   const force=drive-drag-coast-scrub-spec.brake*car.pressure*Math.max(available,.74*grip)-dir*grade;
   const cap=dir<0?Math.max(speed,6):spec.kph/3.6;
   car.speed=!v&&(!drive||waiting)?0:dir*clamp(speed+force*dt,0,cap);
@@ -171,7 +202,7 @@ function wallContact(car,hit,time){
   bump(car,time,speed);
 }
 
-export function driveCar(car,dt,pedal,turn,brake,others=[],time=0){
+export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=false){
   if(!(dt>0))return;
   const spec=carSpec(car.model);
   pedal=clamp(pedal,-1,1);
@@ -183,9 +214,13 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0){
   const rough=roughness(car.x,car.z);
   const frames=Math.ceil(dt*60),step=dt/frames;
   for(let f=0;f<frames;f++){
+    const previous=car.slipAngle||0;
+    if(previous)rotateVelocity(car,previous);
     const v=car.speed,side=car.slide||0;
     pedalStep(car,spec,step,pedal,turn,brake,grade,rough);
     const distance=(v+car.speed)*step*.5,lateral=(side+car.slide)*step*.5;
+    const angle=slipStep(car,spec,step,turn,driftHeld,brake,rough);
+    if(angle)rotateVelocity(car,-angle);
     if(!distance&&!lateral){
       if(others.length&&contact(car,{...car},spec,others,time))return;
       continue;
@@ -193,15 +228,20 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0){
     // Integrate short arcs even on a dropped frame. A bumper moves at
     // most 22 cm between collision checks, including sideways impacts.
     const curvature=Math.tan(car.steer)/spec.axle;
-    const steps=Math.max(1,Math.ceil((Math.hypot(distance,lateral)+Math.abs(distance*curvature)*spec.length*.5)/.22));
-    const travel=distance/steps,slide=lateral/steps,yaw=curvature*travel;
+    // The rear pivots out faster than the nose on entry. While grip
+    // returns, the travel direction smoothly catches up with the body.
+    const kick=(angle-previous)*(Math.abs(angle)>Math.abs(previous)?.86:.28);
+    const rotation=curvature*distance*(1+.19*(car.drift||0))+kick;
+    const steps=Math.max(1,Math.ceil((Math.hypot(distance,lateral)+Math.abs(rotation)*spec.length*.5)/.22));
+    const travel=distance/steps,slide=lateral/steps,yaw=rotation/steps;
     for(let i=0;i<steps;i++){
-      const mid=car.heading*rad+yaw*.5,c=Math.cos(mid),s=Math.sin(mid);
+      const slip=previous+(angle-previous)*(i+.5)/steps;
+      const mid=car.heading*rad+yaw*.5-slip,c=Math.cos(mid),s=Math.sin(mid);
       const next={x:car.x+s*travel+c*slide,z:car.z-c*travel+s*slide,heading:(car.heading+yaw/rad+360)%360,model:car.model};
-      if(others.length&&contact(car,next,spec,others,time))return;
+      if(others.length&&contact(car,next,spec,others,time)){endDrift(car);return;}
       const hit={};
       if(!carFits(next,hit)){
-        wallContact(car,hit,time);
+        endDrift(car);wallContact(car,hit,time);
         return;
       }
       car.x=next.x;car.z=next.z;car.heading=next.heading;car.hit=false;

@@ -108,6 +108,7 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep,samp
       continue;
     }
     person.drawnGlide=null;
+    person.drawnCar=null;
     if(drawLiveMotion(person,serverTime,seconds,walkProjectionLimit)){
       if(transit&&!["platform","hall","metroPlatform"].includes(avatar.daeguRide.kind))person.stepping=person.running=false;
       continue;

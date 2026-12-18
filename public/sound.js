@@ -51,6 +51,7 @@ export function makeSound(){
       const Audio=window.AudioContext||window.webkitAudioContext;
       if(!Audio)return null;
       try{context=new Audio();}catch{return null;}
+      context.addEventListener?.("statechange",()=>{if(context.state!=="running")stopSkid();});
       master=context.createGain();master.gain.value=document.hidden?0:level/100;master.connect(context.destination);
       for(const name of ["bird-1","bird-2","cat-short","cat-long","mallet","board"])void loadRecording(context,name);
       const length=Math.floor(context.sampleRate*.5);
@@ -63,11 +64,12 @@ export function makeSound(){
   }
   const playing=()=>enabled&&!document.hidden&&context?.state==="running"?context:null;
   const parkRide=makeRideAudio(()=>playing()?{ctx:context,master,noise}:null);
-  globalThis.document?.addEventListener("visibilitychange",()=>{if(document.hidden)parkRide(null);});
+  globalThis.document?.addEventListener("visibilitychange",()=>{if(document.hidden){parkRide(null);stopSkid();}});
+  globalThis.addEventListener?.("pagehide",stopSkid);
   function setEnabled(value){
     enabled=value;save("jeongdong-sound",enabled?"on":"off");syncOutput();
     if(enabled)ready();
-    else{parkRide(null);stopEngine();stopShow();stopRain();stopStream();}
+    else{parkRide(null);stopSkid();stopEngine();stopShow();stopRain();stopStream();}
   }
 
   let pianoLoading=false;
@@ -177,6 +179,54 @@ export function makeSound(){
     engine.tireLevel.gain.setTargetAtTime(.075+speed*.24,now,.16);
     engine.muffler.frequency.setTargetAtTime(inside?155+speed*115:265+speed*350,now,.19);
     engine.volume.gain.setTargetAtTime(proximity*(inside?.085:.115)*(.68+speed*.32),now,.11);
+  }
+  // One shared noise loop drives both road scrub and the much narrower tire resonance.
+  // Reuse it through quick changes of direction so repeated steering cannot stack voices.
+  let rubber=null,skidStop=null;
+  function stopSkid(){
+    if(!rubber)return;
+    clearTimeout(skidStop);skidStop=null;
+    rubber.source.stop();
+    for(const node of rubber.nodes)node.disconnect();
+    rubber=null;
+  }
+  function skid(ride,speed){
+    const slip=ride?.kind==="car"?fraction(ride.drift):0;
+    const pace=Number.isFinite(speed)?fraction((Math.abs(speed)-1.8)/30):0;
+    if(slip<=.035||!pace){
+      if(!rubber||skidStop!==null)return;
+      const now=context.currentTime;
+      rubber.scrub.gain.setTargetAtTime(0,now,.038);
+      rubber.squeal.gain.setTargetAtTime(0,now,.027);
+      skidStop=setTimeout(stopSkid,205);
+      return;
+    }
+    const ctx=playing();
+    if(!ctx){stopSkid();return;}
+    const now=ctx.currentTime;
+    if(!rubber){
+      const source=ctx.createBufferSource(),road=ctx.createBiquadFilter(),tire=ctx.createBiquadFilter();
+      const scrub=ctx.createGain(),squeal=ctx.createGain();
+      source.buffer=noise;source.loop=true;
+      road.type=tire.type="bandpass";road.Q.value=.88;tire.Q.value=19;
+      road.frequency.value=1160;tire.frequency.value=760;
+      scrub.gain.value=squeal.gain.value=0;
+      source.connect(road);road.connect(scrub);scrub.connect(master);
+      source.connect(tire);tire.connect(squeal);squeal.connect(master);
+      source.start(now,Math.random()*noise.duration);
+      rubber={source,road,tire,scrub,squeal,nodes:[source,road,tire,scrub,squeal],at:-Infinity};
+    }
+    if(skidStop!==null){clearTimeout(skidStop);skidStop=null;}
+    else if(now-rubber.at<1/30)return;
+    rubber.at=now;
+    const {source,road,tire,scrub,squeal}=rubber;
+    const pressure=(slip-.035)/.965,load=Math.sqrt(pace*pressure);
+    const chatter=Math.sin(now*38.3)+.58*Math.sin(now*67.1);
+    source.playbackRate.setTargetAtTime(.71+.36*pace+.12*pressure+.018*chatter,now,.033);
+    road.frequency.setTargetAtTime(740+1150*pace+320*pressure,now,.035);
+    tire.frequency.setTargetAtTime(560+260*pace+355*pressure+34*chatter,now,.021);
+    scrub.gain.setTargetAtTime(.16*load,now,.019);
+    squeal.gain.setTargetAtTime(1.32*load*pressure*(1+.064*chatter),now,.029);
   }
   function stopRain(){
     clearTimeout(rainStop);rainStop=null;
@@ -328,7 +378,7 @@ export function makeSound(){
       if(enabled!==(next>0))setEnabled(next>0);
       else{syncOutput();if(enabled)ready();}
     },
-    bus,plazaShow,rain,stream,preparePiano,pianoNote,parkRide,
+    bus,plazaShow,rain,stream,preparePiano,pianoNote,parkRide,skid,
     // A foot flicking the surface of the stream.
     washHands(){
       for(let i=0;i<5;i++)burst({type:"bandpass",frequency:1850+i%2*390,q:.62,gain:.048,attack:.13,decay:.52,delay:i*.44,rate:1.12});
