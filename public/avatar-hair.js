@@ -27,6 +27,9 @@ function on(turn, drop, lift = 1.07) {
 
 export function makeHairGeometry(T, style, distant=false) {
   const positions = [], colors = [], indices = [], uv=[];
+  // Rest curves use the same scalp and tie coordinates as the visible
+  // locks. Each braid/tail owns a continuous range of vertices.
+  const chains=[];
   const tangent = new T.Vector3(), out = new T.Vector3(), across = new T.Vector3(), point = new T.Vector3();
   const vertex = (x, y, z, shade) => { uv.push(0,0);positions.push(x, y, z); colors.push(shade, shade, shade); return positions.length / 3 - 1; };
 
@@ -175,6 +178,7 @@ export function makeHairGeometry(T, style, distant=false) {
       const twin=style==="twintails";
       for(const side of twin?SIDE:[1]){
         const [x,y,z]=on(twin?side*1.98:Math.PI,twin?.99:.82,1.06);
+        const first=positions.length/3;
         for(let j=-1;j<=1;j++){
           const dx=(twin?side*.14:0)+j*.037, dz=twin?-.054:-.18;
           clump([[x,y,z],[x+dx*.75,y+.046,z+dz*.73],
@@ -182,10 +186,18 @@ export function makeHairGeometry(T, style, distant=false) {
             [x+dx*.83,y-.55+j*.048,z+dz*.84],[x+dx*1.15,y-.68+j*.045,z+dz*.48]],
             twin?.060:.085,.054,{root:.24,rings:20,sides:10,tip:.08,round:true,tint:1+.08*j});
         }
+        if(!distant){
+          const dx=twin?side*.14:0,dz=twin?-.054:-.18;
+          chains.push({first,end:positions.length/3,points:[
+            [x+dx*1.1,y-.05,z+dz*1.27],[x+dx,y-.26,z+dz*1.11],
+            [x+dx*.9,y-.47,z+dz*.9],[x+dx*1.15,y-.68,z+dz*.48]
+          ]});
+        }
       }
     }else if(style==="braids"){
       for(const side of SIDE){
         const [x,y,z]=on(side*1.54,1.58,1);
+        const first=positions.length/3;
         for(let strand=0;strand<3;strand++){
           const line=[];
           for(let j=0;j<=32;j++){
@@ -195,6 +207,8 @@ export function makeHairGeometry(T, style, distant=false) {
           }
           clump(line,.032,.028,{root:.81,tip:.37,rings:36,sides:8,flat:.89,tint:.89+strand*.088});
         }
+        if(!distant)chains.push({first,end:positions.length/3,
+          points:[0,1/3,2/3,1].map(t=>[x-side*.049*t,y-.681*t,z+.171*t])});
       }
     }else if(style==="bun"||style==="topknot"){
       const double=style==="bun";
@@ -219,6 +233,19 @@ export function makeHairGeometry(T, style, distant=false) {
     colors[i] += .17 * band; colors[i + 1] += .17 * band; colors[i + 2] += .17 * band;
   }
   const geometry = new T.BufferGeometry();
+  if(!distant&&["long","layered","wavy","bob"].includes(style)){
+    // The loose cut is a single sheet. Three overlapping chains bend its
+    // sides and back without parting the surface or moving the fringe.
+    const bob=style==="bob",layered=style==="layered";
+    for(const side of [-1,0,1]){
+      const tip=bob?-.32:layered?(side?-.385:-.55):(side?-.567:-.807);
+      const root=bob?-.14:-.19;
+      chains.push({points:(bob?[0,1]:[0,.5,1]).map(t=>[
+        side*(.332-.035*t),mix(root,tip,t),side?-.141-.022*t:-.376-.017*t
+      ])});
+    }
+  }
+  if(chains.length)geometry.userData.hairChains=chains;
   geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));

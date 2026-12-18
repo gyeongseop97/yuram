@@ -1,4 +1,5 @@
 import * as T from "three";
+import {furnishBatch} from "./kaykit-furniture.js";
 
 const palettes={
   indigo:{wall:0xfff3df,panel:0x8899b4,deep:0x394f78,cloth:0x637eb1,pale:0xb6cee4,accent:0xe8a740,wood:0xb77d50},
@@ -77,18 +78,24 @@ export function batch(parent){
     for(let i=2;i<points.length;i++)ids.push(0,i-1,i);
     g.setIndex(ids);g.computeVertexNormals();add(g,c);
   }
-  function finish(unlit=false){
+  const draws=[];
+  function furnish(model,fallback){draws.push({model,fallback});}
+  function geometry(){
     const g=new T.BufferGeometry();
     g.setIndex(index);
     for(const [key,data] of [["position",xyz],["normal",normal],["color",colors]])
       g.setAttribute(key,new T.Float32BufferAttribute(data,3));
+    return g;
+  }
+  function finish(unlit=false){
     const opts={side:T.DoubleSide,vertexColors:true};
     const material=unlit?new T.MeshBasicMaterial({...opts,toneMapped:false}):
       new T.MeshStandardMaterial({...opts,roughness:.81});
-    const mesh=new T.Mesh(g,material);
+    const mesh=new T.Mesh(draws.length?undefined:geometry(),material);
+    if(draws.length)furnishBatch({xyz,normal,colors,index},draws,geometry,mesh);
     parent.add(mesh);return mesh;
   }
-  return {add,box,cyl,oval,line,face,finish};
+  return {add,box,cyl,oval,line,face,furnish,finish};
 }
 
 function shadow(root,w,d,y=.033){
@@ -137,10 +144,12 @@ function sofa(b,p){
   }
 }
 function table(b,p){
-  feet(b,.525,.245,.413,p.wood);
-  b.box(p.wood,0,.201,0,1.15,.048,.601,.022);
-  b.box(p.wood,0,.40,0,1.28,.054,.736,.022);
-  b.box(oak,0,.442,0,1.344,.07,.789,.034);
+  b.furnish(add=>add("table_low",0,0,0,1.344,.477,.789,0,{0:walnut,1:oak}),()=>{
+    feet(b,.525,.245,.413,p.wood);
+    b.box(p.wood,0,.201,0,1.15,.048,.601,.022);
+    b.box(p.wood,0,.40,0,1.28,.054,.736,.022);
+    b.box(oak,0,.442,0,1.344,.07,.789,.034);
+  });
   b.box(p.deep,-.258,.51,.06,.387,.068,.291,.009,0,.14);
   b.box(cream,-.257,.512,.066,.375,.04,.292,0,0,.14);
   b.box(p.accent,-.25,.562,.019,.366,.047,.263,.008,0,-.16);
@@ -329,6 +338,72 @@ function radio(b,p){
   b.box(cream,.097,.867,.093,.061,.039,.047);
 }
 const pieces={sofa,table,bed,cabinet,cooler,plant,lamp,rug,desk,chair,shelf,radio};
+// A seat is 0.50 source units high. Scale the ground-to-seat distance
+// independently of width to preserve both chair and couch rest points.
+const imported={
+  sofa(add,p,b){
+    add("couch_pillows",0,0,0,2.57,1.156,1.036,0,{8:p.cloth,10:p.accent,24:cream});
+    // Follow the sloping fronts of the two separately tilted cushions.
+    for(const [x,z] of [[-.7,[.118,.107,.08,.062,.045]],[-.88,[.193,.177,.156,.133,.112]],
+      [.7,[.133,.123,.094,.076,.059]],[.88,[.182,.166,.146,.124,.104]]]){
+      const path=z.map((d,i)=>new T.Vector3(x,.584+i*.064,d+.003));
+      b.add(new T.TubeGeometry(new T.CatmullRomCurve3(path),7,.009,5,false),x<0?p.cloth:cream);
+    }
+    b.box(walnut,0,.079,.458,2.32,.053,.109);
+    for(const x of [-.383,.383])b.cyl(p.deep,x,.786,-.171,.024,.024,.024,10,PI/2);
+  },
+  chair(add,p,b){
+    add("armchair",0,0,0,.921,1.13,.921,0,{10:p.cloth});
+    // A short woven throw on the back, opposite the +Z rest point.
+    b.box(p.accent,0,.616,-.455,.538,.51,.022);
+    for(const y of [.401,.437,.808,.844])b.box(cream,0,y,-.467,.538,.012,.004);
+    for(let i=-8;i<=8;i++)b.box(p.accent,i*.031,.336,-.463,.019,.051,.009);
+    b.box(walnut,0,.128,-.451,.868,.074,.035);
+  },
+  bed(add,p,b){
+    add("bed_double_B",0,0,0,1.591,1.105,2.14,0,{0:p.wood,10:p.cloth,12:cream,13:p.pale});
+    // The trim follows the folded edge, clear of the two sleepers.
+    for(const s of [-1,1])b.box(cream,0,.555,.198+s*.022,1.529,.009,.016);
+  },
+  lamp(add,p,b){
+    add("lamp_standing",0,0,0,.533,1.807,.533,0,{6:brass,17:0xffda91});
+    // The shade has rounded-square sections, so trace each bevel instead
+    // of attaching a circular torus that would pass through the corners.
+    const rim=(a,r,d)=>[[a,r],[d,d],[r,a],[r,-a],[d,-d],[a,-r],
+      [-a,-r],[-d,-d],[-r,-a],[-r,a],[-d,d],[-a,r]];
+    const low=rim(.158,.269,.237),high=rim(.025,.137,.104);
+    for(let i=0;i<12;i++){
+      for(const [ring,y] of [[low,1.29],[high,1.789]]){
+        const [x,z]=ring[i],[a,c]=ring[(i+1)%12];
+        b.face(p.deep,[[x,y-.014,z],[a,y-.014,c],[a,y+.014,c],[x,y+.014,z]]);
+      }
+      const [x,z]=low[i],[a,c]=high[i],r=Math.hypot(x-a,z-c);
+      b.cyl(cream,(x+a)*.5,1.54,(z+c)*.5,.003,.005,Math.hypot(.50,r),5,
+        Math.atan2(c-z,.5),0,-Math.atan2(a-x,Math.hypot(.5,c-z)));
+    }
+    b.cyl(walnut,0,.032,0,.173,.192,.064,18);
+    b.cyl(brass,0,.086,0,.072,.115,.051,14);
+    b.cyl(p.deep,0,1.242,0,.076,.056,.153,12);
+    b.cyl(brass,0,1.804,0,.106,.128,.018,16);
+    b.cyl(brass,0,1.825,0,.027,.037,.028,10);
+    b.oval(brass,0,1.856,0,.067,.055,.067);
+    b.line(brass,.005,[[.11,1.401,.083],[.11,1.287,.083],[.11,1.225,.083]]);
+    b.oval(p.deep,.11,1.226,.083,.026,.044,.026);
+  },
+  cabinet(add,p){
+    add("cabinet_medium_decorated",0,0,0,1.484,1.485,.516,0,{1:oak,2:p.wood,4:brass,5:p.pale,8:p.cloth});
+  },
+  shelf(add,p,b){
+    b.box(walnut,0,.923,-.19,1.14,1.768,.036);
+    for(const s of [-1,1])b.box(p.wood,s*.561,.929,0,.062,1.84,.394,.017);
+    for(let i=0;i<3;i++){
+      const y=.063+i*.601;
+      add("shelf_B_large_decorated",0,y,.014,1.071,.557,.368,0,
+        {3:p.wood,8:i%2?p.cloth:p.accent,10:i%2?p.accent:p.pale});
+    }
+    b.box(p.wood,0,1.845,0,1.185,.059,.414,.013);
+  }
+};
 const contacts={sofa:[2.56,1],table:[1.2,.75],bed:[1.56,2.05],cabinet:[1.45,.5],cooler:[.81,.84],plant:[.37,.37],lamp:[.41,.41],
   desk:[1.32,.64],chair:[.91,.88],shelf:[1.16,.41],radio:[1.14,.52]};
 export function buildHomePiece(kind,style){
@@ -336,7 +411,9 @@ export function buildHomePiece(kind,style){
   root.name="home-"+kind;
   if(!Object.hasOwn(pieces,kind))return root;
   const b=batch(root);
-  pieces[kind](b,palettes[style]??palettes.indigo);
+  const palette=palettes[style]??palettes.indigo;
+  if(imported[kind])b.furnish(add=>imported[kind](add,palette,b),()=>pieces[kind](b,palette));
+  else pieces[kind](b,palette);
   b.finish();
   if(contacts[kind])shadow(root,...contacts[kind]);
   return root;

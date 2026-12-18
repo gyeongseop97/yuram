@@ -1,9 +1,14 @@
 import * as T from "three";
 import {previewSamples} from "./edge-quality.js";
 import {buildHomePiece} from "./home-scene.js";
+import {loadFurniture} from "./kaykit-furniture.js";
 import {baseKinds,pieces} from "./home-layout.js";
 import {furnishings,properties,styles} from "./economy-trade.js";
 import {won} from "./economy.js";
+
+// This module itself loads only when the catalogue opens. Its thumbnails
+// are cached after one render, so let the furniture finish loading first.
+await loadFurniture();
 
 const details={
   sofa:"친구와 나란히 앉을 수 있는 2인용 소파",

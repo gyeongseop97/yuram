@@ -1525,11 +1525,16 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const raisedRiders=new Set((state.amusementSessions??[]).flatMap(ride=>ride.riders.filter(p=>p.raised).map(p=>p.id)));
     const parkRiders=new Map((state.amusementSessions??[]).flatMap(ride=>ride.riders.map(person=>[person.id,ride.kind==="carousel"&&person.seat<10?"horse":
       ride.kind==="beach-triple"?"bodySlide":ride.kind.startsWith("beach-")?"tube":"seat"])));
+    // The local walker owns the full foot solver. Bound secondary rigs in
+    // crowds, preferring the roster (players) over the later residents.
+    const ownPoseVisible=!(state.amusementRide?.firstPerson||firstPerson&&!state.photoCamera&&!state.monitorFocus&&!state.amusementRide);
+    let secondarySlots=quality.sparse||quality.mode==="low"||reducedMotion.matches?0:(handheld?2:5);
     visibleWalkers.forEach((player,index)=>{
       let model=models.get(player.id);
       const onRide=parkRiders.has(player.id);
       const reach=index<roster.length?135:profiles[quality.mode].actors;
-      const visible=sameStation(interiorAt(player.x,player.y),insideId)&&((player.x-anchor.x)**2+(player.y-anchor.y)**2<reach*reach||onRide&&historicCity);
+      const distanceSq=(player.x-anchor.x)**2+(player.y-anchor.y)**2;
+      const visible=sameStation(interiorAt(player.x,player.y),insideId)&&(distanceSq<reach*reach||onRide&&historicCity);
       if(!visible){if(model){if(model.motionBlend)model.motionBlend.key=null;model.group.visible=false;model.group.removeFromParent();walkerModels.clearChat(model);seaside?.hideBoard(player.id);}drawRipples(player.id,now);
         updateTableTray(player,null,clock);return;}
       if(!model){model=walkerModels.create(player.coat??0xab5947,player.nickname,labelSprite,player.nickname??player.id);models.set(player.id,model);}
@@ -1547,7 +1552,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       updateTableTray(player,tableSeat,clock);
       let animationDelta=delta;
       if(index>=roster.length){
-        const distance=Math.hypot(player.x-anchor.x,player.y-anchor.y),interval=distance>55?125:distance>25?65:0;
+        const interval=distanceSq>55*55?125:distanceSq>25*25?65:0;
         if(model.lastResidentFrame!=null){
           const elapsed=now-model.lastResidentFrame;
           if(elapsed<interval&&!state.photoCapture)return;
@@ -1555,9 +1560,15 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         }
         model.lastResidentFrame=now;
       }
+      const onFoot=!onRide&&!tableSeat&&!player.bus&&!player.sport&&(!player.coast||player.coast.mode==="walk");
+      const secondaryMotion=player===me?ownPoseVisible&&!reducedMotion.matches:
+        secondarySlots>0&&distanceSq<(model.nearMotion?12*12:10*10);
+      if(player!==me&&secondaryMotion)secondarySlots--;
+      model.nearMotion=secondaryMotion;
       walkerModels.update(model,onRide?{...player,rideHands:player===me?state.amusementRide?.raised:raisedRiders.has(player.id)}:diningPose(player),{now,clock,delta:animationDelta,seat:tableSeat,floor,jump:renderedJumpLift(player,clock,floor),emojiTexture,chatTexture,
-        paving:!onRide&&!tableSeat&&!player.bus&&!player.sport&&(!player.coast||player.coast.mode==="walk")
-          &&Math.abs(player.x-anchor.x)<18&&Math.abs(player.y-anchor.y)<18?paving:null,
+        terrain:player===me&&ownPoseVisible&&onFoot&&!player.daeguRide?footing:null,
+        secondaryMotion,
+        paving:onFoot&&Math.abs(player.x-anchor.x)<18&&Math.abs(player.y-anchor.y)<18?paving:null,
         look:player===me&&firstPerson||tableSeat?0:eyeContact(player,me,visibleWalkers),
         slope:player===me&&!tableSeat?strideSlope(player,model,footing,floor,now):0,
         wind:indoors||reducedMotion.matches||quality.sparse?0:Math.max(-1,Math.min(1,

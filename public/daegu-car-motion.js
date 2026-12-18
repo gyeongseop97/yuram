@@ -96,6 +96,26 @@ export function carExit({x,z,heading},seat=0){
   return null;
 }
 const approach=(n,target,amount)=>n+clamp(target-n,-amount,amount);
+// Keep the steering rack inside the shared ±.61 rad envelope. A firm
+// command uses a tighter turn circle at street speeds. At highway speeds
+// build the extra lock only on sustained input, so taps still change lanes.
+function steerCar(car,spec,dt,input,speed,grip){
+  const turn=clamp(input,-1,1),dir=Math.sign(turn);
+  const firm=clamp((Math.abs(turn)-.35)/.61,0,1);
+  const fast=clamp((speed-10)/10,0,1);
+  const hold=car.turnHold||0;
+  car.turnHold=approach(hold*dir>0?hold:0,dir*firm,dt*3.6);
+  const assist=firm*(1-fast+fast*Math.abs(car.turnHold));
+  const v2=speed*speed/grip;
+  const normal=Math.atan2(.68*spec.axle,.996*spec.axle+.073*v2);
+  // Blend the parking turning radius and lateral acceleration limit
+  // continuously. Sport tyres have more bite, loose ground still slips.
+  const radius=Math.hypot(spec.axle/.695,v2/(1.62*spec.brake));
+  const lock=Math.atan2(spec.axle,radius);
+  const target=turn*(normal+assist*(lock-normal));
+  const response=!turn?20:turn*car.steer<0?23:15-6*fast+3*assist;
+  car.steer+=(target-car.steer)*(1-Math.exp(-dt*response));
+}
 // Longitudinal and lateral speeds are local to the chassis. Integrate drive
 // force, tyre grip, slope, coast drag and service brake independently.
 function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
@@ -111,8 +131,7 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const pressure=brake?1:opposite ? .87*Math.abs(pedal) : 0;
   car.pressure=pressure?approach(car.pressure||0,pressure,dt/(brake ? .075 : .16)):0;
   const grip=1-.4*rough,dir=Math.sign(v)||Math.sign(pedal);
-  const steering=Math.atan2(.68*spec.axle,.996*spec.axle+.073*v*v/grip);
-  car.steer+=(clamp(turn,-1,1)*steering-car.steer)*(1-Math.exp(-dt*9));
+  steerCar(car,spec,dt,turn,speed,grip);
   const load=Math.min(.94,Math.abs(Math.tan(car.steer))*speed*speed/(spec.axle*spec.brake*grip));
   const available=grip*Math.sqrt(1-load*load);
   const power=dir<0?3.4:Math.min(spec.acceleration,spec.power/Math.max(1,speed));
@@ -122,7 +141,10 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   // In a coupled pair the pushed wheels roll freely unless the driver
   // applies the brakes. A small throttle input can still move both cars.
   const coast=!pedal&&!brake ? (pushed ? .06 : .33)+.011*speed : 0;
-  const force=drive-drag-coast-spec.brake*car.pressure*available-dir*grade;
+  // Preserve useful braking while carving a tight bend. Tyre scrub
+  // bleeds speed under full lock without penalising straight-line driving.
+  const scrub=load*load*Math.min(2.3,speed*.13);
+  const force=drive-drag-coast-scrub-spec.brake*car.pressure*Math.max(available,.74*grip)-dir*grade;
   const cap=dir<0?Math.max(speed,6):spec.kph/3.6;
   car.speed=!v&&(!drive||waiting)?0:dir*clamp(speed+force*dt,0,cap);
   // Restore lateral traction after the tyres skid from a sideswipe.
@@ -170,8 +192,9 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0){
     }
     // Integrate short arcs even on a dropped frame. A bumper moves at
     // most 22 cm between collision checks, including sideways impacts.
-    const steps=Math.max(1,Math.ceil(Math.hypot(distance,lateral)/.22));
-    const travel=distance/steps,slide=lateral/steps,yaw=Math.tan(car.steer)*travel/spec.axle;
+    const curvature=Math.tan(car.steer)/spec.axle;
+    const steps=Math.max(1,Math.ceil((Math.hypot(distance,lateral)+Math.abs(distance*curvature)*spec.length*.5)/.22));
+    const travel=distance/steps,slide=lateral/steps,yaw=curvature*travel;
     for(let i=0;i<steps;i++){
       const mid=car.heading*rad+yaw*.5,c=Math.cos(mid),s=Math.sin(mid);
       const next={x:car.x+s*travel+c*slide,z:car.z-c*travel+s*slide,heading:(car.heading+yaw/rad+360)%360,model:car.model};

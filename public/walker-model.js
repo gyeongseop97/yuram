@@ -2,6 +2,7 @@ import {cupGrip} from "./cup-handle.js";
 import {deliveryParcel,parcelHand} from "./delivery-parcel.js";
 import {FEED_MS, PET_MS, JUMP_HEIGHT, avatarHands} from "./activities.js";
 import {absorbLanding,advanceGait,ankleHeight,lateralBeat,supportHeight} from "./foot-motion.js";
+import {groundFeet} from "./walker-grounding.js";
 import {swimwearOptions} from "./beach-swimming.js";
 import {createPlush} from "./plush-model.js";
 import {plushItems} from "./plush-items.js";
@@ -17,6 +18,7 @@ import {makeTavernDining,tavernGesture} from "./tavern-table-gesture.js";
 import {FACE_LINES,sculptedHead} from "./avatar-head.js";
 import {FACE_SCALE,makeFaceAccessories} from "./avatar-face-accessories.js";
 import {HAIR_STYLES,TALL_HAIR,makeHairGeometry} from "./avatar-hair.js";
+import {makeSecondaryMotion} from "./avatar-springs.js";
 import {LOOK_OPTIONS,SKIN_TONES} from "./look-options.js";
 import {sculptHand} from "./avatar-hands.js";
 import {makeTravelWardrobe} from "./travel-wardrobe.js";
@@ -450,6 +452,7 @@ function chimaGeometry(T) {
 }
 
 export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShadow = () => false) {
+  const secondary=makeSecondaryMotion(T);
   const makeUtensil=makeDiningUtensil(T);
   const tavernDining=makeTavernDining(T,{wx,wz},solve,BODY,HAND);
   const wearables=makeWearables(T),umbrellaTemplate=makeUmbrella(T);
@@ -476,7 +479,11 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const a=gap+(TAU-2*gap)*i/n, roll=smooth((y-.20)/.22);
       const gather=bomber&&y>-.078&&y<.386?.021+.005*Math.cos(a*9):cut==="cardigan"?.003*Math.cos(a*22):0;
       const r=radius+gather+(.007+roll*.024)*Math.exp(-((edge/1.5)**2))+(y<-.18?.004*Math.cos(a*9):0);
-      const x=r*Math.sin(a),z=r*.823*Math.cos(a)+ease*frontDrape(y,Math.cos(a));
+      // Ease only the two side seams around the upper thigh. The placket,
+      // strap and back retain their original fit when the pelvis turns.
+      const side=Math.sin(a);
+      const clearance=!long&&!cut ? .027*smooth((.026-y)/.125)*side**5 : 0;
+      const x=r*side+clearance,z=r*.823*Math.cos(a)+ease*frontDrape(y,Math.cos(a));
       points.push(x,y,z);fold.push(x*.085*Math.max(0,-y)*2,Math.max(0,-y-.01)*.74,z*.14*Math.max(0,-y));
       const spread=smooth((.025-y)/.263)*smooth((z+.06)/.21);
       open.push(Math.sign(x)*spread*.114,spread*.094,spread*.065);
@@ -696,6 +703,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   let distantHead;
   function setDistant(model,distant){
     if(!model.cut||!distant&&!model.distant)return;
+    if(distant&&!model.distant)secondary.stop(model);
     model.distant=distant;
     if(distant&&!distantCuts.has(model.cut))distantCuts.set(model.cut,makeHairGeometry(T,model.cut,true));
     model.faceMesh.geometry=distant?(distantHead??=sculptedHead(T,true)):head;
@@ -813,7 +821,8 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const buttons=part(overcoat,buttonsGeometry,details,0,0,0,1,1,1);
     // A wool scarf for the autumn walk.
     part(overcoat,scarfGeometry,scarfCloth,0,.447,.022,1,1.11,1);
-    part(overcoat,scarfTip,details,-.151,.18,.235,1,1,1);
+    const scarfJoint=joint(overcoat,-.151,.393,.235);
+    part(scarfJoint,scarfTip,details,0,-.213,0,1,1,1);
     part(overcoat,neckRib,scarfCloth,0,.48,.011,1.14,1.24,1.2);
     const pufferCollar = part(garb,sphere,palette.collar,0,.452,-.042,.180,.093,.159);
 
@@ -822,10 +831,11 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const jacketFabric=part(jacket,jacketShell,palette.tailored,0,0,0,1,1,1);
     part(jacket,neckRib,ivory,0,.455,.006,1.12,1.26,1.2);
     part(bag,strapGeometry,bagStrap,0,0,0,1,1,1);
-    const pouch = part(bag,sphere,bagLeather,-.174,-.013,.217,.114,.086,.057);
+    const pouchJoint=joint(bag,-.154,.067,.215);
+    const pouch = part(pouchJoint,sphere,bagLeather,-.020,-.080,.002,.114,.086,.057);
     pouch.rotation.z=.23;
-    part(bag,sphere,bagStrap,-.173,.012,.25,.096,.044,.034).rotation.z=.23;
-    part(bag,sphere,brass,-.169,-.012,.283,.018,.018,.009);
+    part(pouchJoint,sphere,bagStrap,-.019,-.055,.035,.096,.044,.034).rotation.z=.23;
+    part(pouchJoint,sphere,brass,-.015,-.079,.068,.018,.018,.009);
     // Hoodie: the hood bunched behind the neck and two drawstrings.
     const hoodie = joint(garb);
     part(hoodie,hoodRing,palette.sleeve,0,.458,-.016,1,1.2,1);
@@ -942,7 +952,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     group.visible = false;
     group.traverse(mesh => { if (mesh.isMesh && mesh !== shadow) mesh.castShadow = true; });
     return {group,body,rig,jersey,buttons,jacketFabric,baseDye:coat??0xab5947,floorY:null,headwear,bag,varsity,snaps,patch,tie,tieBlade,hoodie,knit,shirt,belt,dress,dressSkirt,overalls,shoesAside,skinParts:[collarbone,neck],skin:skinSet("light"),pelvis,chest,torso,waist,face,garb,faceMesh,ears,headJoint,hairMesh,pin,overcoat,hem,pufferCollar,hanbokDetails,jacket,skirt,legs,arms,label,
-      accessories,shadow,emote,chatSprite:null,chatMessage:null,itemPivots,tray,showTray,utensil:null,palette,offset,phase:(offset%100)/100,
+      accessories,shadow,emote,chatSprite:null,chatMessage:null,itemPivots,tray,showTray,utensil:null,palette,offset,pouchJoint,scarfJoint,phase:(offset%100)/100,
       stride:0,sprint:0,seatBlend:0,groundBlend:0,petBlend:0,appearance:"",lastX:null,lastY:null,bike:null,hat:null,charm:null,umbrella:null};
   }
 
@@ -1179,7 +1189,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     }
   }
 
-  function update(model, position, {now,clock,delta=1/60,seat,floor=0,jump=0,emojiTexture,chatTexture,turnEase=1,steeringGrips,detailHands=false,paving=null,look=0,slope=0,wind=0}) {
+  function update(model, position, {now,clock,delta=1/60,seat,floor=0,jump=0,emojiTexture,chatTexture,turnEase=1,steeringGrips,detailHands=false,paving=null,terrain=null,secondaryMotion=detailHands||!!paving,look=0,slope=0,wind=0}) {
     const {group,body,pelvis,chest,headJoint,legs,arms,itemPivots,emote} = model;
     const wasVisible = group.visible;
     group.visible = true;
@@ -1404,7 +1414,6 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     model.shoesAside.visible=bathing&&seated>.99;
     const gather = clamp(seated*.91+kneel*.87+crouch*.39+sprint*.15+rider*.73);
     const gust=groundedRig?wind*(.64+.19*Math.sin(clock*.006+model.offset)+.17*Math.sin(clock*.0123)):0;
-    model.hairMesh.rotation.z=gust*.027;
     if(model.hem.visible){
       model.hem.morphTargetInfluences[0]=gather;
       model.hem.morphTargetInfluences[1]=clamp(sway*(.83+.17*armBeat**2)+airborne+gather*.55+Math.abs(gust)*.34);
@@ -1423,6 +1432,9 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       model.dressSkirt.scale.set(.92*(1+seated*.10+folded*.27),.50*(1-seated*.16-hemLift*.20-kneel*.44),.92*(1+stride*.14+seated*.20+kneel*.23));
       model.dressSkirt.rotation.set(-seated*.80-sprint*.085-rider*.78,lateral*.065,lateral*.059+gust*.12);
     }
+    const planted=terrain&&groundedRig&&!position.daeguRide&&!position.preview&&!lift&&!acting&&!fall&&!rider&&!buddy&&seated<.01&&crouch<.01?
+      groundFeet(model,position,{terrain,paving,now,delta,floor,contactPlane,wasVisible,phase,stance,stride,sprint,walking,scale:BODY,ankleHeight}):null;
+    if(!planted)model.footPlan=null;
     for (let i=0;i<2;i++) {
       const side = SIDE[i], leg = legs[i];
       if(scooting){
@@ -1446,6 +1458,14 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         const push=Math.max(0,side*skateStroke);
         leg.target.set(side*(STANCE+.19*push)-pelvis.position.x,SOLE+.045+push*.025-pelvis.position.y,.10*side*skateStroke+.045);
         solve(leg,leg.target,forward);leg.end.quaternion.copy(globalLower).invert();continue;
+      }
+      if(planted){
+        const foot=planted[i];
+        leg.target.set(foot.x-pelvis.position.x,foot.y-pelvis.position.y,foot.z);
+        solve(leg,leg.target,forward);
+        leg.end.quaternion.copy(globalLower).invert();
+        leg.end.rotateX(foot.pitch);leg.end.rotateZ(foot.bank);leg.end.rotateY(foot.yaw);
+        continue;
       }
       const footPhase = (phase + i*.5)%1;
       const swing = clamp((footPhase-stance)/(1-stance));
@@ -1722,6 +1742,9 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       if([handGeometry[i],fistGeometry[i],peaceGeometry[i],openHand[i],handleHands[i]].includes(hand.geometry))
         hand.geometry=nearHand(hand.geometry,i);
     }
+    secondary.update(model,secondaryMotion&&!position.preview&&!position.rideHands&&
+      (!position.coast||position.coast.mode!=="swim")&&!["pool","car"].includes(position.daeguRide?.kind),
+      delta,!wasVisible||delta>.15||travel>Math.max(.85,delta*15),gust);
     const reaction = position.emote, age = (clock-reaction?.at)/1000;
     emote.visible = age >= -.3 && age < 3.15 && Boolean(emojiTexture);
     const labelY = (model.hat ? 1.69 : model.tallHair ? 1.59 : 1.52)+
@@ -1739,6 +1762,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   }
 
   function dispose(model) {
+    secondary.release(model);
     clearChat(model);
     model.group.removeFromParent();
     model.rig.dispose();

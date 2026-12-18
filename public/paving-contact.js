@@ -30,17 +30,21 @@ export function pavingContact(T){
       triangle(v[0],v[1],v[2]);
     }
   }
-  function height(x,z,datum){
+  function height(x,z,datum,rise=.105){
     const list=cells.get(bucket(Math.floor(x/6),Math.floor(z/6)));
     if(!list)return datum;
+    const limit=datum+rise;
     let y=datum;
     for(const t of list){
+      // Most paving is horizontal. Reject other storeys and the underside
+      // of a tile before calculating its barycentric coordinates.
+      if(t.dy===0&&t.ey===0&&(t.y<=y||t.y>limit))continue;
       const u=(x-t.x)*t.ez-(z-t.z)*t.ex;
       if(u<-.00001||u>1.00001)continue;
       const w=t.dx*(z-t.z)-t.dz*(x-t.x);
       if(w<-.00001||u+w>1.00001)continue;
       const level=t.y+u*t.dy+w*t.ey;
-      if(level>y&&level<=datum+.105)y=level;
+      if(level>y&&level<=limit)y=level;
     }
     return y;
   }

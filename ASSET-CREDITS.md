@@ -1,5 +1,11 @@
 # 유람 자료 출처
 
+## 실내 가구와 캐릭터 움직임
+
+- [KayKit Furniture Bits 1.0](https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0) · Kay Lousberg · [CC0](https://kaylousberg.itch.io/furniture-bits). 집, 가구점과 카페에 쓰는 모델 9종을 골라 색상과 크기를 조정했습니다. [데이터 변환 도구](scripts/bake-kaykit-furniture.mjs)
+- [@pixiv/three-vrm-springbone 3.6.1](https://github.com/pixiv/three-vrm/tree/v3.6.1/packages/three-vrm-springbone) · pixiv Inc. · [MIT](public/three-vrm-springbone-license.txt). 머리카락과 착용물에 관절, 회전 제한과 충돌 처리를 사용합니다. [사용 모듈 추출 도구](scripts/vendor-springbone.mjs)
+- [three-procedural-locomotion 0.11.1](https://github.com/PabloMesquida/three-procedural-locomotion/tree/3441e5992828c29202f50d1a1250cf4830b1df32) · Pablo Mesquida · [MIT 및 적용한 코드](public/vendor/three-procedural-locomotion.js). 발의 이동 궤적과 지면 접촉, 높이 보정 계산을 유람의 보행 골격에 맞췄습니다.
+
 ## 거리 간판과 안내판
 
 - [Pretendard Bold v1.3.9](https://github.com/orioncactus/pretendard/tree/v1.3.9), Kil Hyung-jin. 배포용 한글 WOFF2 서브셋을 그대로 사용합니다. [SIL OFL 1.1](public/pretendard-license.txt)

@@ -179,13 +179,17 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     if(paused){
       syncPressure(time,false);
       const changed=!!car.speed||!!car.slide||!car.braking;
-      car.speed=car.slide=car.throttle=car.pressure=car.shift=me.vx=me.vy=0;
+      car.speed=car.slide=car.throttle=car.pressure=car.shift=car.turnHold=me.vx=me.vy=0;
       car.braking=me.daeguRide.braking=true;
       return changed;
     }
     const key=(k,a)=>Number(keys.has(k)||keys.has(a));
-    let turn=thumb[0]+key("d","ArrowRight")-key("a","ArrowLeft");
-    const pedal=-thumb[1]+key("w","ArrowUp")-key("s","ArrowDown");
+    // The walking stick is round. Preserve its travel but let a full
+    // diagonal command both throttle and steering, just like W + D.
+    const [tx,ty]=thumb,axis=Math.max(Math.abs(tx),Math.abs(ty));
+    const scale=axis?Math.min(1,Math.hypot(tx,ty))/axis:0;
+    let turn=tx*scale+key("d","ArrowRight")-key("a","ArrowLeft");
+    const pedal=-ty*scale+key("w","ArrowUp")-key("s","ArrowDown");
     const heading=car.heading,wasMoving=!!car.speed||!!car.slide,prevSteer=car.steer,prevBrake=car.braking;
     // Ease across the parking shoulder on departure. Steering input takes
     // control immediately, even before the car clears the bay.

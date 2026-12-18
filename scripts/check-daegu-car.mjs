@@ -46,6 +46,16 @@ function driver(lot,model="suv",people=new Map(),id){
   };
   return {me,ctrl,buttons,step,press,enter};
 }
+// A full diagonal on the round mobile stick should command the same
+// throttle, steering and chase-camera turn as the corresponding key pair.
+for(const model of Object.keys(carSpecs))for(const dir of [-1,1]){
+  const keyboard=driver(carRentals[1],model),touch=driver(carRentals[1],model);
+  keyboard.enter();touch.enter();
+  keyboard.step(72,["w",dir>0?"d":"a"]);
+  touch.step(72,[],[dir*Math.SQRT1_2,-Math.SQRT1_2]);
+  for(const key of ["x","y","vx","vy","heading"])assert(Math.abs(keyboard.me[key]-touch.me[key])<1e-6,key);
+  assert(dir*touch.me.daeguRide.steer>.3&&Math.abs(touch.me.daeguRide.steer)<=.61);
+}
 assert.equal(new Set(carRentals.map(d=>d.id)).size,carRentals.length);
 for(const l of carRentals){
   assert.ok(carFits(l)&&daeguWalkable(carExit(l))&&daeguWalkable(localDaegu(l.access)),l.name);

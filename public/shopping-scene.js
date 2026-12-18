@@ -67,6 +67,17 @@ function salon(b){
   }
 }
 function living(b){
+  b.furnish(add=>{
+    const fabric=0x40998b;
+    for(const [i,y] of [.449,1.324].entries()){
+      add("shelf_B_large_decorated",-1.909,y,.439,1.921,.748,.391,0,
+        {8:i===1?fabric:0xe9b653,10:0x6d96bc,3:wood});
+    }
+    add("armchair",1.529,.443,.476,1.25,1.052,.494,0,{10:fabric});
+    add("lamp_standing",2.605,.443,.446,.576,1.669,.373,0,{6:brass,17:0xffce7f});
+  },()=>livingFallback(b));
+}
+function livingFallback(b){
   b.box(tea,-1.9,1.267,.281,1.68,1.694,.111);
   for(let i=0;i<4;i++)b.box(wood,-1.9,.467+i*.554,.371,1.71,.059,.31);
   for(let j=0;j<3;j++)for(let i=0;i<6;i++){
