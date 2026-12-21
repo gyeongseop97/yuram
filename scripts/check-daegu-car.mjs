@@ -6,7 +6,7 @@ import {getRoomWeather} from "../server/room-weather.mjs";
 import {api} from "../room.mjs";
 import {carRentals,maxCarSpeed,carSpec,carSpecs,cabinSeat} from "../public/daegu-car.js";
 import {carFits,carExit,driveCar} from "../public/daegu-car-motion.js";
-import {roadUsers} from "../public/daegu-contact.js";
+import {roadUsers,receiveImpact} from "../public/daegu-contact.js";
 import {createCarClient} from "../public/daegu-car-client.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
 import {registerDaegu} from "../public/daegu-region.js";
@@ -114,9 +114,9 @@ for(const [model,spec] of Object.entries(carSpecs)){
   }
 }
 
-// Two independent rental clients on a straight road, starting with the
+// Independent rental clients on a straight road, starting with the
 // bumpers 6 mm apart. Exchange snapshots at 10 Hz, not on every frame.
-function pushPair(rate,pedal,brake=false,lag=false){
+function pushLine(rate,pedal,brake=false,lag=false,count=2){
   const heading=252.522188,theta=heading*Math.PI/180,dx=Math.sin(theta),dz=-Math.cos(theta);
   function entry(key,model,offset){
     const id=key.repeat(32),people=new Map(),u=driver(carRentals[2],model,people,id);
@@ -124,60 +124,87 @@ function pushPair(rate,pedal,brake=false,lag=false){
     u.press();Object.assign(u.me.parkedCar,start,{heading});Object.assign(u.me,start);u.press();
     return {...u,people,id,start};
   }
-  const rear=entry("e","suv",0),front=entry("b","sedan",(carSpec("suv").length+carSpec("sedan").length)/2+.006);
+  const rear=entry("e","suv",0),line=[rear];
+  const first=(carSpec("suv").length+carSpec("sedan").length)/2+.006;
+  for(let i=1;i<count;i++)line.push(entry(i===1?"b":i.toString(16),"sedan",first+(i-1)*(carSpec("sedan").length+.006)));
+  const front=line.at(-1);
   function send({id,me},receiver){
     const peer=receiver.people.get(id)??{id};
     peer.avatar=structuredClone(me);receiver.people.set(id,peer);
   }
   const distance=u=>(u.me.x-u.start.x)*dx+(u.me.y-u.start.y)*dz;
   const stamp=Date.now();
-  let previous=0,packet;
+  let previous=0,travel=0,packet;
   const history=[];
-  for(let n=0;n<6*rate;n++){
+  // Press for six seconds, then release. Allow time for that release to
+  // reach the last client, including on slow room snapshots.
+  for(let n=0;n<8*rate;n++){
     if(lag){
       // Motion frames arrive more often than room data. Model 120 ms
       // frames and 420 ms snapshots with an extra 333 ms room delay.
-      history.push([structuredClone(rear.me),structuredClone(front.me)]);
-      const [a,b]=history[Math.max(0,n-20)];
-      if(n%25===0){send({id:rear.id,me:a},front);send({id:front.id,me:b},rear);}
-      if(n%7===0){
-        const [a,b]=history[Math.max(0,n-5)];
-        for(const [peer,pose] of [[rear.people.get(front.id),b],[front.people.get(rear.id),a]]){
+      history.push(line.map(u=>structuredClone(u.me)));
+      for(const u of line)for(const [i,v] of line.entries())if(u!==v){
+        if(n%25===0)send({id:v.id,me:history[Math.max(0,n-20)][i]},u);
+        if(n%7===0){
+          const peer=u.people.get(v.id),pose=history[Math.max(0,n-5)][i];
           peer.position=pose;
           peer.live={frames:[{...pose,car:pose.daeguRide.model,at:stamp+Math.max(0,n-5)*1000/rate}]};
         }
       }
-    }else if(n%(rate/10)===0){send(rear,front);send(front,rear);}
-    for(const u of [rear,front]){
-      const {id,avatar,position}=[...u.people.values()][0],p=position??avatar,r=avatar.daeguRide;
-      roadUsers.push({...localDaegu(p),h:r.h,heading:p.heading,driver:id,start:r.start,vx:p.vx,vz:p.vy,spec:carSpec(r.model)});
-      u.ctrl.setBrake(u===front&&brake);
-      u.ctrl.tick(stamp+n*1000/rate,1/rate,new Set(),[0,u===rear?-pedal:0]);
+    }else if(n%(rate/10)===0)for(const u of line)for(const v of line)if(u!==v)send(u,v);
+    for(const u of line){
+      for(const {id,avatar,position} of u.people.values()){
+        const p=position??avatar,r=avatar.daeguRide;
+        roadUsers.push({...localDaegu(p),h:r.h,heading:p.heading,driver:id,start:r.start,vx:p.vx,vz:p.vy,spec:carSpec(r.model)});
+      }
+      u.ctrl.setBrake(u===line[1]&&brake);
+      u.ctrl.tick(stamp+n*1000/rate,1/rate,new Set(),[0,u===rear&&n<6*rate?-pedal:0]);
       roadUsers.length=0;
     }
     if(rear.me.daeguRide.pressTarget&&!packet)packet=structuredClone(rear.me);
-    assert(!rear.me.daeguRide.impactAt,"continuous pressure should be silent");
-    const gap=distance(front)-distance(rear)+.006;
-    assert(gap>=-.005&&gap<1.2,"keep bumper contact without overlap");
-    if(!brake&&(n+1)%rate===0){
+    if(n===6*rate-1)travel=distance(front);
+    if(n===6*rate)assert.equal(rear.me.daeguRide.pressTarget,undefined,"release ends pressure immediately");
+    for(const u of line)assert(!u.me.daeguRide.impactAt,"continuous pressure should be silent");
+    for(let i=1;i<count;i++){
+      const gap=distance(line[i])-distance(line[i-1])+.006;
+      assert(gap>=-.005&&(n>=6*rate||gap<1.2),"keep bumper contact without overlap "+[count,i,n,gap]);
+    }
+    if(!brake&&(n+1)%rate===0&&n<6*rate&&(count===2||n>=3*rate)){
       assert(distance(front)>previous,"keep moving while pressed");
       previous=distance(front);
     }
   }
-  assert.equal(packet.daeguRide.pressTarget,front.id);
-  assert.equal(packet.daeguRide.pressStart,front.me.daeguRide.start);
-  rear.ctrl.tick(stamp+6000,1/rate,new Set(),[0,0]);
-  assert.equal(rear.me.daeguRide.pressTarget,undefined,"release ends pressure");
-  return {travel:distance(front),packet};
+  assert.equal(packet.daeguRide.pressTarget,line[1].id);
+  assert.equal(packet.daeguRide.pressStart,line[1].me.daeguRide.start);
+  for(const u of line)assert.equal(u.me.daeguRide.pressTarget,undefined,"release ends pressure");
+  return {travel,packet};
 }
-const delayed=pushPair(60,.4,false,true);
+const delayed=pushLine(60,.4,false,true);
 assert(delayed.travel>6);
 console.log("Delayed multiplayer 40% throttle (m):",delayed.travel.toFixed(2));
-const low=pushPair(60,.2),normal=pushPair(60,.4),full=pushPair(60,1),resist=pushPair(60,1,true);
+const low=pushLine(60,.2),normal=pushLine(60,.4),full=pushLine(60,1),resist=pushLine(60,1,true);
 assert(low.travel>1&&normal.travel>8&&full.travel>20&&resist.travel<.1);
-for(const rate of [20,120])assert(Math.abs(pushPair(rate,.4).travel-normal.travel)<.1);
+for(const rate of [20,120])assert(Math.abs(pushLine(rate,.4).travel-normal.travel)<.1);
 console.log("Front car travel in 6 s at 20%, 40%, 100% throttle and 100% against held brakes (m):",
   [low,normal,full,resist].map(p=>p.travel.toFixed(2)).join(", "));
+for(const [count,pedal,brake,lag] of [[4,.4,false,false],[6,1,false,false],[4,1,true,false],[4,1,false,true]]){
+  const {travel}=pushLine(60,pedal,brake,lag,count);
+  console.log("Queue front after 6 s",{count,pedal,brake,lag,metres:travel.toFixed(3)});
+  assert(brake?travel<.01:travel>1);
+}
+// A stale echo of our own avatar must not keep the queue moving. Place it
+// exactly behind the current car to ensure geometry alone would pass.
+{
+  const sender=normal.packet,r=sender.daeguRide,a=sender.heading*Math.PI/180;
+  const id=r.pressTarget,ride={start:r.pressStart};
+  const p=localDaegu(sender),offset=(carSpec(r.model).length+carSpec("sedan").length)/2;
+  const car={x:p.x+offset*Math.sin(a),z:p.z-offset*Math.cos(a),heading:sender.heading,h:r.h,model:"sedan",speed:0};
+  const sample=(peer,patch={})=>receiveImpact(car,ride,id,new Map([[peer,{avatar:{...sender,daeguRide:{...r,...patch}}}]]),r.pressAt);
+  sample("e");assert.equal(car.pusher,"e");
+  sample(id);assert.equal(car.pusher,null);
+  sample("e",{braking:true});assert.equal(car.pusher,null);
+  sample("e",{pressAt:r.pressAt-1000});assert.equal(car.pusher,null);
+}
 
 const client=createClient({url:"file::memory:"}),db=adaptDatabase(client);
 try{

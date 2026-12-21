@@ -5,7 +5,7 @@ import {rollDirection,rollDuration,startRoll} from "./daegu-roll.js";
 // last frame, including stationary rentals. Never move a remote player.
 export const roadUsers=[];
 const rad=Math.PI/180;
-function overlap(p,a,q,b,slack=0){
+export function overlap(p,a,q,b,slack=0){
   const dx=q.x-p.x,dz=q.z-p.z;
   const ac=Math.cos(p.heading*rad),as=Math.sin(p.heading*rad);
   const bc=Math.cos(q.heading*rad),bs=Math.sin(q.heading*rad);
@@ -40,11 +40,15 @@ export function bump(car,time,strength){
 }
 // Ongoing bumper pressure is an acceleration, not another impact. Check
 // the position at send time because our end can be several frames ahead.
-function pressureFrom(car,person,q,time){
-  // Allow two 420 ms room updates plus jitter. If a newer motion frame
-  // arrived after release, check the bumpers there instead.
+function pressing(q,time){
+  // Allow two 420 ms room updates plus jitter.
+  const age=time-q.pressAt;
+  return !q.braking&&!(time-q.rollAt<rollDuration)&&age>=-80&&age<980&&
+    Number.isFinite(q.pressX)&&Number.isFinite(q.pressZ)&&Math.hypot(q.pressX,q.pressZ)<=5.001;
+}
+function pressureFrom(car,peer,person,q,time){
+  // If a newer motion frame arrived after release, check the bumpers there instead.
   const age=time-q.pressAt,x=q.pressX,z=q.pressZ;
-  if(!(age>=-80&&age<980&&Number.isFinite(x)&&Number.isFinite(z)&&Math.hypot(x,z)<=5.001))return;
   const live=person.live?.frames.at(-1);
   const newer=live?.car===q.model&&live?.at>q.pressAt;
   const p=newer?live:person.avatar;
@@ -54,18 +58,39 @@ function pressureFrom(car,person,q,time){
   if(!near||near.x*x+near.z*z<.8*Math.hypot(x,z))return;
   // Keep the strongest pressing car only. Multiple stale packets cannot
   // build up unbounded acceleration or move a different rental.
-  if(x*x+z*z>car.pressX**2+car.pressZ**2){car.pressX=x;car.pressZ=z;}
+  if(x*x+z*z>car.pressX**2+car.pressZ**2){car.pressX=x;car.pressZ=z;car.pusher=peer;}
+}
+// Each client owns only its car. Estimate the mass already pushing this
+// bumper from the active links in the room. This spreads the same thrust
+// over N cars instead of halving it again at every bumper. Extra links
+// cannot start a push, for which direct contact above is always required.
+function coupledMass(car,people,time){
+  const upstream=new Map();
+  for(const [peer,{avatar:p}] of people){
+    const q=p?.daeguRide;
+    if(peer===car.pusher||q?.kind!=="car"||q.driver||!q.pressTarget||!pressing(q,time))continue;
+    const target=people.get(q.pressTarget)?.avatar,r=target?.daeguRide;
+    if(r?.kind!=="car"||r.driver||r.start!==q.pressStart||Math.abs(q.h-r.h)>=2.4)continue;
+    if((target.x-p.x)**2+(target.y-p.y)**2>6**2||q.pressX*car.pressX+q.pressZ*car.pressZ<=0)continue;
+    upstream.set(q.pressTarget,peer);
+  }
+  let mass=carSpec(car.model).mass,peer=car.pusher;
+  for(let remaining=upstream.size+1;peer&&remaining>0;remaining--){
+    mass+=carSpec(people.get(peer).avatar.daeguRide.model).mass;
+    peer=upstream.get(peer);
+  }
+  return mass;
 }
 // A delayed room report can arrive after two cars have already separated.
 // Only accept the specific driver/ride pair near us, at most once. Local
 // contact takes precedence if we already observed the same collision.
 export function receiveImpact(car,ride,id,people,time){
-  car.pressX=car.pressZ=0;
+  car.pressX=car.pressZ=0;car.pusher=null;
   if(!id)return;
   for(const [peer,p] of people){
     const q=p.avatar?.daeguRide;
-    if(q?.kind!=="car"||q.driver||!(Math.abs(q.h-car.h)<2.4))continue;
-    if(q.pressTarget===id&&q.pressStart===ride.start)pressureFrom(car,p,q,time);
+    if(peer===id||q?.kind!=="car"||q.driver||!(Math.abs(q.h-car.h)<2.4))continue;
+    if(q.pressTarget===id&&q.pressStart===ride.start&&pressing(q,time))pressureFrom(car,peer,p,q,time);
     if(q.impactTarget!==id||q.impactStart!==ride.start)continue;
     const age=time-q.impactAt,dx=q.impactX,dz=q.impactZ;
     if(!(age>=-80&&age<880&&Number.isFinite(dx)&&Number.isFinite(dz)))continue;
@@ -83,6 +108,7 @@ export function receiveImpact(car,ride,id,people,time){
     impulse(car,dx*scale,dz*scale);bump(car,time,magnitude);
     (car.lastContact??=new Map()).set(peer,time);
   }
+  if(car.pusher)car.coupledMass=coupledMass(car,people,time);
 }
 export function contact(car,next,spec,others,time){
   for(const q of others){
@@ -103,11 +129,12 @@ export function contact(car,next,spec,others,time){
     const massRatio=mobile?spec.mass/(size.mass??sedan.mass):0;
     const key=q.driver??q.id,previous=car.lastContact?.get(key);
     const held=previous!=null&&time-previous<300;
-    if(q.driver&&car.driveAccel&&closing>-.25&&(held||closing<1.1)){
-      const a=car.heading*rad,thrust=car.driveAccel*(Math.sin(a)*nx-Math.cos(a)*nz);
-      if(thrust>.05){
-        // Force available at the tyres accelerates the combined mass.
-        const accel=Math.min(5,thrust*massRatio/(1+massRatio));
+    if(q.driver&&!car.braking&&(car.driveAccel||car.pusher)&&closing>-.25&&(held||closing<1.1)){
+      const a=car.heading*rad,thrust=(car.driveAccel||0)*(Math.sin(a)*nx-Math.cos(a)*nz);
+      const relay=car.pusher&&q.driver!==car.pusher?Math.max(0,car.pressX*nx+car.pressZ*nz):0;
+      if(thrust+relay>.05){
+        const mass=relay?car.coupledMass:spec.mass;
+        const accel=Math.min(5,(thrust*spec.mass+relay*mass)/(mass+(size.mass??sedan.mass)));
         const push=car.press??={};
         push.pressTarget=q.driver;push.pressStart=q.start;push.pressAt=time;
         push.pressX=nx*accel;push.pressZ=nz*accel;

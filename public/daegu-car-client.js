@@ -180,13 +180,18 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
   }
   function syncPressure(time,active){
     const r=me.daeguRide,p=car.press;
-    if(active&&p&&time-p.pressAt<135){
+    // Keep the short contact grace period only while the original push
+    // still acts in this direction. Never echo a relay back to its source.
+    const relaying=p&&car.pusher&&car.pusher!==p.pressTarget&&car.pressX*p.pressX+car.pressZ*p.pressZ>0;
+    if(active&&p&&time-p.pressAt<135&&(car.driveAccel||relaying)){
       const began=r.pressTarget!==p.pressTarget||r.pressStart!==p.pressStart;
       Object.assign(r,p);
       if(began)wakeSync();
-    }else if(r.pressTarget){
+    }else{
+      car.press=null;
+      if(!r.pressTarget)return;
       delete r.pressTarget;delete r.pressAt;delete r.pressStart;delete r.pressX;delete r.pressZ;
-      car.press=null;wakeSync();
+      wakeSync();
     }
   }
   function tick(time,dt,keys,thumb,paused=false,pad=null){
@@ -234,7 +239,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     }else if(!tipped(time)&&me.daeguRide.rollAt!=null){
       delete me.daeguRide.rollAt;delete me.daeguRide.rollSide;wakeSync();
     }
-    syncPressure(time,!!car.driveAccel);
+    syncPressure(time,!car.braking);
     if(bump!==car.bumpAt||me.daeguRide.impactAt!=null&&time-car.bumpAt>800){
       const r=me.daeguRide;
       delete r.impactTarget;delete r.impactStart;delete r.impactX;delete r.impactZ;delete r.impactRoll;
