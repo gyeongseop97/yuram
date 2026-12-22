@@ -25,7 +25,7 @@ function stops(root,builder){
   const glass=new T.MeshStandardMaterial({color:0xbad5df,transparent:true,opacity:.34,depthWrite:false});
   const groups=[];
   for(const q of transitStops){
-    if(metroEntrances[q.id])continue; // The station already has its numbered stair canopy.
+    if(q.exit||metroEntrances[q.id])continue; // Canopy and marker stream with the entrance tile.
     const g=new T.Group();root.add(g);groups.push(g);
     g.name=q.name;g.position.set(q.x,grade(q.x,q.z),q.z);
     const {box,finish}=builder(g);

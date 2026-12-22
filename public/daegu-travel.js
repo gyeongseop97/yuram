@@ -1,5 +1,5 @@
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
-import {cityPose,nearbyStop,stopFor,stopName,cityWindow,destinations,lineNames} from "./daegu-transit.js";
+import {cityPose,nearbyStop,stopFor,stopName,cityWindow,destinations,lineNames,metroExits} from "./daegu-transit.js";
 import {metroEntrances,places,railStops as stations,cableBase,cableTop,mast,spot} from "./daegu-sites.js";
 import {grade,lakeSurface} from "./daegu-grade.js";
 import {openWater} from "./daegu-water.js";
@@ -179,10 +179,36 @@ export function createDaeguTravel({me,movePlayerTo,gameTime,resetInput,focusGame
       const opt=serviceFor(q,sign,line);if(!opt)continue;
       const ids=cityLines[line],next=ids[ids.indexOf(q.id)+sign];
       choices.push([lineNames[line]+" · "+stopName(opt.to)+" 방면",()=>{
-        if(allowed&&!trip&&actualStop("metro")===q)metroPlatform(opt);
+        if(allowed&&!trip&&actualStop("metro")===q){
+          metroPlatform(opt);
+          trip.returnGate=q;
+        }
       },"다음 역 "+stopName(next)+" · 승강장으로"]);
     }
     show(q.name+" · 승강장",choices,true);
+  }
+  function chooseExit(r){
+    if(trip.returnGate){outside(trip.returnGate,stopName(r.from));return;}
+    const choices=[],main=stopFor(r.from);
+    if(r.from==="banwoldang"){
+      const line=r.line==="red"?"green":"red";
+      for(const sign of [1,-1]){
+        const opt=serviceFor(main,sign,line);
+        choices.push([lineNames[line]+" 환승 · "+stopName(opt.to)+" 방면",()=>{
+          if(allowed&&me.daeguRide===r)metroPlatform(opt);
+        },"다음 역 "+stopName(cityLines[line][cityLines[line].indexOf(r.from)+sign])]);
+      }
+    }
+    for(const q of metroExits(r.from)){
+      const name=q.exit?q.exit+"번 출구":r.from==="station"?"동대구역 KTX 광장":r.from==="cheongna"||r.from==="myeongdeok"?"3호선 연결 광장":"역 앞 광장";
+      const dx=q.x-main.x,dz=q.z-main.z;
+      const compass=["북","북동","동","남동","남","남서","서","북서"];
+      const dir=compass[(Math.round(Math.atan2(dx,-dz)*4/Math.PI)+8)%8];
+      const info=q===main?"지도에 표시된 출입구":"지도 표시 지점에서 "+dir+"쪽 "+Math.round(Math.hypot(dx,dz))+"m";
+      const entry=[name,()=>{if(allowed&&me.daeguRide===r)outside(q,q.name+" · "+name);},info];
+      if(q===main)choices.unshift(entry);else choices.push(entry);
+    }
+    show(main.name+" · 지상으로",choices,true);
   }
   function metroPlatform(opt,atDoor=false){
     const r={kind:"metroPlatform",line:opt.line,from:opt.from,to:opt.to,start:gameTime()};
@@ -316,7 +342,7 @@ export function createDaeguTravel({me,movePlayerTo,gameTime,resetInput,focusGame
     if(!allowed)return;
     const r=me.daeguRide;
     if(r?.kind==="platform"&&trip.down)liftTo(r.from,r.entry,"upper",r.sign,true);
-    if(r?.kind==="metroPlatform")outside(stopFor(r.from),stopName(r.from));
+    if(r?.kind==="metroPlatform")chooseExit(r);
   }
   function busAtStop(){
     const q=actualStop("bus");if(!q)return null;
@@ -354,7 +380,7 @@ export function createDaeguTravel({me,movePlayerTo,gameTime,resetInput,focusGame
       street()?"승강기 타기":c?.open?"케이블카 타기":hub()==="suseong"?"오리배 타기":near(hubs.tower,17)?"전망대 오르기":null;
     transfer.dataset.waiting=c||route?"1":"0";
     express.dataset.waiting=trip?"1":"0";
-    set(express,free&&trip?.kind==="metroPlatform"?"지상으로":free&&trip?.kind==="platform"&&trip.down?
+    set(express,free&&trip?.kind==="metroPlatform"?(trip.returnGate?"지상으로":me.daeguRide.from==="banwoldang"?"출구·환승":"출구 선택"):free&&trip?.kind==="platform"&&trip.down?
       (me.daeguRide.from==="namsan"?"지상으로":"대합실로"):null);
     set(sit,free&&trip?.seat);
     set(board,free&&label);

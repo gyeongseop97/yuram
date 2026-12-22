@@ -26,7 +26,7 @@ export function travelLight(renderer){
   const surface=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const uniforms={
     edgeWeight:{value:1},grain:{value:lightNoise()},eye:{value:new T.Vector3()},rays:{value:new T.Matrix3()},
-    solar:{value:new T.Vector3()},weather:{value:new T.Vector4()},
+    solar:{value:new T.Vector3()},weather:{value:new T.Vector4()},travel:{value:new T.Vector3()},
     colorMap:{value:target.texture},depthMap:{value:target.depthTexture},
     pixel:{value:new T.Vector2()},clip:{value:new T.Vector2()},focal:{value:1},sun:{value:1}
   };
@@ -37,7 +37,7 @@ export function travelLight(renderer){
     fragmentShader:`
       uniform sampler2D colorMap,depthMap,grain;
       uniform mat3 rays;
-      uniform vec3 eye,solar;
+      uniform vec3 eye,solar,travel;
       uniform vec4 weather;
       uniform vec2 pixel,clip;
       uniform float focal,sun,edgeWeight;
@@ -87,6 +87,18 @@ export function travelLight(renderer){
           color=mix(center,line,edgeWeight*smoothstep(.095,.40,contrast));
         }
         float z=depthAt(st);
+        // A short exposure only at the periphery. Project translation onto
+        // the current view, so looking sideways streaks scenery laterally.
+        // Exclude the cockpit, the player and the area used to read signs.
+        float edge=smoothstep(.245,.49,max(abs(st.x-.5),abs(st.y-.5)*.84));
+        if(edge>0.&&z>2.25&&z<52.&&dot(travel,travel)>0.){
+          vec2 flow=(travel.xy+(st-.5)*travel.z)/(pixel*z);
+          float extent=length(flow);
+          vec2 tap=pixel*flow*(4./max(4.,extent));
+          vec3 streak=.5*(texture2D(colorMap,st+tap).rgb+texture2D(colorMap,st-tap).rgb);
+          float weight=.57*edge*smoothstep(.38,2.8,extent)*smoothstep(2.25,4.,z);
+          color=mix(color,streak,weight);
+        }
         vec3 ray=rays*vec3((st-.5)/(pixel*focal),-1.);
         // Differentiate before adding the camera's large world offset. At
         // regional map coordinates the rounded absolute positions otherwise
@@ -141,7 +153,7 @@ export function travelLight(renderer){
   quad.frustumCulled=false;surface.add(quad);
   return {
     get samples(){return target.samples;},
-    begin(camera,night,outside,sky,weather,clock){
+    begin(camera,night,outside,sky,weather,clock,vehicle=null,rush=0){
       const {width,height}=renderer.domElement;
       if(width!==target.width||height!==target.height){
         target.samples=samples(width,height);
@@ -151,6 +163,13 @@ export function travelLight(renderer){
       uniforms.pixel.value.set(1/width,1/height);
       uniforms.clip.value.set(camera.near*camera.far/(camera.far-camera.near),camera.far/(camera.far-camera.near));
       uniforms.focal.value=height*.5*camera.projectionMatrix.elements[5];
+      const flow=uniforms.travel.value;
+      if(vehicle&&rush>.04){
+        const m=camera.matrixWorldInverse.elements,vx=vehicle.vx||0,vz=vehicle.vy||0;
+        const focal=uniforms.focal.value;
+        flow.set((m[0]*vx+m[8]*vz)*focal/width,(m[1]*vx+m[9]*vz)*focal/height,
+          m[2]*vx+m[10]*vz).multiplyScalar(rush/185);
+      }else flow.set(0,0,0);
       uniforms.sun.value=1-night;
       uniforms.rays.value.setFromMatrix4(camera.matrixWorld);
       uniforms.eye.value.copy(camera.position);

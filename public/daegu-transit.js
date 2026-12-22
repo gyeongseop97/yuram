@@ -2,6 +2,8 @@ import {places,metroEntrances,project} from "./daegu-sites.js";
 import {cityLines,validCityTrip} from "./daegu-services.js";
 import {daeguPoint} from "./region-coordinates.js";
 import {grade} from "./daegu-grade.js";
+import {metroCentres,metroGates} from "./daegu-metro.js";
+import {dalguStops} from "./daegu-dalgu-stops.js";
 
 // Simplified sightseeing services on the game's clock, not public timetables.
 // Metro platforms serving KTX/Line 3 are connected to the game's existing hubs.
@@ -12,10 +14,42 @@ const added={
   hospital:{...project(35.86310,128.60316),name:"경대병원역"}
 };
 export const lineNames={red:"1호선",green:"2호선",scenic:"유람 01"};
+// Train positions come from station centres. Boarding and street-level
+// arrivals instead use numbered entrance locations on either pavement.
+const exits=new Map(),gates=new Map(),bin=(x,z)=>Math.floor(x/64)*2048+Math.floor(z/64);
+function registerGate(q){
+  const key=bin(q.x,q.z);
+  if(!gates.has(key))gates.set(key,[]);
+  gates.get(key).push(q);
+}
+const stationByName=new Map(Object.entries(metroCentres).map(([id,p])=>[p.name,id]));
+for(const p of [...metroGates,...dalguStops]){
+  if(!p.exit)continue;
+  const id=p.station??stationByName.get(p.name);
+  // Stand on pavement just outside the first stair. Compact markers
+  // have no stairway and use the ground directly in front of the sign.
+  const approach=p.compact?0:4.6;
+  const q={id,x:p.x-approach*Math.cos(p.yaw),z:p.z+approach*Math.sin(p.yaw),
+    name:p.name,exit:p.exit,kind:"metro",heading:(270-p.yaw*180/Math.PI+360)%360};
+  if(!exits.has(id))exits.set(id,[]);
+  exits.get(id).push(q);
+  registerGate(q);
+}
 const subway=[...new Set([...cityLines.red,...cityLines.green])].map(id=>{
-  const {x,z,name,heading=0}=metroEntrances[id]??added[id]??places[id];
-  return {id,x,z,name,heading,kind:"metro"};
+  const options=exits.get(id),centre=metroCentres[id];
+  options.sort((a,b)=>a.exit-b.exit);
+  const hub=metroEntrances[id]??added[id]??places[id];
+  if(!hub){
+    const d=p=>(p.x-centre.x)**2+(p.z-centre.z)**2;
+    return options.reduce((best,p)=>d(p)<d(best)?p:best);
+  }
+  const q={id,x:hub.x,z:hub.z,name:centre.name,heading:hub.heading??0,kind:"metro"};
+  if(metroEntrances[id]?.number)q.exit=Number(metroEntrances[id].number);
+  options.unshift(q);
+  registerGate(q);
+  return q;
 });
+export const metroExits=id=>exits.get(id);
 
 // Local road centreline from daegu-geography.js © OpenStreetMap contributors.
 // ODbL 1.0 https://www.openstreetmap.org/copyright
@@ -72,10 +106,20 @@ export const stopName=id=>transitStops.find(p=>p.id===id)?.name;
 export const linesAt=id=>Object.keys(cityLines).filter(k=>cityLines[k].includes(id));
 export function nearbyStop(p,kind){
   let nearest=null,best=kind==="metro"?11.5:5.25;
-  for(const q of transitStops){
-    if(q.kind!==kind)continue;
-    const i=cityLines.scenic.indexOf(q.id);
-    if(kind==="bus"&&!cityLines.scenic[i+q.sign])continue;
+  if(kind==="metro"){
+    // Hundreds of exits, but only the local cells are needed each frame.
+    const left=Math.floor((p.x-best)/64),right=Math.floor((p.x+best)/64);
+    const top=Math.floor((p.z-best)/64),bottom=Math.floor((p.z+best)/64);
+    for(let i=left;i<=right;i++)for(let j=top;j<=bottom;j++){
+      const group=gates.get(i*2048+j);
+      if(group)for(const q of group){
+        const d=dist(p,q);if(d<best){best=d;nearest=q;}
+      }
+    }
+    return nearest;
+  }
+  for(const q of busStops){
+    if(!cityLines.scenic[cityLines.scenic.indexOf(q.id)+q.sign])continue;
     const d=dist(p,q);if(d<best){best=d;nearest=q;}
   }
   return nearest;
@@ -114,7 +158,7 @@ function schedule(line,sign){
   const key=line+sign;
   if(routes.has(key))return routes.get(key);
   const bus=line==="scenic",ids=[...cityLines[line]];
-  const path=bus?road:curve(ids.map(id=>stopFor(id)));
+  const path=bus?road:curve(ids.map(id=>metroCentres[id]));
   const marks=[...(bus?busMark:path.d)];
   if(sign<0){ids.reverse();marks.reverse();}
   const arrivals=[0],runs=[];

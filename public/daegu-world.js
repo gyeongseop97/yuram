@@ -4,6 +4,7 @@ import {poseBusker,buildBandstand} from "./daegu-busking-scene.js";
 import {createWest} from "./daegu-west-scene.js";
 import {drawRiverRides,riverSeat} from "./daegu-river-rides.js";
 import {hill,arcWall} from "./daegu-river.js";
+import {riverCafe,cafeInside,cafeWall,riverCafeBenches} from "./daegu-river-cafe.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {spark,groundY} from "./daegu-spark.js";
 import {createSpark} from "./daegu-spark-scene.js";
@@ -28,6 +29,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
   const streetStaff=createStreetStaff(parent,walkerModels,city.surface,kit.chatTexture);
   const venueStaff=createVenuePeople(parent,walkerModels,kit.chatTexture);
   const nearBuses=[],churchY=surfaceAt(church.x,church.z)+.04;
+  const cafeY=surfaceAt(riverCafe.x,riverCafe.z)+.04;
   let cathedral,park;
   const venueInside=p=>venueFloor(localDaegu(p))>=0;
   const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
@@ -36,7 +38,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
     riverSeat,
     poseSwimmer(p,m,t){poseSwimmer(p,m,t);poseBusker(p,m,t,walkerModels);},
     hideName:p=>venueInside(p)||p.daeguRide?.kind==="spark"||p.daeguRide?.kind==="busking"||p.daeguRide?.kind==="camp",
-    benches:[...city.benches,...venueBenches],
+    benches:[...city.benches,...venueBenches,...riverCafeBenches(cafeY)],
     surface(p){
       if(p.daeguRide?.kind==="car"){
         const {x,z}=localDaegu(p);
@@ -45,11 +47,14 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       if(p.daeguRide)return p.daeguRide.h;
       const local=localDaegu(p);
       if(insideChurch(local))return churchY;
+      if(cafeInside(local))return cafeY;
       return venueFloor(local)<0?city.surface(p)+hill(local.x,local.z):venueHeight(local);
     },
     cameraBlocked(p,h,anchor){
       if(anchor?.daeguRide&&anchor.daeguRide.kind!=="car")return false;
       const local=localDaegu(p);
+      if(local.x<-11975&&cafeInside(localDaegu(anchor))&&
+        (h>cafeY+5.04||!cafeInside(local)||cafeWall(local,.2)))return true;
       if(insideChurch(localDaegu(anchor)))return churchCamera(local,h-churchY);
       if(arcWall(local.x,local.z)&&h< -7.4)return true;
       // Avoid a view through the fare box when waiting on a platform.

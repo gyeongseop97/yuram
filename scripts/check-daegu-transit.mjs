@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
 import {cityLines,validCityTrip} from "../public/daegu-services.js";
-import {cityWindow,interval,dwell,cityPose,cityBusAt,fleetCount,transitStops,nearbyStop,nextTrip,stopFor,destinations} from "../public/daegu-transit.js";
+import {cityWindow,interval,dwell,cityPose,cityBusAt,fleetCount,transitStops,nearbyStop,nextTrip,stopFor,destinations,metroExits} from "../public/daegu-transit.js";
 import {createDaeguTravel,sampleDaeguRide} from "../public/daegu-travel.js";
 import {streetStops} from "../public/daegu-railway.js";
 import {daeguPoint,localDaegu,inDaeguSpace} from "../public/region-coordinates.js";
 import {daeguWalkable} from "../public/daegu-layout.js";
 import {places} from "../public/daegu-sites.js";
+import {metroCentres,metroGates} from "../public/daegu-metro.js";
+import {dalguStops} from "../public/daegu-dalgu-stops.js";
 
 const epoch=1800000004210,stopCases=new Set();
-assert.equal(transitStops.filter(p=>p.kind==="metro").length,9);
+assert.equal(transitStops.filter(p=>p.kind==="metro").length,39);
+assert.deepEqual(cityLines.red.map(id=>metroCentres[id].ref),Array.from({length:21},(_,i)=>139-i));
+assert.deepEqual(cityLines.green.map(id=>id==="banwoldang"?230:metroCentres[id].ref),Array.from({length:19},(_,i)=>218+i));
+for(const q of [...metroGates,...dalguStops.filter(q=>q.exit)]){
+  const p=nearbyStop(q,"metro");
+  assert.ok(p&&p.exit===q.exit&&p.name===q.name&&daeguWalkable(p),"unserved exit "+q.name+" "+q.exit);
+}
 assert.equal(transitStops.filter(p=>p.kind==="bus").length,12);
 for(const stop of transitStops){
   assert.ok(daeguWalkable(stop),stop.id);
@@ -19,8 +27,15 @@ for(const stop of transitStops){
       assert.ok(daeguWalkable(p),stop.id+" shelter clearance");
     }
     assert.ok(daeguWalkable({x:stop.x-.93*Math.cos(a),z:stop.z-.93*Math.sin(a)}),stop.id+" exit");
-  }else if(stop.id!=="jungang"&&stop.id!=="banwoldang"){
-    assert.ok(daeguWalkable({x:stop.x+2.3,z:stop.z}),stop.id+" metro pylon");
+  }else{
+    if(!stop.exit&&stop.id!=="jungang")assert.ok(daeguWalkable({x:stop.x+2.3,z:stop.z}),stop.id+" metro pylon");
+    const gates=metroExits(stop.id);
+    assert.ok(gates.length);
+    assert.equal(new Set(gates.map(q=>q.exit)).size,gates.length);
+    for(const q of gates){
+      assert.equal(nearbyStop(q,"metro"),q);
+      assert.ok(daeguWalkable(q));
+    }
   }
   for(const trip of destinations(stop)){
     assert.equal(nearbyStop(stop,stop.kind),stop);
@@ -30,7 +45,7 @@ for(const stop of transitStops){
     const line=cityLines[ride.line],sign=Math.sign(line.indexOf(ride.to)-line.indexOf(ride.from));
     const visited=new Set();
     let p;
-    for(let t=ride.start;t<ride.start+360000;t+=1300){
+    for(let t=ride.start;t<ride.start+1200000;t+=3600){
       p=sampleDaeguRide(ride,t);
       assert.ok(inDaeguSpace(p)&&Number.isFinite(p.heading)&&Number.isFinite(p.h));
       if(p.standing)visited.add(p.current);
@@ -43,7 +58,7 @@ for(const stop of transitStops){
     stopCases.add(ride.line+":"+ride.from+"/"+ride.to);
   }
 }
-assert.equal(stopCases.size,78);
+assert.equal(stopCases.size,21*20+19*18+6*5);
 for(const [line,ids] of Object.entries(cityLines)){
   const valid={line,kind:line==="scenic"?"bus":"metro",from:ids[0],to:ids.at(-1),start:epoch};
   for(const override of [{from:valid.to},{kind:"cable"},{line:"__proto__"},{line:null},{back:true},{to:"invalid"}]){
@@ -157,8 +172,8 @@ function boardMetro(){
 }
 
 tick();assert.ok(travel.atTrain());
-platform("명덕역");click("rail-skip");assert.ok(!me.daeguRide);
-platform("명덕역");boardMetro();
+platform("월배역");click("rail-skip");assert.ok(!me.daeguRide);
+platform("월배역");boardMetro();
 walk("w",13);sit();
 const firstChair=me.daeguRide.chair,unit=me.daeguRide.unit;
 // A remote occupant who arrived earlier keeps the shared seat. Another
@@ -173,9 +188,12 @@ click("seat");assert.equal(me.daeguRide.chair,undefined);
 assert.ok(button("ride").hidden,"must walk from the bench to the door");
 walk("s",13);click("ride");
 assert.equal(me.daeguRide.kind,"metroPlatform");assert.equal(me.daeguRide.from,"banwoldang");
-click("rail-skip");assert.ok(!me.daeguRide);
-platform("청라언덕");boardMetro();assert.equal(me.daeguRide.line,"green");
+click("rail-skip");
+dialog.children.find(b=>b.textContent?.includes("환승 · 대실역")).onclick();tick();
+assert.equal(me.daeguRide.line,"green");
+boardMetro();assert.equal(me.daeguRide.line,"green");
 arrive("cheongna");click("ride");click("rail-skip");
+dialog.children.find(b=>b.textContent==="3호선 연결 광장").onclick();tick();
 assert.ok(!me.daeguRide&&button("ride").hidden);
 // Line 2 exits into the street. Line 3 has a separate lift entrance.
 const entrance=streetStops.find(p=>p.id==="cheongna");
@@ -183,6 +201,17 @@ assert.ok(entrance&&daeguWalkable(entrance));
 Object.assign(me,daeguPoint(entrance));tick();
 assert.ok(!me.daeguRide&&!button("ride").hidden);
 assert.equal(button("ride").textContent,"승강기 타기");
+
+// Embark and return at a non-default entrance, cross the river, choose
+// the numbered exit on the far side and verify its boarding prompt.
+const gate=metroExits("gangchang").find(q=>q.exit===5);
+Object.assign(me,daeguPoint(gate));tick();
+platform("대실역");click("rail-skip");
+assert.equal(nearbyStop(localDaegu(me),"metro"),gate);
+platform("대실역");boardMetro();arrive("daesil");click("ride");click("rail-skip");
+dialog.children.find(b=>b.textContent==="3번 출구").onclick();tick();
+assert.equal(nearbyStop(localDaegu(me),"metro"),metroExits("daesil").find(p=>p.exit===3));
+assert.ok(!button("subway").hidden);
 
 for(const sign of [1,-1]){
   const ids=cityLines.scenic,stop=stopFor(ids.at(sign>0?0:-1),sign);

@@ -52,6 +52,6 @@ for(const q of transitStops){
 }
 assert.ok(marked(daeguPoint(places.station),"railway"));
 assert.equal(travelDistricts["유람자전거"].length,10);
-assert.equal(travelDistricts["도시철도"].length,9);
+assert.equal(travelDistricts["도시철도"].length,39);
 assert.equal(travelDistricts["시내버스"].length,10);
 console.log(streetFronts.size,"mapped storefronts, two checkouts, plaza, stops and",pins.length,"categorized map pins passed.");

@@ -11,6 +11,7 @@ import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
 import {GESTURE_DURATIONS,gestureAt} from "../public/avatar-gestures.js";
 import {createStreetStaff} from "../public/daegu-outdoor-staff.js";
 import {stands} from "../public/daegu-counters.js";
+import {cafeCounter,cafeInside} from "../public/daegu-river-cafe.js";
 import {retail} from "../public/daegu-fronts.js";
 import {carRentals} from "../public/daegu-car.js";
 import {venueFloor} from "../public/daegu-venue.js";
@@ -81,7 +82,7 @@ const walkers={
     assert.equal(model.group.parent,parent);
     const p=localDaegu(actor);
     assert.equal(venueFloor(p),-1);
-    assert.equal(floor,surfaceAt(p.x,p.z));
+    assert.equal(floor,surfaceAt(p.x,p.z)+(cafeInside(p)?.04:0));
     assert.ok(Number.isFinite(floor)&&Number.isFinite(actor.heading));
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4;
@@ -98,7 +99,7 @@ const walkers={
   }
 };
 const update=createStreetStaff(parent,walkers,p=>{const q=localDaegu(p);return surfaceAt(q.x,q.z);},text=>text.length>0);
-const stops=[...stands.map(daeguPoint),...retail.map(r=>daeguPoint(r.access)),...carRentals.map(r=>r.access),
+const stops=[...stands.map(daeguPoint),cafeCounter,...retail.map(r=>daeguPoint(r.access)),...carRentals.map(r=>r.access),
   daeguPoint(parkPoint(2,0)),daeguPoint({x:-2979,z:2628})];
 let clock=100000;
 for(const me of stops){

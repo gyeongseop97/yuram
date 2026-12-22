@@ -1,4 +1,5 @@
-import {dalguStops,nearStationFurniture} from "./daegu-dalgu-stops.js";
+import {dalguStops,nearStationFurniture,eachStationFixture} from "./daegu-dalgu-stops.js";
+import {SIZE} from "./daegu-art-grid.js";
 import {roads} from "./daegu-layout.js";
 import {lanePlan} from "./daegu-lanes.js";
 const green=0x047b58,steel=0x526271,silver=0xb5bdbf,glass=0x638790,ivory=0xf5f0df;
@@ -26,27 +27,35 @@ function shelter(k,p){
 }
 function subway(k,p){
   const f=k.frame(p.x,p.z,p.yaw);
-  // Green Line 2 station marker and silver canopy. This represents the
-  // entrance streetscape only, without creating an unserved train stop.
+  const line=p.line===12?"1·2":String(p.line??2);
+  const tint=p.line===1?0xbf3e41:p.line===12?0x234176:green,theme=p.line===1?2:p.line===12?9:3;
+  // Narrow pavements get a double-sided entrance totem instead of a
+  // canopy projecting through the adjacent building or road.
+  if(p.compact){
+    f.mass(0,1.39,.4,.32,3.1,.28,steel);
+    f.mass(0,2.87,.4,2.28,1.02,.31,tint);
+    for(const s of [-1,1])f.sign(0,2.87,.4+s*.157,2.24,.98,p.name,line+"호선 · "+p.exit+"번 출구",theme,s>0?0:Math.PI);
+    return;
+  }
   for(const s of [-1,1]){
     f.mass(0,.28,s*1.41,8.02,.68,.26,0xa5a6a0);
     f.mass(0,1.005,s*1.41,7.9,.067,.07,silver);
     for(let j=-1;j<=1;j++)f.mass(3.76*j,1.61,s*1.41,.15,3.26,.15,silver);
-    f.mass(0,3.1,s*1.46,8.34,.34,.18,green);
+    f.mass(0,3.1,s*1.46,8.34,.34,.18,tint);
     f.mass(0,3.36,s*.77,8.32,.135,1.58,glass);
     for(let i=-3;i<=3;i++)f.box(1.16*i,3.45,s*.77,.085,.084,1.55,silver);
-    f.mass(s*4.06,2.91,0,.15,.58,3.04,green);
-    f.sign(s*4.147,2.91,0,2.92,.53,p.name+"  "+p.exit,"2호선",3,s*Math.PI/2);
+    f.mass(s*4.06,2.91,0,.15,.58,3.04,tint);
+    f.sign(s*4.147,2.91,0,2.92,.53,p.name+"  "+p.exit,line+"호선",theme,s*Math.PI/2);
   }
   f.mass(0,3.464,0,8.38,.16,.22,silver);
   f.box(0,.12,0,7.88,.28,2.55,0x4d5457);
   for(let i=0;i<7;i++)f.box(-3.83+i*.26,.273,0,.064,.026,2.48,silver);
   f.lamp(0,3.16,0,6.6,.059,.22,0xf0faff);
-  f.sign(0,3.04,-1.565,5.83,.48,"2   "+p.name+"    ·    "+p.exit+"번 출구","",3,Math.PI);
+  f.sign(0,3.04,-1.565,5.83,.48,line+"   "+p.name+"    ·    "+p.exit+"번 출구","",theme,Math.PI);
   f.mass(-4.6,2.32,-1.16,.24,4.65,.31,steel);
-  f.mass(-4.6,4.09,-1.16,.24,1.56,1.11,green);
+  f.mass(-4.6,4.09,-1.16,.24,1.56,1.11,tint);
   for(const s of [-1,1]){
-    f.sign(-4.6+s*.125,4.39,-1.16,1.09,.92,"2","",3,s*Math.PI/2);
+    f.sign(-4.6+s*.125,4.39,-1.16,1.09,.92,line,"",theme,s*Math.PI/2);
     f.sign(-4.6+s*.125,3.63,-1.16,1.09,.58,p.exit+" 출구","",5,s*Math.PI/2);
   }
 }
@@ -107,17 +116,56 @@ export function avenueStops(k,item){
     for(const q of list)(q.thru?gantry:q.exit?subway:shelter)(k,q);
   });
 }
+export function subwayEntrances(k,tile){
+  eachStationFixture(tile,p=>{
+    if(p.station&&Math.floor(p.x/SIZE)===tile.u&&Math.floor(p.z/SIZE)===tile.v)subway(k,p);
+  });
+}
+// Some surveyed entrances sit behind the curb instead of on it. Connect
+// the landing to the nearest sidewalk, clipped by the asphalt pass below.
+const landings=new WeakMap();
+function stationLanding(q){
+  if(landings.has(q))return landings.get(q);
+  const x=q.x-(q.compact?0:4)*Math.cos(q.yaw),z=q.z+(q.compact?0:4)*Math.sin(q.yaw);
+  let result=null,gap=22;
+  for(const road of roads){
+    if(road.kind!=="street"||road.bridge)continue;
+    for(let i=1;i<road.points.length;i++){
+      const a=road.points[i-1],b=road.points[i];
+      if(Math.min(a.x,b.x)>x+38||Math.max(a.x,b.x)<x-38||
+         Math.min(a.z,b.z)>z+38||Math.max(a.z,b.z)<z-38)continue;
+      const dx=b.x-a.x,dz=b.z-a.z;
+      const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+      const u=a.x+dx*t-x,v=a.z+dz*t-z,d=Math.hypot(u,v),distance=d-road.width/2;
+      if(distance<gap&&d>.01){
+        gap=distance;
+        const ratio=Math.max(0,distance+.5)/d;
+        result=[x,z,x+u*ratio,z+v*ratio];
+      }
+    }
+  }
+  landings.set(q,result);
+  return result;
+}
 export function stopPaving(g,tile,u,v,s){
-  if(tile.x< -11100||tile.x> -1800||tile.z>2600||tile.z<340)return;
   g.save();g.setTransform(s,0,0,s,-u*s,-v*s);
-  for(const q of dalguStops){
-    if(Math.abs(q.x-tile.x)>82||Math.abs(q.z-tile.z)>82)continue;
+  eachStationFixture(tile,q=>{
+    if(q.exit){
+      const link=stationLanding(q);
+      if(link){
+        const [x,z,X,Z]=link;
+        g.lineCap="round";g.beginPath();g.moveTo(x,z);g.lineTo(X,Z);
+        g.strokeStyle="#bdb9ab";g.lineWidth=q.compact?2.1:3.9;g.stroke();
+        g.strokeStyle="#d9bb63";g.lineWidth=.35;g.stroke();
+      }
+    }
+    if(q.compact)return;
     g.save();g.translate(q.x,q.z);g.rotate(-q.yaw);
     const w=q.exit?12:9;
     g.fillStyle="#bdb9ab";g.fillRect(-w/2,-1.8,w,4.5);
     g.fillStyle="#d9bb63";g.fillRect(-w/2,1.91,w,.35);
     if(q.exit)g.fillRect(-4.65,-1.09,.53,3.32);
     g.restore();
-  }
+  });
   g.restore();
 }

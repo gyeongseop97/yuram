@@ -8,7 +8,7 @@ const categories={
     "coast-disembark","coast-exitBus","raft-moor","ktx-destination","daegu-subway","daegu-citybus","daegu-ride","daegu-rail-skip","daegu-metro","raft-helm","bus-action","coast-embark",
     "coast-moor","coast-release","coast-helm","coast-return","coast-tour","gyeongju-train","coast-train","subway",
     "gyeongju-boardBus","coast-bus","coast-cityBus","bike-action","bike-park","bike-tandem",
-    "coast-parkScooter","daegu-river","daegu-river-extra","daegu-play","daegu-trick","daegu-finish","sport-ride","sport-lift","coast-scooter","coast-surf","coast-board","coast-paraglider","station-lift"
+    "coast-parkScooter","daegu-river","daegu-river-extra","daegu-river-return","daegu-play","daegu-trick","daegu-finish","sport-ride","sport-lift","coast-scooter","coast-surf","coast-board","coast-paraglider","station-lift"
   ]},
   food:{label:"음식·음료",ids:[
     "dining-eat","dining-order","dining-call","bungeo-serve","bungeo-accept","bungeo-open","bungeo-gift",

@@ -279,7 +279,15 @@ function advance(v,dt,active,drivers,time){
   if(v.drift){
     const d=v.drift;
     d.rejoin=!carFits({x:v.x+d.x,z:v.z+d.z,heading:v.heading,model:"sedan"});
-    if(d.rejoin)blocked=true;
+    if(d.rejoin){
+      blocked=true;
+      // At a corner the wall can also block the sideways correction.
+      // Back off by a short, damped pulse only once the body has stopped.
+      // slideQueue still sweeps this motion against walls and other cars.
+      if(v.wait>.1&&v.wait<1.25&&d.vx===0&&d.vz===0&&d.x*d.x+d.z*d.z>1.65**2){
+        d.vx=-3.1*Math.sin(heading*rad);d.vz=3.1*Math.cos(heading*rad);
+      }
+    }
   }
   for(const q of active){
     if(q===v||Math.abs(q.h-v.h)>2.6)continue;

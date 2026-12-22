@@ -1,9 +1,12 @@
 import {coastPoint} from "./region-coordinates.js";
 import {mapFormat} from "./map-format.js";
+import {riverFleet} from "./daegu-river.js";
 
 // One small, reusable SVG button per parked vehicle, independent of POI filters.
 // Icon paths use a 24-unit grid with the vehicle facing right.
 const types={
+  river:{color:"#b24a08",short:"카트",path:"M3 15v-4h2V4h12l3 7h1v4M5 4h12M11 4v7m-8 0h17M8 16h8M8 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0m13 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"},
+  moto:{color:"#b24a08",short:"바이크",path:"M8 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0m14 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 16l4-6h7l-4 6H5m14 0-4-11h-3m-9 4 6 1"},
   car:{color:"#145ac5",short:"내 차",path:"M3 16v-5l2-1 2-5h10l2 5 2 1v5H3Zm2-6h14M5 16v3h2v-3m10 0v3h2v-3M6 13h1m10 0h1"},
   bike:{color:"#00695e",short:"자전거",path:"M9 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0m14 0a4 4 0 1 1-8 0 4 4 0 1 1 8 0M5 16l4-8h7l-5 8H5m6 0L8 5H6m1 0h3m9 11L15 4h3"},
   scooter:{color:"#7541b6",short:"킥보드",path:"M7 18a2.7 2.7 0 1 1-5.4 0 2.7 2.7 0 1 1 5.4 0m15 0a2.7 2.7 0 1 1-5.4 0 2.7 2.7 0 1 1 5.4 0M7 18h6l4-6m2 6L15 3h-4M5 14l-2-2"}
@@ -16,7 +19,10 @@ const box=(x,y,w,h)=>({left:x-w/2,right:x+w/2,top:y-h/2,bottom:y+h/2,width:w});
 const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
 
 function makePin(svg,surface,site,mini){
-  const {rental,name}=site,{color,short,path}=types[rental],text=mini?short:name.replace("유람자전거","자전거");
+  const {rental,name,model}=site,{color,short}=types[rental];
+  const {path}=types[model==="tandem"?"bike":model==="moto"?"moto":rental];
+  const compact={formula:"내 포뮬러",cart:"내 카트",tandem:"2인 자전거",moto:"내 바이크"};
+  const text=mini?(rental==="river"?"":short):compact[model]??name.replace("유람자전거","자전거");
   const height=mini?17:27,font=mini?9:12,icon=mini?13:18;
   const width=Math.ceil((text.length-.6*Number(text.includes(" ")))*font)+icon+(mini?8:17);
   const group=svg(surface,"g",mini?{"pointer-events":"none","aria-hidden":"true"}:
@@ -37,11 +43,11 @@ function makePin(svg,surface,site,mini){
 // Keep the exact parking spot on the map. Only the badge moves to clear
 // the player, controls and other badge. A clipped target gets a bearing
 // arrow instead of a dot at a misleading location near the player.
-function placePin(pin,site,mini,view,unit,width,height,player,occupied){
+function placePin(pin,site,mini,view,unit,width,height,player,occupied,packedIndex){
   const {group,dot,stem,arrow,width:w,height:h}=pin;
   const x=(site.x-view.x)/unit,y=(site.y-view.y)/unit;
   const away=x<0||x>width||y<0||y>height;
-  const margin=away?(mini?8:12):(mini?4:8);
+  const margin=away?(mini?8:11):(mini?4:8);
   const dx=x-width/2,dy=y-height/2;
   const fraction=away?Math.max(1,Math.abs(dx)/(width/2),Math.abs(dy)/(height/2)):1;
   const u=width/2+dx/fraction,v=height/2+dy/fraction;
@@ -51,10 +57,14 @@ function placePin(pin,site,mini,view,unit,width,height,player,occupied){
   const candidates=[[u,v-(away?0:down)],[u,v+down],[u,v-up],
     [u+w/2+10,v],[u-w/2-10,v],[u,player.y+down],[u,player.y-up],
     [player.x+w/2+19,v],[player.x-w/2-19,v],
-    [player.x+w/2+19,player.y-4],[player.x-w/2-19,player.y-4],
+    [player.x+w/2+19,player.y],[player.x-w/2-19,player.y],
     [width/2,h/2+margin],[width/2,height-h/2-margin],
     [w/2+margin,h/2+margin],[w/2+margin,height-h/2-margin],
     [width-w/2-margin,h/2+margin],[width-w/2-margin,height-h/2-margin]];
+  // Reserve three distinct tap targets on short landscape maps instead
+  // of letting the first two labels consume both usable rows.
+  if(packedIndex!=null)candidates.unshift(packedIndex===0?[w/2+margin,h/2+margin]:
+    [packedIndex===1?w/2+margin:width-w/2-margin,height/2]);
   let cx,cy,rect,score=Infinity;
   for(const [a,b] of candidates){
     const left=clamp(a,margin+w/2,width-margin-w/2),top=clamp(b,margin+h/2,height-margin-h/2);
@@ -84,15 +94,18 @@ export function createRentalPins({map,mini,svg,city,bikeName,bikeParkDuration,po
   const entries=new Map();
   let miniSize=0,lastView=null,lastX,lastY,lastSize,changed=false;
   if(typeof ResizeObserver!=="undefined")new ResizeObserver(([e])=>{miniSize=e.contentRect.width;}).observe(mini);
-  function sync(kind,name,p,at){
-    const previous=entries.get(kind);
-    if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||pointCity(p)!==city){
+  function sync(kind,name,p,at,model){
+    let previous=entries.get(kind);
+    const valid=p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&pointCity(p)===city;
+    if(!valid||previous&&previous.site.model!==model){
       if(!previous)return;
       previous.big.group.remove();previous.small.group.remove();
-      entries.delete(kind);changed=true;return;
+      entries.delete(kind);changed=true;
+      if(!valid)return;
+      previous=null;
     }
     if(previous&&previous.site.x===p.x&&previous.site.y===p.y&&previous.site.at===at)return;
-    const site={x:p.x,y:p.y,name,rental:kind,at};
+    const site={x:p.x,y:p.y,name,rental:kind,at,model};
     if(previous)previous.site=site;
     else entries.set(kind,{site,big:makePin(svg,map,site,false),small:makePin(svg,mini,site,true)});
     changed=true;
@@ -106,21 +119,25 @@ export function createRentalPins({map,mini,svg,city,bikeName,bikeParkDuration,po
     for(const entry of entries.values()){
       const pin=small?entry.small:entry.big;
       set(pin.group,"display","inline");
-      badges.push(placePin(pin,entry.site,small,view,unit,width,height,player,reserved));
+      const packed=!small&&entries.size>=3&&height<180&&width<350;
+      badges.push(placePin(pin,entry.site,small,view,unit,width,height,player,reserved,packed?badges.length:null));
     }
     (small?miniLabels:mapLabels).reserveRentals(badges);
   }
   function update(self,now,indoors,viewport){
-    const bike=self.bike?.parked,car=self.parkedCar,scooter=self.coast?.scooter?.parked;
-    if(!entries.size&&!bike&&!car&&!scooter)return;
+    const bike=self.bike?.parked,car=self.parkedCar,scooter=self.coast?.scooter?.parked,river=self.parkedRiver;
+    if(!entries.size&&!bike&&!car&&!scooter&&!river)return;
     // Bikes and scooters both have a 10-minute server reclaim timer.
     // Only scooters use coastal x/z coordinates. Do not use other riders'
     // parkedBikes or treat a passenger ticket as a personal rental.
     if(city==="pohang"){
       sync("scooter","내 킥보드",scooter&&scooter.at+bikeParkDuration>now?coastPoint(scooter):null,scooter?.at);
     }else{
-      if(city==="daegu")sync("car","내 렌터카",car,car?.id);
       sync("bike","내 "+bikeName,bike&&bike.at+bikeParkDuration>now?bike:null,bike?.at);
+      if(city==="daegu"){
+        sync("car","내 렌터카",car,car?.id);
+        sync("river",river&&"내 "+riverFleet[river.kind].name,river,river?.start,river?.kind);
+      }
     }
     const full=indoors?null:viewport?.view??null;
     if(!entries.size||indoors){

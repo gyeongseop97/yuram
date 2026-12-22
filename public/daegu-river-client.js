@@ -1,13 +1,14 @@
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
-import {arc,arcDoor,summit,riverHire,hill,isRiverRide,riverFleet} from "./daegu-river.js";
+import {arc,arcDoor,summit,riverHire,hill,isRiverRide,riverFleet,riverZone} from "./daegu-river.js";
 import {chooseRiver} from "./daegu-river-choice.js";
 import {daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
+import {cafeInside} from "./daegu-river-cafe.js";
 
 const rad=Math.PI/180;
 const gap=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 const ground=p=>surfaceAt(p.x,p.z)+hill(p.x,p.z);
-const inside=p=>p.x>=-12545&&p.x<=-11360&&p.z>=2930&&p.z<=3620&&daeguWalkable(p);
+const inside=p=>riverZone(p)&&!cafeInside(p)&&daeguWalkable(p);
 const clamp=v=>Math.max(-1,Math.min(1,v));
 export function alignRiver(p,actor,live){
   const r=p.daeguRide;
@@ -30,21 +31,40 @@ export function createRiver(hooks,action,direction){
     if(own()?.kind===kind)delete me.daeguRide;
     speed=turn=slope=0;me.vx=me.vy=0;me.running=walking=false;kind=null;
   }
+  // Store the driver's axle centre, never the rider's dismount point.
+  // Passengers can bring their own parked rental without transferring it.
+  function park(){
+    const r=own();
+    if(!isRiverRide(r)||r.driver)return;
+    me.parkedRiver={kind:r.kind,start:r.start,x:me.x,y:me.y,heading:me.heading};
+  }
   function stop(){
     if(!kind)return;
     if(kind==="arc")Object.assign(me,daeguPoint(arcDoor),{heading:270}),look(270,7);
     else{
-      const p=here();
-      const side=own()?.seat%2?90:-90;
-      for(const a of [side,-side,180,0]){
-        const h=(me.heading+a)*rad,q={x:p.x+Math.sin(h)*1.65,z:p.z-Math.cos(h)*1.65};
-        if(inside(q)&&Math.abs(ground(q)-ground(p))<.9){Object.assign(me,daeguPoint(q));break;}
+      const r=own(),p=here(),base=ground(p);
+      if(!r.driver){
+        park();
+        toast("주차했어요. 지도에서 위치를 확인하고 옆에서 다시 탈 수 있어요.");
+      }
+      const side=r.seat%2?90:-90;
+      const rear=r.seat>1?-1:1;
+      // Prefer the door for this seat, then try the other side and the
+      // ends. On the embankment, step along the contour if possible.
+      for(const a of [side,-side,180,0,45,-45,135,-135]){
+        const h=(me.heading+a)*rad,d=Math.abs(a)===90?1.65:2.15;
+        const lane=Math.abs(a)===90&&kind==="cart"?.48*rear:0;
+        const q={x:p.x+Math.sin(h)*d+Math.sin(me.heading*rad)*lane,z:p.z-Math.cos(h)*d-Math.cos(me.heading*rad)*lane};
+        if(inside(q)&&Math.abs(ground(q)-base)<1.22){Object.assign(me,daeguPoint(q));break;}
       }
     }
     clear();reset();
   }
+  const freeToBoard=()=>available&&!kind&&me.x<=38700&&!me.groundSit&&!cafeInside(here())&&ready?.();
+  const byRental=()=>me.parkedRiver&&gap(here(),localDaegu(me.parkedRiver))<3.5;
+  const byHire=()=>gap(here(),riverHire)<6;
   function nearby(){
-    if(!available||me.x>38700||me.groundSit||!ready?.())return;
+    if(!freeToBoard())return;
     const p=here();
     if(gap(p,arcDoor)<4.5)return {kind:"arc"};
     let nearest=4.1,best;
@@ -61,19 +81,20 @@ export function createRiver(hooks,action,direction){
       let seat=1;while(used.has(seat))seat++;
       if(seat<riverFleet[r.kind].seats.length){nearest=d;best={kind:r.kind,seat,person};}
     }
-    return best??(gap(p,riverHire)<6?{kind:"hire"}:null);
+    return best??(!me.parkedRiver&&byHire()?{kind:"hire"}:null);
   }
   function rent(){
     resetInput();
     selectRide(model=>{
-      if(!isRiverRide({kind:model})||kind||!available||!ready?.()||gap(here(),riverHire)>=6)return;
+      if(!isRiverRide({kind:model})||!freeToBoard()||me.parkedRiver||!byHire())return;
       // Let a group take separate vehicles without stacking them at the door.
       for(const dx of [0,-3.6,3.6,-7.2,7.2]){
         const p={x:riverHire.x+dx,z:riverHire.z-2};
         if(!inside(p))continue;
         let taken=false;
         for(const q of people.values()){
-          if(isRiverRide(q.avatar.daeguRide)&&gap(localDaegu(q.position),p)<3.4){taken=true;break;}
+          if(isRiverRide(q.avatar.daeguRide)&&gap(localDaegu(q.position),p)<3.4||
+            q.avatar.parkedRiver&&gap(localDaegu(q.avatar.parkedRiver),p)<3.4){taken=true;break;}
         }
         if(!taken)return start({kind:model},p);
       }
@@ -88,24 +109,37 @@ export function createRiver(hooks,action,direction){
       return;
     }
     if(kind)return stop();
+    if(!freeToBoard())return;
+    if(!second&&byRental()){
+      const parked=me.parkedRiver;
+      delete me.parkedRiver;
+      return start(parked,localDaegu(parked),parked.heading);
+    }
     const t=nearby();
     if(!t||target?.kind!==t.kind||target?.person!==t.person)return;
-    if(t.kind==="hire"||second&&t.person&&gap(here(),riverHire)<6)return rent();
+    if(t.kind==="hire"||second&&t.person&&!me.parkedRiver&&byHire())return rent();
     start(t);
   }
-  function start(t,spawn){
+  function giveBack(){
+    if(!freeToBoard()||!me.parkedRiver||!byRental()&&!byHire())return;
+    const name=riverFleet[me.parkedRiver.kind].name;
+    delete me.parkedRiver;
+    toast(name+" 반납을 마쳤어요.");reset();
+  }
+  function start(t,spawn,parkedHeading){
     kind=t.kind;
     const person=t.person,a=person?.avatar.daeguRide;
     const p=kind==="arc"?summit:person?localDaegu(person.position):spawn;
-    const heading=kind==="arc"?270:person?person.position.heading:254;
-    const r={kind,start:a?.start??gameTime(),h:kind==="arc"?arc.grade+arc.roof:a?.h??ground(p)};
+    const heading=kind==="arc"?270:person?person.position.heading:parkedHeading??254;
+    const r={kind,start:a?.start??Math.max(gameTime(),(t.start??-1)+1),h:kind==="arc"?arc.grade+arc.roof:a?.h??ground(p)};
     if(isRiverRide(r))Object.assign(r,{seat:t.seat??0,pedal:false,steer:a?.steer??0,...(person?{driver:person.id}:{})});
     Object.assign(me,daeguPoint(p),{heading,daeguRide:r,gesture:null,wave:0,groundSit:false});
     look(heading,kind==="cart"?13:10);reset();
-    toast(kind==="arc"?"강 쪽은 전망대, 뒤쪽은 카페예요.":kind==="tandem"?"앞으로 밀어 함께 페달을 밟아 보세요.":
+    toast(parkedHeading!=null?"다시 탔어요.":kind==="arc"?"강 쪽은 전망대, 뒤쪽은 카페예요.":kind==="tandem"?"앞으로 밀어 함께 페달을 밟아 보세요.":
       person?"동승했어요. 운전은 친구에게 맡기세요.":"잠시 멈추면 친구도 옆에서 탈 수 있어요.");
   }
   const main=action("river",()=>board()),extra=action("river-extra",()=>board(true));
+  const drop=action("river-return",giveBack);
   function update(free){
     if(kind&&own()?.kind!==kind)clear();
     available=free;
@@ -120,16 +154,20 @@ export function createRiver(hooks,action,direction){
       else if(target?.kind==="hire")label="탈것 대여";
       else if(target?.person){
         label="동승하기";
-        if(gap(here(),riverHire)<6)alt="탈것 대여";
+        if(!me.parkedRiver&&byHire())alt="탈것 대여";
       }
     }
+    const parked=me.parkedRiver&&!kind&&freeToBoard();
+    const near=parked&&byRental();
+    if(near){alt=label;label="타기";}
+    drop(parked&&(near||byHire())?"반납하기":null);
     main(label);extra(alt);
   }
   function tick(time,dt,keys,thumb,pad){
     const r=own();
     if(!kind||r?.kind!==kind){clear();return false;}
     const p=here();
-    dt=Math.max(0,Math.min(.16,dt));
+    dt=Math.max(0,Math.min(.25,dt));
     if(kind==="arc"){
       const d=direction(keys,thumb,viewYaw()),v=3+2*hooks.runBlend();
       const fits=(x,z)=>((x-arc.x)/10)**2+((z-arc.z)/19)**2<1&&
@@ -147,7 +185,12 @@ export function createRiver(hooks,action,direction){
     r.pedal=kind==="tandem"&&power>.08;
     if(r.driver){
       const leader=people.get(r.driver),v=leader?.avatar.daeguRide;
-      if(v?.kind!==kind||v.driver||v.start!==r.start){stop();return false;}
+      if(v?.kind!==kind||v.driver||v.start!==r.start){
+        const parked=leader?.avatar.parkedRiver;
+        if(parked?.kind===kind&&parked.start===r.start)
+          Object.assign(me,{x:parked.x,y:parked.y,heading:parked.heading});
+        stop();return false;
+      }
       for(const q of people.values()){
         const ticket=q.avatar.daeguRide;
         if(ticket?.driver===r.driver&&ticket.start===r.start&&ticket.seat===r.seat&&q.id<session().id){
@@ -202,6 +245,11 @@ export function createRiver(hooks,action,direction){
     Object.assign(me,daeguPoint(p),{vx:Math.sin(me.heading*rad)*speed,vy:-Math.cos(me.heading*rad)*speed});
     return true;
   }
-  return {active:()=>!!kind,motorized:()=>isRiverRide(own())&&kind!=="tandem",walking:()=>walking,cancel:clear,tick,update,
+  function cancel(){
+    if(!session?.())delete me.parkedRiver;
+    else if(kind)park();
+    clear();
+  }
+  return {active:()=>!!kind,motorized:()=>isRiverRide(own())&&kind!=="tandem",walking:()=>walking,cancel,tick,update,
     title:()=>kind==="arc"?"디아크 · 옥상 전망대":kind?riverFleet[kind].name+" · "+Math.round(Math.hypot(me.vx,me.vy)*3.6)+" km/h":null};
 }

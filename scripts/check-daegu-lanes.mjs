@@ -70,3 +70,20 @@ const count=dividers;
 paintLanes(g,[{road:way},{road:way}],144,288,6);
 assert.equal(dividers-count,3*lanePlan(way).geometry.runs.length);
 console.log("Painted all Daegu streets, checked one-way dividers, crossing cuts and duplicate segments.");
+
+// Check the reconciled network after joining the national directed links.
+// The split carriageways in the source sometimes carry the full two-way
+// count on both sides. Count the lanes in the actual driver-facing plan.
+const dalgu=roads.filter(r=>r.kind==="street"&&r.name==="달구벌대로"&&lanePlan(r)?.oneway&&
+  !lanePlan(r).highway.endsWith("_link"));
+for(const x of [-11205,-10125,-8210,-7000,-5960,-3950,-2140,-1150,525]){
+  const ways=dalgu.filter(r=>r.points.some((a,i)=>i>0&&(a.x<x)!==(r.points[i-1].x<x)));
+  assert.equal(ways.length,2,"paired carriageways near "+x);
+  for(const way of ways){
+    const p=lanePlan(way);
+    assert.equal(p.count,x===-11205?4:5,"through lanes at "+x);
+    assert.equal(p.forward,p.count);
+    assert.equal(p.width,way.width);
+    assert.ok(p.laneWidth>=2.7&&p.laneWidth<=3.5);
+  }
+}

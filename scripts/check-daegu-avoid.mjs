@@ -7,18 +7,18 @@ const epoch=1795724489000;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const rental=place=>carRentals.find(r=>r.place===place);
 
-// Two lanes of Jungang-daero meet Dalgubeol-daero at Banwoldang.
-// A car turns across the through lane. Both used to stop indefinitely,
-// followed by a growing queue of vehicles that could never turn.
+// Just west of Banwoldang a car enters Dalgubeol-daero at an angle to
+// through traffic. Both used to stop indefinitely, blocking the queue.
 {
   const tick=createTraffic(),observer=rental("banwoldang");
-  const corner={x:-185.4,z:392.3};
+  const corner={x:-244.15,z:350.2};
   let pair,reverse=0;
-  for(let i=0;i<=570;i++){
+  for(let i=0;i<=450;i++){
     const cars=tick(epoch+i*100,observer,.1);
-    if(i===470){
+    if(i===350){
       pair=cars.filter(c=>distance(c,corner)<2);
-      assert.equal(pair.length,2,"reproduce the original crossing conflict");
+      assert.equal(pair.length,2,"reproduce the crossing conflict");
+      assert(Math.abs((pair[0].heading-pair[1].heading+540)%360-180)>30,"crossing, not a parallel queue");
       assert(pair.every(c=>c.speed<.3));
     }
     if(!pair)continue;

@@ -9,6 +9,7 @@ import {paintStreets} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
 import {clearWest} from "./daegu-water.js";
 import {riverPaving} from "./daegu-levee-scene.js";
+import {cafePaving} from "./daegu-river-cafe-scene.js";
 import {stopPaving} from "./daegu-dalgu-scene.js";
 import {dasaPaving} from "./daegu-dasa.js";
 import {bankTile,splitBank} from "./daegu-embankment.js";
@@ -97,6 +98,14 @@ function pavement(tile,px,samples){
     g.lineWidth=width*scale;g.strokeStyle=color;g.stroke();
   }
   const roads=tile.x<-10900?tile.roads.filter(l=>!l.road.deck):tile.roads;
+  // Shopfronts along the short village approach open onto paved shoulders.
+  // Do not pave through the fields south of the mountain road.
+  if(tile.x<-11590&&tile.x>-12200&&tile.z>2770&&tile.z<3050){
+    g.save();g.beginPath();
+    g.rect((-12038-u)*scale,(2860-v)*scale,333*scale,98*scale);g.clip();
+    for(const l of roads)if(l.road.name==="강정본길")line(l,l.width+8.6,paving);
+    g.restore();
+  }
   for(const l of roads){
     const type=l.road.kind;
     if(type==="street")line(l,l.width+2*seongseoSidewalk(l.road,l.a,l.width),paving);
@@ -119,7 +128,7 @@ function pavement(tile,px,samples){
   // the dashed white lane markings and the traffic simulation.
   for(const l of roads){
     const plan=lanePlan(l.road);
-    if(l.road.kind==="alley"&&l.a.x< -11300&&l.a.x> -11920&&l.a.z>2010&&l.a.z<3150&&
+    if(l.road.kind==="alley"&&l.a.x< -11300&&l.a.x> -12150&&l.a.z>2010&&l.a.z<3150&&
       (l.road.name==="강정본길"||l.road.name==="대실역남로4길"||!l.road.name&&l.a.z>2825)){
       const w=l.width-.22;
       line(l,w,asphalt);
@@ -131,6 +140,7 @@ function pavement(tile,px,samples){
     if(plan)line(l,plan.width,asphalt);
   }
   paintLanes(g,roads,u,v,scale);
+  if(tile.x<-11870&&tile.x>-12090&&tile.z>2840&&tile.z<3040)cafePaving(g,u,v,scale);
   // The east forecourt is painted by paintRail, clear of Dongdaegu-ro.
   paintDistrict(g,tile,u,v,scale);
   paintOutdoors(g,tile,u,v,scale);

@@ -137,6 +137,7 @@ const navModule=inDaegu?await import("./daegu-drive-guide.js"):null;
 const carModule=inDaegu?await import("./daegu-car-client.js"):null;
 const driveModule=inDaegu?await import("./drive-club.js"):null;
 let daeguCar,carTouch,driveClub;
+let driveResumedAt=0;
 const coastModule=onCoast?await import("./coast-play.js"):null;
 const gyeongjuModule=inGyeongju?await import("./gyeongju-activities.js"):null;
 if(inDaegu)region.registerDaegu();else if(inGyeongju)region.registerGyeongju();else region?.registerCoast();
@@ -2028,6 +2029,7 @@ window.addEventListener("pagehide",()=>{
   active=false;pageVersion++;clearSyncTimer();sound.bus(null);sound.car(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);if(!leavingByKtx&&!awaitingMapFrame&&!regional)leaveBeacon();
 });
 document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&inDaegu)driveResumedAt=performance.now();
   if(document.hidden)seaFishing.neutral();
   if(document.hidden){beginBackgroundTrip();rememberWalkPosition();clearManualInput();exitPress=null;sound.bus(null);sound.car(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);}
   else finishBackgroundTrip();
@@ -2091,6 +2093,7 @@ function benchNearby(){
   let choice=null,nearby=false,gap=3.8;
   world?.benches.forEach((bench,index)=>{
     if(near(bench,me.x,me.y)>5)return;
+    if(bench.entered&&!bench.entered(me))return;
     if(bench.footBath&&(cheonggyeLevel(me)??0)>-3.28)return;
     bench.slots.forEach((slot,side)=>{
       if(slot.cafeFloor!=null&&Math.abs(world.floorHeight(me)-slot.cafeFloor)>.55)return;
@@ -4776,7 +4779,7 @@ function frame(now){
   const carPaused=(driving||riverMotor)&&(photoMode.camera||document.hidden||document.querySelector("dialog[open]:not(#food-effects-dialog)"));
   // Cars already substep motion and swept collisions. Keep elapsed time on
   // slower phones instead of losing everything over the walking frame cap.
-  const carStep=carPaused?0:Math.min(frameMs,160)/1000;
+  const carStep=carPaused||!carModule?0:carModule.driveElapsed(Math.min(frameMs,now-driveResumedAt));
   const pad=carTouch?.sample((riverMotor||driving&&!daeguCar.tipped(time))&&!me.daeguRide.driver&&!carPaused&&!riding&&session&&world,
     carStep,driving||riverMotor?Math.hypot(me.vx,me.vy):0,!riverMotor);
   const traveling=me.daeguRide?.kind==="camp"?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad):

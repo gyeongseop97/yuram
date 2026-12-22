@@ -99,7 +99,7 @@ import { decodeWishFace, WISH_WIDTH, WISH_HEIGHT, WISH_COLORS, WISH_FLIGHT_MS } 
 
 import {joinPose} from "./pose-transition.js";
 import {pavingContact} from "./paving-contact.js";
-import {createRideWind} from "./ride-wind.js";
+import {createRideWind,updateDriveView} from "./ride-wind.js";
 import {glideWindSpeed} from "./glide-pose.js";
 
 export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=null,gyeongju=null,daegu=null,residentStreets={homes:[],nodes:[],portals:[]}}={}) {
@@ -1224,7 +1224,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(element.hidden===show)element.hidden=!show;
   }
   const coach=railRoomById["ktx-coach"];
-  let rush=0,cornerLean=0;
+  const driveLens={};
   let cameraAnchor=null,cameraOnBridge=false,lowerStream=false,cameraDistance=0,prevTime=0,governedAt=0,cullAt=0;
   let visibleRoot=outdoors,visibleInterior=null;
   let shadowTime=-Infinity,shadowFrame=-Infinity,shadowX=Infinity,shadowY=Infinity;
@@ -1287,7 +1287,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   function render(state,now){
     if(container.hidden)return;
     if(coastWildlife&&!coastWildlifeReady)coastWildlifeReady=coastWildlife.next().done;
-    const {me,peers,view,fountainShow,parkedBikes=[],clock=Date.now()}=state,delta=Math.min(.064,(now-(prevTime||now))/1000);
+    const {me,peers,view,fountainShow,parkedBikes=[],clock=Date.now()}=state;
+    const elapsedView=Math.max(0,Math.min(.25,(now-(prevTime||now))/1000)),delta=Math.min(.064,elapsedView);
     // An exterior recovery view keeps the horizon upright and the lens
     // out of the pavement. The player's own perspective resumes afterwards.
     const onSide=me.daeguRide?.kind==="car"&&clock-me.daeguRide.rollAt<rollDuration;
@@ -1708,16 +1709,14 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const busOrbit=outsideBus||(!firstPerson&&anchor.daeguRide?.kind==="bus"&&!anchor.daeguRide.cabin);
     const driving=seat?.chair&&!state.photoCamera;
     const carOrbit=driving&&!firstPerson;
-    const carSpeed=driving?Math.hypot(anchor.vx||0,anchor.vy||0):0;
-    const movingCar=driving&&!onSide&&!reducedMotion.matches&&!state.monitorFocus&&!state.photoCapture;
-    if(movingCar){
-      // Open the lens progressively through city and highway speeds. Filter
-      // remote velocities and brake transitions, not the driver's view input.
-      const target=Math.min(1,1.27*(1-Math.exp(-Math.max(0,carSpeed-3)/33)));
-      rush+=(target-rush)*(-Math.expm1(-delta*5.5));
-      const turn=Math.max(-1,Math.min(1,(seat.steer||0)*carSpeed*.31));
-      cornerLean+=(turn*rush-cornerLean)*(-Math.expm1(-delta*7));
-    }else{rush=cornerLean=0;}
+    const windOff=reducedMotion.matches||state.photoCapture||state.photoCamera||state.monitorFocus;
+    const roadView=!!(driving||seat?.river)&&!onSide&&!windOff;
+    const riverView=roadView&&!!seat?.river;
+    const groundSpeed=roadView?Math.hypot(anchor.vx||0,anchor.vy||0):0;
+    const lensDelta=roadView?elapsedView:delta;
+    updateDriveView(driveLens,roadView?anchor.daeguRide.kind:null,groundSpeed,
+      seat?.steer??anchor.daeguRide?.steer??0,lensDelta);
+    const {rush,cornerLean,surge}=driveLens;
     const stationLift=anchor.daeguRide?.kind==="lift",stationPlatform=["platform","hall","metroPlatform"].includes(anchor.daeguRide?.kind);
     const metroCabin=anchor.daeguRide?.cabin||anchor.daeguRide?.kind==="rail"||anchor.daeguRide?.kind==="metro"&&clock-anchor.daeguRide.start>=1630;
     const floor=seat?0:footing(anchor.bikeDriverPosition??anchor);
@@ -1748,8 +1747,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(driving){
       const a=anchor.heading*Math.PI/180;
       if(firstPerson)anchorPoint.set(wx(seat.x)+.08*Math.sin(a),seat.groundY+seat.chair.y+.79,wz(seat.y)-.08*Math.cos(a));
-      else anchorPoint.set(wx(anchor.x),seat.groundY+1.47-.23*rush,wz(anchor.y));
+      else anchorPoint.set(wx(anchor.x),seat.groundY+1.47-.32*rush,wz(anchor.y));
     }
+    if(riverView&&!firstPerson)anchorPoint.y-=.22*rush;
     const useEyeJoint=!driving&&anchorModel&&(tavernView||rowingView||walkingEyes&&typeof waterEye!=="number");
     if(useEyeJoint&&seat?.river&&seat.peg){
       // On an open kart or bike the normal walking eye lead puts the lens
@@ -1777,7 +1777,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     else pivot.lerp(anchorPoint,1-Math.exp(-delta*20));
     // Following a moving car via a positional lerp adds a frame-rate
     // dependent chase gap. Only soften vertical terrain changes.
-    if(carOrbit){pivot.x=anchorPoint.x;pivot.z=anchorPoint.z;}
+    if(carOrbit||riverView&&!firstPerson){pivot.x=anchorPoint.x;pivot.z=anchorPoint.z;}
     cameraAnchor=anchorKey;
     const streamLevel=cheonggyeLevel(anchor);
     cameraOnBridge=Boolean(anchor.up&&streamLevel===.12);
@@ -1793,20 +1793,22 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const sledRush=anchor.sport==="sled"&&!reducedMotion.matches&&!state.photoCamera?10*(-Math.expm1(-((anchor.vx??0)**2+(anchor.vy??0)**2)/620)):0;
     const rideFovBoost=state.amusementRide?.id.startsWith("beach-")?12:8;
     const cycleRush=isCycling(anchor)&&!reducedMotion.matches&&!state.photoCamera?3.2*Math.min(1,Math.hypot(anchor.vx??0,anchor.vy??0)/9.4):0;
-    const carFov=rush*(firstPerson?(camera.aspect<.78?9:13):camera.aspect<.78?18:23);
+    const carFov=rush*(firstPerson?(camera.aspect<.78?9:14):camera.aspect<.78?19:25)+surge*2;
     const zoomFov=carFov+sledRush+cycleRush+(state.amusementRide?.firstPerson?eyeFov+rideFovBoost*(state.amusementRide.speed??0):firstPerson?eyeFov-view.zoom*2:atCoastHelm?67-view.zoom*2:baseFov-view.zoom*1.7);
     const nearPlane=bodyView ? .055 : .15;
     if(camera.near!==nearPlane||Math.abs(zoomFov-camera.fov)>.01){
       camera.near=nearPlane;
-      camera.fov+=(zoomFov-camera.fov)*(1-Math.exp(-delta*12));
+      camera.fov+=(zoomFov-camera.fov)*(1-Math.exp(-lensDelta*12));
       camera.updateProjectionMatrix();
     }
     const worshipPitch=worship?worship.weight*9+worship.bow*46:0;
     const viewPitch=firstPerson?Math.max(-87,Math.min(65,view.tilt+(tavernView?15:0)+worshipPitch)):
-      Math.max(-83,Math.min(62,(shipOrbit?24:busOrbit?23:outsideRaft?18:14)-(carOrbit?rush*5.8:0)+(view.tilt<0?view.tilt*1.22:view.tilt)));
+      Math.max(-83,Math.min(62,(shipOrbit?24:busOrbit?23:outsideRaft?18:14)-rush*(riverView?16:9)+(view.tilt<0?view.tilt*1.22:view.tilt)));
     const bathView=!firstPerson&&seat?.footBath;
     const pitch=tightStreamView?Math.max(20,Math.min(41,viewPitch)):bathView?Math.max(23,viewPitch):viewPitch;
-    const orbitPitch=firstPerson?pitch:Math.max(shipOrbit?8:carOrbit?7:busOrbit?4:coachSeat?9:-10,pitch);
+    // Keep the camera above the roof, but look further down the road as
+    // speed builds. User look input remains independent of the suspension.
+    const orbitPitch=firstPerson?pitch:Math.max(shipOrbit?8:carOrbit?7+4*rush:busOrbit?4:coachSeat?9:-10,pitch);
     const elevation=orbitPitch*Math.PI/180;
     const horizontal=Math.cos(elevation);
     arm.set(-Math.sin(angle)*horizontal,Math.sin(elevation),Math.cos(angle)*horizontal);
@@ -1818,7 +1820,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       cameraDistance=0;
     }else{
       const ceiling=insideId==="ktx-coach"?2.4:sameStation(insideId,"station-hall")?(railHeight(anchor.x,anchor.y)??0)+8:arcadeFloors.has(insideId)?3.74:diningById[insideId]?4.5:4.97;
-      const walkDistance=anchor.daeguRide?.kind==="tennis"?(camera.aspect<.85?9.6:7.9)-view.zoom*.45:carOrbit?(camera.aspect<.85?7.6:6.45)-rush*.64-view.zoom*.52:(fishingOrbit?3.35:4.55)-view.zoom*.42;
+      const walkDistance=anchor.daeguRide?.kind==="tennis"?(camera.aspect<.85?9.6:7.9)-view.zoom*.45:
+        carOrbit?(camera.aspect<.85?7.6:6.45)-1.14*rush+.18*surge-view.zoom*.52:
+        (fishingOrbit?3.35:4.55)-.54*rush+.12*surge-view.zoom*.42;
       const flightDistance=(camera.aspect<.85?13:9.2)-view.zoom*.6;
       const distance=Math.min(shipOrbit?42-view.zoom*3:busOrbit?11.8-view.zoom*1.15:outsideRaft?6.8-view.zoom*.6:gliding?walkDistance+(flightDistance-walkDistance)*flightView:surfing?5.7-view.zoom*.50:walkDistance,
         indoors&&arm.y>0?(ceiling-pivot.y)/arm.y:Infinity,tightStreamView?2.36:bathView?3.3:Infinity);
@@ -2061,13 +2065,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         camera.position.distanceToSquared(model.group.position)>limit*limit);
     }
     const downhill=me.sport==="sled"||me.sport==="luge";
-    const windOff=reducedMotion.matches||state.photoCapture||state.photoCamera||state.monitorFocus;
-    const windSpeed=windOff?0:movingCar?carSpeed:
+    const windSpeed=windOff?0:roadView?groundSpeed:
       state.amusementRide?seatSpeed:gliding?glideWindSpeed(anchor.vx,anchor.vy):downhill||isCycling(me)||me.coast?.mode==="scooter"?Math.hypot(me.vx??0,me.vy??0):0;
     const rideId=state.amusementRide?.id;
     const waterRide=rideId==="splash"||Boolean(rideId?.startsWith("beach-"));
     if(windSpeed>0)rideWind??=createRideWind(T,scene);
-    rideWind?.(windSpeed,delta,camera.aspect,waterRide,movingCar?cornerLean*.58:anchorModel?.handle??0,windOff||onSide,movingCar);
+    rideWind?.(windSpeed,lensDelta,camera.aspect,waterRide,roadView?cornerLean*.58:anchorModel?.handle??0,windOff||onSide,roadView,riverView);
     if(waitingForEntryFloor){
       if(!historicCity.entryReady(camera))return false;
       waitingForEntryFloor=false;
@@ -2092,7 +2095,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     else if(!enhance&&lightingPass){lightingPass.dispose();lightingPass=undefined;}
     if(enhance&&lightingPass){
       camera.updateWorldMatrix(true,false);
-      lightingPass.begin(camera,night,!indoors,skyUniforms.solar.value,atmosphere,clock);
+      lightingPass.begin(camera,night,!indoors,skyUniforms.solar.value,atmosphere,clock,roadView?anchor:null,rush);
     }
     if(bodyView&&anchorModel)drawFromEyes(renderer,scene,camera,anchorModel,sun.castShadow&&renderer.shadowMap.needsUpdate);
     else renderer.render(scene,camera);

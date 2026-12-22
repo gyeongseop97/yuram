@@ -8,6 +8,7 @@ import {buildBikeDocks} from "./sejong-bike-model.js";
 import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
 import {seongseoSidewalk} from "./daegu-lanes.js";
 import {nearStationFurniture} from "./daegu-dalgu-stops.js";
+import {subwayEntrances} from "./daegu-dalgu-scene.js";
 import {nearbySignals} from "./daegu-signals.js";
 import {dongseongFurniture,replacesPlanting} from "./daegu-dongseong-furniture.js";
 import {insideParcel} from "./daegu-parcels.js";
@@ -160,6 +161,7 @@ export function groundDetails(k,tile){
   duryuDetails(k,tile);
   bikeRacks(k,tile);
   carBays(k,tile);
+  subwayEntrances(k,tile);
   dongseongFurniture(k,tile);
   outdoorDetails(k,tile);
   railDetails(k,tile);

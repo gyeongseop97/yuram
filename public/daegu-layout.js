@@ -1,4 +1,5 @@
 import {venueFloor,venueWalkable} from "./daegu-venue.js";
+import {cafeBlocked,cafeParcel} from "./daegu-river-cafe.js";
 import {apsanBarrier} from "./daegu-apsan.js";
 import {insideDaeguBikeRack} from "./daegu-bike.js";
 import {kiosks} from "./daegu-art-kiosks.js";
@@ -8,6 +9,7 @@ import {riverRoads} from "./daegu-levee.js";
 import "./daegu-west-bridges.js";
 import {lookoutLevel,weirBarrier} from "./daegu-weir.js";
 import {laneData} from "./daegu-lane-data.js";
+import {applyCarriageways} from "./daegu-carriageways.js";
 import {forestLanding as dureau,duryuParks,duryuBlocked} from "./daegu-duryu.js";
 import {musicSegments,musicPoint} from "./daegu-music.js";
 import {bankBarrier,wallStart,wallEnd,wallOffset,stageStart,stageEnd,stageBack} from "./daegu-embankment.js";
@@ -44,7 +46,7 @@ function walkingLine(road){
   return road;
 }
 // Coordinates, widths, building dimensions and the camera all use metres.
-export const roads=roadLines.map(walkingLine).concat(riverRoads());
+export const roads=applyCarriageways(roadLines.map(walkingLine).concat(riverRoads()),laneData);
 export const roadProfile=i=>roads[i]?.lanes??laneData(i);
 export const footprints=coreLots.concat(westLots);
 export const buildings=[],benches=[],parks=[river,lake,...westAreas];
@@ -262,6 +264,7 @@ for(const [i,source] of footprints.entries()){
   // The summit station and Bipasan pavilion are built with the cableway.
   if(source.points.some(p=>p.x===-1481.9&&p.z===5163.7||p.x===-1452.4&&p.z===4979.3))continue;
   if(i>=coreLots.length){
+    if(cafeParcel(source.points[0]))continue;
     lot(source.points,source.h,i);
   }else if(source.points.some(inDongseong)){
     for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,i);
@@ -278,6 +281,7 @@ frontages.clear();
 import {insideChurch,churchFloor} from "./daegu-cathedral.js";
 import {arcWall} from "./daegu-river.js";
 export function daeguWalkable(p){
+  if(p.x<-11976&&cafeBlocked(p))return false;
   if(p.x< -12174&&weirBarrier(p.x,p.z))return false;
   if(arcWall(p.x,p.z))return false;
   if(p.x< -11400&&p.z>3200&&p.z<3251){

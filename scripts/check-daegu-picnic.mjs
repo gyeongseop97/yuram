@@ -14,7 +14,7 @@ import {hill} from "../public/daegu-river.js";
 import {picnicBlanketFits,picnicChairs} from "../public/picnic-data.js";
 import {makePicnicWorld} from "../public/picnic-world.js";
 
-import {plaza} from "../public/daegu-river.js";
+import {plaza,arc} from "../public/daegu-river.js";
 const lawn=daeguPoint(plaza.find(p=>p.name==="강변 피크닉 잔디밭")),shop=counters.find(p=>p.name==="강변 치맥");
 assert(shop.stock.includes("friedChicken")&&shop.stock.includes("cannedBeer"));
 assert(daeguWalkable(localDaegu(shop)));
@@ -25,7 +25,7 @@ for(let x=-11593;x<=-11563;x+=2)for(let z=3252;z<=3378;z+=3){
   if(!picnicBlanketFits(point))continue;
   for(const q of [point,...picnicChairs(point)]){
     const p=localDaegu(q);assert(daeguWalkable(p));assert.equal(hill(p.x,p.z),0);
-    assert(Math.abs(surfaceAt(p.x,p.z)+27)<.06);
+    assert(Math.abs(surfaceAt(p.x,p.z)-arc.grade)<.06);
   }
 }
 const token=()=>crypto.randomUUID().replaceAll("-","");
@@ -66,13 +66,13 @@ try{
   assert.equal(picnicResult,"accepted");
 
   globalThis.document={createElement:()=>({getContext:()=>null})};
-  const scene=new T.Group(),floor=()=>-26.995;
+  const scene=new T.Group(),floor=()=>arc.grade+.005;
   const world=makePicnicWorld(T,scene,{wx:x=>x-50000,wz:y=>y-40000},floor,()=>()=>{});
   world.update(lawn,picnics);
   const rug=scene.getObjectByName("잔디밭 피크닉 돗자리");
-  assert(rug.position.y<-26.94&&rug.position.y>floor());
+  assert(rug.position.y<arc.grade+.06&&rug.position.y>floor());
   for(const p of [a,b])assert(Math.abs(world.chairAt(p).top-floor()-.445)<1e-6);
   assert.equal(rug.children.filter(m=>m.name==="강변 접이식 의자").length,2);
   world.update(lawn,[]);assert(!scene.children.length&&!world.chairAt(b));
-  console.log("Gangjeong picnic passed: walking area, purchases, two players, food sharing, two seats and -27 m elevation.");
+  console.log("Gangjeong picnic passed: walking area, purchases, two players, food sharing, two seats and",arc.grade,"m elevation.");
 }finally{client.close();}

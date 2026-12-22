@@ -160,16 +160,25 @@ sideImpact(1,true);
 
 // The road south of Dongdaegu Station bends beside a building. A car
 // pushed far onto the shoulder must clear the wall before accelerating.
-const shoulder=createTraffic(),shifted=shoulder(epoch,observer,0).find(q=>distance(q,{x:2795,z:-935})<2);
-const before={...shifted},a=shifted.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
-Object.assign(shifted,{kickX:shifted.vx+23*c,kickZ:shifted.vz+23*s,
-  rollAt:epoch,rollSide:1,impactUntil:epoch+rollDuration});
-for(let n=1;n<=170;n++){
-  shoulder(epoch+n*50,observer,.05);
-  assert(carFits({...shifted,model:"sedan"}),"keep the actual car clear on re-entry");
-  if(n===25)assert((shifted.x-before.x)*c+(shifted.z-before.z)*s>10);
+function shoulderRecovery(ms,x,z,hz=20){
+  const shoulder=createTraffic(),bendTime=epoch+ms;
+  const shifted=shoulder(bendTime,observer,0).find(q=>distance(q,{x,z})<2);
+  assert(shifted,"southbound traffic at the Dongdaegu bend");
+  const before={...shifted},a=shifted.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  Object.assign(shifted,{kickX:shifted.vx+23*c,kickZ:shifted.vz+23*s,
+    rollAt:bendTime,rollSide:1,impactUntil:bendTime+rollDuration});
+  for(let n=1;n<=8.5*hz;n++){
+    const visible=shoulder(bendTime+n*1000/hz,observer,1/hz);
+    assert(visible.includes(shifted),"keep the same car in traffic");
+    assert(carFits({...shifted,model:"sedan"}),"keep the actual car clear on re-entry");
+    if(n===1.25*hz)assert((shifted.x-before.x)*c+(shifted.z-before.z)*s>10);
+  }
+  assert(shifted.speed>5,"the recovered car should drive away");
 }
-assert(shifted.speed>5,"the recovered car should drive away");
+shoulderRecovery(2700,2796,-940);
+// Four tenths later the same impact wedges the car against the corner.
+shoulderRecovery(3100,2795,-935);
+shoulderRecovery(3100,2795,-935,60);
 
 // Watch the northbound bar at Jungang. Moving the observer just outside
 // the ordinary queue cleanup radius must not delete a car waiting on red.

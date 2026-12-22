@@ -2,9 +2,12 @@
 // (way 299783690). The outer footpaths and their widths are map estimates.
 // Keep the same paths for the map, route finder, paving and terrain section.
 import {westRoads,westParks} from "./daegu-west-geometry.js";
+import {crestLevel} from "./daegu-west-service.js";
 const local=([x,z])=>({x:x-12000,z:z+3000});
 export const cycle=westRoads.find(r=>r.name==="금호강자전거길"&&r.points[0].x<-11900);
-const crown=cycle.points.slice(0,34);
+// Extend past the terrain blend, so the last segment cannot leave a
+// semicircular cap with a discontinuous inland/water sign.
+const crown=cycle.points.slice(0,36);
 const walk=(name,width,pts,finish)=>({name,kind:"walk",width,points:pts.map(local),finish});
 const toe=[[83,59],[89,65],[112,78],[172,125],[205,157],[261,214],
  [315,270],[363,317],[403,357],[442,396],[452,407],[467,419],[484,427],[504,430],
@@ -39,21 +42,43 @@ for(const path of leveePaths)path.points=path.points.map(p=>junctions.get(p.x*10
 export function riverRoads(){
   const roads=westRoads.map(r=>{
     if(r===cycle)return {...r,width:7.2,finish:"cycle"};
+    if(r.name==="강정본길"&&r.kind==="alley"){
+      const i=r.points.findIndex(p=>p.x===-11984.6&&p.z===2919);
+      if(i>0){
+        const points=r.points.slice(),a=points[i-1],b=points[i];
+        const driveway={x:-11966,z:a.z+(b.z-a.z)*(-11966-a.x)/(b.x-a.x)};
+        points.splice(i,0,driveway);
+        return {...r,points,cafeDriveway:driveway};
+      }
+    }
     const a=r.points[0];
     if(r.kind!=="walk"||r.bridge||a.x<-11900||a.x>-11420||a.z<3090||a.z>3410)return r;
     return {...r,width:r.points.length===23&&a.x>-11465?6.5:3.2,finish:"granite"};
   });
+  const entry=roads.find(r=>r.cafeDriveway)?.cafeDriveway;
+  if(entry)roads.push({name:"물결창 주차장",kind:"alley",width:6,lanes:{highway:"service"},
+    points:[entry,{x:entry.x,z:2943.6},{x:-11974,z:2943.6}],forecourt:true});
   return roads.concat(leveePaths);
 }
 const clamp=t=>Math.max(0,Math.min(1,t));
 const ease=t=>(t=clamp(t),t*t*(3-2*t));
+// Constant batter between rounded shoulders. A cubic across the whole
+// slope made even short crossing paths too steep for a two-seat cart.
+function batter(t){
+  if(t<=0)return 0;
+  if(t>=1)return 1;
+  const r=.125;
+  if(t<r)return t*t/(2*r*(1-r));
+  if(t>1-r)return 1-(1-t)**2/(2*r*(1-r));
+  return (t-r*.5)/(1-r);
+}
 // Index the river edge and crest once. Height sampling needs only nearby
 // segments, even when an entire group of fine terrain tiles streams in.
 const grid=new Map(),key=(u,v)=>u*512+v;
 function index(a,b,water){
   const X=a.x+12000,Z=a.z-3000,dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
   if(len<.01)return;
-  const radius=water?15:165;
+  const radius=water?15:195;
   const seg={X,Z,dx:dx/len,dz:dz/len,len,water};
   for(let i=Math.floor((X+Math.min(0,dx)-radius)/40);i<=Math.floor((X+Math.max(0,dx)+radius)/40);i++){
     for(let j=Math.floor((Z+Math.min(0,dz)-radius)/40);j<=Math.floor((Z+Math.max(0,dz)+radius)/40);j++){
@@ -73,11 +98,16 @@ for(const area of westParks){
     index(a,b,true);
   }
 }
-export const atLevee=(x,z)=>x>=-12065&&x<=-11320&&z>=2920&&z<=3545;
+export const atLevee=(x,z)=>x>=-12065&&x<=-11320&&z>=2848&&z<=3545;
 export function leveeGrade(x,z,ground){
   const u=x+12000,v=z-3000;
+  // Rise on the approach, between the two parking courts, rather than
+  // tilting the courts or creating a step at the museum doors.
+  const lift=ease((v+152)/109);
+  const apron=ease((u-68)/73)*lift*ease((575-u)/45)*ease((431-v)/25);
+  const base=ground+(crestLevel-ground)*apron;
   const cells=grid.get(key(Math.floor(u/40),Math.floor(v/40)));
-  if(!cells)return ground;
+  if(!cells)return base;
   let nearest=1e9,sign=1,bank=225;
   for(const e of cells){
     const a=u-e.X,b=v-e.Z,t=Math.max(0,Math.min(e.len,a*e.dx+b*e.dz));
@@ -88,15 +118,17 @@ export function leveeGrade(x,z,ground){
   const along=sign*Math.sqrt(nearest);
   // Flat top for the two separate carriageways. A grass batter then
   // descends to a narrow maintenance path with a second drop to the reeds.
-  const top=-27+ease((147-u)/114);
-  const shoulder=5.5,foot=18.6;
-  const edge=ease((along-shoulder)/(foot-shoulder));
-  const low=-31.26-.68*ease((along-27)/54)+.21*Math.sin(.057*u+.025*v)*ease((along-24)/19);
+  const climb=ease((u-28)/114)*lift;
+  const top=-26+(crestLevel+26)*climb;
+  const shoulder=4.9,foot=18.5;
+  const edge=batter((along-shoulder)/(foot-shoulder));
+  const low=-31.37-.69*ease((along-25)/45)+.15*Math.sin(.057*u+.025*v)*ease((along-24)/19);
   const land=top+(low-top)*edge;
   const height=-33+(land+33)*ease(Math.sqrt(bank)/13);
-  // Do not raise the opposite shore. Feather into the DEM beyond the
-  // crest, leaving the existing car parks and survey pads untouched.
-  const mix=ease((u+65)/63)*ease((680-u)/40)*ease((v+80)/64)*ease((545-v)/45)*
+  // Lift the entire dry apron together with the crest: no trench between
+  // the promenade, the museum and car park. Keep the opposite bank intact.
+  const mix=ease((u+65)/63)*ease((680-u)/40)*lift*ease((545-v)/45)*
     ease((180-Math.abs(along))/38)*ease((along+55)/27);
-  return ground+(height-ground)*mix;
+  const inland=ground+(base-ground)*ease((30-along)/25);
+  return inland+(height-inland)*mix;
 }

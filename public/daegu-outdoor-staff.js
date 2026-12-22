@@ -1,8 +1,9 @@
-import {daeguPoint} from "./region-coordinates.js";
+import {daeguPoint,localDaegu} from "./region-coordinates.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {retail,cafe} from "./daegu-fronts.js";
 import {carRentals} from "./daegu-car.js";
 import {parkPoint} from "./daegu-pools.js";
+import {riverCafe,cafeBarista,cafeInside} from "./daegu-river-cafe.js";
 
 const counters=[
   ["overalls","#267060","bun","따뜻한 호떡 드세요!"],
@@ -45,6 +46,7 @@ function posts(){
   }
   add("두류워터파크",parkPoint(4.4,2.26),-.65,-.76,0,0,["tee","#da5353","short","수영장은 양쪽에 있어요!"],"cap");
   add("인라인스케이트장",{x:-2979,z:2628},.91,.41,1.11,1.02,["tee","#699cf1","ponytail","인라인 타고 한 바퀴 어때요?"],"cap");
+  add(riverCafe.name,cafeBarista,0,1,0,0,["overalls","#426459","bun","어서 오세요! 창가 자리가 시원해요."]);
   return list;
 }
 
@@ -89,7 +91,7 @@ export function createStreetStaff(parent,walkerModels,surface,chatTexture){
         const model=post.model=spare.pop()??walkerModels.create(0x20457a,null,null,"street-"+post.name);
         if(model.group.parent!==parent)parent.add(model.group);
         model.group.name=post.name+" 안내";
-        post.floor=surface(actor);post.last=null;active.add(post);
+        post.floor=surface(actor)+(cafeInside(localDaegu(actor))?.04:0);post.last=null;active.add(post);
       }
       if(post.last!==null&&clock>=post.last&&clock-post.last<(distance>14**2?165:distance>7**2?75:0))continue;
       const dt=Math.max(.001,Math.min(.25,(clock-(post.last??clock))/1000));

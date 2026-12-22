@@ -22,7 +22,7 @@ import {LOOK_OPTIONS} from "./public/look-options.js";
 import {GITHUB_PAGES_ORIGIN} from "./public/hosting.js";
 import {inGameWorld} from "./public/world-extent.js";
 import {validDriveFields} from "./public/drive-contracts.js";
-import {daeguBounds,gyeongjuBounds,inGyeongjuSpace,inDaeguSpace} from "./public/region-coordinates.js";
+import {daeguBounds,gyeongjuBounds,inGyeongjuSpace,inDaeguSpace,localDaegu} from "./public/region-coordinates.js";
 import {railStops} from "./public/daegu-sites.js";
 import {exchangeMotion} from "./server/motion.mjs";
 import {ensureLiftTables,readLifts,roomLifts,validLift} from "./server/station-lifts.mjs";
@@ -55,7 +55,7 @@ const validPoint = (point) => point && Number.isFinite(point.x) && Number.isFini
 const validTime = (value) => finite(value,0,9999999999999);
 import {validCityTrip} from "./public/daegu-services.js";
 import {carSpec,validCarModel,rentalById,canCamp} from "./public/daegu-car.js";
-import {arc,isRiverRide,riverFleet} from "./public/daegu-river.js";
+import {arc,isRiverRide,riverFleet,riverZone} from "./public/daegu-river.js";
 import {boardCar,positionPassengers} from "./server/daegu-car.mjs";
 import {validTennis} from "./public/daegu-tennis-state.js";
 function validDaeguRide(r){
@@ -170,6 +170,9 @@ const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkSta
   (a.gesture==null || Object.hasOwn(GESTURE_DURATIONS,a.gesture.kind)&&validTime(a.gesture.at)) &&
   validDriveFields(a) &&
   (a.daeguRide==null || inDaeguSpace(a)&&validDaeguRide(a.daeguRide)) &&
+  (a.parkedRiver==null||inDaeguSpace(a)&&isRiverRide(a.parkedRiver)&&validPoint(a.parkedRiver)&&
+    riverZone(localDaegu(a.parkedRiver))&&finite(a.parkedRiver.heading,0,360)&&validTime(a.parkedRiver.start)&&
+    (!isRiverRide(a.daeguRide)||a.daeguRide.driver)) &&
   (a.daeguRide?.kind!=="camp"||a.parkedCar?.hatch===true&&!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&
     Math.hypot(a.x-a.parkedCar.x,a.y-a.parkedCar.y)<2.3) &&
   (a.daeguRide?.kind!=="car"||(!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&(!a.parkedCar||a.daeguRide.driver))) &&

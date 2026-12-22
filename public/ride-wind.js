@@ -1,3 +1,21 @@
+// Work in metres per second. Open vehicles put the eye close to the road,
+// so their lens response builds earlier. Keep a little headroom at top speed.
+export function updateDriveView(lens,kind,speed,steer,dt){
+  if(lens.kind!==kind){
+    lens.kind=kind;lens.speed=speed;
+    lens.rush=lens.cornerLean=lens.surge=0;
+  }
+  if(!kind||dt<=0)return;
+  const car=kind==="car";
+  const target=Math.min(1,(car?1.27:1.1)*-Math.expm1(-Math.max(0,speed-(car?2:1))/(car?37:14)));
+  const turn=Math.max(-1,Math.min(1,steer*speed*(car?.31:.125)));
+  const accel=Math.max(-1,Math.min(1,(speed-lens.speed)/(dt*10)));
+  lens.rush+=(target-lens.rush)*-Math.expm1(-dt*6.5);
+  lens.cornerLean+=(turn*lens.rush-lens.cornerLean)*-Math.expm1(-dt*7);
+  lens.surge+=(accel*lens.rush-lens.surge)*-Math.expm1(-dt*8);
+  lens.speed=speed;
+}
+
 // A single transparent mesh draws tapered streaks in the outer part of the viewport.
 export function createRideWind(T,scene){
   const positions=[],corners=[],seeds=[],indices=[];
@@ -36,15 +54,16 @@ export function createRideWind(T,scene){
         vec2 normal=vec2(-screenDir.y/aspect,screenDir.x)*min(1.,aspect);
         float start=.77-.21*power+.09*seed.y+.50*age*age;
         // Preserve the centre sightline and keep the dashboard readable.
-        start+=car*(.06+.06*power);
+        start+=car*(.026+.028*power);
         float span=(.075+.24*power+.025*water)*(.53+.72*random);
         float width=(.002+.005*power+.001*water)*(.6+.66*seed.y)*mix(.4,1.,corner.y);
         float distanceOut=start+corner.y*span;
-        vec2 p=dir*distanceOut+vec2(drift,.042)*(1.-distanceOut)+normal*corner.x*width;
+        vec2 p=dir*distanceOut+vec2(drift,.042+.122*car)*(1.-distanceOut)+normal*corner.x*width;
         gl_Position=vec4(p,0.,1.);
         float density=smoothstep(seed.y*.64,seed.y*.64+.32,power);
         float side=mix(.48,1.,abs(screenDir.x));
-        alpha=mix(side,abs(screenDir.x),car)*density*power*(.49+.46*random)*smoothstep(0.,.31,age)*(1.-smoothstep(.54,.94,age));
+        float road=mix(.26,1.,abs(screenDir.x))*(1.-.69*smoothstep(.22,.95,dir.y));
+        alpha=mix(side,road,car)*density*power*(.49+.46*random)*smoothstep(0.,.31,age)*(1.-smoothstep(.54,.94,age));
         stroke=corner;
       }`,
     fragmentShader:`
@@ -63,11 +82,11 @@ export function createRideWind(T,scene){
   const mesh=new T.Mesh(geometry,material);
   mesh.name="ride-wind";mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=100000;
   scene.add(mesh);
-  return function update(speed,dt,aspect,waterRide=false,turn=0,off=false,driving=false){
+  return function update(speed,dt,aspect,waterRide=false,turn=0,off=false,driving=false,openRide=false){
     if(off){mesh.visible=false;uniforms.power.value=0;return;}
     uniforms.car.value=driving?1:0;
-    const onset=driving?9:waterRide?1.8:3.5;
-    const target=-Math.expm1(-Math.max(0,speed-onset)/(driving?21:waterRide?7.4:12));
+    const onset=openRide?3.2:driving?6:waterRide?1.8:3.5;
+    const target=-Math.expm1(-Math.max(0,speed-onset)/(openRide?10:driving?20:waterRide?7.4:12));
     const strength=uniforms.power.value+=(target-uniforms.power.value)*(-Math.expm1(-dt*(target>uniforms.power.value?6:4.6)));
     uniforms.aspect.value=aspect;
     uniforms.water.value+=((waterRide?1:0)-uniforms.water.value)*(-Math.expm1(-dt*10));

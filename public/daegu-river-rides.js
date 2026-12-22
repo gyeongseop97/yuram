@@ -81,8 +81,10 @@ function frame(kind,x,z,heading,height,steer,speed){
   const front=spec?-spec.axles[0][0]:1.01,rear=spec?spec.axles[1][0]:1.01;
   const half=spec?spec.track:kind==="cart"?.74:0;
   const f=ground(x+s*front,z-c*front),b=ground(x-s*rear,z+c*rear);
-  const pitch=clamp(Math.atan2(f-b,front+rear),.42);
-  const bank=half?clamp(Math.atan2(ground(x+c*half,z+s*half)-ground(x-c*half,z-s*half),2*half),.32)
+  // YXZ rotation applies pitch after bank. Project the cross slope onto
+  // the pitched plane so four wheels touch on diagonal descents too.
+  const pitch=clamp(Math.atan2(f-b,front+rear),.62);
+  const bank=half?clamp(Math.atan2((ground(x+c*half,z+s*half)-ground(x-c*half,z-s*half))*Math.cos(pitch),2*half),.62)
     :-steer*Math.min(1,Math.max(0,speed)/8)*(kind==="moto"?.34:.13);
   tilt.set(pitch,-a,bank);
   return height+clamp((f*rear+b*front)/(front+rear)-height,.12)+.006;
@@ -151,16 +153,20 @@ export function drawRiverRides(parent){
     for(const m of stands)m.visible=near;
     for(const f of fleet.values())f.used=0;
     function draw(p){
-      const r=p.daeguRide;
-      if(!isRiverRide(r)||r.driver)return;
-      const q=localDaegu(p);
+      // A passenger may also have a different vehicle parked elsewhere.
+      // Only the driver contributes a moving rig to the shared pool.
+      const driving=isRiverRide(p.daeguRide)&&!p.daeguRide.driver;
+      const r=driving?p.daeguRide:p.parkedRiver;
+      if(!r)return;
+      const q=localDaegu(driving?p:r);
       if((q.x-camera.position.x)**2+(q.z-camera.position.z)**2>160**2)return;
       const f=pool(r.kind),i=f.used++;
       if(!f.active[i]){f.active[i]=f.rig.clone();parent.add(f.active[i]);}
-      const m=f.active[i],{h,steer}=place(p);
+      const m=f.active[i],{h,steer}=driving?place(p):
+        {h:frame(r.kind,q.x,q.z,r.heading,ground(q.x,q.z),0,0),steer:0};
       m.visible=true;m.position.set(q.x,h,q.z);m.rotation.copy(tilt);
       if(motors[r.kind]){
-        const speed=-(p.vx||0)*Math.sin(tilt.y)-(p.vy||0)*Math.cos(tilt.y);
+        const speed=driving?-(p.vx||0)*Math.sin(tilt.y)-(p.vy||0)*Math.cos(tilt.y):0;
         steerMotor(m,r.kind,steer,speed,dt);
       }
     }

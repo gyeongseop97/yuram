@@ -42,6 +42,21 @@ pad({x:-11336,z:1641,y:-17.5},28,30,52);
 pad({x:-11985,z:2987,y:-26},13,13,34);
 pad({x:-12524.2,z:3592.9,y:-26},18,18,65);
 const smooth=t=>t*t*(3-2*t);
+// Keep the short, level shop frontage between the two approaches. A
+// distance model alone picks up the adjacent wooded ridge and causes
+// a false 60% grade across the east side of Gangjeongbon-gil.
+const ramp=t=>smooth(Math.max(0,Math.min(1,t)));
+function cafeApproach(x,z,h){
+  const u=x+12000;
+  const south=ramp((2970-z)/19);
+  const rise=ramp((5-u)/174);
+  const land=-25.65+9.1*rise-.35*ramp((u-43)/7);
+  const slope=Math.max(0,2865-z);
+  const street=land+rise*(slope<22?slope*slope/44:slope-11)*.179;
+  const north=ramp((z-2560)/130)*ramp((40-u)/120)+ramp((z-2815)/62);
+  const weight=Math.min(1,north)*ramp((u+225)/67)*ramp((177-u)/63)*south;
+  return h+(street-h)*weight;
+}
 function direct(x,z){
   if(z< -3800)return 0;
   if(wetWest(x,z))return -33;
@@ -95,7 +110,15 @@ export function grade(x,z){
   // A few coarse DEM cells include riverbed estimates below the water
   // datum. Keep even those unpainted patches above the shared water plane.
   if(x<-9400){
-    if(x< -11235&&x> -11810&&z>=1480&&z<2920&&!wetWest(x,z))return Math.max(-33,dasaGrade(x,z,base));
+    if(x< -11235&&x> -11810&&z>=1480&&z<2920&&!wetWest(x,z)){
+      const h=dasaGrade(x,z,base);
+      return Math.max(-33,atLevee(x,z)?leveeGrade(x,z,h):h);
+    }
+    // Gangjeongbon-gil 81 forecourt and the narrow lane on its north.
+    // Keep the asphalt flush with the entrance, with no step at the bridge.
+    if(x> -12225&&x< -11823&&z>2560&&z<2970&&!wetWest(x,z)){
+      return cafeApproach(x,z,atLevee(x,z)?leveeGrade(x,z,base):base);
+    }
     if(atLevee(x,z)&&!wetWest(x,z))return Math.max(-33,leveeGrade(x,z,base));
     return Math.max(-33,base);
   }

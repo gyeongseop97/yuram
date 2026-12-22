@@ -10,6 +10,10 @@ import {daeguPoint,localDaegu} from "./region-coordinates.js";
 import {venueFloor} from "./daegu-venue.js";
 
 const rad=Math.PI/180;
+// Cars and motorised river rentals sweep collisions at 60 Hz or finer.
+// Cover short streaming hitches, but never replay an entire suspended tab.
+const maxDriveStep=.25;
+export const driveElapsed=ms=>Math.max(0,Math.min(ms*.001,maxDriveStep));
 const nearest=p=>carRentals.reduce((a,b)=>distance(p,a)<distance(p,b)?a:b);
 const distance=(p,l)=>Math.hypot(p.x-l.x,p.z-l.z);
 function button(id,action){
@@ -296,7 +300,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     // to drag the car away while its wheels are off the ground.
     if(onSide){car.steer=0;endDrift(car);}
     const oldX=car.x,oldZ=car.z;
-    driveCar(car,Math.min(dt,.16),onSide?0:pedal*(tools?.power??1),onSide?0:turn,onSide||tools?.busy||brakeHeld||stop||!!pad?.brake,roadUsers,time,
+    driveCar(car,Math.min(dt,maxDriveStep),onSide?0:pedal*(tools?.power??1),onSide?0:turn,onSide||tools?.busy||brakeHeld||stop||!!pad?.brake,roadUsers,time,
       !onSide&&(driftInputs.size>0||!!pad?.drift)&&!car.origin);
     tools?.tick(time,Math.hypot(car.x-oldX,car.z-oldZ),pedal,bump!==car.bumpAt?car.force:0);
     if(tipped(time)&&me.daeguRide.rollAt!==car.rollAt){

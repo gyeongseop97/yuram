@@ -10,8 +10,9 @@ import {overlap} from "../public/daegu-contact.js";
 function push(rate,speed,duration){
   const sim=createTraffic(),observer=carRentals.find(r=>r.place==="seomun");
   let cars,time;
-  for(let i=0;i<=240;i++)cars=sim(time=1795725078550+i*100,observer,.1);
-  const row=cars.filter(c=>Math.abs(c.x+1446.5)<1&&c.z> -156&&c.z< -139).sort((a,b)=>a.z-b.z);
+  for(let i=0;i<=305;i++)cars=sim(time=1795725798550+i*100,observer,.1);
+  // The northbound lane veers west towards the back of the queue.
+  const row=cars.filter(c=>Math.abs(c.x+1446.8+.052*(c.z+147))<.65&&c.z> -153&&c.z< -129).sort((a,b)=>a.z-b.z);
   assert.equal(row.length,4);assert(row.every(c=>c.speed<.1));
   const tail=row.at(-1),dx=row[0].x-tail.x,dz=row[0].z-tail.z;
   const a=Math.atan2(dx,-dz),ux=Math.sin(a),uz=-Math.cos(a);

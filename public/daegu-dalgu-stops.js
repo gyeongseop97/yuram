@@ -103,24 +103,33 @@ const nodes=[
 ];
 // These four stop pins sit at the rear of the sidewalk, inside the
 // surveyed shop corners. Move the shelter towards the kerb, away from the wall.
-const clearance=new Map([[9357734670,1],[9357734759,2],[9357734827,2],[9357734845,.5]]);
+const clearance=new Map([[9357734670,1],[9357734759,1.75],[9357734827,2],[9357734845,.5]]);
 export const dalguStops=nodes.map(([x,z,yaw,gap,name,exit,id])=>{
   // A bus node may be on the lane itself. Put its shelter on the pavement.
-  const move=Math.max(0,(exit?2.5:1.9)-gap)-(clearance.get(id)??0);
+  const move=Math.max(0,(exit?2.5:1.9)+1.1-gap)-(clearance.get(id)??0);
   return {x:x+move*Math.sin(yaw),z:z+move*Math.cos(yaw),yaw,name,exit,id};
 });
-const stopsByBlock=new Map();
-for(const q of dalguStops){
-  const id=Math.floor(q.x/64);
+import {metroGates} from "./daegu-metro.js";
+const stopsByBlock=new Map(),block=(x,z)=>Math.floor(x/64)*2048+Math.floor(z/64);
+for(const q of [...dalguStops,...metroGates]){
+  const id=block(q.x,q.z);
   if(!stopsByBlock.has(id))stopsByBlock.set(id,[]);
   stopsByBlock.get(id).push(q);
 }
 export function nearStationFurniture(x,z){
-  if(x> -1850||x< -11010||z>2400||z<400)return false;
-  const block=Math.floor(x/64);
-  for(let i=block-1;i<=block+1;i++){
-    const pts=stopsByBlock.get(i);
+  for(let i=Math.floor((x-7)/64);i<=Math.floor((x+7)/64);i++)for(let j=Math.floor((z-7)/64);j<=Math.floor((z+7)/64);j++){
+    const pts=stopsByBlock.get(i*2048+j);
     if(pts?.some(p=>(p.x-x)**2+(p.z-z)**2<46))return true;
   }
   return false;
+}
+export function eachStationFixture(tile,visit){
+  // Half a 144 m tile plus the longest landing-to-sidewalk connection.
+  const extent=102;
+  for(let i=Math.floor((tile.x-extent)/64);i<=Math.floor((tile.x+extent)/64);i++){
+    for(let j=Math.floor((tile.z-extent)/64);j<=Math.floor((tile.z+extent)/64);j++){
+      const pts=stopsByBlock.get(i*2048+j);
+      if(pts)for(const p of pts)if(Math.abs(tile.x-p.x)<=extent&&Math.abs(tile.z-p.z)<=extent)visit(p);
+    }
+  }
 }

@@ -31,6 +31,7 @@ export const wetWest=(x,z)=>x<-9400&&westWater.some(p=>p.has(x,z));
 const pavedWest=westAreas.filter(p=>p.kind==="plaza");
 export function clearWest(x,z){
   if(x>-11420||x<-12050||z<2750||z>3460)return false;
+  if(x<-11940&&x>-12005&&z>2909&&z<2975)return true;
   if((x+11516)**2/81**2+(z-3322)**2/114**2<1)return true;
   return pavedWest.some(p=>Math.abs(x-p.x)<p.w*.5+3&&Math.abs(z-p.z)<p.d*.5+3);
 }

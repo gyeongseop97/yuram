@@ -5,6 +5,7 @@ import {motors} from "../public/daegu-river-motors.js";
 import {riverHire,riverFleet,hill} from "../public/daegu-river.js";
 import {surfaceAt} from "../public/daegu-art-grid.js";
 import {daeguPoint} from "../public/region-coordinates.js";
+import {leveePaths} from "../public/daegu-levee.js";
 
 const parent=new T.Group(),draw=drawRiverRides(parent);
 const x=riverHire.x,z=riverHire.z-2,camera={position:new T.Vector3(x,0,z)};
@@ -48,6 +49,25 @@ for(const [kind,entry] of Object.entries(riverFleet)){
         assert(rig.children[0].rotation.x!==0);
       }
     }
+  }
+  const [a,,b]=leveePaths[4].points,spot={x:(a.x+b.x)/2,z:(a.z+b.z)/2};
+  const heading=(Math.atan2(b.x-a.x,a.z-b.z)*180/Math.PI+360)%360;
+  const parkedRiver={...daeguPoint(spot),kind,heading,start:700};
+  const driver={...parkedRiver,daeguRide:{kind,h:surfaceAt(spot.x,spot.z)+hill(spot.x,spot.z),seat:0,steer:0,start:700}};
+  scene.me=driver;scene.peers=[];draw(scene,camera);
+  const rig=parent.children.slice(4).find(m=>m.visible);
+  const pose=rig.position.clone(),orientation=rig.quaternion.clone();
+  assert(Math.abs(rig.rotation.x)>.16,"slope tilts the parked vehicle");
+  for(const remote of [false,true]){
+    const owner={...start,vx:5,vy:2,heading:0,parkedRiver};
+    scene.me=remote?start:owner;scene.peers=remote?[owner]:[];
+    draw(scene,camera);
+    const visible=parent.children.slice(4).filter(m=>m.visible);
+    assert.equal(visible.length,1);
+    close(visible[0].position,pose);
+    assert(visible[0].quaternion.angleTo(orientation)<1e-5);
+    delete owner.parkedRiver;draw(scene,camera);
+    assert(!parent.children.slice(4).some(m=>m.visible));
   }
 }
 camera.position.set(0,1,0);draw(scene,camera);

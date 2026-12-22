@@ -5,8 +5,10 @@ import {venueFloor,levels} from "./daegu-venue.js";
 import {shops} from "./shopping-street.js";
 import {route} from "./daegu-path.js";
 import {stands} from "./daegu-counters.js";
+import {cafeEntrance,cafeInside,riverCafe} from "./daegu-river-cafe.js";
 import {railLine,streetStops} from "./daegu-travel.js";
-import {transitStops,stopFor,linesAt,lineNames,destinations as trips} from "./daegu-transit.js";
+import {transitStops,linesAt,lineNames,nearbyStop,destinations as trips} from "./daegu-transit.js";
+import {metroCentres} from "./daegu-metro.js";
 import {cityLines} from "./daegu-services.js";
 import {carRentals} from "./daegu-car.js";
 import {daeguBikeDocks} from "./daegu-bike.js";
@@ -19,7 +21,7 @@ export {createDaeguTravel} from "./daegu-travel.js";
 
 import {insideChurch} from "./daegu-cathedral.js";
 export {churchAction,churchDoor,churchEntry,altar} from "./daegu-cathedral.js";
-export const enteringBikeInterior=(from,to)=>insideChurch(localDaegu(to))||venueFloor(localDaegu(from))<0&&venueFloor(localDaegu(to))>=0;
+export const enteringBikeInterior=(from,to)=>cafeInside(localDaegu(to))||insideChurch(localDaegu(to))||venueFloor(localDaegu(from))<0&&venueFloor(localDaegu(to))>=0;
 const notes={
  square:"옛 대구백화점 앞, 동성로와 동성로6길이 만나는 열린 무대예요. 기둥 사이를 걸어 보고 광장 남쪽에서 커피도 주문해 보세요.",
  club:"동성로4길 클럽골목이에요. 펄스 클럽 안쪽 DJ 부스에서 음악을 고르고, 입구 옆 바에서 술을 주문해 보세요.",
@@ -68,14 +70,20 @@ const services=transitStops.filter(stop=>trips(stop).length).map(stop=>{
   const interchange=railStops.includes(stop.id);
   const title=bus?stop.name+" 정류장 · "+direction+" 방면":
     stop.name+" · "+linesAt(stop.id).map(key=>lineNames[key]).join("·")+(interchange?"·3호선":"");
+  const description=bus?"유람 01번 "+direction+" 방면입니다. 정류장 앞에서 문이 열리면 타세요.":
+    (stop.exit?"지도에는 "+stop.exit+"번 출구가 표시돼요. ":"")+
+    "아무 출입구에서나 방면을 고른 뒤 승강장 가운데 문이 열리면 타세요. "+
+    (interchange?"3호선으로 갈아타려면 지상 승강기를 이용하세요.":stop.id==="banwoldang"?
+      "내린 뒤 ‘출구·환승’에서 1호선과 2호선을 갈아탈 수 있어요.":"내린 뒤 ‘출구 선택’에서 나갈 출구를 고르세요.");
   return {...daeguPoint(stop),heading:stop.heading,name:title,category:bus?"bus":"subway",district:bus?"시내버스":"도시철도",
-    guide:{title,description:bus?"유람 01번 "+direction+" 방면입니다. 정류장 앞에서 문이 열리면 타세요.":interchange?"환승역이에요. 3호선은 지상 승강기를 이용하세요. 1·2호선은 지하 승강장에서 타세요.":"입구에서 방면을 고르고 승강장 가운데 문이 열리면 타세요."}};
+    guide:{title,description}};
 });
 const rentals=daeguBikeDocks.map(p=>({...p.access,heading:(p.heading+180)%360,name:p.name,guide:p.guide,category:"bike",district:"유람자전거"}));
 const carStops=carRentals.map(r=>({...r.access,id:r.id,heading:(r.heading-90*r.side+360)%360,
   name:r.name,guide:r.guide,category:"activity",district:"렌터카"}));
 const byPlace=new Map(Object.values(places).map((p,i)=>[p,main[i]]));
 const food=stands.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading??0,category:"shop",district:westDistrict(p)??byPlace.get(nearestPlace(p)).district}));
+food.push(cafeEntrance);
 const sights=(sites,district)=>sites.map(p=>({...daeguPoint(p),name:p.name,label:p.name,
   heading:p.heading??0,priority:p.priority??3,category:p.category==="park"?"park":p.category==="culture"?"heritage":"activity",
   guide:{title:p.name,description:p.description},district}));
@@ -85,7 +93,7 @@ import {buskingSpot} from "./daegu-busking.js";
 const walks=[sparkDoor,{...buskingSpot,category:"activity",district:"김광석길·신천",priority:3,
   guide:{title:buskingSpot.name,description:"마이크 앞에 서서 기타 버스킹을 시작하세요. 연주 중에 기타 치기를 누르면 직접 코드를 울릴 수 있어요."}},
   ...sights(duryuLabels,"두류공원"),...sights(cableLabels.slice(1),"앞산"),
-  ...sights(boulevard,"달구벌대로·성서"),...sights(plaza,"강정보")];
+  ...sights(boulevard.filter(site=>!transitStops.some(q=>q.kind==="metro"&&q.name===site.name)),"달구벌대로·성서"),...sights(plaza,"강정보")];
 function nearestSight(p,range){
   let closest,limit=range*range;
   for(const site of walks){
@@ -107,6 +115,7 @@ export const coastDistrict=p=>nearestSight(p,65)?.district??westDistrict(localDa
 // actually facing at a shopfront, rack or stop instead of an unrelated mall.
 const doorstep=[...shops.daegu,homeSites.daegu,...food,...carStops,...rentals,...services];
 export function coastName(p){
+  if(cafeInside(localDaegu(p)))return riverCafe.name;
   if(insideChurch(localDaegu(p)))return "계산성당 · 성전";
   const room=levels[venueFloor(localDaegu(p))];
   if(room)return room.title;
@@ -115,6 +124,8 @@ export function coastName(p){
     const d=(site.x-p.x)**2+(site.y-p.y)**2;
     if(d<range){range=d;closest=site;}
   }
+  const gate=nearbyStop(localDaegu(p),"metro");
+  if(gate?.exit&&(!closest||closest.category==="subway"))return gate.name+" "+gate.exit+"번 출구";
   if(closest)return closest.name.split(" · ")[0];
   const sight=nearestSight(p,58);if(sight)return sight.name;
   const west=westDistrict(localDaegu(p));if(west)return west;
@@ -124,6 +135,7 @@ export function coastName(p){
   return near.name;
 }
 export function nearbyGuide(p){
+  if(Math.hypot(p.x-cafeEntrance.x,p.y-cafeEntrance.y)<4.5)return cafeEntrance.guide;
   if(insideChurch(localDaegu(p)))return null;
   if(venueFloor(localDaegu(p))!==-1)return null;
   const site=nearestSight(p,11)??byPlace.get(locate(p));return Math.hypot(p.x-site.x,p.y-site.y)<11?site.guide:null;
@@ -230,10 +242,11 @@ export function drawCoastMap(base,svg,drawMarker,mini){
     else svg(group,"rect",{x:p.x-p.w/2,y:p.z-p.d/2,width:p.w,height:p.d,fill,rx:5});
   }
   const over=svg(group,"g",{display:"none"}),detail=svg(group,"g",{});
+  svg(group,"rect",{x:riverCafe.x-10,y:riverCafe.z-7,width:20,height:14,fill:"#b8a780"});
   if(!mini)drawStreets(svg,over,roads,true);
   panes.push({mini,over,svg,detail,drawn:new Map()});
   for(const [id,color] of [["red","#d75c53"],["green","#329d78"]]){
-    const stops=cityLines[id].map(key=>stopFor(key));
+    const stops=cityLines[id].map(key=>metroCentres[key]);
     svg(group,"path",{d:line(stops),fill:"none",stroke:color,"stroke-width":mini?1.1:2,"stroke-opacity":.68,"stroke-dasharray":"5 2","pointer-events":"none"});
   }
   svg(group,"path",{d:line(railLine),fill:"none",stroke:"#cb8929","stroke-width":3});

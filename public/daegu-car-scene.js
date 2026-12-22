@@ -23,7 +23,11 @@ function align(car,x,z,heading,ride,night,dt,time,hatch){
   const {group}=car,angle=heading*Math.PI/180;
   const sx=Math.sin(angle),cz=Math.cos(angle);
   const dx=x-group.position.x,dz=z-group.position.z;
-  const fresh=car.heading==null||dx*dx+dz*dz>16;
+  // At 215 km/h a normal 100 ms frame covers nearly six metres.
+  // Only reset wheel spin and suspension when travel exceeds the car's
+  // possible displacement, including a margin for network corrections.
+  const reach=4+(ride?car.spec.kph/3.6*dt:0);
+  const fresh=car.heading==null||dx*dx+dz*dz>reach*reach;
   if(fresh||dx||dz||heading!==car.heading){
     const wheelbase=car.spec.axle,track=car.spec.width-.286;
     const front=surfaceAt(x+sx*wheelbase/2,z-cz*wheelbase/2);
@@ -71,7 +75,7 @@ export function drawCars(parent,walkers){
   return (state,camera,night,quality)=>{
     const eye=camera.position;
     fx.begin(eye);
-    const dt=Math.max(0,Math.min(.12,(state.clock-(previous??state.clock))/1000||0));
+    const dt=Math.max(0,Math.min(.25,(state.clock-(previous??state.clock))/1000||0));
     previous=state.clock;
     smoke.begin(state.clock,camera,quality);
     const range=quality==="low"?85:quality==="medium"?126:172;

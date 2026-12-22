@@ -8,6 +8,7 @@ import {spaceWalkRoute,sameGyeongjuArea,busDirection,platformArrival} from "../p
 import {scooterHubs,scooterParkTime} from "../public/coast-scooters.js";
 import {coastWalkingRoute} from "../public/coast-region.js";
 import {carRentals} from "../public/daegu-car.js";
+import {riverFleet,riverHire} from "../public/daegu-river.js";
 import {daeguBikeDocks} from "../public/daegu-bike.js";
 import {route} from "../public/daegu-path.js";
 
@@ -110,7 +111,21 @@ function checkClear(surface,w,h,mini){
   update(me);assert(!get("car")&&get("bike"));
   delete me.bike;update(me);assert(!map.children.length&&!mini.children.length);
 }
-// Stress the worst case: the car and the bike share a spot next to the player
+{
+  const {pins,get,update,mini,map}=fixture("daegu");
+  const me=daeguPoint(riverHire);
+  for(const [kind,spec] of Object.entries(riverFleet)){
+    me.parkedRiver={...daeguPoint({x:riverHire.x-35,z:riverHire.z-2}),kind,start:at,heading:254};
+    update(me);
+    const site=get("river");
+    assert.equal(site.name,"내 "+spec.name);
+    checkRoute(route(me,site),site);
+    update(me,at+1200000);assert(pins.has(site));
+    checkClear(map,352,320,false);checkClear(mini,112,112,true);
+  }
+  delete me.parkedRiver;update(me);assert(!map.children.length&&!mini.children.length);
+}
+// Stress the worst case: parked vehicles share a spot next to the player
 // or point toward the same edge after zooming out or travelling across town.
 for(const size of [92,112,138]){
   const {map,mini,update}=fixture("daegu",size);
@@ -118,6 +133,7 @@ for(const size of [92,112,138]){
     const me=daeguPoint({x:0,z:0});
     const p={x:me.x+offset,y:me.y-offset*.4};
     me.parkedCar={...p,id:"car-station"};me.bike={parked:{...p,at}};
+    me.parkedRiver={...p,kind:"formula",start:at,heading:254};
     for(const units of [.2,1,30]){
       for(const [w,h] of [[260,130],[320,240]]){
         update(me,at,false,units,w,h);

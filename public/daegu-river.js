@@ -1,10 +1,10 @@
-import {westParking,serviceStations} from "./daegu-west-service.js";
-export const arc={x:-11510,z:3338.6,grade:-27,roof:19.4};
+import {westParking,serviceStations,crestLevel} from "./daegu-west-service.js";
+export const arc={x:-11510,z:3338.6,grade:crestLevel,roof:19.4};
 export const riverHire={x:-11553,z:3242};
 export const summit={x:-11516,z:3339};
 export const arcDoor={x:-11523.2,z:3339};
 export const plaza=[{...westParking,heading:160,description:"차를 세워 두고 남쪽 산책로를 따라가면 대여소와 디아크가 나와요."},
-  {...riverHire,name:"강정보 강변 대여소",heading:180,description:"4인 전동 카트, 2인 포뮬러 카트, 오토바이와 2인 자전거를 빌려 강변을 돌아보세요. 친구는 정차 중인 탈것 옆에서 동승할 수 있어요."},
+  {...riverHire,name:"강정보 강변 대여소",heading:180,description:"4인 전동 카트, 2인 포뮬러 카트, 오토바이와 2인 자전거를 빌려 보세요. 정차하면 친구도 탈 수 있어요. 내려도 탈것은 그 자리에 남아요. 다시 타거나 탈것 옆 또는 대여소에서 반납하세요."},
   {...arcDoor,name:"디아크 문화관",heading:90,category:"culture",priority:1,description:"낙동강과 금호강이 만나는 곳에 자리한 물 문화관이에요. 서쪽 입구로 가면 옥상 전망대와 카페로 올라갈 수 있어요."},
   {x:-11570,z:3302,name:"강변 버스킹",description:"마이크 앞에서 공연하거나 연주를 듣고 팁을 건네 보세요."},
   {x:-11574,z:3332,name:"강변 피크닉 잔디밭",category:"park",description:"잔디 위에서 ‘돗자리·의자 펴기’를 누르면 접이식 의자가 두 개 나와요. 남동쪽 강변 치맥에서 치킨과 음료를 사서 친구와 나눠 보세요."},
@@ -42,6 +42,7 @@ export const riverFleet={
   tandem:{name:"2인 자전거",kph:36,turn:86,accel:3.8,halfWidth:.15,seats:[[0,-.46],[0,.498]]}
 };
 export const isRiverRide=r=>typeof r?.kind==="string"&&Object.hasOwn(riverFleet,r.kind);
+export const riverZone=p=>p.x>=-12545&&p.x<=-11360&&p.z>=2900&&p.z<=3620;
 export function riverPosition(p,r,seat=r.seat){
   const a=p.heading*Math.PI/180,[u,v]=riverFleet[r.kind].seats[seat];
   return {x:p.x+u*Math.cos(a)-v*Math.sin(a),y:p.y+u*Math.sin(a)+v*Math.cos(a),heading:p.heading};

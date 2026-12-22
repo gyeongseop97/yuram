@@ -87,7 +87,7 @@ export function cityGrid({buildings,roads,parks,benches,places,bounds}){
       for(let j=0;j<count;j++){
         const x=a.x+dx*j/count,z=a.z+dz*j/count;
         const x2=a.x+dx*(j+1)/count,z2=a.z+dz*(j+1)/count;
-        const width=road.width,pad=width*.5+5;
+        const width=road.width,pad=width*.5+(road.name==="달구벌대로"?6:5);
         const segment={a:{x,z},b:{x:x2,z:z2},dx:x2-x,dz:z2-z,len:len/count,width,road,
           start:start+j*len/count,first:i===1&&!j,last:i===road.points.length-1&&j===count-1};
         cover((x+x2)/2,(z+z2)/2,Math.abs(x2-x)/2+pad,Math.abs(z2-z)/2+pad,"roads",segment);

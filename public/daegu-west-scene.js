@@ -3,6 +3,8 @@ import {artKit} from "./daegu-art-kit.js";
 import {arcScene} from "./daegu-arc-scene.js";
 import {campus} from "./daegu-campus.js";
 import {leveeObjects} from "./daegu-levee-scene.js";
+import {cafeBuilding} from "./daegu-river-cafe-scene.js";
+import {riverCafe} from "./daegu-river-cafe.js";
 import {riverHire} from "./daegu-river.js";
 import {serviceStations} from "./daegu-west-service.js";
 import {westRoads} from "./daegu-west-geometry.js";
@@ -167,6 +169,7 @@ export function createWest(parent,kit){
     item(-11510,3339,1050,()=>{glow=arcScene(parent,k);});
     [-10076,-9798,-9520].forEach((x,i)=>item(x,1800,435,()=>campus(k,i)));
     item(-11555,3180,395,()=>forecourt(k));
+    item(riverCafe.x,riverCafe.z,510,()=>cafeBuilding(k));
     leveeObjects(k,item);
     avenueStops(k,item);
     dasaObjects(k,item);

@@ -1,7 +1,9 @@
 // Shared identifiers only. The room validator never has to load terrain or rendering.
 export const cityLines={
-  red:["station","sincheonRail","chilseong","daegu","jungang","banwoldang","myeongdeok"],
-  green:["cheongna","banwoldang","hospital"],
+  red:["haean","dongchon","ayang","donggu","station","sincheonRail","chilseong","daegu","jungang","banwoldang",
+    "myeongdeok","gyodae","yeongdae","hyeonchung","anjirang","daemyeong","seobu","songhyeon","wolchon","sangin","wolbae"],
+  green:["daesil","gangchang","keimyung","seongseo","igok","yongsan","jukjeon","gamsam","duryu","naedang",
+    "bangogae","cheongna","banwoldang","hospital","bank","beomeo","suseonggu","manchon","damti"],
   scenic:["marketBus","marketRailBus","jungangBus","parkBus","samdeokBus","kimBus"]
 };
 export function validCityTrip(r){

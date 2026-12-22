@@ -1,5 +1,5 @@
 import * as T from "three";
-import {atWeir,tower,island,trees,spillway,plazas,islandRise,weirY} from "./daegu-weir.js";
+import {atWeir,tower,weirY} from "./daegu-weir.js";
 
 // Nakdong fixed crest, projected OSM way 610069872 © OpenStreetMap
 // contributors (ODbL). Piers 610069883, 610069879 and 610069885 lie
@@ -95,8 +95,7 @@ function road(b,lights,deck){
     lane(-.06,.06,.017,0xf1ba42);
     for(const side of [-1,1]){
       const outside=side*half,g=side*(half-.16);
-      const plaza=side===1?tower:island;
-      const opening=Math.abs(d-plaza.at)<plaza.neck+.7;
+      const opening=side===tower.side&&Math.abs(d-tower.at)<tower.neck+.7;
       b.wall(a(outside),c(outside),-.55,.04,stone);
       b.wall(a(side*4.55),c(side*4.55),-1.74,-.53,0x536a73);
       lane(side*4.35,side*4.73,-1.75,silver);
@@ -129,58 +128,42 @@ function road(b,lights,deck){
   }
 }
 
-function lookout(b,lights,deck,p){
-  const high=p===tower,{r,y,neck}=p;
+function lookout(b,lights,deck){
+  const p=tower,{r,neck}=p;
   const at=(u,v)=>atWeir(p,u,v),centre=at(0,0);
   const edge=(a,radius=r)=>at(radius*Math.cos(a),radius*Math.sin(a));
 
-  const pathY=v=>high?0:islandRise(v);
-  // Both plazas have a straight chord and an open neck at the carriageway.
-  // Board seams on the upper deck and square pavers on the lower apron.
+  // The timber deck meets the walkway through a single level opening.
   for(let i=0;i<64;i++){
     const a=pi*i/64,h=pi*(i+1)/64,s=edge(a),t=edge(h);
-    if(high){
-      b.strip(s,t,centre,centre,y,y,i%2===0?0xb7845f:0xb37d59);
-      b.strip(edge(a,r-3.8),edge(h,r-3.8),edge(h,r-4.1),edge(a,r-4.1),y+.012,y+.012,bronze);
-    }
-    b.wall(s,t,y-1.21,y,high?steel:concrete);
-    b.wall(s,t,y-.4,y,stone);
-    lights.wall(s,t,y-.365,y-.24,high?0x4fceec:0xffc66e);
-    if(high||i<57||i>60)b.fence(s,t,y);
-    if(!high&&i%4===0){
-      const right=edge(a+.08,r+.79),left=edge(a,r+.79);
-      b.wall(s,left,y-6,y-.17,concrete);b.wall(left,right,y-6,y-.17,concrete);
-      b.wall(right,edge(a+.08),y-6,y-.17,concrete);b.strip(s,left,right,edge(a+.08),y-.17,y-.17,stone);
-    }
+    b.strip(s,t,centre,centre,0,0,i%2===0?0xb7845f:0xb37d59);
+    b.strip(edge(a,r-3.8),edge(h,r-3.8),edge(h,r-4.1),edge(a,r-4.1),.012,.012,bronze);
+    b.wall(s,t,-1.21,-.4,steel);
+    b.wall(s,t,-.4,0,stone);
+    lights.wall(edge(a,r+.01),edge(h,r+.01),-.365,-.24,0x4fceec);
+    b.fence(s,t,0);
   }
   for(const s of [-1,1]){
     const n=Math.ceil((r-neck)/2.1);
     for(let i=0;i<n;i++){
       const a=at(s*(neck+i*(r-neck)/n),0),c=at(s*(neck+(i+1)*(r-neck)/n),0);
-      b.wall(a,c,y-1.21,y,concrete);b.fence(a,c,y);
+      b.wall(a,c,-1.21,0,concrete);b.fence(a,c,0);
     }
-    const ramp=high?10:5.7;
-    const from=cross(deck,p.at+s*neck,p.side*(deck.half-.2)),to=at(s*neck,-ramp);
-    if(!high)b.fence(from,to,0);
     for(let i=0;i<4;i++){
-      const v0=-ramp*i/4,v1=-ramp*(i+1)/4;
-      const a=at(s*neck,v0),c=at(s*neck,v1);
-      b.fence(a,c,pathY(v0),pathY(v1));
-      b.quad(world(a,pathY(v0)),world(c,pathY(v1)),world(c,pathY(v1)-1.21),world(a,pathY(v0)-1.21),concrete);
+      const a=at(s*neck,-2.5*i),c=at(s*neck,-2.5*(i+1));
+      b.fence(a,c,0);
+      b.wall(a,c,-1.21,0,concrete);
     }
   }
-  const m=high?10:5.7,n=high?32:16;
+  const m=10,n=32;
   b.strip(cross(deck,p.at-neck,p.side*(deck.half-.34)),cross(deck,p.at+neck,p.side*(deck.half-.34)),
     at(neck,-m),at(-neck,-m),.04,.04,stone);
   for(let i=0;i<n;i++){
     const v=-m*i/n,w=-m*(i+1)/n;
-    b.strip(at(-neck,v),at(neck,v),at(neck,w),at(-neck,w),pathY(v)+.017,pathY(w)+.017,
-      high?(i%2?wood:0xb58360):(i%2?0xc0bbae:0xd2cbbd));
+    b.strip(at(-neck,v),at(neck,v),at(neck,w),at(-neck,w),.017,.017,i%2?wood:0xb58360);
   }
-  // Curved plaza shells grow from the two opposite sides of the fixed weir.
-  if(!high)b.disc(at(0,7),-10,19,7.2,shadow,19,28,false);
-  b.disc(centre,-10,3.4,10+y,shadow,4.6,14,false);
-  if(high){
+  b.disc(centre,-10,3.4,10,shadow,4.6,14,false);
+  {
     const foot=at(0,3.1);
     b.disc(foot,0,2.41,.46,stone,2.41,24);
     b.disc(foot,.46,2.1,6.2,cap,1.46,22,false);
@@ -201,39 +184,42 @@ function lookout(b,lights,deck,p){
       const a=i*pi/8,p=edge(a,r-5.65),q=edge(a+.115,r-5.65);
       b.band(p,q,0,.55,.38,concrete);b.band(p,q,.38,.71,.092,0x84573b);
     }
-  }else{
-    const step=r/16;
-    for(let i=-16;i<16;i++){
-      const x=step*i,k=x+step,limit=t=>Math.sqrt(Math.max(0,r*r-t*t));
-      for(let j=0;j<16;j++){
-        const z=j*step;
-        if(z>=Math.max(limit(x),limit(k)))break;
-        b.strip(at(x,Math.min(z,limit(x))),at(k,Math.min(z,limit(k))),at(k,Math.min(z+step,limit(k))),at(x,Math.min(z+step,limit(x))),
-          y,y,(i+j)%2===0?0x6c777b:0x768185);
-      }
+  }
+}
+
+// Nakrak is a 65 m concrete half-disc reached from gate pier 3, with no
+// stairs from the road. https://dg.ekfem.or.kr/posts/J5tO8LZ
+// Place it near the pool surface. Vertical separation is an estimate.
+function apron(b){
+  const island={x:-12211.49,z:3241.67,dx:-.646,dz:.7634,side:-1};
+  const r=32.5,y=-5.2,at=(u,v)=>atWeir(island,u,v),centre=at(0,0);
+  const edge=(i,radius=r)=>at(radius*Math.cos(i*pi/64),radius*Math.sin(i*pi/64));
+  b.wall(at(-r,0),at(r,0),-8,y,concrete);
+  for(let i=0;i<64;i++){
+    const s=edge(i),t=edge(i+1);
+    b.strip(s,t,centre,centre,y,y,concrete);
+    b.strip(s,t,edge(i+1,r-.52),edge(i,r-.52),y+.018,y+.018,stone);
+    b.wall(s,t,-8,y,shadow);
+    if(i<57||i>60)b.fence(s,t,y);
+    if(i%4===0){
+      const left=edge(i,r+.86),right=edge(i+1,r+.86);
+      b.wall(s,left,-8,y-.17,concrete);b.wall(left,right,-8,y-.17,concrete);
+      b.wall(right,t,-8,y-.17,concrete);b.strip(s,left,right,t,y-.17,y-.17,stone);
     }
-    for(const [i,j] of trees){
-      const p=at(i,j);
-      b.disc(p,y,1.43,.54,stone,1.51,10);
-      b.disc(p,y+.54,1.33,.18,0x7d9c4f,1.23,9);
-      b.disc(p,y+.6,.125,2.73,0x6d5037,.09,6);
-      b.disc(p,y+2.24,.67,.79,0x417947,1.63,7,false);
-      b.disc(p,y+3.03,1.63,1.19,0x5c934d,1.33,7,false);
-      b.disc(p,y+4.22,1.33,.74,0x80ac58,.53,7);
+  }
+  for(let i=0;i<32;i++)b.fence(at(r*(i/16-1),0),at(r*((i+1)/16-1),0),y);
+  // OSM way 610069869 joins the south side of the third gate pier.
+  const spur={x:-12185.67,z:3223.05,dx:.622,dz:-.783,side:1};
+  const pt=(d,s)=>atWeir(spur,d,1.72*s),level=d=>y+(-2.04-y)*Math.max(0,(d-1.4)/38.4);
+  for(let i=0;i<18;i++){
+    const a=.2+i*2.2,c=a+2.2,h=level(a),k=level(c);
+    b.strip(pt(a,1),pt(a,-1),pt(c,-1),pt(c,1),h+.035,k+.035,i%2?wood:0xaa734f);
+    for(const s of [-1,1]){
+      const l=pt(a,s),m=pt(c,s);
+      b.fence(l,m,h,k);
+      b.quad(world(l,h-.6),world(m,k-.6),world(m,k),world(l,h),bronze);
     }
-    // Timber spur (way 610069869) between Naknak island and the end pier.
-    const {len,half}=spillway;
-    for(let i=0;i<18;i++){
-      const a=i*(len+2)/18-2,c=(i+1)*(len+2)/18-2;
-      const pt=(d,s)=>atWeir(spillway,d,s*half);
-      b.strip(pt(a,1),pt(a,-1),pt(c,-1),pt(c,1),y+.035,y+.035,i%2?wood:0xaa734f);
-      for(const s of [-1,1]){
-        b.fence(pt(a,s),pt(c,s),y);
-        b.wall(pt(a,s),pt(c,s),y-.6,y,bronze);
-      }
-      if(i%4===2)b.disc(atWeir(spillway,c,0),-9,.46,6.65,shadow,.52,8);
-    }
-    b.fence(atWeir(spillway,len,half),atWeir(spillway,len,-half),y);
+    if(i%4===2)b.disc(atWeir(spur,c,0),-9,.46,9+k,shadow,.52,8);
   }
 }
 
@@ -354,7 +340,8 @@ function whitewater(){
 export function gangjeongWeir(root,deck){
   const b=batch(),lights=batch(),foam=batch(),group=new T.Group();
   road(b,lights,deck);
-  for(const p of plazas)lookout(b,lights,deck,p);
+  lookout(b,lights,deck);
+  apron(b);
   gates(b,lights,foam);
   const scene=b.mesh("우륵교 · 강정고령보");
   const glow=lights.mesh("탄주대 경관등",new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));

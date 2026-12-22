@@ -3,7 +3,7 @@ import {roads,roadProfile as laneData} from "./daegu-layout.js";
 // West of Jukjeon the surveyed width covers only the carriageway.
 // Share one kerb envelope between paving, planting and signal poles.
 export function seongseoSidewalk(road,{x,z},width){
-  if(road.name==="달구벌대로"&&x< -1850&&x> -11000&&!road.bridge)return 5.4;
+  if(road.name==="달구벌대로"&&road.kind==="street"&&x< -1850&&x> -12250&&!road.bridge)return 5.4;
   if(road.kind!=="street"||road.bridge||x>=-5400||x<=-11000||z<=1150||z>=2700)return 0;
   return width>=8?4.2:1.8;
 }

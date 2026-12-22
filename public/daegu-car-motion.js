@@ -6,10 +6,11 @@ import {river} from "./daegu-water.js";
 import {contact,impulse,velocity,bump} from "./daegu-contact.js";
 import {venueFloor} from "./daegu-venue.js";
 import {insideChurch} from "./daegu-cathedral.js";
+import {cafeInside} from "./daegu-river-cafe.js";
 import {carSpec,carRentals} from "./daegu-car.js";
 
 const rad=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const outdoor=p=>venueFloor(p)<0&&!insideChurch(p)&&daeguWalkable(p);
+const outdoor=p=>venueFloor(p)<0&&!insideChurch(p)&&!cafeInside(p)&&daeguWalkable(p);
 const bin=n=>Math.floor(n/40),key=(u,v)=>u*4096+v;
 let lanes;
 // Build once, only when somebody actually starts driving. The road network
