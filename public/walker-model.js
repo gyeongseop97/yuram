@@ -1450,6 +1450,12 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         leg.end.quaternion.copy(globalLower).invert();
         continue;
       }
+      if(seat?.pedal!=null){
+        const angle=seat.pedal+Math.PI*i;
+        leg.target.set(side*.167,(FOOT_BATH_ROOT_DEPTH-.49+.112*Math.cos(angle))/BODY+ankleHeight(0)-pelvis.position.y,.23+.157*Math.sin(angle));
+        solve(leg,leg.target,forward);leg.end.quaternion.copy(globalLower).invert();
+        continue;
+      }
       if (riding) {
         const foot = passenger?{x:side*bikeRearFit.pegX,y:bikeRearFit.pegY,z:bikeRearFit.pegForward}:bikePedal(side,pedalAngle);
         leg.target.set(foot.x/BODY,(foot.y+.011-body.position.y)/BODY+ankleHeight(0)-pelvis.position.y,foot.z/BODY-.046);

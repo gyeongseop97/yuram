@@ -1,7 +1,7 @@
 import {lookout} from "./daegu-apsan.js";
 import {forestLanding as park,freedom,hall,seongdang} from "./daegu-duryu.js";
 import {elevation} from "./daegu-terrain.js";
-import {lake,shoreDistance} from "./daegu-water.js";
+import {lake,shoreDistance,wetWest} from "./daegu-water.js";
 import {places,mast,cableBase,cableTop} from "./daegu-sites.js";
 import {bankArea,bankSide,bankRise} from "./daegu-embankment.js";
 
@@ -29,9 +29,19 @@ pad({x:-2946,z:2643},57,57,24);
 pad({x:-3230,z:1904},11,11,24);
 pad({x:park.x-17,z:park.z-4,y:sample(park.x,park.z)},30,16,75,16,3);
 pad({x:1430,z:4530},40,36,23);
+// Tie all the traffic islands of each parking court to one apron. This
+// keeps the DSM's tree cover and the Arc's roof off the approach road.
+pad({x:-11556,z:3190,y:-27},93,225,44);
+pad({x:-11788,z:2952,y:-27},72,162,58);
+pad({x:-11936,z:2897,y:-26},18,14,47);
+pad({x:-11018,z:1739,y:-24.5},24,28,55);
+pad({x:-11336,z:1641,y:-26.5},28,30,52);
+pad({x:-11985,z:2987,y:-26},13,13,34);
+pad({x:-12334,z:3429,y:-26},12,12,39);
 const smooth=t=>t*t*(3-2*t);
 function direct(x,z){
   if(z< -3800)return 0;
+  if(wetWest(x,z))return -33;
   // The coarse surface model includes rooftops. Keep the shopping streets,
   // their footways and both sides of Dongseong-ro 6-gil on the same plane.
   // Tie back into the survey outside the blocks, before the river, cathedral
@@ -79,5 +89,8 @@ function direct(x,z){
 export const lowerGrade=direct;
 export function grade(x,z){
   const base=direct(x,z);
+  // A few coarse DEM cells include riverbed estimates below the water
+  // datum. Keep even those unpainted patches above the shared water plane.
+  if(x<-9400)return Math.max(-33,base);
   return bankArea(x,z)&&bankSide(x,z)>0?base+bankRise(x,z):base;
 }

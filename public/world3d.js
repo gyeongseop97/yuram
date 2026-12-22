@@ -50,6 +50,7 @@ import {eyeContact} from "./life-actions.js";
 import {footWeather,strideSlope} from "./life-weather.js";
 import { FOOT_BATH_PERIOD,footBathSeatBase,footKickAge,makeWalkerModels } from "./walker-model.js";
 import {cabinSeat,carSpec,handwheel} from "./daegu-car.js";
+import {makeCarMirrors} from "./daegu-car-mirrors.js";
 import {rollAngle,rollDuration,rollLift} from "./daegu-roll.js";
 import { addMinigameMarkers, registerMinigameProps } from "./minigame-markers.js";
 import { makeMinigameWorld } from "./minigame-world.js";
@@ -1028,6 +1029,21 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     return carGrips;
   }
   function seatAt(position,clock){
+    if(daegu&&(position.daeguRide?.kind==="cart"||position.daeguRide?.kind==="tandem")){
+      const r=position.daeguRide,tandem=r.kind==="tandem",seat=daeguCity.riverPosition(position,r);
+      seat.base=footBathSeatBase(r.h+(tandem?.89:.76));
+      if(tandem||!r.seat){
+        const grip=tandem?.225:.155;
+        for(let i=0;i<2;i++)carGrips[i].set((i?1:-1)*grip,r.h-seat.base+(tandem?1.1:1.13),tandem?.36:.392);
+        seat.grips=carGrips;
+      }
+      if(tandem)seat.pedal=r.pedal?(clock-r.start)*.007:0;
+      return seat;
+    }
+    if(daegu&&position.daeguRide?.kind==="camp"){
+      if(position.daeguRide.sleep)return null;
+      return {x:position.x,y:position.y,heading:position.heading,base:footBathSeatBase(position.daeguRide.h+1.066)};
+    }
     if(daegu&&position.daeguRide?.kind==="car"){
       const a=position.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
       const ground=daeguCity.surface(position);
@@ -1065,6 +1081,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(coast&&position.coast?.mode==="bus")return {x:position.x,y:position.y,heading:position.heading,base:2.72};
     const seat=benches[position.seat]?.slots[position.seatSide??0];
     if(seat?.beach||seat?.cafeFloor!=null)return {...seat,base:footBathSeatBase(seat.top)};
+    if(daegu&&position.groundSit&&!seat&&!isCycling(position)){
+      const chair=picnicWorld.chairAt(position);
+      if(chair)return {...chair,base:footBathSeatBase(chair.top)};
+    }
     if(!seat&&position.groundSit&&!isCycling(position))return {x:position.x,y:position.y,heading:position.heading,
       base:footBathSeatBase(floorHeight(position)),ground:true};
     if(seat?.footBath)return {...seat,base:footBathSeatBase(outsideGroundOffset(seat)+seat.base)};
@@ -1222,7 +1242,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     quality.sparse=sparse;birds.setSparse(sparse);parkLife.setSparse(sparse);
     cullAt=0;
   }
-  let lightingPass;
+  let lightingPass,carMirrors;
   function setQuality(mode){
     const profile=profiles[mode];
     if(!profile)return;
@@ -1553,6 +1573,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       for(const skin of model.skinParts)skin.visible=true;
       if(model.ridePose){if(model.label)model.label.visible=true;model.group.rotation.set(0,0,0);model.ridePose=false;}
       const floor=footing(player.bikeDriverPosition??player);
+      const camping=player.daeguRide?.kind==="camp",sleeping=camping&&player.daeguRide.sleep;
+      if(sleeping)model.seatBlend=0;
       const downhill=player.sport==="luge"||player.sport==="sled";
       const poolCurrent=!onRide&&historicCity?.playerWater(player,clock);
       const tableSeat=poolCurrent?.kind==="river"?{x:player.x,y:player.y,heading:player.heading,base:poolCurrent.level-.40}:onRide?{x:player.x,y:player.y,heading:0,base:0,horse:parkRiders.get(player.id)==="horse"}:downhill?{x:player.x,y:player.y,heading:player.heading,base:footBathSeatBase(floor+.29)}:seatAt(player,clock);
@@ -1584,13 +1606,21 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         wind:indoors||reducedMotion.matches||quality.sparse?0:Math.max(-1,Math.min(1,
           (atmosphere.windX*Math.cos((player.heading??0)*Math.PI/180)+atmosphere.windZ*Math.sin((player.heading??0)*Math.PI/180))*.64)),
         detailHands:player===me&&quality.mode==="high"&&!quality.sparse,
-        turnEase:player===me&&!state.portraitFlash?1-Math.exp(-delta*22):1,steeringGrips:tableSeat?.driver?wheelGrips(tableSeat):player===pilot?rowing?.hands:null});
+        turnEase:player===me&&!state.portraitFlash?1-Math.exp(-delta*22):1,steeringGrips:tableSeat?.grips??(tableSeat?.driver?wheelGrips(tableSeat):player===pilot?rowing?.hands:null)});
       if(tableSeat?.bank||model.carBank){
         model.carBank=tableSeat?.bank||0;model.group.rotation.z=model.carBank;
       }
-      if(tableSeat?.chair){
+      if(tableSeat?.chair||camping){
         if(model.plushBack)model.plushBack.visible=false;
         if(model.umbrella)model.umbrella.visible=false;
+      }
+      if(sleeping){
+        // Feet at the bumper, head on the pillow. Rotate in the parked
+        // car's local frame so the pose works at any road heading.
+        model.group.rotation.set(-Math.PI*.5,Math.PI-player.heading*Math.PI/180,0,"YXZ");
+        model.group.position.y=player.daeguRide.h+1.226;
+        model.ridePose=true;
+        if(model.label)model.label.visible=false;
       }
       if(player.sport||model.sportKind)poseSport(model,player,clock,floor);
       seaside?.pose(player,model);
@@ -2045,6 +2075,14 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     updateSunShadow(anchor,peers,clock,now);
     if(heavens.visible)sky.position.copy(camera.position).sub(heavens.position);
+    const mirrorView=driving&&firstPerson&&seat.driver&&!state.monitorFocus&&!state.photoCapture;
+    if(mirrorView){
+      carMirrors??=makeCarMirrors(T);
+      carMirrors.refresh(renderer,scene,now,effects,quality.frame>26,wx(anchor.x),
+        seat.groundY,wz(anchor.y),anchor.heading,anchor.daeguRide.start);
+    }else if(carMirrors&&!driving){
+      carMirrors.dispose();carMirrors=null;
+    }
     const enhance=effects==="high"&&quality.shadows&&quality.ratio>=.9&&
       renderer.domElement.width*renderer.domElement.height<=3300000;
     if(enhance&&lightingPass===undefined)lightingPass=travelLight(renderer);
@@ -2056,6 +2094,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(bodyView&&anchorModel)drawFromEyes(renderer,scene,camera,anchorModel,sun.castShadow&&renderer.shadowMap.needsUpdate);
     else renderer.render(scene,camera);
     if(enhance)lightingPass?.end();
+    if(mirrorView)carMirrors.draw(renderer);
     if(firstPerson&&!state.bungeoMode&&!bodyView){
       firstPersonView??=makeFirstPersonView(T,createItemProp);
       const mole=state.arcade?.kind==="mole"?state.arcade:null;

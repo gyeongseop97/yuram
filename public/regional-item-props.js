@@ -97,6 +97,11 @@ export function makeHotteokProps(T,{shape}){
 export function makeRegionalItemProps(T,{box,cylinder,shape}){
   const forms=foodForms(T);
   const turn=(id,rows,sides=18,shape)=>profile(T,rows,{sides,key:"snack-"+id,shape});
+  const drumstick=turn("drumstick",[[-.027,.012],[-.02,.024],[-.008,.029],[.038,.039],[.063,.057],[.094,.066],[.121,.063],[.149,.049],[.162,.026],[.165,.009]],20,
+    (x,z,y,a)=>{
+      const f=1+.04*Math.cos(7*a+y*131)+.063*Math.sin(4*a+y*59);
+      return [x*f+.118*y,z*f,y+.002*Math.sin(11*a)];
+    });
   const cup=turn("cup",[[-.074,.053],[-.071,.057],[-.064,.058],[-.058,.057],[.046,.081],[.056,.081],[.060,.085],[.066,.083]],24);
   const can=turn("can",[[-.083,.044],[-.078,.05],[-.072,.055],[-.068,.058],[.059,.058],[.066,.057],[.077,.051],[.082,.051]],24);
   const pull=new T.TorusGeometry(.009,.003,5,16).rotateX(Math.PI/2);
@@ -225,6 +230,15 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
       cylinder(0xb3483a,0,-.014,0,.038,.020,10,parent,1.08);
       cylinder(0xffe9b5,0,.022,0,.042,.009,10,parent,1.03);
       return {update(age,remaining){sticks.scale.y=.30+.70*remainingPortions(age,remaining)/3;}};
+    },
+    friedChicken(parent){
+      cylinder(0xf4dcb5,0,-.052,0,.016,.089,12,parent);
+      for(const s of [-1,1])berry(parent,0xffefcf,s*.012,-.095,0,.018,.018,.022);
+      shape(drumstick,0xd07a27,0,0,0,parent);
+      for(let i=0;i<48;i++){
+        const t=i*2.4,y=(i+.5)/48,r=.063*Math.sqrt(1-(y*2-1)**2);
+        berry(parent,i%3?0xf1a33c:0xa34e16,.011+r*Math.cos(t),.027+.131*y,r*Math.sin(t),.011,.009,.008);
+      }
     },
     cannedBeer(parent){
       shape(can,0xd7b767,0,0,0,parent);
@@ -426,7 +440,7 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
       const stir=box(0x374745,-.038,.073,-.029,.009,.165,.009,parent);stir.rotation.z=.18;
     }
   };
-  for(const kind of ["cannedBeer","cupNoodles","cheese","ssambap","hwangnamBread","sikhye","beopju","sashimi","grilledClam",
+  for(const kind of ["cannedBeer","cupNoodles","cheese","ssambap","hwangnamBread","sikhye","beopju","sashimi","grilledClam","friedChicken",
     "yakgwa","cake","bingsu","triangleRice","fruitMochi","stationBurger","riceCake","makgeolli","fruitWine"]){
     const make=models[kind];
     models[kind]=parent=>{bakedFood(T,parent,"regional-"+kind,make);};

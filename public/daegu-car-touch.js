@@ -121,8 +121,8 @@ export function createCarTouch({scene,touch,resetInput,beginManualMove}){
       if(steering){
         // Short taps trim the lane. A sustained press reaches full wheel lock.
         steering.elapsed+=Math.min(dt,.08);
-        const t=Math.min(1,steering.elapsed/.28);
-        input.turn=steering.dir*(.31+.69*t*t*(3-2*t));
+        const t=Math.min(1,steering.elapsed/.16);
+        input.turn=steering.dir*(.42+.58*t*t*(3-2*t));
       }
     }
     return input;

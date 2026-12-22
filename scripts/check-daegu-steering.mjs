@@ -16,6 +16,7 @@ function sweep(model,kph,dir,hz){
   }
   for(let i=0;i<hz;i++){
     tick(dir);
+    if(i+1===hz*.3&&kph===50)assert(Math.abs(degrees)>18,"city steering response");
     if(i+1===hz/10&&kph===120)assert(Math.abs(degrees)<1.6,"high speed tap");
   }
   const radius=carSpecs[model].axle/Math.abs(Math.tan(car.steer)),angle=degrees;

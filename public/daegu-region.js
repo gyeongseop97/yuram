@@ -75,15 +75,17 @@ const rentals=daeguBikeDocks.map(p=>({...p.access,heading:(p.heading+180)%360,na
 const carStops=carRentals.map(r=>({...r.access,id:r.id,heading:(r.heading-90*r.side+360)%360,
   name:r.name,guide:r.guide,category:"activity",district:"렌터카"}));
 const byPlace=new Map(Object.values(places).map((p,i)=>[p,main[i]]));
-const food=stands.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading??0,category:"shop",district:byPlace.get(nearestPlace(p)).district}));
+const food=stands.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading??0,category:"shop",district:westDistrict(p)??byPlace.get(nearestPlace(p)).district}));
 const sights=(sites,district)=>sites.map(p=>({...daeguPoint(p),name:p.name,label:p.name,
   heading:p.heading??0,priority:p.priority??3,category:p.category==="park"?"park":p.category==="culture"?"heritage":"activity",
   guide:{title:p.name,description:p.description},district}));
 import {sparkDoor} from "./daegu-spark.js";
+import {plaza,boulevard,westDistrict} from "./daegu-river.js";
 import {buskingSpot} from "./daegu-busking.js";
 const walks=[sparkDoor,{...buskingSpot,category:"activity",district:"김광석길·신천",priority:3,
   guide:{title:buskingSpot.name,description:"마이크 앞에 서서 기타 버스킹을 시작하세요. 연주 중에 기타 치기를 누르면 직접 코드를 울릴 수 있어요."}},
-  ...sights(duryuLabels,"두류공원"),...sights(cableLabels.slice(1),"앞산")];
+  ...sights(duryuLabels,"두류공원"),...sights(cableLabels.slice(1),"앞산"),
+  ...sights(boulevard,"달구벌대로·성서"),...sights(plaza,"강정보")];
 function nearestSight(p,range){
   let closest,limit=range*range;
   for(const site of walks){
@@ -100,7 +102,7 @@ function locate(p){
   const local=localDaegu(p),floor=venueFloor(local);
   return levels[floor]?.separate?places.club:floor>-1?places.venue:nearestPlace(local);
 }
-export const coastDistrict=p=>nearestSight(p,65)?.district??byPlace.get(locate(p)).district;
+export const coastDistrict=p=>nearestSight(p,65)?.district??westDistrict(localDaegu(p))??byPlace.get(locate(p)).district;
 // A nearby landmark can be a block away. Show the place the player is
 // actually facing at a shopfront, rack or stop instead of an unrelated mall.
 const doorstep=[...shops.daegu,homeSites.daegu,...food,...carStops,...rentals,...services];
@@ -115,6 +117,7 @@ export function coastName(p){
   }
   if(closest)return closest.name.split(" · ")[0];
   const sight=nearestSight(p,58);if(sight)return sight.name;
+  const west=westDistrict(localDaegu(p));if(west)return west;
   const near=locate(p);
   if(["반짝상가","펄스 클럽","동성로28 아트스퀘어"].includes(near.name)&&
      (p.x-50000-near.x)**2+(p.y-40000-near.z)**2>32**2)return near.district;
@@ -150,7 +153,7 @@ export function requestCoastWalkingRoute(a,b){
   const id=++serial;
   return new Promise(resolve=>{pending.set(id,steps=>resolve(steps??route(start,end)));worker.postMessage({start,end,id});});
 }
-export const mapGround="#dfd9c4",cityMapBox="44000 37000 12000 12000";
+export const mapGround="#dfd9c4",cityMapBox="37000 37000 19000 12000";
 const panes=[],width=256,cells=new Map();
 const key=(x,z)=>x*1024+z,bin=x=>Math.floor(x/width);
 function groupAt(p){

@@ -1,5 +1,6 @@
 import {ITEMS,JUMP_MS} from "../public/activities.js";
 import {validItemSlot} from "../public/held-items.js";
+import {riverPicnic,CHAIR_GAP} from "../public/picnic-data.js";
 import {isPicnicItem,picnicBlanketFits,picnicKinds,PICNIC_DEPTH,PICNIC_OFFER_MS,PICNIC_REACH,PICNIC_SLOTS,PICNIC_WIDTH} from "../public/picnic-data.js";
 
 const matLifetime=45*60*1000,requestLifetime=4*60*60*1000;
@@ -48,6 +49,7 @@ const squared=(x,y)=>`((${x})*(${x})+(${y})*(${y}))`;
 const readyWalker=`w.room=? AND w.id=? AND w.player_key=? AND w.updated>=?
   AND json_extract(w.avatar,'$.bus') IS NULL AND json_extract(w.avatar,'$.seat') IS NULL
   AND json_extract(w.avatar,'$.bikeRide') IS NULL
+  AND json_extract(w.avatar,'$.daeguRide') IS NULL
   AND (json_extract(w.avatar,'$.bike') IS NULL OR json_type(w.avatar,'$.bike.parked')='object')
   AND COALESCE(json_extract(w.avatar,'$.jump'),0)<=?`;
 const readyArgs=({room,id,key,now,online})=>[room,id,key,online,now-JUMP_MS];
@@ -77,7 +79,7 @@ function openMat(db,context,request){
       AND ${unseen}
     ON CONFLICT(room,id) DO NOTHING
   `).bind(picnic.id,picnic.x,picnic.y,now,...readyArgs(context),picnic.x,picnic.x,picnic.y,picnic.y,
-    room,now-matLifetime,id,picnic.x,PICNIC_WIDTH+.22,picnic.y,PICNIC_DEPTH+.22,...request);
+    room,now-matLifetime,id,picnic.x,PICNIC_WIDTH+.22,picnic.y,riverPicnic(picnic)?2*CHAIR_GAP+.91:PICNIC_DEPTH+.22,...request);
 }
 
 function placeFood(db,context,request){

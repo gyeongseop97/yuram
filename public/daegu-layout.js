@@ -2,7 +2,10 @@ import {venueFloor,venueWalkable} from "./daegu-venue.js";
 import {apsanBarrier} from "./daegu-apsan.js";
 import {insideDaeguBikeRack} from "./daegu-bike.js";
 import {kiosks} from "./daegu-art-kiosks.js";
-import {roadLines,footprints} from "./daegu-geography.js";
+import {roadLines,footprints as coreLots} from "./daegu-geography.js";
+import {westRoads,westLots} from "./daegu-west-geometry.js";
+import "./daegu-west-bridges.js";
+import {laneData} from "./daegu-lane-data.js";
 import {forestLanding as dureau,duryuParks,duryuBlocked} from "./daegu-duryu.js";
 import {musicSegments,musicPoint} from "./daegu-music.js";
 import {bankBarrier,wallStart,wallEnd,wallOffset,stageStart,stageEnd,stageBack} from "./daegu-embankment.js";
@@ -14,7 +17,7 @@ import {lakeFootprints} from "./daegu-lake-footprints.js";
 import {northFootprints} from "./daegu-north.js";
 import {places,bounds,nearestPlace,coffee,spot,mast,stage,plaza,stagePillars} from "./daegu-sites.js";
 import {insideParcel,inDongseong,parcelRings} from "./daegu-parcels.js";
-import {lake,river,lakePoint} from "./daegu-water.js";
+import {lake,river,lakePoint,westAreas,wetWest} from "./daegu-water.js";
 export {places,bounds,nearestPlace,lakePoint,insideParcel};
 
 // Four alleys brush surveyed wall corners or end exactly at a door.
@@ -39,8 +42,10 @@ function walkingLine(road){
   return road;
 }
 // Coordinates, widths, building dimensions and the camera all use metres.
-export const roads=roadLines.map(walkingLine);
-export const buildings=[],benches=[],parks=[river,lake];
+export const roads=roadLines.map(walkingLine).concat(westRoads);
+export const roadProfile=i=>roads[i]?.lanes??laneData(i);
+export const footprints=coreLots.concat(westLots);
+export const buildings=[],benches=[],parks=[river,lake,...westAreas];
 const park=(name,kind,p,w,d)=>parks.push({name,kind,x:p.x,z:p.z,w,d});
 function house(name,kind,front,p,w,d,h,district="동성로",yaw=0){
   buildings.push({name,kind,front,x:p.x,z:p.z,w,d,h,district,yaw});
@@ -131,6 +136,11 @@ for(const r of roads){
     const pad=r.kind==="street"?Math.max(1.87,r.width*.325,(r.width-4.4)*.5)+.42:
       Math.max(.62,Math.min(1.7,r.width*.25));
     cover(frontages,{a,b,pad},x,z,Math.abs(dx)*.5+pad,Math.abs(dz)*.5+pad);
+    if(x<-9400&&r.bridge){
+      const radius=r.deck?.half??r.width*.5;
+      cover(bridges,{a,dx,dz,len,r:radius},x,z,Math.abs(dx)*.5+radius,Math.abs(dz)*.5+radius);
+      continue;
+    }
     if(Math.abs(x-river.x)>river.w*.5+Math.abs(dx)*.5+30)continue;
     if(!r.bridge&&(!river.has(x,z)||r.kind!=="street"))continue;
     const radius=r.width*.5;
@@ -248,7 +258,9 @@ for(const [i,source] of footprints.entries()){
   if(source.points===stationRing)continue;
   // The summit station and Bipasan pavilion are built with the cableway.
   if(source.points.some(p=>p.x===-1481.9&&p.z===5163.7||p.x===-1452.4&&p.z===4979.3))continue;
-  if(source.points.some(inDongseong)){
+  if(i>=coreLots.length){
+    lot(source.points,source.h,i);
+  }else if(source.points.some(inDongseong)){
     for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,i);
   }else if(source.points.some(bangcheon)){
     for(const ring of parcelRings(source,marketLots,[kim]))lot(ring,source.h,i);
@@ -261,7 +273,13 @@ for(const [i,source] of [...northFootprints,...infillFootprints,...centreFootpri
 for(const list of [lakeFootprints,quarterFootprints,musicFootprints])for(const f of list)lot(f.points,f.h);
 frontages.clear();
 import {insideChurch,churchFloor} from "./daegu-cathedral.js";
+import {arcWall} from "./daegu-river.js";
 export function daeguWalkable(p){
+  if(arcWall(p.x,p.z))return false;
+  if(p.x< -11400&&p.z>3200&&p.z<3251){
+    if(Math.abs(p.x+11553)<4.25&&Math.abs(p.z-3247)<1.85)return false;
+    if(Math.abs(p.x+11514)<2.46&&Math.abs(p.z-3216)<2.46)return false;
+  }
   if(insideChurch(p))return churchFloor(p);
   const {x,z}=p;
   if(bankBarrier(x,z)||apsanBarrier(x,z)||duryuBlocked(x,z))return false;
@@ -272,7 +290,10 @@ export function daeguWalkable(p){
   }
   if(insideDaeguBikeRack(p))return false;
   if(!(x>=bounds.minX&&x<=bounds.maxX&&z>=bounds.minZ&&z<=bounds.maxZ)||lakePoint(p))return false;
-  if(river.has(x,z)&&!onBridge(x,z))return false;
+  // The road lines end at x=-6005.6 or z=510/4320. Allow the full
+  // vehicle envelope (and room to reverse) past a clipped centre point.
+  if(x<-6012&&(z<504||z>4326))return false;
+  if((river.has(x,z)||wetWest(x,z))&&!onBridge(x,z))return false;
   const near=cells.get(cell(x,z));
   if(near)for(const {b,c,s} of near)if(insideBox(p,b,c,s,.28))return false;
   return true;

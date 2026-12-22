@@ -111,7 +111,7 @@ for(const me of stops){
   assert.ok(models.every(m=>!m.group.visible));
   clock+=12000;
 }
-assert.equal(seen.size,23);
+assert.equal(seen.size,24); // includes the Gangjeong picnic counter
 assert.ok(models.length<5,"reuse idle rigs");
 update({me:stops[0],clock},false);
 update({me:churchDoor,clock:clock+500},false);

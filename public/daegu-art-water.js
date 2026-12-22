@@ -1,4 +1,5 @@
 import * as T from "three";
+import {westBridges} from "./daegu-west-bridge-scene.js";
 import {jetWater,jetTube,tickWater} from "./water-shader.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
 import {lakeSurface} from "./daegu-grade.js";
@@ -184,11 +185,13 @@ function reflections(root,p){
 }
 
 export function waterside(root,{parks}){
+  const decks=westBridges(root);
   island(root);
   const jets=jetWater(T),materials=[jets];
   const animate=parks.filter(p=>p===lake).map(p=>fountain(root,p,jets));
   const glow=reflections(root,lake);
   return (seconds,night,camera,quality)=>{
+    decks(camera.position);
     tickWater(materials,seconds,night);
     glow(seconds,night,camera.position,quality);
     for(const fn of animate)fn(seconds,camera.position,quality);

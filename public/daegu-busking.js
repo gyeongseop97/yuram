@@ -1,6 +1,8 @@
 import {buildings,daeguWalkable} from "./daegu-layout.js";
 import {lowerGrade} from "./daegu-grade.js";
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
+import {surfaceAt} from "./daegu-art-grid.js";
+import {riverAudience,riverDistance,riverMic,riverStage,songLength,tipValues} from "./river-busking.js";
 
 // Use concert()'s local frame. The deck lives inside a solid building
 // footprint, so enter and leave only from the open street side.
@@ -10,8 +12,9 @@ const at=(x,z)=>daeguPoint({x:stage.x+c*x+s*z,z:stage.z-s*x+c*z});
 const heading=Math.atan2(-s,c)*180/Math.PI;
 export const buskingSpot={...at(.32,4.5),heading,name:"김광석길 야외공연장"};
 const mic=at(.39,.32),floor=lowerGrade(stage.x,stage.z)+.526;
-const gap=p=>Math.hypot(p.x-mic.x,p.y-mic.y);
-const hearing=32,beat=300,duration=beat*80;
+const street={name:"김광석길",heading,mic,floor,spot:buskingSpot};
+const river={name:"강정보",heading:0,mic:riverMic,floor:surfaceAt(riverStage.x,riverStage.z)+.24,spot:riverAudience};
+const hearing=32,beat=300,duration=songLength;
 
 // An original ten-bar fingerpicked phrase. Indices run from bass to treble.
 // The stage animation and every listener use the same server-clock offset.
@@ -95,27 +98,57 @@ function guitarSound(sound){
   return {play,stop};
 }
 
-export function createBusking({me,people,sound,stereoPosition,viewYaw,look,eyes,gameTime,resetInput,focusGame,wakeSync,toast,session}){
+export function createBusking({me,people,sound,stereoPosition,viewYaw,look,eyes,gameTime,resetInput,focusGame,wakeSync,toast,session,economy}){
   const button=document.getElementById("daegu-busk"),end=document.getElementById("daegu-busk-end");
   const music=guitarSound(sound);
   let entry=null,free=false;
+  const venue=()=>entry?.venue??(riverDistance(me)<hearing?river:street);
+  const gap=p=>Math.hypot(p.x-venue().mic.x,p.y-venue().mic.y);
+  const tip=economy&&document.body?document.createElement("button"):null;
+  if(tip){
+    tip.hidden=true;tip.className="primary activity-button";tip.type="button";tip.id="daegu-busk-tip";
+    tip.textContent=tip.dataset.label="연주 후원";
+    button.after(tip);
+    tip.onclick=()=>{
+      const other=performer(gameTime());
+      if(!other||entry||tip.hidden)return;
+      const dialog=document.createElement("dialog"),title=document.createElement("strong");
+      dialog.id="river-tip";title.textContent=(other.nickname||"여행자")+" 님의 연주 후원";
+      const start=other.avatar.daeguRide.start;
+      dialog.append(title);
+      for(const amount of [...tipValues,0]){
+        const b=document.createElement("button");b.type="button";
+        b.textContent=amount?amount.toLocaleString("ko-KR")+"원":"닫기";
+        b.onclick=async()=>{
+          dialog.close();
+          if(amount)await economy.send({type:"buskTip",target:other.id,start,amount});
+        };
+        dialog.append(b);
+      }
+      dialog.onclose=()=>{dialog.remove();focusGame();};
+      resetInput();document.body.append(dialog);dialog.showModal();
+    };
+  }
   const active=()=>!!entry;
   const valid=()=>me.daeguRide?.kind==="busking"&&me.daeguRide.start===entry?.start;
   function performer(clock){
-    for(const {avatar,id} of people.values()){
+    for(const player of people.values()){
+      const {avatar,id}=player;
       const r=avatar?.daeguRide;
       if(r?.kind!=="busking"||clock-r.start>=duration||gap(avatar)>=1.5)continue;
       // If two clients step up simultaneously, keep the earlier performer.
-      if(!entry||r.start<entry.start||r.start===entry.start&&id<session?.()?.id)return r;
+      if(!entry||r.start<entry.start||r.start===entry.start&&id<session?.()?.id)return player;
     }
   }
   function nearby(){
+    const {spot}=venue();
     return free&&!me.daeguRide&&!me.sport&&!me.groundSit&&!me.bus&&
-      Math.hypot(me.x-buskingSpot.x,me.y-buskingSpot.y)<5&&daeguWalkable(localDaegu(me));
+      Math.hypot(me.x-spot.x,me.y-spot.y)<5&&daeguWalkable(localDaegu(me));
   }
   function sync(){resetInput();focusGame();wakeSync();}
   function cancel(){
     music.stop();
+    if(tip)tip.hidden=true;
     if(!entry)return;
     if(valid())delete me.daeguRide;
     // A warp may already have replaced the pose or moved us elsewhere.
@@ -124,7 +157,13 @@ export function createBusking({me,people,sound,stereoPosition,viewYaw,look,eyes,
   }
   function finish(){
     if(!entry)return;
+    const {venue,start}=entry;
     cancel();sync();
+    if(venue===river&&economy)void economy.send({type:"read"}).then(ok=>{
+      if(!ok)return;
+      const income=economy.state()?.history.reduce((n,h)=>n+(h.label==="강정보 버스킹 후원금"&&h.at>=start?h.amount:0),0);
+      if(income)toast("후원금 "+income.toLocaleString("ko-KR")+"원을 받았어요.");
+    });
   }
   function strum(){
     if(!free||!entry||!valid())return;
@@ -136,6 +175,8 @@ export function createBusking({me,people,sound,stereoPosition,viewYaw,look,eyes,
     free=available;
     if(entry&&!valid())cancel();
     button.hidden=!free||!entry&&(!nearby()||!!performer(gameTime()));
+    if(tip)tip.hidden=!free||!!entry||riverDistance(me)>15||
+      !(performer(gameTime())?.avatar.daeguRide.start>(economy.state()?.lastBuskTip??0));
     end.hidden=!free||!entry;
     const label=entry?"기타 치기":"기타 버스킹";
     if(!button.hidden&&button.dataset.label!==label)button.textContent=button.dataset.label=label;
@@ -146,11 +187,13 @@ export function createBusking({me,people,sound,stereoPosition,viewYaw,look,eyes,
     if(!nearby())return;
     const start=gameTime();
     if(performer(start)){toast("지금은 다른 여행자가 연주 중이에요.");return;}
-    entry={start,origin:{x:me.x,y:me.y,heading:me.heading}};
+    entry={start,venue:venue(),origin:{x:me.x,y:me.y,heading:me.heading}};
+    const {mic,floor,heading}=entry.venue;
     Object.assign(me,mic,{heading:heading+180,vx:0,vy:0,running:false,blocked:false,gesture:null,
       wave:0,kick:0,daeguRide:{kind:"busking",start,h:floor}});
     if(eyes?.())look(me.heading,14);else look(heading+11,5);
     sound.wake();sync();update(true);
+    if(entry.venue===river&&economy)void economy.send({type:"buskOpen",start});
     toast("기타 치기를 누르면 반주에 맞춰 코드를 울릴 수 있어요.");
   };
   end.onclick=()=>{if(!end.hidden)finish();};
@@ -161,7 +204,8 @@ export function createBusking({me,people,sound,stereoPosition,viewYaw,look,eyes,
       finish();toast("다른 여행자가 먼저 연주를 시작했어요.");return false;
     }
     if(clock-entry.start>=duration){
-      finish();toast("김광석길에서 한 곡을 연주했어요.");return false;
+      const title=entry.venue.name;
+      finish();toast(title+"에서 한 곡을 연주했어요.");return false;
     }
     return true;
   }
@@ -169,13 +213,13 @@ export function createBusking({me,people,sound,stereoPosition,viewYaw,look,eyes,
     if(sound.enabled===false||document.hidden||gap(me)>=hearing){
       music.stop();return;
     }
-    const ride=entry&&valid()?me.daeguRide:performer(clock);
+    const ride=entry&&valid()?me.daeguRide:performer(clock)?.avatar.daeguRide;
     if(!ride){music.stop();return;}
-    music.play(ride,clock,(1-gap(me)/hearing)**1.65,entry?0:stereoPosition(mic,me,viewYaw()));
+    music.play(ride,clock,(1-gap(me)/hearing)**1.65,entry?0:stereoPosition(venue().mic,me,viewYaw()));
   }
   function title(){
     if(!entry)return null;
-    return "김광석길 버스킹 · "+Math.max(0,Math.ceil((duration+entry.start-gameTime())/1000))+"초";
+    return entry.venue.name+" 버스킹 · "+Math.max(0,Math.ceil((duration+entry.start-gameTime())/1000))+"초";
   }
   return {update,tick,listen,active,cancel,title,space:strum};
 }

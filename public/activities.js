@@ -65,6 +65,7 @@ export const ITEMS={
   cannedBeer:{name:"캔맥주",verb:"마시기",uses:3,duration:1350,alcohol:true},
   cupNoodles:{name:"컵라면",verb:"먹기",uses:3,duration:1450},
   cheese:{name:"치즈",verb:"먹기",uses:3,duration:1250,snack:true},
+  friedChicken:{name:"바삭한 후라이드 치킨",verb:"먹기",uses:4,duration:1290,snack:true},
   soju:{name:"소주",verb:"마시기",uses:3,duration:1350,alcohol:true},
   sashimi:{name:"모둠회",verb:"먹기",uses:3,duration:1300},
   grilledClam:{name:"구운 조개",verb:"먹기",uses:1,duration:1300},

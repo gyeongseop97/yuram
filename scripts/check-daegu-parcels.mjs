@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import {footprints,roadLines} from "../public/daegu-geography.js";
+import {roadLines} from "../public/daegu-geography.js";
+import {footprints} from "../public/daegu-layout.js";
 import {northFootprints} from "../public/daegu-north.js";
 import {infillFootprints} from "../public/daegu-infill.js";
 import {centreFootprints} from "../public/daegu-centre.js";

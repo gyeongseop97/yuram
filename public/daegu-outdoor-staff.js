@@ -9,7 +9,8 @@ const counters=[
   ["shirt","#795842","parted","오늘도 고생 많았어요."],
   ["knit","#da5353","ponytail","시원한 커피 어때요?"],
   ["tee","#267060","curly","기차 타기 전에 들러요!"],
-  ["shirt","#69caca","bob","호수 보며 쉬었다 가세요."]
+  ["shirt","#69caca","bob","호수 보며 쉬었다 가세요."],
+  ["overalls","#b35439","crop","갓 튀긴 치킨이에요! 강 쪽 잔디밭에 돗자리를 펴 보세요."]
 ];
 const shopLooks={
   cafe:["overalls","#795842","crop","커피 한 잔 하실래요?"],

@@ -9,7 +9,7 @@ export const won=value=>currency.format(value)+"원";
 export const initialCash=30000;
 const prices={
   coffee:1800,icedAmericano:2400,blueSlush:2200,greenLatte:3200,churros:2100,
-  cheese:1700,crepe:2700,parfait:2700,beer:3300,cannedBeer:2400,cupNoodles:1400,
+  cheese:1700,friedChicken:4700,crepe:2700,parfait:2700,beer:3300,cannedBeer:2400,cupNoodles:1400,
   sparkler:1000,churu:900,yakgwa:1200,cake:3100,bingsu:3800,triangleRice:1200,
   fruitMochi:2100,stationBurger:4400,riceCake:1600,ssambap:2100,hwangnamBread:1500,
   sikhye:1800,beopju:4200,makgeolli:3200,wine:4300,fruitWine:3700,highball:3800,

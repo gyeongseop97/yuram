@@ -5,6 +5,7 @@ import {buildings,daeguWalkable} from "../public/daegu-layout.js";
 import {lowerGrade} from "../public/daegu-grade.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
 import {stereoPosition} from "../public/life-actions.js";
+import {riverAudience,riverMic} from "../public/river-busking.js";
 
 const stage=buildings.find(b=>b.panel===-1&&b.kind==="mural");
 const footway=daeguPoint(musicPoint(311.5));
@@ -45,6 +46,21 @@ function testPlayer(point=buskingSpot){
 }
 
 assert.ok(daeguWalkable(localDaegu(buskingSpot)));
+{
+  const river=testPlayer(riverAudience),fromStreet=testPlayer();
+  assert.ok(!river.main.hidden);
+  river.main.onclick();
+  assert.ok(river.play.active());
+  assert.match(river.play.title(),/강정보/);
+  assert(distance(river.me,riverMic)<.01);
+  assert(Number.isFinite(river.me.daeguRide.h));
+  fromStreet.people.set("river",{id:"river",avatar:river.me});
+  fromStreet.advance(0);
+  assert(!fromStreet.main.hidden);
+  assert.equal(fromStreet.notes.length,0);
+  assert.equal(river.advance(24001),false);
+  assert(distance(river.me,riverAudience)<.01);
+}
 for(const point of [footway,buskingSpot]){
   const {me,main,end,play,advance,view,updates,notes,decoded}=testPlayer(point);
   assert.ok(!main.hidden&&end.hidden);

@@ -1,6 +1,9 @@
 import {insideChurch,churchCamera,church} from "./daegu-cathedral.js";
 import {createCathedral} from "./daegu-cathedral-scene.js";
-import {poseBusker} from "./daegu-busking-scene.js";
+import {poseBusker,buildBandstand} from "./daegu-busking-scene.js";
+import {createWest} from "./daegu-west-scene.js";
+import {drawRiverRides} from "./daegu-river-rides.js";
+import {riverPosition,hill,arcWall} from "./daegu-river.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {spark,groundY} from "./daegu-spark.js";
 import {createSpark} from "./daegu-spark-scene.js";
@@ -15,31 +18,40 @@ import {createTennisScene} from "./daegu-tennis-scene.js";
 import {createWaterPark,poseSwimmer} from "./daegu-pool-scene.js";
 import {drawSignals} from "./daegu-signals-scene.js";
 import {drawCars} from "./daegu-car-scene.js";
+import {suspension} from "./daegu-car-road.js";
+import {carSpec} from "./daegu-car.js";
 export {residentStreets} from "./daegu-resident-streets.js";
 export function createDaeguWorld(parent,origin,kit,walkerModels){
   const city=createDaeguScene(parent,origin,kit,walkerModels);
+  const west=createWest(parent,kit),bandstand=buildBandstand(parent);
+  const rides=drawRiverRides(parent);
   const streetStaff=createStreetStaff(parent,walkerModels,city.surface,kit.chatTexture);
   const venueStaff=createVenuePeople(parent,walkerModels,kit.chatTexture);
   const nearBuses=[],churchY=surfaceAt(church.x,church.z)+.04;
   let cathedral,park;
   const venueInside=p=>venueFloor(localDaegu(p))>=0;
   const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
-  const cars=drawCars(parent),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
+  const cars=drawCars(parent,walkerModels),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
   return {
+    riverPosition,
     poseSwimmer(p,m,t){poseSwimmer(p,m,t);poseBusker(p,m,t,walkerModels);},
-    hideName:p=>venueInside(p)||p.daeguRide?.kind==="spark"||p.daeguRide?.kind==="busking",
+    hideName:p=>venueInside(p)||p.daeguRide?.kind==="spark"||p.daeguRide?.kind==="busking"||p.daeguRide?.kind==="camp",
     benches:[...city.benches,...venueBenches],
     surface(p){
-      if(p.daeguRide?.kind==="car")return city.surface(p)+.003;
+      if(p.daeguRide?.kind==="car"){
+        const {x,z}=localDaegu(p);
+        return city.surface(p)+.003+suspension(x,z,p.heading,carSpec(p.daeguRide.model)).heave;
+      }
       if(p.daeguRide)return p.daeguRide.h;
       const local=localDaegu(p);
       if(insideChurch(local))return churchY;
-      return venueFloor(local)<0?city.surface(p):venueHeight(local);
+      return venueFloor(local)<0?city.surface(p)+hill(local.x,local.z):venueHeight(local);
     },
     cameraBlocked(p,h,anchor){
       if(anchor?.daeguRide&&anchor.daeguRide.kind!=="car")return false;
       const local=localDaegu(p);
       if(insideChurch(localDaegu(anchor)))return churchCamera(local,h-churchY);
+      if(arcWall(local.x,local.z)&&h< -7.4)return true;
       // Avoid a view through the fare box when waiting on a platform.
       // The render pass caches only buses within range of the camera arm.
       for(const bus of nearBuses){
@@ -58,6 +70,9 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       if(inside&&!cathedral)cathedral=createCathedral(parent,churchY);
       if(cathedral&&cathedral.visible!==inside){cathedral.visible=inside;kit.refreshShadows?.();}
       city.update(state,night,camera,quality,inside);
+      west(camera,quality,night,state.clock);
+      bandstand(camera);
+      rides(state,camera);
       venue(state,night,camera,models,walkerModels);
       streetStaff(state,inside||venueInside(state.me)||state.me.daeguRide?.kind==="spark");venueStaff(state);
       const distance2=(camera.position.x-spark.x)**2+(camera.position.z-spark.z)**2;

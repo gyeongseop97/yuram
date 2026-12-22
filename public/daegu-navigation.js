@@ -1,5 +1,4 @@
-import {bounds,roads,daeguWalkable} from "./daegu-layout.js";
-import {laneData} from "./daegu-lane-data.js";
+import {bounds,roads,daeguWalkable,roadProfile as laneData} from "./daegu-layout.js";
 import {aboveCity} from "./daegu-apsan.js";
 import {cableBase} from "./daegu-sites.js";
 import {venueFloor} from "./daegu-venue.js";
@@ -181,13 +180,16 @@ function solve(starts,goals,pin){
   return {points:points.reverse(),links:links.reverse()};
 }
 
+import {westParking} from "./daegu-west-service.js";
 export function drivingRoute(from,to){
   if(!from||!to)return [];
   const a=localDaegu(from),target=localDaegu(to);
   if(!inside(a)||!inside(target))return [];
   // The ridge has a walking trail but no road connection. Take the driver
   // to the lower station, keeping the selected summit pin for the transfer.
-  const b=aboveCity(target.x,target.z)?cableBase:target;
+  // Keep the cultural centre pin so walking directions can resume on exit.
+  const plaza=target.z>=3220&&target.z<3525&&target.x> -11710&&target.x< -11310;
+  const b=plaza?westParking:aboveCity(target.x,target.z)?cableBase:target;
   graph??=network();
   const starts=projections(a,true),goals=projections(b,false);
   if(!starts.length||!goals.length)return [];

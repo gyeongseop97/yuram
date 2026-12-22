@@ -67,7 +67,7 @@ function shop(){
   const skin=(...v)=>paint.add(pad,white,...v);
   const lens=(kit,...v)=>kit.add(pad,white,...v);
   const tube=(color,r,knots,n=6)=>detail.tube(color,r,knots,n,6);
-  return {paint,detail,glass,rear,front,box,soft,skin,lens,tube};
+  return {paint,detail,glass,rear,front,box,soft,skin,lens,tube,windows:parts(T)};
 }
 
 // Each flank is a single loft. The arc samples describe both the rolled
@@ -154,8 +154,16 @@ function glazing(k,v){
   }
   for(const back of sport?[false]:[false,true]){
     const sections=[0,.33,.66,1].map(t=>Array.from({length:11},(_,i)=>glassPoint(i*.2-1,t,back)));
-    k.glass.add(strip(sections));
-    k.tube(ink,.026,sections[0],12);
+    if(back&&suv){
+      k.hatchGlass=strip(sections);
+      k.hatch=parts(T);
+      k.hatch.tube(ink,.038,sections[0],14);
+      k.hatch.tube(trim,.017,[[.26,1.049,-1.583],[0,1.064,-1.601],[-.23,1.058,-1.58]],8);
+      for(const s of sides)k.hatch.tube(ink,.024,[0,.33,.66,1].map(t=>glassPoint(s*.91,t,true)),8);
+    }else{
+      k.glass.add(strip(sections));
+      k.tube(ink,.026,sections[0],12);
+    }
     k.tube(ink,sport?.046:.035,sections[3],12);
     for(const s of sides){
       const arc=[0,.311,.68,1].map(t=>glassPoint(s,t,back));
@@ -169,6 +177,7 @@ function glazing(k,v){
     k.tube(sport?steel:chrome,.009,seal.map(([x,y,z])=>[x+.017*s,y-.018,z]),12);
     if(sport){
       const x=v.seatX*s;
+      k.windows.add(strip([seal,[glassPoint(s,1,false),[s*up,y1,.114],[s*up,y1,-.48],[s*up,y1-.033,rear]]]));
       const hoop=[[-.256,.467],[-.253,.756],[-.212,.87],[0,.93],[.212,.87],[.253,.756],[.256,.467]]
         .map(([a,y])=>[x+a,v.seatY+y,rear-.018]);
       k.tube(ink,.035,hoop,16);
@@ -179,7 +188,7 @@ function glazing(k,v){
       k.detail.add(strip([[seal[1],glassPoint(s,0,false)],[ [s*(W*.91),belt+.107,.466],glassPoint(s,.39,false)] ]),0x5d7880);
     }else{
       const top=[[s*up,y1,roofFront],[s*(up+.013),y1,.193],[s*(up+.013),y1,-.695],[s*up,y1,roofRear]];
-      k.glass.add(strip([seal,top]));
+      k.windows.add(strip([seal,top]));
       k.tube(ink,.036,top,10);
       k.tube(ink,.042,[[s*W*.921,belt,-.338],[s*(up+.046),(belt+y1)*.5,-.35],[s*(up+.012),y1,-.391]]);
       k.paint.add(strip([[glassPoint(s,0,true),[s*W*.92,belt,rear+.237]],
@@ -262,7 +271,7 @@ function fascia(k,v){
   k.soft(chrome,0,rearY-.042,-nose-.028,.114,.042,.016);
 }
 
-function wheel(v){
+function wheel(v,rim=0){
   const kit=parts(T),r=v.tyre,face=v.sport?.721:v.suv?.608:.662,hub=face*r;
   const tire=profile(T,[[-.111,r*.616],[-.109,r*.805],[-.091,r*.951],[-.074,r],
     [-.044,r],[-.041,r-.006],[-.037,r],[-.004,r],[0,r-.006],[.004,r],[.037,r],[.041,r-.006],
@@ -270,14 +279,14 @@ function wheel(v){
   kit.add(tire,rubber);
   kit.add(profile(T,[[.101,hub],[.114,hub+.007],[.123,hub-.004],[.119,hub-.015],[.111,hub-.023]],
     {axis:"x",sides:32,paint:j=>j<3?alloy:ink}));
-  const spoke=new T.BoxGeometry(),count=v.sport?5:v.suv?6:9;
-  const metal=v.sport?bronze:alloy;
+  const spoke=new T.BoxGeometry(),count=rim===1?5:rim===2?12:v.sport?5:v.suv?6:9;
+  const metal=rim===1?0x434857:rim===2?0xe6bd79:v.sport?bronze:alloy;
   for(let j=0;j<count;j++){
     const a=j*2*pi/count;
     for(const side of sides){
-      const t=a+side*(v.suv?.112:.143);
-      kit.add(spoke,side===1?metal:v.suv?chrome:steel,.124,.541*hub*Math.cos(t),.541*hub*Math.sin(t),
-        .016,hub*.81,v.suv?.03:.018,t+side*.176);
+      const t=a+side*(rim===1?.054:rim===2?.114:v.suv?.112:.143);
+      kit.add(spoke,side===1?metal:rim===1?0x242934:rim===2?0xbe8e53:v.suv?chrome:steel,.124,.541*hub*Math.cos(t),.541*hub*Math.sin(t),
+        .016,hub*.81,rim===1?.035:rim===2?.014:v.suv?.03:.018,t+side*(rim===2?.235:.176));
     }
     kit.add(spoke,alloy,.138,.038*Math.cos(a),.038*Math.sin(a),.008,.009,.009,a);
   }
@@ -303,24 +312,26 @@ function steering(sport){
 
 function interior(k,v){
   const {seatX,seatY,frontZ,rearZ,W,belt,hide,sport,suv}=v;
+  if(suv)k.bench=shop();
   const seat=cushion(T),back=cushion(T,"back"),accent=sport?0xd76042:ivory;
   for(const side of sides){
     const x=side*seatX;
     for(const z of sport?[frontZ]:[frontZ,rearZ]){
-      k.detail.add(seat,hide,x,seatY-.081,z,.559,.178,.476);
+      const row=suv&&z===rearZ?k.bench:k;
+      row.detail.add(seat,hide,x,seatY-.081,z,.559,.178,.476);
       const backY=seatY+(sport?.168:.242);
-      k.detail.add(back,ink,x,backY,z-.294,.577,sport?.528:.676,.156,-.122);
-      k.detail.add(back,hide,x,backY,z-.241,.536,sport?.495:.643,.147,-.122);
+      row.detail.add(back,ink,x,backY,z-.294,.577,sport?.528:.676,.156,-.122);
+      row.detail.add(back,hide,x,backY,z-.241,.536,sport?.495:.643,.147,-.122);
       for(const s of sides){
-        k.soft(sport?ink:hide,x+s*.208,backY+.045,z-.214,.106,sport?.391:.518,.124,-.163);
-        k.soft(steel,x+.084*s,seatY+(sport?.456:.594),z-.325,.023,.148,.024);
-        k.tube(accent,.0035,[[x+s*.176,seatY+.102,z-.129],[x+s*.189,seatY+.278,z-.15],
+        row.soft(sport?ink:hide,x+s*.208,backY+.045,z-.214,.106,sport?.391:.518,.124,-.163);
+        row.soft(steel,x+.084*s,seatY+(sport?.456:.594),z-.325,.023,.148,.024);
+        row.tube(accent,.0035,[[x+s*.176,seatY+.102,z-.129],[x+s*.189,seatY+.278,z-.15],
           [x+s*.162,seatY+(sport?.392:.473),z-.191]]);
       }
       const restY=seatY+(sport?.503:.657);
-      k.soft(hide,x,restY,z-.348,.351,sport?.169:.207,.169);
-      k.soft(sport?ink:hide,x,restY+.008,z-.295,.258,.105,.089);
-      for(let j=0;j<4;j++)k.box(sport?trim:0x9f7b5e,x,seatY+.176+j*.056,z-.155-j*.008,.277,.008,.012,-.127);
+      row.soft(hide,x,restY,z-.348,.351,sport?.169:.207,.169);
+      row.soft(sport?ink:hide,x,restY+.008,z-.295,.258,.105,.089);
+      for(let j=0;j<4;j++)row.box(sport?trim:0x9f7b5e,x,seatY+.176+j*.056,z-.155-j*.008,.277,.008,.012,-.127);
     }
     k.soft(grain,side*(W-.106),seatY+.074,frontZ-.065,.065,.552,sport?1.12:1.72);
     k.soft(trim,side*(W-.156),seatY+.089,frontZ-.011,.124,.079,.393);
@@ -350,17 +361,61 @@ function interior(k,v){
   k.soft(ink,0,belt-.247,v.rear+.037,1.392,.542,.147);
 }
 
+function signals(v){
+  const kit=parts(T),pad=new T.BoxGeometry(),z=v.L-.043;
+  kit.add(pad,white,.573,v.sport?.508:v.suv?.8:.645,z+.035,.20,.046,.024);
+  kit.add(pad,white,.561,(v.sport?.632:v.suv?.793:.707)-.055,-z-.027,.202,.047,.026);
+  kit.add(pad,white,v.W+.038,v.belt+.111,v.front-.26,.136,.018,.01);
+  return kit.finish();
+}
+
+// The canvas top travels back along the side rails and folds behind the
+// rollover hoops. Keep the header and the open rear window clear of heads.
+function canopy(v){
+  const kit=parts(T);
+  const rows=[[.293,1.409,.756],[.177,1.466,.774],[-.165,1.51,.782],
+    [-.439,1.517,.779],[-.74,1.494,.77],[-.849,1.452,.734],[-1.019,1.368,.66]];
+  const cross=rows.map(([z,y,w])=>[-1,-.97,-.896,-.75,-.45,0,.45,.75,.896,.97,1]
+    .map(s=>[s*w,y+.072*(1-Math.abs(s)**4),z]));
+  kit.add(strip(cross),0x253442);
+  for(const s of sides){
+    kit.tube(trim,.027,rows.map(([z,y,w])=>[s*w,y,z]),13);
+    kit.add(strip([[[s*.774,1.48,-.685],[s*.718,1.469,-.867],[s*.657,1.367,-1.019]],
+      [[s*.78,.824,-.748],[s*.724,.878,-1.002],[s*.447,.872,-1.306]]]),0x2e3e4c);
+  }
+  kit.tube(ink,.031,[[-.459,.886,-1.296],[0,.893,-1.32],[.459,.886,-1.296]]);
+  return kit.finish().translate(0,-.89,1.29);
+}
+
+function camper(v,k){
+  // Rear bench folds flat below the deck. The padded tray slides past
+  // the bumper, leaving a generous perch with room to swing both legs.
+  const bed=shop(),y=v.roofY-.053,z=v.roofRear;
+  bed.soft(trim,0,.917,-1.432,1.251,.113,1.887);
+  bed.soft(0x367e87,0,.999,-1.433,1.196,.082,1.881);
+  for(let i=-3;i<=3;i++)bed.soft(0x6fb4b2,i*.166,1.043,-1.432,.166,.051,1.84);
+  bed.soft(0xfbe3b9,0,1.1,-.842,.73,.105,.437);
+  for(const s of sides){
+    bed.soft(steel,s*.531,.899,-2.063,.045,.061,.547);
+    bed.soft(0xd78d4b,s*.541,1.073,-1.72,.102,.074,1.19);
+  }
+  return {bed:bed.detail.finish().translate(0,0,.49),bench:k.bench.detail.finish(),
+    gate:k.hatch.finish().translate(0,-y,-z),gateGlass:k.hatchGlass.translate(0,-y,-z),y,z};
+}
+
 function build(model){
   const v=design(model),k=shop();
   bodyShell(k,v);glazing(k,v);fascia(k,v);interior(k,v);
   return {v,paint:k.paint.finish(),details:k.detail.finish(),glass:k.glass.finish(),
+    camper:v.suv?camper(v,k):null,
+    windows:k.windows.finish().translate(0,-v.belt,0),signals:signals(v),canopy:v.sport?canopy(v):null,
     rear:k.rear.finish(),front:k.front.finish(),wheel:wheel(v),handWheel:steering(v.sport)};
 }
 
 // One set of indexed buffers per design. Materials and running lights are
 // per vehicle; the cached geometries survive culling and rental returns.
 const shared=new Map();
-export function makeRentalCar(color=0x2984c9,model="suv"){
+export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   if(!validCarModel(model))model="suv";
   if(!shared.has(model))shared.set(model,build(model));
   const geom=shared.get(model),{v}=geom;
@@ -374,7 +429,8 @@ export function makeRentalCar(color=0x2984c9,model="suv"){
     return m;
   }
   const palette=standard(.53,.19);
-  mesh(geom.paint,standard(.273,.245,{color}));
+  const paint=standard(.273,.245,{color});
+  mesh(geom.paint,paint);
   mesh(geom.details,palette);
   const glass=standard(.139,.085,{color:0x94c3d2,transparent:true,opacity:.207,depthWrite:false});
   glass.forceSinglePass=true;
@@ -386,25 +442,74 @@ export function makeRentalCar(color=0x2984c9,model="suv"){
   const hand=mesh(geom.handWheel,palette);
   hand.position.set(v.seatX,v.seatY+handwheel.height,v.frontZ+handwheel.depth);
   hand.rotation.x=handwheel.tilt;
+  const windows=mesh(geom.windows,glass,false);
+  windows.position.y=v.belt;windows.name="door-glass";
+  const roof=geom.canopy?mesh(geom.canopy,palette):null;
+  if(roof){roof.name="cabriolet";roof.position.set(0,.89,-1.29);}
+  let extend;
+  if(geom.camper){
+    const c=geom.camper,bed=mesh(c.bed,palette),bench=mesh(c.bench,palette);
+    const hatch=mesh(c.gate,palette),pane=mesh(c.gateGlass,glass,false);
+    hatch.name="tailgate";bed.name="camp-mat";bench.name="rear-bench";
+    pane.position.set(0,c.y,c.z);hatch.position.copy(pane.position);
+    bed.position.z=-.49;
+    let open=0;
+    extend=(raised,dt)=>{
+      open=move(open,raised?1:0,dt*1.07);
+      const lift=Math.min(1,open*1.42),slide=Math.max(0,(open-.59)/.41);
+      pane.rotation.x=hatch.rotation.x=1.97*lift*lift*(3-2*lift);
+      bed.scale.z=Math.max(.001,slide);bed.visible=slide>0;
+      bench.visible=!bed.visible;
+    };
+  }
+  const amber=new T.MeshBasicMaterial({color:0xffaf29,toneMapped:false});
+  const blink=sides.map(s=>{
+    const lamp=mesh(geom.signals,amber,false);lamp.scale.x=s;
+    lamp.name=s>0?"turn-left":"turn-right";return lamp;
+  });
   const tyres=[];
+  const wheelMesh=rim?((geom.rims??={})[rim]??=wheel(v,rim)):geom.wheel;
   for(const side of sides)for(const end of sides){
-    const m=mesh(geom.wheel,palette);
+    const m=mesh(wheelMesh,palette);
     m.position.set(side*v.track,v.tyre,end*v.axle);
     m.rotation.order="YXZ";
     tyres.push({m,side,front:end>0});
   }
-  let spin=0;
-  function update(distanceMetres=0,steerRadians=0,braking=false,night=0){
+  let spin=0,raised=0,closed=0,dust=false;
+  const move=(v,w,step)=>v+Math.max(-step,Math.min(step,w-v));
+  function update(distanceMetres=0,steerRadians=0,braking=false,night=0,controls=v.sport?8:0,time=0,dt=1,axle=null,rise=0,flex=0,hatch=false){
+    extend?.(hatch,dt);
     spin=(spin+distanceMetres/v.tyre)%(pi*2);
     // The tyre yaw uses local +Y. The top of the rim moves right on
     // positive local Z rotation, opposite the sign of that yaw.
     hand.rotation.z=-steerRadians*handwheel.ratio;
     for(const {m,side,front} of tyres){
+      m.position.y=v.tyre+(axle?(front?axle.front:axle.rear)-rise+flex*m.position.z:0);
       m.rotation.x=side*spin;
       m.rotation.y=(side===1?0:pi)+(front?steerRadians:0);
     }
     tail.color.setHex(braking?0xff371c:night>.4?0xe91b21:0x9f1222);
-    light.color.setHex(night>.35?0xfff7dc:0xdde8eb);
+    light.color.setHex(controls&4?0xffffff:night>.35?0xfff7dc:0xdde8eb);
+    const lit=time%790<414;
+    blink[0].visible=lit&&!!(controls&2);
+    blink[1].visible=lit&&!!(controls&1);
+    raised=move(raised,controls&8?0:1,dt*1.72);
+    windows.scale.y=Math.max(.001,raised);
+    windows.visible=raised>.01;
+    if(roof){
+      closed=move(closed,controls&16?1:0,dt*.8);
+      const k=closed*closed*(3-2*closed);
+      roof.visible=k>.002;
+      roof.scale.set(1,.07+.93*Math.min(1,k*3),.08+.92*k);
+      roof.position.z=-1.29-.19*(1-k);
+      roof.rotation.x=-.22*Math.sin(k*pi);
+    }
+    if(dust!==!!(controls&32)){
+      dust=!!(controls&32);
+      paint.color.setHex(color);
+      if(dust)paint.color.lerp(new T.Color(0x9a8d75),.32);
+      paint.roughness=dust?.72:.273;
+    }
   }
   update();
   return {group,update};

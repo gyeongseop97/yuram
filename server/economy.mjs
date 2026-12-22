@@ -1,7 +1,10 @@
 import {cities,cityOf,fishCapacity,fishPrice,initialCash,shopPrice,won} from "../public/economy.js";
 import {checkout} from "../public/fashion.js";
 import {bakingSale} from "./economy-baking.mjs";
+import {buskTransaction} from "./economy-busking.mjs";
 import {applyJob} from "../public/economy-jobs.js";
+import {garageOrder} from "../public/drive-garage.js";
+import {dutyCommand,jobClock} from "../public/drive-contracts.js";
 import {applyStall,settleResidents} from "../public/economy-residents.js";
 import {applyTrade} from "../public/economy-trade.js";
 import {ITEMS} from "../public/activities.js";
@@ -44,6 +47,7 @@ async function atCounter(p,city,kind){
     if(kind==="coffee"&&(await import("../public/coast-cafe.js")).inCafeBounds(seaPoint(p)))return true;
     counters=(await import("../public/coast-shops.js")).coastCounters;
   }else if(city==="daegu"){
+    if(kind==="coffee"&&p.daeguRide?.kind==="arc"&&Math.hypot(p.x-38488,p.y-43338.6)<3.2)return true;
     counters=(await import("../public/daegu-counters.js")).counters;
   }else if(city==="gyeongju"){
     const {marketRooms,marketCounters}=await import("../public/gyeongju-market.js");
@@ -100,6 +104,9 @@ async function apply(state,cmd,ctx){
     credit(amount,"수산시장 · "+(fish.length===1?fish[0].name:fish.length+"마리 판매"));
     return "수산시장 판매 · +"+won(amount);
   }
+  if(cmd.type==="garageBuy"||cmd.type==="garageTune")return garageOrder(state,cmd,ctx);
+  if(cmd.type.startsWith("drive"))return dutyCommand(state,cmd,ctx);
+  if(cmd.type==="jobAccept"&&jobClock(state,now))throw Error("운전 수첩에서 맡은 운행을 먼저 마치거나 취소하세요.");
   if(cmd.type.startsWith("job"))return applyJob(state,cmd,ctx);
   if(cmd.type.startsWith("stall"))return applyStall(state,cmd,ctx);
   if(cmd.type.startsWith("trade")||cmd.type.startsWith("home"))return applyTrade(state,cmd,ctx);
@@ -131,7 +138,10 @@ export async function economyRequest(db,{room,id,key,economy:e},now){
     let message="",sale;
     if(!reading){
       try{
-        if(e.cmd.type==="baking"){
+        if(e.cmd.type==="buskOpen"||e.cmd.type==="buskTip"){
+          sale=await buskTransaction(db,e.cmd,{...ctx,room,id,owner,state,ledger});
+          message=sale.message;
+        }else if(e.cmd.type==="baking"){
           sale=await bakingSale(db,{room,id,now,request:e.cmd.request,credit:ctx.credit});
           message=sale.message;
         }else message=await apply(state,e.cmd,ctx)??"";

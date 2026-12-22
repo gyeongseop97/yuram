@@ -8,6 +8,7 @@ export const stands=[
   {...places.gyodong,name:"교동 심야식당",stock:["highball","beer","yakgwa"]},
   {...places.kim,name:"방천 다방",stock:["icedAmericano","cake","bingsu"]},
   {...spot(places.station,0,-10),name:"역전 편의점",stock:["coffee","triangleRice","stationBurger"]},
-  {...coffee,name:"호수정",stock:["greenLatte","coffee","parfait"]}
+  {...coffee,name:"호수정",stock:["greenLatte","coffee","parfait"]},
+  {x:-11559,z:3366,name:"강변 치맥",heading:90,stock:["friedChicken","cannedBeer","sikhye","cupNoodles"]}
 ];
 export const counters=[...venueCounters,...stands.map(p=>({...daeguPoint(p),kind:p.stock[0],name:p.name,stock:p.stock,actionLabel:p.name+" 메뉴"}))];

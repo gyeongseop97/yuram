@@ -1,4 +1,5 @@
 import {sincheon,suseong} from "./daegu-geography.js";
+import {westParks} from "./daegu-west-geometry.js";
 
 // Bucket polygon edges by scanline; used in routing, terrain and real-time
 // collision tests. Work is bounded by local shoreline complexity.
@@ -24,6 +25,15 @@ export function waterOutline(points,kind,name){
   return {x:(left+right)/2,z:(top+bottom)/2,w:right-left,d:bottom-top,kind,name,points,has};
 }
 export const lake=waterOutline(suseong,"lake","수성못"),river=waterOutline(sincheon,"river","신천");
+export const westAreas=westParks.map(p=>waterOutline(p.points,p.kind,p.name));
+const westWater=westAreas.filter(p=>p.kind==="river");
+export const wetWest=(x,z)=>x<-9400&&westWater.some(p=>p.has(x,z));
+const pavedWest=westAreas.filter(p=>p.kind==="plaza");
+export function clearWest(x,z){
+  if(x>-11420||x<-12050||z<2750||z>3460)return false;
+  if((x+11516)**2/81**2+(z-3322)**2/114**2<1)return true;
+  return pavedWest.some(p=>Math.abs(x-p.x)<p.w*.5+3&&Math.abs(z-p.z)<p.d*.5+3);
+}
 export const lakePoint=p=>lake.has(p.x,p.z);
 // Distance to the surveyed rim. Orthogonal probes missed diagonal corners
 // on the south-west bank and the recessed viewing deck. Terrain and boats

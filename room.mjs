@@ -21,7 +21,8 @@ import {HEADWEAR,KEEPSAKES} from "./public/wearable-options.js";
 import {LOOK_OPTIONS} from "./public/look-options.js";
 import {GITHUB_PAGES_ORIGIN} from "./public/hosting.js";
 import {inGameWorld} from "./public/world-extent.js";
-import {gyeongjuBounds,inGyeongjuSpace,inDaeguSpace} from "./public/region-coordinates.js";
+import {validDriveFields} from "./public/drive-contracts.js";
+import {daeguBounds,gyeongjuBounds,inGyeongjuSpace,inDaeguSpace} from "./public/region-coordinates.js";
 import {railStops} from "./public/daegu-sites.js";
 import {exchangeMotion} from "./server/motion.mjs";
 import {ensureLiftTables,readLifts,roomLifts,validLift} from "./server/station-lifts.mjs";
@@ -60,12 +61,18 @@ function validDaeguRide(r){
   if(!finite(r.h,-100,1100)||!validTime(r.start))return false;
   if(r.kind==="tennis")return validTennis(r);
   if(r.kind==="inline")return true;
+  if(r.kind==="arc")return Math.abs(r.h+7.6)<.01&&r.driver===undefined;
+  if(r.kind==="cart"||r.kind==="tandem")return typeof r.pedal==="boolean"&&Number.isInteger(r.seat)&&
+    r.seat>=0&&r.seat<(r.kind==="cart"?4:2)&&(r.seat?validId(r.driver):r.driver===undefined);
   if(r.kind==="spark")return r.slot===undefined&&r.seat===undefined||
     Number.isInteger(r.slot)&&r.slot>=0&&r.slot<28&&Number.isInteger(r.seat)&&r.seat>=0&&r.seat<4;
   if(r.kind==="busking")return r.strum===undefined||validTime(r.strum);
+  if(r.kind==="camp")return typeof r.sleep==="boolean"&&r.driver===undefined&&r.cabin===undefined;
   if(r.kind==="pool")return ["lanes","lagoon"].includes(r.pool)&&validTime(r.splash)&&
     (r.slide===undefined&&r.side===undefined||r.pool==="lagoon"&&validTime(r.slide)&&[1,-1].includes(r.side));
   if(r.kind==="car")return rentalById.has(r.id)&&finite(r.steer,-.61,.61)&&typeof r.braking==="boolean"&&
+    (r.controls===undefined||Number.isInteger(r.controls)&&r.controls>=0&&r.controls<=63)&&
+    (r.hornAt===undefined||validTime(r.hornAt))&&(r.washAt===undefined||validTime(r.washAt))&&
     (r.drift===undefined||finite(r.drift,0,1))&&
     (r.pressTarget===undefined&&r.pressStart===undefined&&r.pressAt===undefined&&r.pressX===undefined&&r.pressZ===undefined||
       validId(r.pressTarget)&&validTime(r.pressStart)&&validTime(r.pressAt)&&
@@ -157,9 +164,13 @@ const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkSta
   (a.wave===undefined || finite(a.wave,0,9999999999999)) &&
   (a.kick===undefined || validTime(a.kick)) &&
   (a.gesture==null || Object.hasOwn(GESTURE_DURATIONS,a.gesture.kind)&&validTime(a.gesture.at)) &&
+  validDriveFields(a) &&
   (a.daeguRide==null || inDaeguSpace(a)&&validDaeguRide(a.daeguRide)) &&
+  (a.daeguRide?.kind!=="camp"||a.parkedCar?.hatch===true&&!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&
+    Math.hypot(a.x-a.parkedCar.x,a.y-a.parkedCar.y)<2.3) &&
   (a.daeguRide?.kind!=="car"||(!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&(!a.parkedCar||a.daeguRide.driver))) &&
   (a.parkedCar==null||inDaeguSpace(a)&&validPoint(a.parkedCar)&&inDaeguSpace(a.parkedCar)&&
+    (a.parkedCar.hatch===undefined||a.parkedCar.hatch===true&&a.parkedCar.model==="suv")&&
     rentalById.has(a.parkedCar.id)&&finite(a.parkedCar.heading,0,360)&&(a.parkedCar.model===undefined||validCarModel(a.parkedCar.model))) &&
   (a.daeguShow==null || ["sing","dj","tambourine"].includes(a.daeguShow.mode)&&validTime(a.daeguShow.at)&&
     Number.isInteger(a.daeguShow.track)&&a.daeguShow.track>=0&&a.daeguShow.track<=2&&
@@ -406,7 +417,9 @@ function avatarUpdate(db,room,id,key,avatar,view,now,active,pendingFeed="",bikeA
         WHERE peer.room=? AND peer.id<>? AND peer.updated>=?
         AND json_extract(peer.avatar,'$.seat')=?
         AND (json_type(peer.avatar,'$.coast.mode') IS NOT NULL)=?
-        AND (CASE WHEN json_extract(peer.avatar,'$.x') BETWEEN 44000 AND 56000 THEN 2 ELSE (json_extract(peer.avatar,'$.x') BETWEEN ${gyeongjuBounds.minX} AND ${gyeongjuBounds.maxX}
+        AND (CASE WHEN json_extract(peer.avatar,'$.x') BETWEEN ${daeguBounds.minX} AND ${daeguBounds.maxX}
+          AND json_extract(peer.avatar,'$.y') BETWEEN ${daeguBounds.minY} AND ${daeguBounds.maxY}
+          THEN 2 ELSE (json_extract(peer.avatar,'$.x') BETWEEN ${gyeongjuBounds.minX} AND ${gyeongjuBounds.maxX}
           AND json_extract(peer.avatar,'$.y') BETWEEN ${gyeongjuBounds.minY} AND ${gyeongjuBounds.maxY}) END)=?
         AND COALESCE(json_extract(peer.avatar,'$.seatSide'),0)=slot
       ) ORDER BY slot=? DESC LIMIT 1

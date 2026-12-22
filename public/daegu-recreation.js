@@ -5,6 +5,8 @@ import {swimSpeed} from "./beach-swimming.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {daeguWalkable} from "./daegu-layout.js";
 import {tennisNear,createTennis} from "./daegu-tennis.js";
+import {createRiver} from "./daegu-river-client.js";
+export {alignRiver} from "./daegu-river-client.js";
 
 export const track={...daeguPoint({x:-2946,z:2643}),rx:33.72,ry:33.72};
 const rad=Math.PI/180,tau=2*Math.PI;
@@ -30,6 +32,7 @@ function direction(keys,thumb,view){
 export function createRecreation(hooks){
   const {me,people,gameTime,resetInput,focusGame,toast,wakeSync,viewYaw,look,splash,runBlend}=hooks;
   let activity=null,available=false;
+  const river=createRiver(hooks,action,direction);
   const radius=()=>Math.hypot(me.x-track.x,me.y-track.y);
   const coords=()=>{const p=localDaegu(me);return parkCoords(p.x,p.z);};
   const state=()=>me.daeguRide;
@@ -75,6 +78,7 @@ export function createRecreation(hooks){
     sync();
   }
   function cancel(){
+    river.cancel();
     if(!activity)return;
     activity.game?.stop();
     if(activity.kind==="inline"){
@@ -119,6 +123,7 @@ export function createRecreation(hooks){
   }
   const primary=action("play",main),secondary=action("trick",extra),exit=action("finish",stop);
   function update(free){
+    river.update(free&&!activity);
     if(activity&&state()?.kind!==activity.kind)cancel();
     available=free;
     const info=location(),kind=activity?.kind,r=state();
@@ -176,6 +181,7 @@ export function createRecreation(hooks){
     }
   }
   function tick(time,dt,keys,thumb){
+    if(river.active())return river.tick(time,dt,keys,thumb);
     if(!activity)return false;
     if(state()?.kind!==activity.kind){cancel();return false;}
     dt=Math.min(.12,Math.max(0,dt));
@@ -188,12 +194,13 @@ export function createRecreation(hooks){
     return true;
   }
   function title(){
+    if(river.active())return river.title();
     if(!activity||state()?.kind!==activity.kind)return null;
     if(activity.game)return activity.game.title();
     if(activity.kind==="inline")return "인라인 · "+(activity.ride.speed*3.6).toFixed(0)+"km/h · "+activity.laps+"바퀴";
     return state().slide?"두류 슬라이드":state().pool==="lanes"?(activity.ends?"수영 · "+activity.ends*50+"m 완주":"두류수영장 · 50m 레인"):"두류 물놀이장";
   }
-  return {update,tick,title,cancel,active:()=>!!activity,walking:()=>activity?.game?.walking()??
+  return {update,tick,title,cancel,active:()=>!!activity||river.active(),walking:()=>river.active()?river.walking():activity?.game?.walking()??
     (activity?.kind==="pool"&&Math.hypot(me.vx,me.vy)>.06),
     space(){if(activity?.game)main();else if(activity?.kind==="inline")extra();}};
 }

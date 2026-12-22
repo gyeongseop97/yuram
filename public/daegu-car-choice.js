@@ -10,10 +10,12 @@ const outlines={
   sport:["#ff7458","M2 29 3 22 30 20 37 22H54L49 12H52L66 22Q94 23 106 31V38H3Z",
     "M52 14 63 22H57ZM34 22 31 14Q35 11 38 16L41 22Z"]
 };
-function thumbnail(model){
-  const [paint,shell,glass]=outlines[model];
+export function thumbnail(model,colour,rim=0){
+  const [base,shell,glass]=outlines[model],paint=colour??base;
   const tyres=[20,model==="suv"?80:86].map(x=>
-    '<circle cx="'+x+'" cy="36" r="10" fill="#101f31"/><circle cx="'+x+'" cy="36" r="6" fill="#bdccda"/><circle cx="'+x+'" cy="36" r="3" fill="#42627a"/>').join("");
+    '<circle cx="'+x+'" cy="36" r="10" fill="#101f31"/><circle cx="'+x+'" cy="36" r="6.5" stroke="#93a1b2" fill="'+["#bdccda","#303747","#d2a568"][rim]+'"/>'+
+    (rim?Array.from({length:rim===1?5:9},(_,i)=>'<path d="M'+x+' 36v-6" stroke="'+(rim===1?'#b5c3ce':'#574c3b')+'" stroke-width="1.2" transform="rotate('+(i*(rim===1?72:40))+' '+x+' 36)"/>').join(""):'')+
+    '<circle cx="'+x+'" cy="36" r="2" fill="#42627a"/>').join("");
   return `<svg aria-hidden="true" viewBox="0 0 110 50" style="width:clamp(64px,21vw,106px);flex-shrink:0">
     <ellipse cx="54" cy="44" rx="51" ry="3.1" fill="#07182e" opacity=".65"/>
     <path fill="${paint}" d="${shell}"/><path fill="#16334b" d="${glass}"/>

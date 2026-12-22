@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {drivingRoute,drivingCue} from "../public/daegu-navigation.js";
 import {planDrive,followDrive,showDriveCard} from "../public/daegu-drive-guide.js";
 import {roads,places,daeguWalkable} from "../public/daegu-layout.js";
-import {laneData} from "../public/daegu-lane-data.js";
+import {roadProfile as laneData} from "../public/daegu-layout.js";
 import {carRentals} from "../public/daegu-car.js";
 import {carFits} from "../public/daegu-car-motion.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";

@@ -292,7 +292,10 @@ function kiosk(k,b,f,w,d,n){
   f.box(-.43,.961,.033,1.315,.057,.67,metal);
   for(let i=0;i<6;i++){
     const x=(i%3)*.353-.787,z=i<3?.227:-.137;
-    if(b.stock[0]==="hotteok"||b.stock[0]==="sikhye"){
+    if(b.stock[0]==="friedChicken"){
+      f.box(x,1.056,z,.302,.146,.288,i%2?ivory:0xda673d);
+      for(const s of [-1,1])f.mass(x+.052*s,1.142,z+s*.027,.126,.128,.152,s>0?0xe79f43:0xc77a31);
+    }else if(b.stock[0]==="hotteok"||b.stock[0]==="sikhye"){
       f.pole(x,1.04,z,.145,.091,0xc5823c);
       f.pole(x,1.093,z,.137,.065,0xedb75f);
     }else{

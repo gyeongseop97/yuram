@@ -56,6 +56,8 @@ function roughness(x,z){
 // Pedestrians can walk on the pond boardwalk or between pool basins. The
 // whole outdoor deck is closed to cars, including the changing areas.
 function safePatch(x,z,unsealed){
+  // Park on the forecourt. The sloping pedestrian lawn is above road level.
+  if(x< -11458&&((x+11510)/49)**2+((z-3338.6)/62)**2<1)return false;
   if(x< -2600&&z>1550&&z<3240){
     if(seongdang.has(x,z))return false;
     const {u,v}=parkCoords(x,z);
@@ -104,16 +106,19 @@ function steerCar(car,spec,dt,input,speed,grip){
   const firm=clamp((Math.abs(turn)-.35)/.61,0,1);
   const fast=clamp((speed-10)/10,0,1);
   const hold=car.turnHold||0;
-  car.turnHold=approach(hold*dir>0?hold:0,dir*firm,dt*3.6);
+  car.turnHold=approach(hold*dir>0?hold:0,dir*firm,dt*5.8);
   const assist=firm*(1-fast+fast*Math.abs(car.turnHold));
   const v2=speed*speed/grip;
   const normal=Math.atan2(.68*spec.axle,.996*spec.axle+.073*v2);
   // Blend the parking turning radius and lateral acceleration limit
   // continuously. Sport tyres have more bite, loose ground still slips.
-  const radius=Math.hypot(spec.axle/.695,v2/(1.62*spec.brake));
+  // Give a committed turn more bite through city speeds, then blend
+  // back to motorway grip. Keep fine stick corrections proportional.
+  const city=clamp((32-speed)/10,0,1);
+  const radius=Math.hypot(spec.axle/.695,v2/((1.62+.46*city)*spec.brake));
   const lock=Math.atan2(spec.axle,radius);
   const target=turn*(normal+assist*(lock-normal));
-  const response=!turn?20:turn*car.steer<0?23:15-6*fast+3*assist;
+  const response=!turn?27:turn*car.steer<0?32:16+7*city+3*assist;
   car.steer+=(target-car.steer)*(1-Math.exp(-dt*response));
 }
 // Body yaw and travel direction separate when the rear tyres lose grip.

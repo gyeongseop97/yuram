@@ -1,6 +1,41 @@
 import * as T from "three";
 import {parts} from "./travel-parts.js";
 import {guitarMotion} from "./daegu-busking.js";
+import {riverStage} from "./river-busking.js";
+import {surfaceAt} from "./daegu-art-grid.js";
+
+// The riverside deck shares the performer's ground reference. A single
+// static batch includes the planks, staggered backdrop and speaker boxes.
+export function buildBandstand(parent){
+  const {x,z}=riverStage,kit=parts(T),block=new T.BoxGeometry(),disk=new T.CircleGeometry(1,16);
+  const plank=(col,x,y,z,w,h,d)=>kit.add(block,col,x,y,z,w,h,d);
+  plank(0x6a493b,0,-.09,0,6.54,.58,3.62);
+  for(let i=0;i<18;i++)plank(i%3===1?0xc58d5c:0xb58053,0,.22,-1.7+i*.2,6.58,.04,.193);
+  plank(0xb27c54,0,.045,1.99,3.8,.15,.38);
+  for(let i=-17;i<=17;i++){
+    const h=2.18+.24*Math.cos(i*.35)+.19*Math.sin(i*.48);
+    plank(i%2?0x976040:0xba8254,i*.178,h/2+.24,-1.62,.15,h,.075);
+    if(i%2)kit.add(disk,0xffe7ac,i*.178,h+.035,-1.575,.054,.054);
+  }
+  for(const side of [-1,1]){
+    const x=side*2.49;
+    plank(0x1b2630,x,.69,.71,.62,.90,.51);
+    for(const [h,r] of [[.535,.233],[.941,.138]]){
+      kit.add(disk,0x8a9198,x,h,.97,r,r);
+      kit.add(disk,0x11161c,x,h,.974,r*.9,r*.9);
+      kit.add(disk,0x3b4148,x,h,.977,r*.34,r*.34);
+    }
+  }
+  plank(0x24262a,.22,.94,.50,.024,1.40,.024);
+  plank(0x25282c,.22,.265,.50,.26,.045,.26);
+  plank(0x191d23,.22,1.65,.43,.058,.058,.17);
+  plank(0x8c99a0,.22,1.65,.33,.078,.076,.063);
+  const mesh=new T.Mesh(kit.finish(),new T.MeshStandardMaterial({vertexColors:true,roughness:.77}));
+  block.dispose();disk.dispose();
+  mesh.name="강정보 강변무대";mesh.position.set(x,surfaceAt(x,z),z);
+  mesh.visible=false;parent.add(mesh);
+  return camera=>{mesh.visible=(camera.position.x-x)**2+(camera.position.z-z)**2<260**2;};
+}
 
 // Build a bound, double-bout acoustic once. Its top, strings, fretboard
 // and hardware share a single static draw with per-vertex materials.

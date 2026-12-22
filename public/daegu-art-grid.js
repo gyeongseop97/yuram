@@ -1,4 +1,5 @@
 import {stagePillars} from "./daegu-sites.js";
+import {bridgeLevel} from "./daegu-west-bridges.js";
 import {grade,lowerGrade} from "./daegu-grade.js";
 import {bankSide,bankRise,bankTile,bankArea} from "./daegu-embankment.js";
 import {kiosks} from "./daegu-art-kiosks.js";
@@ -14,6 +15,10 @@ export const inRange=(tile,x,z)=>Math.max(0,Math.abs(tile.x-x)-SIZE/2)**2+Math.m
 // Exactly the same triangle split used by the near terrain. No difference
 // between standing on a street, standing on a hillside, or dismounting.
 export function surfaceAt(x,z){
+  if(x<-11000){
+    const h=bridgeLevel(x,z);
+    if(h!==undefined)return h;
+  }
   if(bankArea(x,z)&&bankTile(Math.floor(x/SIZE)*SIZE,Math.floor(z/SIZE)*SIZE)){
     const u=Math.floor(x),v=Math.floor(z),s=x-u,t=z-v;
     const sample=fn=>s>t?fn(u,v)*(1-s)+fn(u+1,v)*(s-t)+fn(u+1,v+1)*t:
@@ -52,7 +57,7 @@ export function cityGrid({buildings,roads,parks,benches,places,bounds}){
       for(const p of stagePillars)cover(p.x,p.z,4,4,"walls",{b:{...p,w:1.04,d:1.04,h:b.h},c,s});
     }else cover(b.x,b.z,w*.5+3,d*.5+3,"walls",{b,c,s});
   }
-  const river=parks.find(p=>p.kind==="river");
+  const rivers=parks.filter(p=>p.kind==="river"&&p.has);
   for(const p of parks){
     if(!p.has||!p.points?.length){cover(p.x,p.z,p.w*.5+4,p.d*.5+4,"parks",p);continue;}
     // An entire river's bounding box may contain most of the city. Only index
@@ -86,9 +91,9 @@ export function cityGrid({buildings,roads,parks,benches,places,bounds}){
         const segment={a:{x,z},b:{x:x2,z:z2},dx:x2-x,dz:z2-z,len:len/count,width,road,
           start:start+j*len/count,first:i===1&&!j,last:i===road.points.length-1&&j===count-1};
         cover((x+x2)/2,(z+z2)/2,Math.abs(x2-x)/2+pad,Math.abs(z2-z)/2+pad,"roads",segment);
-        if(road.bridge&&river?.has){
+        if(road.bridge&&!road.deck){
           const mx=(x+x2)/2,mz=(z+z2)/2;
-          if(river.has(mx,mz)||river.has(x,z)||river.has(x2,z2))at(mx,mz).bridges.push(segment);
+          if(rivers.some(p=>p.has(mx,mz)||p.has(x,z)||p.has(x2,z2)))at(mx,mz).bridges.push(segment);
         }
       }
       start+=len;

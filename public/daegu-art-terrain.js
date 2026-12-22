@@ -7,6 +7,7 @@ import {paintRail} from "./daegu-rail-details.js";
 import {paintCulture} from "./daegu-culture.js";
 import {paintStreets} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
+import {clearWest} from "./daegu-water.js";
 import {bankTile,splitBank} from "./daegu-embankment.js";
 import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
 import {SIZE} from "./daegu-art-grid.js";
@@ -90,7 +91,7 @@ function pavement(tile,px,samples){
     g.beginPath();g.moveTo(x+dx*step*start,z+dz*step*start);g.lineTo(x+dx*step*end,z+dz*step*end);
     g.lineWidth=width*scale;g.strokeStyle=color;g.stroke();
   }
-  const roads=tile.roads;
+  const roads=tile.x<-10900?tile.roads.filter(l=>!l.road.deck):tile.roads;
   for(const l of roads){
     const type=l.road.kind;
     if(type==="street")line(l,l.width,paving);
@@ -182,8 +183,47 @@ export function terrain(tile,step){
 }
 
 const scales={high:[1152,288,96,48],medium:[864,216,72,36],low:[576,144,72,36]};
+// Wide rivers span many more pixels at grazing angles than a garden
+// pond. Broaden ripples in the distance instead of sampling tiny bright
+// glints hundreds of metres away. The two banks share one water level.
+function riverWater(){
+  return new T.ShaderMaterial({
+    fog:true,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),clock:{value:0},night:{value:0}},
+    vertexShader:`
+      varying vec3 world;
+      #include <fog_pars_vertex>
+      void main(){
+        world=(modelMatrix*vec4(position,1.)).xyz;
+        vec4 mvPosition=viewMatrix*vec4(world,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader:`
+      varying vec3 world;
+      uniform float clock,night;
+      #include <fog_pars_fragment>
+      void main(){
+        vec3 eye=cameraPosition-world;
+        vec2 p=world.xz+vec2(11500.,-2460.);
+        float t=clock*.45;
+        float range=length(eye);
+        float f=1.-smoothstep(.1,1.2,length(fwidth(p)));
+        vec2 q=p+1.54*sin(p.yx*vec2(.15,.22)+p*vec2(.067,.11)+t*.37);
+        float wind=sin(q.x*.32+q.y*.13+t)*sin(q.y*1.07-q.x*.16+t);
+        float chop=sin(q.y*4.7+sin(p.x*1.5+t)+t*3.)*sin(q.y*3.2-q.x*.81-t*2.);
+        float ripples=wind*(1.-smoothstep(45.,330.,range))*.026+f*chop*.036;
+        float reflection=1.-smoothstep(0.,.59,abs(normalize(eye).y));
+        vec3 tint=mix(vec3(.028,.15,.147),vec3(.19,.34,.39),reflection);
+        tint+=ripples+sin(p.x*.066+p.y*.117+t*.2)*.009;
+        gl_FragColor=vec4(tint*mix(vec3(1.),vec3(.1,.14,.23),night),1.);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`
+  });
+}
 export function terrainTiles(parent,kit){
-  const samples=tileset(),wetMaterial=pondWater(T,true),waterMats=[wetMaterial];
+  const samples=tileset(),wetMaterial=pondWater(T,true),river=riverWater(),waterMats=[wetMaterial,river];
+  const riverTile=new T.PlaneGeometry(SIZE,SIZE).rotateX(-Math.PI/2);
   const updateWake=lakeWake(T,wetMaterial);
   const active=new Map(),todo=[];
   const canopy=distantCrown(T),leaf=new T.MeshStandardMaterial({roughness:1,flatShading:true,vertexColors:true});
@@ -206,6 +246,7 @@ export function terrainTiles(parent,kit){
       trees.setColorAt(n++,tint.setHSL(.239+rng()*.081,.39,.135+rng()*.114));
     }else for(let i=0;i<96;i++){
       const x=tile.x+(rng()-.5)*SIZE,z=tile.z+(rng()-.5)*SIZE;
+      if(clearWest(x,z))continue;
       if(park&&(park.has?!park.has(x,z):Math.abs(x-park.x)>park.w*.5||Math.abs(z-park.z)>park.d*.5)||openGround(x,z))continue;
       const t=(x-cableBase.x)/(cableTop.x-cableBase.x);
       if(clearRidge(x,z)||t>-.03&&t<1.03&&Math.abs(z-cableBase.z-t*(cableTop.z-cableBase.z))<10)continue;
@@ -239,7 +280,11 @@ export function terrainTiles(parent,kit){
     const m=new T.Mesh(g,mat);m.matrixAutoUpdate=false;m.receiveShadow=true;
     m.userData.terrainDetail=px;
     if(level>=2)grove(tile,m);
-    if(water){
+    if(water&&tile.x<-9400){
+      const waterPlane=new T.Mesh(riverTile,river);
+      waterPlane.position.set(tile.x,-33.14,tile.z);
+      m.add(waterPlane);
+    }else if(water){
       const lake=new T.Mesh(g,wetMaterial);lake.position.y=-.13;
       m.add(lake);
     }

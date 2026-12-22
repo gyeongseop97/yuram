@@ -128,6 +128,14 @@ function activeCard(o,ctx){
 
 export function renderWork(container,ctx){
   const {state,city,now}=ctx,job=state.job;
+  if(city==="daegu"){
+    const active=state.driverJob?.until>now;
+    container.append(button(active?"운전 수첩 · 운행 중":"운전 수첩 · 차고와 운전 일거리",()=>{
+      container.closest("dialog")?.close();
+      document.dispatchEvent(new Event("yuram-driver"));
+    },true));
+    if(active)return;
+  }
   const ongoing=job&&localJobs[job.city]?.find(o=>o.id===job.id);
   if(ongoing&&job.until>now){
     container.append(activeCard(ongoing,ctx));

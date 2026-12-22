@@ -4,6 +4,7 @@ import {insideParcel} from "./daegu-parcels.js";
 import {businessStreet,workshop} from "./daegu-districts.js";
 import {streetFronts} from "./daegu-fronts.js";
 import {upperShop} from "./daegu-art-streets.js";
+import {academic} from "./daegu-campus.js";
 import {shopfront} from "./daegu-shopfront.js";
 
 const walls=[0xccc7bf,0xb7aaa1,0xa57561,0x988582,0xd8c8ad,0xd4d5cf,0xe7e0d5,0x93a0a1,0xacb7be,0xd3c7bd];
@@ -26,7 +27,7 @@ function outline(b){
 // with the oriented bounding box when the detailed storeys stream out.
 export function shellFaces(b,face){
   const {points,indices,top,bottom}=outline(b);
-  const color=walls[b.footprint%walls.length];
+  const color=academic(b)?0x984839:walls[b.footprint%walls.length];
   face(points.map(p=>[p.x,top,p.z]),indices,0x989892,0,0);
   for(let i=0;i<points.length;i++){
     const a=points[i],q=points[(i+1)%points.length];
@@ -148,6 +149,7 @@ function destinationFront(k,site,height){
 
 export function parcelBuilding(k,b,grid,mode){
   const {points,base}=outline(b);
+  const college=academic(b);
   shellFaces(b,(v,i,c)=>k.far.face(v,i,c));
   const site=streetFronts.get(b.footprint);
   const core=Math.abs(b.x)<220&&b.z> -208&&b.z<236||businessStreet(b.x,b.z)||
@@ -158,6 +160,23 @@ export function parcelBuilding(k,b,grid,mode){
     const dx=q.x-a.x,dz=q.z-a.z,w=Math.hypot(dx,dz);
     if(w<1.32)continue;
     const nx=dz/w,nz=-dx/w,yaw=Math.atan2(nx,nz);
+    if(college){
+      const f=k.frame((a.x+q.x)/2,(a.z+q.z)/2,yaw,base);
+      const floors=Math.max(2,Math.round(b.h/3.88)),span=w/Math.max(1,Math.round(w/3.6));
+      f.mass(0,b.h-.13,.12,w,.32,.46,0xe5dac0);
+      f.mass(0,.51,.07,w,.98,.23,0xb29e86);
+      if(w>2.5){
+        for(let j=0;j<floors;j++){
+          const y=b.h*(j+.57)/floors;
+          f.panel(0,y,.036,w-.8,2.27,0x98b3bf,Math.max(1,Math.round(w/span)),1);
+          f.mass(0,y-1.21,.09,w-.5,.14,.23,0xe2d5bd);
+        }
+        for(let j=1;j<Math.round(w/span);j++){
+          f.mass(j*span-w/2,b.h*.5,.095,span*.36,b.h-.24,.18,0x984839);
+        }
+      }
+      continue;
+    }
     if(site&&site.nx*nx+site.nz*nz>.9999&&Math.hypot(site.wall.x-(a.x+q.x)/2,site.wall.z-(a.z+q.z)/2)<.06){
       destinationFront(k,site,b.h+base);
       continue;

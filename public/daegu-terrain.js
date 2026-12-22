@@ -1,9 +1,10 @@
 // Local metres. x=(lon-128.5955)*90310, z=(35.8689-lat)*110960.
 // EGM2008 heights in metres estimated from filtered Copernicus GLO-30 data.
-import {width,west,north,step,packed} from "./daegu-elevations.js";
+import * as city from "./daegu-elevations.js";
+import * as extension from "./daegu-west-elevations.js";
 export {terrainCredit,terrainLicense} from "./daegu-elevations.js";
 
-function unpack(data){
+function unpack({packed:data,width}){
   const src=atob(data),heights=new Int16Array(width*width);
   let pos=0;
   for(let k=0;k<heights.length;k++){
@@ -19,11 +20,14 @@ function unpack(data){
   if(pos!==src.length)throw Error("Unexpected Daegu elevation grid size");
   return heights;
 }
-const heights=unpack(packed);
+const base=unpack(city),extra=unpack(extension);
 
 // Bilinear lookup has no per-frame allocation. Clamp distant scenery to the
 // last surveyed sample. Interior levels have their own separate surface.
 export function elevation(x,z){
+  const westward=x<city.west;
+  const heights=westward?extra:base;
+  const {width,west,north,step}=westward?extension:city;
   const u=Math.min(width-1,Math.max(0,(x-west)/step));
   const v=Math.min(width-1,Math.max(0,(z-north)/step));
   const i=Math.min(width-2,Math.floor(u)),j=Math.min(width-2,Math.floor(v));

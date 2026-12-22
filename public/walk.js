@@ -135,7 +135,8 @@ const buskingModule=inDaegu?await import("./daegu-busking.js"):null;
 const recreationModule=inDaegu?await import("./daegu-recreation.js"):null;
 const navModule=inDaegu?await import("./daegu-drive-guide.js"):null;
 const carModule=inDaegu?await import("./daegu-car-client.js"):null;
-let daeguCar,carTouch;
+const driveModule=inDaegu?await import("./drive-club.js"):null;
+let daeguCar,carTouch,driveClub;
 const coastModule=onCoast?await import("./coast-play.js"):null;
 const gyeongjuModule=inGyeongju?await import("./gyeongju-activities.js"):null;
 if(inDaegu)region.registerDaegu();else if(inGyeongju)region.registerGyeongju();else region?.registerCoast();
@@ -361,6 +362,12 @@ const passport=bindPassport({
   listPhotos,importPhotos,onShowStamp:showMapRoute
 });
 const picnic=makePicnic({
+  chairPose(target){
+    if(!inDaegu||!canPicnic(gameTime())||seatClaim||me.sport||me.daeguRide||queuedPicnic)return false;
+    resetInput();pendingSeat=null;
+    Object.assign(me,target??{},{groundSit:!!target,vx:0,vy:0,running:false,blocked:false,gesture:null});
+    dirty=true;wakeSync();return true;
+  },
   send(command){
     if(!canPicnic(gameTime())||queuedPicnic||bungeoInventoryPending())return false;
     queuedPicnic=command;wakeSync();return true;
@@ -1740,7 +1747,7 @@ function returnToLobby(message=""){
   rememberWalkPosition();
   if(sports.active)sports.stop();
   leaveBeacon();session=null;clearSyncTimer();resetInput();
-  streetMusic?.cancel();recreation?.cancel();daeguCar?.cancel();daeguTravel?.cancel();
+  streetMusic?.cancel();recreation?.cancel();driveClub?.reset();daeguCar?.cancel();daeguTravel?.cancel();
   nearbyControls.reset();peerControls.reset();paperBoats.reset();
   queuedHand=queuedFeed=queuedChat=null;people.clear();changeLinks([]);resetLocationGuides();
   queuedBus=queuedBike=lastBusHeading=lastBikeHeading=selectedBus=null;
@@ -4222,7 +4229,7 @@ function picnicInventoryBusy(){
   return !!bagCommand||queuedPicnic?.action==="place"||queuedPicnic?.action==="take";
 }
 function canPicnic(time){
-  if(daeguCar?.driving())return false;
+  if(me.daeguRide||me.sport)return false;
   return Boolean(session&&world&&!riding&&!me.bus&&!isCycling(me)&&!queuedBus&&!queuedBike&&
     me.seat==null&&!myLink()?.active&&!feedingLocked(time)&&!clinkLocked(time)&&!sickLocked(time)&&!jumpInProgress(time));
 }
@@ -4566,6 +4573,7 @@ function actors(now,stepping){
     if(peer.coast?.mode==="bus")Object.assign(peer,coastPlay.riderPose(peer.coast,time),{stepping:false,running:false});
   }
   function actor(id){return id===self.id?self:others.get(id);}
+  if(inDaegu)for(const p of others.values())recreationModule.alignRiver(p,actor);
   // All occupants are drawn from the same smoothed pose, including the
   // local driver's view of riders whose room packets came in earlier.
   if(inDaegu)for(const p of others.values()){
@@ -4770,7 +4778,7 @@ function frame(now){
   const carStep=carPaused?0:Math.min(frameMs,160)/1000;
   const pad=carTouch?.sample(driving&&!me.daeguRide.driver&&!carPaused&&!daeguCar.tipped(time)&&!riding&&session&&world,
     carStep,driving?Math.hypot(me.vx,me.vy):0);
-  const traveling=driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad):
+  const traveling=me.daeguRide?.kind==="camp"?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad):
     roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,stepTime,keys,thumb):daeguTravel?.tick(time,stepTime,keys,thumb);
   if(streetMusic&&session&&world&&!document.hidden)streetMusic.listen(time);
   if(traveling)dirty=true;
@@ -4817,8 +4825,9 @@ function frame(now){
       streetMusic.update(visiting&&!recreation.active());
       daeguVenue.update(free&&!me.daeguRide);
       recreation.update(visiting&&!streetMusic.active());
-      daeguTravel.update(free&&!driving&&!recreation.active()&&!streetMusic.active()&&!roofVisit.active());
+      daeguTravel.update(free&&!driving&&me.daeguRide?.kind!=="camp"&&!recreation.active()&&!streetMusic.active()&&!roofVisit.active());
       daeguCar.update(free);
+      driveClub?.update(free,time);
       setText($("location"),daeguCar.title()||roofVisit.title()||streetMusic.title()||recreation.title()||daeguTravel.title()||region.coastName(me));
     }
     if(world&&!regional)passport.visit(me);
@@ -5615,6 +5624,7 @@ function updateMaps(self,others){
     (self.x-mapFormat.miniSpan/2).toFixed(1),(self.y-mapFormat.miniSpan/2).toFixed(1),mapFormat.miniSpan,mapFormat.miniSpan
   ].join(" "));
   rentalPins.update(self,gameTime(),indoors,fullMap?mapViewport:null);
+  driveClub?.pins(indoors,fullMap?mapViewport:null,mapFormat.miniSpan);
   if(mapRoute?.requested?.rental&&!rentalPins.has(mapRoute.requested))clearMapRoute();
   if(fullMap&&!indoors){
     const radius=mapFormat.destinationDot*mapViewport.units;
@@ -5727,9 +5737,13 @@ const daeguHooks={viewYaw:()=>ownView.pan,me,movePlayerTo,toast,focusGame,resetI
 const daeguVenue=inDaegu?region.createVenueClient(daeguHooks):null;
 const daeguTravel=inDaegu?region.createDaeguTravel({...daeguHooks,people,selfId:()=>session?.id,eyes:()=>firstPerson}):null;
 const roofVisit=sparkModule?.createSparkVisit({...daeguHooks,people,eyes:()=>firstPerson,runBlend:()=>movementInput().runBlend});
-const streetMusic=buskingModule?.createBusking({...daeguHooks,people,sound,stereoPosition,eyes:()=>firstPerson});
-const recreation=recreationModule?.createRecreation({...daeguHooks,people,runBlend:()=>movementInput().runBlend,splash:()=>sound.splash()});
-daeguCar=carModule?.createCarClient({...daeguHooks,people,carTouch,selfId:()=>session?.id,impactSound:strength=>sound.carImpact(strength),cancelTravel:daeguTravel.cancel,
+const streetMusic=buskingModule?.createBusking({...daeguHooks,people,economy,sound,stereoPosition,eyes:()=>firstPerson});
+const recreation=recreationModule?.createRecreation({...daeguHooks,people,economy,ready:()=>transportReady(gameTime())&&!isCycling(me),
+  runBlend:()=>movementInput().runBlend,splash:()=>sound.splash()});
+daeguCar=carModule?.createCarClient({...daeguHooks,sound,people,carTouch,selfId:()=>session?.id,impactSound:strength=>sound.carImpact(strength),cancelTravel:daeguTravel.cancel,
+  available:()=>transportReady(gameTime())&&!isCycling(me)&&!photoMode.camera&&!leavingByKtx&&!me.daeguShow});
+driveClub=driveModule?.createDriveClub({...daeguHooks,people,economy,daeguCar,route:()=>mapRoute?.requested,
+  navigate:site=>{showMapRoute(site,{fit:false});if(mapRoute)mapRoute.followPlayer=true;setMap(false,{fold:true});focusGame();},
   available:()=>transportReady(gameTime())&&!isCycling(me)&&!photoMode.camera&&!leavingByKtx&&!me.daeguShow});
 if(inDaegu)nearbyControls.collectButtons();
 function loadWorld(){

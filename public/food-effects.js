@@ -13,6 +13,7 @@ const recipes={
   crepe:recipe("달콤한 질주",180,{cycle:14}),
   cupNoodles:recipe("뜨끈한 한 끼",240,{reel:18}),
   cheese:recipe("고소한 유혹",150,{bite:20}),
+  friedChicken:recipe("강바람 한입",240,{move:8,cycle:12}),
   sashimi:recipe("바다의 감각",240,{bite:35}),
   grilledClam:recipe("힘찬 손맛",240,{reel:25}),
   yakgwa:recipe("꿀 같은 여유",240,{bite:18}),

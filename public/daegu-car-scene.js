@@ -4,6 +4,10 @@ import {rollAngle,rollLift} from "./daegu-roll.js";
 import {roadUsers} from "./daegu-contact.js";
 import {tyreSmoke} from "./daegu-car-smoke.js";
 import {makeRentalCar} from "./daegu-car-model.js";
+import {carEffects} from "./daegu-car-fx.js";
+import {suspension} from "./daegu-car-road.js";
+import {paints,validStyle} from "./drive-garage.js";
+import {buildDuty} from "./drive-duty-scene.js";
 import {carRentals,carSpec} from "./daegu-car.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {localDaegu} from "./region-coordinates.js";
@@ -14,7 +18,7 @@ const clampSlope=a=>Math.max(-.32,Math.min(.32,a));
 
 // Sample the same terrain triangles as the wheels. Cache these samples for
 // stationary cars, including the displays at the hire points.
-function align(car,x,z,heading,ride,night,dt,time){
+function align(car,x,z,heading,ride,night,dt,time,hatch){
   const {group}=car,angle=heading*Math.PI/180;
   const sx=Math.sin(angle),cz=Math.cos(angle);
   const dx=x-group.position.x,dz=z-group.position.z;
@@ -31,38 +35,57 @@ function align(car,x,z,heading,ride,night,dt,time){
     car.heading=heading;
   }
   const blend=fresh?1:1-Math.exp(-dt*14);
-  const pitch=group.rotation.x+(car.pitch-group.rotation.x)*blend;
+  const chassis=fresh?car.pitch:car.slopePitch??car.pitch;
+  const pitch=car.slopePitch=chassis+(car.pitch-chassis)*blend;
   const previousBank=fresh?car.bank:car.slopeBank??car.bank;
   const bank=car.slopeBank=previousBank+(car.bank-previousBank)*blend;
   const roll=rollAngle(ride,time);
   const age=time-ride?.impactAt;
   const kick=age>=0&&age<500?Math.sin(age*.037)*Math.exp(-.009*age)*Math.min(1,ride.impact||0):0;
-  group.rotation.set(pitch+.07*kick,Math.PI-angle,bank+roll+.036*kick,"YXZ");
+  const axle=ride&&!roll?suspension(x,z,heading,car.spec):null;
+  // Semi-implicit sprung body follows both axles. Tyres stay on the ridge.
+  if(fresh||!axle){car.lift=axle?.heave??0;car.spring=0;}
+  else for(let left=dt;left>0;left-=1/90){
+    const h=Math.min(left,1/90);
+    car.spring+=((axle.heave-car.lift)*593-car.spring*26)*h;
+    car.lift+=car.spring*h;
+  }
+  const rise=(axle?.heave??0)*.43+car.lift*.57;
+  const flex=(axle?.pitch??0)*.7;
+  group.rotation.set(pitch+flex+.07*kick,Math.PI-angle,bank+roll+.036*kick,"YXZ");
   // Use the interpolated world position, even between remote snapshots.
-  group.position.set(x,car.ground+rollLift(roll,car.spec.width),z);
+  group.position.set(x,car.ground+rollLift(roll,car.spec.width)+rise,z);
   // The model faces local +Z. Clockwise road steering and world yaw thus
   // have opposite signs. Reverse motion unwinds the wheel rotation.
-  car.update(fresh?0:dx*sx-dz*cz,-(ride?.steer||0),!!ride?.braking,ride?night:0);
+  car.update(fresh?0:dx*sx-dz*cz,-(ride?.steer||0),!!ride?.braking,ride?night:0,
+    ride?.controls,time,fresh?2:dt,axle,rise,flex,hatch);
 }
 
-export function drawCars(parent){
+export function drawCars(parent,walkers){
+  const fx=carEffects(parent);
+  const duty=buildDuty(parent,walkers);
   const active=new Map(),spare=new Map(),claimed=new Set(),occupied=[];
   const traffic=createTraffic(),draw=buildTraffic(parent),smoke=tyreSmoke(parent);
   let previous;
   return (state,camera,night,quality)=>{
     const eye=camera.position;
+    fx.begin(eye);
     const dt=Math.max(0,Math.min(.12,(state.clock-(previous??state.clock))/1000||0));
     previous=state.clock;
     smoke.begin(state.clock,camera,quality);
     const range=quality==="low"?85:quality==="medium"?126:172;
     const near=(x,z)=>(x-eye.x)**2+(z-eye.z)**2<range**2;
-    function show(key,id,x,z,heading,ride,model="suv"){
-      key+="/"+model;
+    function show(key,id,x,z,heading,ride,model="suv",person){
+      const style=person?.autoStyle;
+      const custom=validStyle(style)&&style.model===model;
+      const shuttle=person?.driveDuty?.id==="bus"&&person.assignedDrive;
+      const rim=custom?style.rim:0;
+      key+="/"+model+(custom?"/"+style.paint+"/"+rim:shuttle?"/bus":"");
       let car=active.get(key);
       if(!car){
-        const colour=model==="sport"?0xe74435:model==="sedan"?0x608eb4:colours.get(id)??paint[0];
-        const shell=model+"/"+colour;
-        car=spare.get(shell)??makeRentalCar(colour,model);
+        const colour=custom?paints[style.paint][1]:shuttle?0x1768bc:model==="sport"?0xe74435:model==="sedan"?0x608eb4:colours.get(id)??paint[0];
+        const shell=model+"/"+colour+"/"+rim;
+        car=spare.get(shell)??makeRentalCar(colour,model,rim);
         spare.delete(shell);
         car.spec=carSpec(model);car.colour=shell;
         car.heading=null;
@@ -70,10 +93,13 @@ export function drawCars(parent){
         parent.add(car.group);
       }
       car.group.visible=true;
-      align(car,x,z,heading,ride,night,dt,state.clock);
+      align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch);
+      fx.show(car,ride,state.clock,night,person===state.me||person?.id===state.me.daeguRide?.driver);
+      duty.attach(car,person,model,state);
       if(ride?.drift>0)smoke.emit(car,ride);
     }
     claimed.clear();
+    duty.begin(state,camera);
     occupied.length=0;roadUsers.length=0;
     for(const car of active.values())car.group.visible=false;
     const players=[state.me,...state.peers];
@@ -95,7 +121,7 @@ export function drawCars(parent){
         speed:Math.hypot(pos.vx??0,pos.vy??0),spec:carSpec((ride??pos).model)};
       occupied.push(body);
       if(person!==state.me)roadUsers.push(body);
-      show(person.id+"/"+id,id,q.x,q.z,pos.heading??0,ride,(ride??pos).model);
+      show(person.id+"/"+id,id,q.x,q.z,pos.heading??0,ride,(ride??pos).model,person);
     }
     for(const lot of carRentals){
       if(claimed.has(lot.id)||!near(lot.x,lot.z))continue;
@@ -114,8 +140,9 @@ export function drawCars(parent){
       if(car.group.visible)continue;
       active.delete(key);
       car.group.removeFromParent();
-      if(!spare.has(car.colour))spare.set(car.colour,car);
-      else for(const m of new Set(car.group.children.map(o=>o.material)))m.dispose();
+      duty.detach(car);
+      if(spare.size<12&&!spare.has(car.colour))spare.set(car.colour,car);
+      else for(const m of new Set(car.group.children.map(o=>o.material)))m?.dispose();
     }
   };
 }

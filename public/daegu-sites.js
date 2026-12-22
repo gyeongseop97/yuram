@@ -1,7 +1,7 @@
 import {pulse,cafe} from "./daegu-fronts.js";
 // Local tangent plane in metres. +Z points south. One location index for
 // transport, shopping, street signs, jobs, city maps and collision tests.
-export const bounds={minX:-6000,maxX:6000,minZ:-3000,maxZ:9000};
+export const bounds={minX:-13000,maxX:6000,minZ:-3000,maxZ:9000};
 export const project=(lat,lon)=>({x:Math.round((lon-128.5955)*903100)/10,z:Math.round((35.8689-lat)*1109600)/10});
 const point=(lat,lon,name,heading=0,district=name)=>({...project(lat,lon),name,heading,district});
 export const mast={x:-2639.38,z:1708.3};

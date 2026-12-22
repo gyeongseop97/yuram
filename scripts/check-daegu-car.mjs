@@ -246,6 +246,29 @@ try{
   const spot=carRentals[2];
   const avatarOf=(res,p)=>res.walkers.find(row=>row.id===p.id).avatar;
   const send=(user,avatar,carBoard,status=200)=>post("room",{room,...user,view,avatar,carBoard},status);
+  {
+    const camper=driver(spot),m=camper.me;
+    camper.enter();
+    Object.assign(m.daeguRide,{controls:63,hornAt:Date.now(),washAt:Date.now()});
+    await send(owner,m);
+    for(const change of [{controls:-1},{controls:64},{controls:4.1},{hornAt:"x"},{washAt:-30}]){
+      await send(owner,{...m,daeguRide:{...m.daeguRide,...change}},undefined,400);
+    }
+    camper.press();const exit={x:m.x,y:m.y};
+    camper.press("-hatch");assert.equal(m.parkedCar.hatch,true);
+    await send(owner,m);
+    camper.press("-camp");assert.equal(m.daeguRide.kind,"camp");
+    await send(owner,m);
+    camper.press("-camp");assert(m.daeguRide.sleep);
+    await send(owner,m);
+    assert.equal(avatarOf(await post("room",{room,...guest}),owner).daeguRide.sleep,true);
+    for(const invalid of [{parkedCar:undefined},{x:m.x+9},{parkedCar:{...m.parkedCar,model:"sedan"}},
+      {daeguRide:{...m.daeguRide,sleep:1}}])await send(owner,{...m,...invalid},undefined,400);
+    camper.press();assert.deepEqual({x:m.x,y:m.y},exit);
+    camper.press("-hatch");assert(!m.parkedCar.hatch);camper.press();
+    assert(camper.ctrl.driving()&&!m.parkedCar);
+    await send(owner,me);
+  }
   // Deliver a real collision through a room snapshot after a skipped
   // render frame. The stopped peer should move once and report its new pose.
   const friendsInView=new Map();

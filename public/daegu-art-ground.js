@@ -16,6 +16,7 @@ import {openGround} from "./daegu-duryu.js";
 import {cultureDetails} from "./daegu-culture.js";
 import {districtDetails,customStreet} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
+import {clearWest} from "./daegu-water.js";
 import {clearRidge} from "./daegu-apsan.js";
 import {cableBase,cableTop} from "./daegu-sites.js";
 
@@ -87,6 +88,7 @@ function streetPlanting(k,tile){
     }
   }
   function blocked(p,own){
+    if(clearWest(p.x,p.z))return true;
     if(stops.some(q=>(q.x-p.x)**2+(q.z-p.z)**2<18))return true;
     if(rentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<14||(r.access.x-p.x)**2+(r.access.z-p.z)**2<6))return true;
     if(carRentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<16))return true;
@@ -111,6 +113,7 @@ function streetPlanting(k,tile){
   // Same physical half-width as the asphalt pass in daegu-art-terrain.
   // Check the whole street, including adjacent bends sharing the same way.
   function carriageway({road,width}){
+    if(road.points[0].x<-6000)return width*.5;
     return road.kind==="street"?Math.max(.65*width,width-4.4)*.5:
       road.kind==="alley"?width*.5:0;
   }
@@ -126,8 +129,10 @@ function streetPlanting(k,tile){
     const step=road.kind==="walk"?13:22;
     const axis=Math.atan2(dx,dz),at=localFrame(a.x,a.z,axis);
     for(let v=(8-start%step+step)%step;v<len;v+=step){
-      const sign=(Math.floor((v+start)/step)%2)?-1:1;
+      const sign=a.x<-6000&&road.name==="달구벌대로"&&road.lanes?.oneway===1?
+        -1:(Math.floor((v+start)/step)%2)?-1:1;
       const p=at(sign*Math.max(width*.5-.82,carriageway(line)+.81),v);
+      if(p.x>=-10215&&p.x<=-9380&&road.name==="달구벌대로")continue;
       if(replacesPlanting(p.x,p.z)||blocked(p,road))continue;
       if(i++%3===0){streetLight(k,p.x,p.z,axis+(sign>0?Math.PI:0));occupied.push(p);}
       else tree(p,i);

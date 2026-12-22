@@ -1,7 +1,7 @@
 import {ITEMS} from "./activities.js";
 import {appendFoodHint} from "./food-preview.js";
 import {freeItemSlot,handLabel,itemAnimating,ITEM_SLOTS} from "./held-items.js";
-import {isPicnicItem,nearestPicnic,picnicBlanketFits,picnicGap,PICNIC_OFFER_MS,PICNIC_REACH,PICNIC_SLOTS} from "./picnic-data.js";
+import {isPicnicItem,nearestPicnic,picnicBlanketFits,picnicGap,picnicPlace,picnicChairs,riverPicnic,PICNIC_OFFER_MS,PICNIC_REACH,PICNIC_SLOTS} from "./picnic-data.js";
 
 const token=()=>crypto.randomUUID().replaceAll("-","");
 const notices={
@@ -16,15 +16,16 @@ const unavailable={
   close:"돗자리를 접으려면 올려 둔 음식을 먼저 나눠 주세요."
 };
 
-export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,now=Date.now}){
+export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,chairPose,now=Date.now}){
   const dialog=document.createElement("dialog");
   dialog.className="picnic-dialog";dialog.setAttribute("aria-labelledby","picnic-title");
   dialog.innerHTML=`
     <header class="picnic-header">
-      <div><p data-place>육조마당</p><h2 id="picnic-title">잔디밭 피크닉</h2></div>
+      <div><p data-place></p><h2 id="picnic-title">피크닉</h2></div>
       <button type="button" class="quiet picnic-close" data-close aria-label="닫기">×</button>
     </header>
     <p class="picnic-status" role="status" data-status hidden></p>
+    <button type="button" class="primary picnic-place" data-chair hidden>의자에 앉기</button>
     <button type="button" class="primary picnic-place" data-place-item="item" hidden></button>
     <button type="button" class="primary picnic-place" data-place-item="secondItem" hidden></button>
     <p class="picnic-hint" data-hint></p>
@@ -39,6 +40,7 @@ export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,now=
     <button type="button" class="quiet picnic-pack" data-pack hidden>돗자리 접기</button>`;
   document.body.append(dialog);
   const find=selector=>dialog.querySelector(selector);
+  const chair=find("[data-chair]");
   const place=find("[data-place]"),status=find("[data-status]"),hint=find("[data-hint]"),add=[...dialog.querySelectorAll("[data-place-item]")],
     food=find("[data-food]"),pack=find("[data-pack]"),share=find("[data-share]"),friend=find("#picnic-friend"),close=find("[data-close]");
   let mats=[],selected=null,pending=null,offering=null,notice="",foodsKey="",friendsKey="";
@@ -88,6 +90,13 @@ export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,now=
     }
   }
 
+  function nextChair(mat,avatar){
+    const chairs=picnicChairs(mat);
+    if(!chairs.length)return null;
+    const peers=getPeople?.()??[];
+    return chairs.filter(c=>!peers.some(peer=>peer.id!==self()&&picnicGap(c,peer)<.43))
+      .sort((a,b)=>picnicGap(avatar,a)-picnicGap(avatar,b))[0];
+  }
   function render(){
     if(!dialog.open)return;
     const mat=current(),avatar=getAvatar(),peers=peersAt(avatar,mat),time=now();
@@ -98,7 +107,13 @@ export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,now=
     const hasRoom=(mat?.items.length??0)<PICNIC_SLOTS.length,ready=Boolean(avatar&&freeItemSlot(avatar,time));
     const activeOffer=mat?.items.some(row=>row.id===offering&&row.owner===self())&&peers.length>0;
     if(!activeOffer)offering=null;
-    place.textContent=mat?mat.nickname+"님의 돗자리 · 육조마당":"육조마당";
+    place.textContent=(mat?mat.nickname+"님의 돗자리 · ":"")+picnicPlace(mat??avatar);
+    chair.hidden=!chairPose||!riverPicnic(mat);
+    if(!chair.hidden){
+      const seat=reachable&&nextChair(mat,avatar);
+      chair.disabled=busy||!reachable||(!avatar?.groundSit&&!seat);
+      chair.textContent=avatar?.groundSit?"일어나기":seat?"빈 의자에 앉기":"빈 의자가 없어요";
+    }
     const message=!online()?"연결이 돌아오면 다시 사용할 수 있어요.":
       pending?pending.action==="open"?"돗자리를 펴는 중이에요.":"친구와 동기화하고 있어요.":notice;
     status.textContent=message;status.hidden=!message;
@@ -115,6 +130,7 @@ export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,now=
     hint.textContent=!mat?"":!reachable?"돗자리 가까이에서 음식을 나눌 수 있어요.":!hasRoom?"돗자리에 음식이 가득해요.":
       !ready&&mat.items.length?"한 몫을 받으려면 한 손을 비워 주세요.":
       hasFood?"음식을 올리면 친구가 한 몫을 받을 수 있어요.":"음식이나 음료를 들고 오면 함께 나눌 수 있어요.";
+    if(reachable&&riverPicnic(mat)&&!hasFood&&!mat.items.length)hint.textContent="동쪽 강변 치맥에서 치킨과 캔맥주, 식혜를 사 와서 친구와 나눠 보세요.";
     hint.hidden=!hint.textContent;
     foodRows(mat,reachable&&ready&&!busy,reachable&&peers.length>0&&!busy);
     pack.hidden=!mat||!own;pack.disabled=busy||!reachable||Boolean(mat?.items.length);
@@ -141,7 +157,7 @@ export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,now=
   function label(point){
     if(!point)return null;
     if(nearby(point))return "피크닉 함께하기";
-    return picnicBlanketFits(point)&&!mats.some(mat=>mat.owner===self())?"돗자리 펴기":null;
+    return picnicBlanketFits(point)&&!mats.some(mat=>mat.owner===self())?(riverPicnic(point)?"돗자리·의자 펴기":"돗자리 펴기"):null;
   }
   function open(point){
     const mat=nearby(point);
@@ -189,6 +205,12 @@ export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,now=
     if(!current()||button.disabled)return;
     const slot=ITEM_SLOTS[index],kind=getAvatar()?.[slot]?.kind;
     if(isPicnicItem(kind))submit("place",{mat:selected,kind,slot});
+  });
+  chair.addEventListener("click",()=>{
+    const mat=current(),avatar=getAvatar();
+    if(chair.disabled||!riverPicnic(mat)||!avatar||picnicGap(avatar,mat)>PICNIC_REACH)return;
+    const target=avatar.groundSit?null:nextChair(mat,avatar);
+    if((avatar.groundSit||target)&&chairPose?.(target))dialog.close();
   });
   pack.addEventListener("click",()=>{if(current()&&!pack.disabled)submit("close",{mat:selected});});
   food.addEventListener("click",event=>{

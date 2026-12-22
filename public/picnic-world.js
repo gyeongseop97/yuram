@@ -1,4 +1,24 @@
-import {isPicnicItem,picnicGap,PICNIC_DEPTH,PICNIC_SLOTS,PICNIC_WIDTH} from "./picnic-data.js";
+import {isPicnicItem,picnicGap,picnicChairs,riverPicnic,PICNIC_DEPTH,PICNIC_SLOTS,PICNIC_WIDTH} from "./picnic-data.js";
+import {parts} from "./travel-parts.js";
+
+const SEAT_TOP=.437;
+function foldingChair(T){
+  const chair=parts(T),cube=new T.BoxGeometry(),pipe=0x293848,canvas=0x246b78;
+  // Two crossed tubular frames, teak arm rests, striped canvas sling.
+  for(const s of [-1,1]){
+    const x=.273*s;
+    chair.tube(pipe,.016,[[x,.015,.224],[x,.267,-.013],[x,.463,-.228],[x,.762,-.283]],8);
+    chair.tube(pipe,.016,[[x+.032*s,.015,-.223],[x+.032*s,.24,-.03],[x+.032*s,.437,.207],[x+.032*s,.613,.216]],8);
+    chair.add(cube,0xe39e56,x,.62,-.003,.079,.031,.52);
+    chair.add(cube,0xb3c6c3,x+s*.019,.257,0,.089,.034,.034);
+  }
+  for(let i=-4;i<=4;i++){
+    const shade=Math.abs(i)===3?0xffde95:canvas;
+    chair.add(cube,shade,.061*i,SEAT_TOP-.016,0,.0612,.032,.463);
+    chair.add(cube,shade,.061*i,.652,-.248,.0612,.347,.034,-.17);
+  }
+  return chair.finish();
+}
 
 function clothTexture(T){
   const canvas=document.createElement("canvas");canvas.width=384;canvas.height=304;
@@ -37,9 +57,9 @@ export function makePicnicWorld(T,scene,{wx,wz},floorHeight,makeItemProp){
   const threadGeometry=new T.BoxGeometry(.027,.011,.080);
   const threadMaterial=new T.MeshStandardMaterial({color:0xe8cea3,roughness:.98});
   const bounds=new T.Box3();
-  let fabric=null;
+  let fabric=null,chairGeometry,chairMaterial;
 
-  function makeMat(){
+  function makeMat(mat){
     fabric??=new T.MeshStandardMaterial({color:0xffffff,map:clothTexture(T),roughness:.99});
     const root=new T.Group();root.name="잔디밭 피크닉 돗자리";
     const rug=new T.Mesh(cloth,fabric);rug.rotation.x=-Math.PI/2;rug.receiveShadow=true;root.add(rug);
@@ -50,7 +70,15 @@ export function makePicnicWorld(T,scene,{wx,wz},floorHeight,makeItemProp){
       strand.rotation.y=((offset%5)-2)*.076;strand.updateMatrix();fringe.setMatrixAt(i,strand.matrix);
     }
     fringe.computeBoundingSphere();root.add(fringe);scene.add(root);
-    return {root,items:new Map(),lastItems:null};
+    const seats=picnicChairs(mat);
+    for(const p of seats){
+      chairGeometry??=foldingChair(T);
+      chairMaterial??=new T.MeshStandardMaterial({vertexColors:true,roughness:.72});
+      const chair=new T.Mesh(chairGeometry,chairMaterial);
+      chair.position.set(0,-.016,p.y-mat.y);chair.rotation.y=Math.PI-p.heading*Math.PI/180;
+      chair.receiveShadow=true;chair.castShadow=true;chair.name="강변 접이식 의자";root.add(chair);
+    }
+    return {root,items:new Map(),lastItems:null,seats};
   }
 
   function addPortion(model,item){
@@ -62,6 +90,7 @@ export function makePicnicWorld(T,scene,{wx,wz},floorHeight,makeItemProp){
     const lip=new T.Mesh(rim,glaze);lip.rotation.x=-Math.PI/2;lip.position.y=.039;holder.add(lip);
     const serving=new T.Group();serving.rotation.y=item.slot*.63;holder.add(serving);
     if(item.kind==="crepe"||item.kind==="parfait")serving.rotateZ(.86);
+    if(item.kind==="friedChicken")serving.rotateZ(1.27);
     const prop=makeItemProp(serving);prop(item.kind);
     serving.updateWorldMatrix(true,false);
     const base=bounds.setFromObject(serving).min.y;
@@ -80,8 +109,10 @@ export function makePicnicWorld(T,scene,{wx,wz},floorHeight,makeItemProp){
       keep.add(mat.id);
       let model=models.get(mat.id);
       if(!model){
-        model=makeMat();models.set(mat.id,model);
-        model.root.position.set(wx(mat.x),Math.max(.064,floorHeight(mat)+.064),wz(mat.y));
+        model=makeMat(mat);models.set(mat.id,model);
+        // The western riverbank is 27 m below Daegu's origin.
+        const h=floorHeight(mat);
+        model.root.position.set(wx(mat.x),riverPicnic(mat)?h+.024:Math.max(.064,h+.064),wz(mat.y));
       }
       const signature=mat.items.map(({id,slot,kind})=>id+"/"+slot+"/"+kind).join(",");
       if(signature===model.lastItems)continue;
@@ -92,5 +123,10 @@ export function makePicnicWorld(T,scene,{wx,wz},floorHeight,makeItemProp){
     }
     for(const [id,model] of models)if(!keep.has(id)){discardMat(model);models.delete(id);}
   }
-  return {update};
+  function chairAt(p){
+    for(const model of models.values())for(const seat of model.seats)
+      if(picnicGap(p,seat)<.27)return {...seat,top:model.root.position.y-.016+SEAT_TOP};
+    return null;
+  }
+  return {update,chairAt};
 }

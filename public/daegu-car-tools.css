@@ -1,0 +1,48 @@
+#game-shell #car-controls {
+  position:absolute;left:max(10px,env(safe-area-inset-left));top:clamp(58px,16%,132px);
+  width:min(318px,calc(100% - 22px));box-sizing:border-box;z-index:22;
+  max-height:calc(84% - 18px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;
+  padding:12px;border:1px solid #bce5ff88;border-radius:20px;
+  background:linear-gradient(147deg,#132e4af2,#0a203be8);
+  box-shadow:inset 0 1px #fff2,0 9px 30px #03172f44;
+  font:600 14px/1.32 var(--travel-type);color:#f4fbff;
+}
+#game-shell #car-controls[hidden],#game-shell #car-controls [hidden]{display:none}
+#game-shell #car-controls button {
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  width:auto;min-width:0;min-height:40px;height:auto;margin:0;padding:4px;
+  border-radius:11px;cursor:pointer;color:#f4faff;background:#619bd329;
+  border:1px solid #c7ecff47;box-shadow:inset 0 1px #ffffff16;
+  font:inherit;font-size:13px;white-space:nowrap;touch-action:manipulation;
+}
+#game-shell #car-controls button:hover:not(:disabled){border-color:#c7efff}
+#game-shell #car-controls button:active:not(:disabled),
+#game-shell #car-controls button[aria-pressed=true]{background:#006dd1;border-color:#8ee2ff}
+#game-shell #car-controls button[data-act=hazard] svg{color:#ff9d80}
+#game-shell #car-controls button[data-act=hazard][aria-pressed=true]{background:#a74438}
+#game-shell #car-controls button:disabled{opacity:.46;cursor:default}
+#car-controls .cc-head,#cc-track {display:flex;align-items:center;gap:7px}
+#car-controls .cc-head strong{font-size:17px;padding-left:5px}
+#car-controls small{font-size:11px;color:#b1d7ff}
+#game-shell #car-controls .cc-head button,#game-shell #cc-track button{min-width:40px;padding:0;background:transparent;border:none;box-shadow:none;font-size:23px}
+#game-shell #car-controls .cc-head button{margin-left:auto}
+#car-controls .cc-row,#car-controls .cc-service{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
+#car-controls .cc-service{grid-template-columns:repeat(3,1fr)}
+#game-shell #car-controls .cc-row button{position:relative;flex-direction:column;min-height:56px;font-size:12px}
+#car-controls .cc-row small{position:absolute;right:5px;top:3px}
+#car-controls .cc-row svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+#cc-track{margin:7px 0;border-radius:14px;background:#05192a99}
+#cc-track span{flex:1;text-align:center;color:#92e6ff}
+#cc-help,#cc-levels{font-size:12px;text-align:center;color:#b9dcfb;margin-top:8px;word-break:keep-all}
+#cc-levels{color:#fff;white-space:pre-wrap}
+#game-shell #car-extras button{width:100%;margin-top:7px;background:#1263a7}
+@media (pointer:coarse){
+  #car-controls small{display:none}
+  #game-shell #car-controls{max-height:calc(84% - 100px)}
+}
+@media (max-width:550px) and (orientation:portrait){
+  #game-shell #car-controls{top:22%;max-height:calc(78% - 116px)}
+}
+@media (max-height:500px){
+  #game-shell #car-controls{left:50%;transform:translateX(-50%);top:8px;max-height:calc(100% - 16px)}
+}

@@ -1,5 +1,4 @@
-import {roads} from "./daegu-layout.js";
-import {laneData} from "./daegu-lane-data.js";
+import {roads,roadProfile as laneData} from "./daegu-layout.js";
 
 // Positive lateral distances point right in the direction of the source way.
 // A divided boulevard is usually two separate one-way lines.

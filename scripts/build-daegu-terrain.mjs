@@ -68,7 +68,10 @@ function readSurface(tiff){
 
 const tiff=await load(),sample=readSurface(tiff);
 const hash=createHash("sha256").update(tiff).digest("hex");
-const step=30,west=-6000,north=-3000,width=401,pad=12,size=width+2*pad;
+// --west stores only the additional Seongseo / Gangjeong reach. Both
+// sheets include the same source column at x=-6000 for a seamless join.
+const extension=process.argv.includes("--west");
+const step=30,west=extension?-13200:-6000,north=extension?-450:-3000,width=extension?241:401,pad=12,size=width+2*pad;
 const grid=fn=>Float32Array.from({length:size*size},(_,k)=>fn(k%size,Math.floor(k/size),k));
 const raw=grid((i,j)=>sample(west+(i-pad)*step,north+(j-pad)*step));
 // This is a surface model, so urban blocks include trees, bridges and roofs.
@@ -130,5 +133,5 @@ const code=[
   "export const width="+width+",step="+step+",west="+west+",north="+north+";",
   'export const packed="'+base64+'";',""
 ].join("\n");
-await writeFile(new URL("../public/daegu-elevations.js",import.meta.url),code);
+await writeFile(new URL(extension?"../public/daegu-west-elevations.js":"../public/daegu-elevations.js",import.meta.url),code);
 console.log("Built",width*width,"samples from Copernicus N35 E128 in",Buffer.byteLength(code),"bytes.");
