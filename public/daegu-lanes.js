@@ -1,5 +1,12 @@
 import {roads,roadProfile as laneData} from "./daegu-layout.js";
 
+// West of Jukjeon the surveyed width covers only the carriageway.
+// Share one kerb envelope between paving, planting and signal poles.
+export function seongseoSidewalk(road,{x,z},width){
+  if(road.kind!=="street"||road.bridge||x>=-5400||x<=-11000||z<=1150||z>=2700)return 0;
+  return width>=8?4.2:1.8;
+}
+
 // Positive lateral distances point right in the direction of the source way.
 // A divided boulevard is usually two separate one-way lines.
 const plans=new WeakMap();

@@ -6,6 +6,8 @@ import {transitStops} from "./daegu-transit.js";
 import {daeguOrigin,localDaegu} from "./region-coordinates.js";
 import {buildBikeDocks} from "./sejong-bike-model.js";
 import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
+import {seongseoSidewalk} from "./daegu-lanes.js";
+import {nearbySignals} from "./daegu-signals.js";
 import {dongseongFurniture,replacesPlanting} from "./daegu-dongseong-furniture.js";
 import {insideParcel} from "./daegu-parcels.js";
 import {distantParcels} from "./daegu-boulevard.js";
@@ -75,6 +77,8 @@ function streetLight(k,x,z,yaw){
 function streetPlanting(k,tile){
   const rng=randomSeed(Math.abs(tile.key)+3911);
   const bins=new Map(),occupied=[];
+  const signals=tile.roads.some(l=>seongseoSidewalk(l.road,l.a,l.width)>3)
+    ?nearbySignals(tile.x,tile.z,SIZE*.71+5,[]):[];
   const stops=transitStops.filter(q=>Math.abs(q.x-tile.x)<SIZE/2+5&&Math.abs(q.z-tile.z)<SIZE/2+5);
   const index=(i,j)=>i*4096+j;
   for(const seg of tile.roads){
@@ -89,6 +93,7 @@ function streetPlanting(k,tile){
   }
   function blocked(p,own){
     if(clearWest(p.x,p.z))return true;
+    if(signals.some(h=>(h.x-p.x)**2+(h.z-p.z)**2<25))return true;
     if(stops.some(q=>(q.x-p.x)**2+(q.z-p.z)**2<18))return true;
     if(rentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<14||(r.access.x-p.x)**2+(r.access.z-p.z)**2<6))return true;
     if(carRentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<16))return true;
@@ -126,12 +131,13 @@ function streetPlanting(k,tile){
   for(const line of tile.roads){
     const {a,dx,dz,len,width,road,start}=line;
     if(road.bridge||width<5.4||len<3)continue;
-    const step=road.kind==="walk"?13:22;
+    const broadWalk=seongseoSidewalk(road,a,width)>3;
+    const step=broadWalk?9:road.kind==="walk"?13:22;
     const axis=Math.atan2(dx,dz),at=localFrame(a.x,a.z,axis);
     for(let v=(8-start%step+step)%step;v<len;v+=step){
       const sign=a.x<-6000&&road.name==="달구벌대로"&&road.lanes?.oneway===1?
         -1:(Math.floor((v+start)/step)%2)?-1:1;
-      const p=at(sign*Math.max(width*.5-.82,carriageway(line)+.81),v);
+      const p=at(sign*(broadWalk?width*.5+1.65:Math.max(width*.5-.82,carriageway(line)+.81)),v);
       if(p.x>=-10215&&p.x<=-9380&&road.name==="달구벌대로")continue;
       if(replacesPlanting(p.x,p.z)||blocked(p,road))continue;
       if(i++%3===0){streetLight(k,p.x,p.z,axis+(sign>0?Math.PI:0));occupied.push(p);}

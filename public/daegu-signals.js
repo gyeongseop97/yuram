@@ -1,5 +1,5 @@
 import {roads} from "./daegu-layout.js";
-import {lanePlan,laneGeometry} from "./daegu-lanes.js";
+import {lanePlan,laneGeometry,seongseoSidewalk} from "./daegu-lanes.js";
 
 // Use the painted stop bars, including reverse-only carriageways, as
 // ground truth. A divided intersection may span several road graph nodes.
@@ -20,9 +20,11 @@ function build(){
         group={x:node.x,z:node.z,heads:[],offset:Math.abs(Math.round(node.x*271+node.z*467))%40000};
         groups.push(group);
       }
-      const right=half+.45,mid=half-approach/2;
-      // Pole on the kerb just beyond the stripes, bar 3.06 m before their centre.
-      const head={x:p.x+ux*1.55-uz*right,z:p.z+uz*1.55+ux*right,ux,uz,
+      const broadWalk=seongseoSidewalk(road,p,width)>3;
+      const right=half+(broadWalk?2.45:.45),mid=half-approach/2;
+      // On divided avenues the far kerb can already be the next crossing.
+      const pole=broadWalk?-1.85:1.55;
+      const head={x:p.x+ux*pole-uz*right,z:p.z+uz*pole+ux*right,ux,uz,
         stopX:p.x-ux*3.06-uz*mid,stopZ:p.z-uz*3.06+ux*mid,
         width:approach,offset:right-mid,phase:group.offset,road};
       if(group.heads.some(h=>h.ux*ux+h.uz*uz>.965&&Math.hypot(h.x-head.x,h.z-head.z)<12))continue;

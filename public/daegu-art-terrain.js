@@ -11,7 +11,7 @@ import {clearWest} from "./daegu-water.js";
 import {bankTile,splitBank} from "./daegu-embankment.js";
 import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
 import {SIZE} from "./daegu-art-grid.js";
-import {lanePlan,paintLanes} from "./daegu-lanes.js";
+import {lanePlan,paintLanes,seongseoSidewalk} from "./daegu-lanes.js";
 import {distantCrown} from "./lowpoly-trees.js";
 import {randomSeed} from "./gyeongju-mesh.js";
 import {openGround} from "./daegu-duryu.js";
@@ -94,7 +94,7 @@ function pavement(tile,px,samples){
   const roads=tile.x<-10900?tile.roads.filter(l=>!l.road.deck):tile.roads;
   for(const l of roads){
     const type=l.road.kind;
-    if(type==="street")line(l,l.width,paving);
+    if(type==="street")line(l,l.width+2*seongseoSidewalk(l.road,l.a,l.width),paving);
     else if(type!=="walk")line(l,l.width,type==="trail"?wood:"#b3afa4");
   }
   for(const l of roads){
