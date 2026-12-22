@@ -3,6 +3,7 @@ import {roads,roadProfile as laneData} from "./daegu-layout.js";
 // West of Jukjeon the surveyed width covers only the carriageway.
 // Share one kerb envelope between paving, planting and signal poles.
 export function seongseoSidewalk(road,{x,z},width){
+  if(road.name==="달구벌대로"&&x< -1850&&x> -11000&&!road.bridge)return 5.4;
   if(road.kind!=="street"||road.bridge||x>=-5400||x<=-11000||z<=1150||z>=2700)return 0;
   return width>=8?4.2:1.8;
 }
@@ -134,8 +135,10 @@ export function paintLanes(g,segments,u,v,scale){
     }
     for(const run of plan.geometry.runs){
       if(close){
-        stripe(run,.23-half,.16,white);
-        stripe(run,half-.23,.16,white);
+        const avenue=r.name==="달구벌대로"&&plan.oneway&&count>=3;
+        stripe(run,.23-half,.16,avenue?gold:white);
+        stripe(run,half-.23,.16,avenue?gold:white);
+        if(avenue)stripe(run,half-.46,.105,gold);
       }
       for(let i=1;i<count;i++){
         if(i===forward){
@@ -163,7 +166,7 @@ export function paintLanes(g,segments,u,v,scale){
           const turns=(sign>0?plan.turn:plan.backTurn)?.split("|");
           g.translate(0,-8.1);
           for(let i=0;i<incoming;i++){
-            if(turns?.[i]||i===Math.floor((incoming-1)*.5))arrow(g,left+laneWidth*(i+.5),turns?.[i]);
+            if(turns?.[i]||i===Math.floor((incoming-1)*.5)||r.name==="달구벌대로")arrow(g,left+laneWidth*(i+.5),turns?.[i]);
           }
         }
       }

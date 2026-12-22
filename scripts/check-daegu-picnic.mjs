@@ -14,11 +14,12 @@ import {hill} from "../public/daegu-river.js";
 import {picnicBlanketFits,picnicChairs} from "../public/picnic-data.js";
 import {makePicnicWorld} from "../public/picnic-world.js";
 
-const lawn=daeguPoint({x:-11566,z:3366}),shop=counters.find(p=>p.name==="강변 치맥");
+import {plaza} from "../public/daegu-river.js";
+const lawn=daeguPoint(plaza.find(p=>p.name==="강변 피크닉 잔디밭")),shop=counters.find(p=>p.name==="강변 치맥");
 assert(shop.stock.includes("friedChicken")&&shop.stock.includes("cannedBeer"));
 assert(daeguWalkable(localDaegu(shop)));
 assert(picnicBlanketFits(lawn));
-for(const [x,z] of [[-11511,3338],[-11559,3366],[-11570,3302],[-11590,3380]])assert(!picnicBlanketFits(daeguPoint({x,z})));
+for(const [x,z] of [[-11511,3338],[-11559,3366],[-11570,3302],[-11590,3380],[-11566,3366],[-11576,3284]])assert(!picnicBlanketFits(daeguPoint({x,z})));
 for(let x=-11593;x<=-11563;x+=2)for(let z=3252;z<=3378;z+=3){
   const point=daeguPoint({x,z});
   if(!picnicBlanketFits(point))continue;

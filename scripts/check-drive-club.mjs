@@ -8,7 +8,8 @@ import {garageOrder,listPrice} from "../public/drive-garage.js";
 import {riverAudience,riverMic,songLength} from "../public/river-busking.js";
 import {initialCash} from "../public/economy.js";
 import {daeguPoint} from "../public/region-coordinates.js";
-import {carRentals} from "../public/daegu-car.js";
+import {carRentals,carSpecs} from "../public/daegu-car.js";
+import {thumbnail} from "../public/daegu-car-choice.js";
 
 let now=1776500000000;
 const token=()=>crypto.randomUUID().replaceAll("-","");
@@ -30,6 +31,15 @@ assert.throws(()=>garageOrder(garage,{...order,type:"garageTune",rim:99},ctx));
 garageOrder(garage,{...order,type:"garageTune",rim:2,paint:3},ctx);
 assert.equal(out,listPrice.sedan+4300);
 assert.deepEqual(garage.garage.sedan,{model:"sedan",paint:3,rim:2});
+assert.deepEqual(Object.keys(carSpecs).sort(),Object.keys(listPrice).sort());
+for(const model of ["box","coupe","mini"]){
+  const balance=out;
+  garageOrder(garage,{...order,model},ctx);
+  garageOrder(garage,{type:"garageTune",model,rim:2,paint:7},ctx);
+  assert.equal(out-balance,listPrice[model]+4300);
+  assert.ok(thumbnail(model,"#ffce48",2).includes("#ffce48"));
+  assert.deepEqual(garage.garage[model],{model,rim:2,paint:7});
+}
 
 for(const offer of duties){
   const {id,stops,pay}=offer,state={},accepted=now;

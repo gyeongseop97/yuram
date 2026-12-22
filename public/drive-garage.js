@@ -8,7 +8,7 @@ export const paints=[
   ["귤",0xf98330],["민트",0x42c0a2],["연보라",0xa29bd4],["유채",0xffce48]
 ];
 export const rims=["기본","블랙 스포크","샴페인 메쉬"];
-export const listPrice={sedan:28000,suv:48000,sport:128000};
+export const listPrice={sedan:28000,suv:48000,sport:128000,box:108000,coupe:148000,mini:35000};
 export const tunePrice=(old,style)=>(old.paint!==style.paint?1800:0)+(old.rim!==style.rim?2500:0);
 export const validStyle=s=>Boolean(s&&validCarModel(s.model)&&Number.isInteger(s.paint)&&s.paint>=0&&s.paint<paints.length&&
   Number.isInteger(s.rim)&&s.rim>=0&&s.rim<rims.length);

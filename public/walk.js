@@ -4573,7 +4573,8 @@ function actors(now,stepping){
     if(peer.coast?.mode==="bus")Object.assign(peer,coastPlay.riderPose(peer.coast,time),{stepping:false,running:false});
   }
   function actor(id){return id===self.id?self:others.get(id);}
-  if(inDaegu)for(const p of others.values())recreationModule.alignRiver(p,actor);
+  if(inDaegu)for(const p of others.values())if(p.daeguRide)
+    recreationModule.alignRiver(p,actor,people.get(p.daeguRide.driver??p.id)?.drawnRiver);
   // All occupants are drawn from the same smoothed pose, including the
   // local driver's view of riders whose room packets came in earlier.
   if(inDaegu)for(const p of others.values()){
@@ -4771,15 +4772,15 @@ function frame(now){
       seaFishing.tick(time,thumb[0],foodEffects);me.heading=me.fishing.bearing;
     }
   }
-  const driving=daeguCar?.driving();
-  const carPaused=driving&&(photoMode.camera||document.hidden||document.querySelector("dialog[open]:not(#food-effects-dialog)"));
+  const driving=daeguCar?.driving(),riverMotor=recreation?.motorized();
+  const carPaused=(driving||riverMotor)&&(photoMode.camera||document.hidden||document.querySelector("dialog[open]:not(#food-effects-dialog)"));
   // Cars already substep motion and swept collisions. Keep elapsed time on
   // slower phones instead of losing everything over the walking frame cap.
   const carStep=carPaused?0:Math.min(frameMs,160)/1000;
-  const pad=carTouch?.sample(driving&&!me.daeguRide.driver&&!carPaused&&!daeguCar.tipped(time)&&!riding&&session&&world,
-    carStep,driving?Math.hypot(me.vx,me.vy):0);
+  const pad=carTouch?.sample((riverMotor||driving&&!daeguCar.tipped(time))&&!me.daeguRide.driver&&!carPaused&&!riding&&session&&world,
+    carStep,driving||riverMotor?Math.hypot(me.vx,me.vy):0,!riverMotor);
   const traveling=me.daeguRide?.kind==="camp"?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad):
-    roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,stepTime,keys,thumb):daeguTravel?.tick(time,stepTime,keys,thumb);
+    roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,riverMotor?carStep:stepTime,keys,thumb,pad):daeguTravel?.tick(time,stepTime,keys,thumb);
   if(streetMusic&&session&&world&&!document.hidden)streetMusic.listen(time);
   if(traveling)dirty=true;
   const stepping=roofVisit?.active()?roofVisit.walking():traveling&&(recreation?.walking()||daeguTravel?.walking())?true:driving||daeguCar?.request()||traveling||studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);

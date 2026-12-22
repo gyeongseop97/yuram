@@ -5,6 +5,7 @@ import {adaptDatabase} from "../server/database.mjs";
 import {getRoomWeather} from "../server/room-weather.mjs";
 import {api} from "../room.mjs";
 import {carRentals,maxCarSpeed,carSpec,carSpecs,cabinSeat} from "../public/daegu-car.js";
+import {westParking} from "../public/daegu-west-service.js";
 import {carFits,carExit,driveCar} from "../public/daegu-car-motion.js";
 import {roadUsers,receiveImpact} from "../public/daegu-contact.js";
 import {createCarClient} from "../public/daegu-car-client.js";
@@ -79,7 +80,8 @@ for(const model of Object.keys(carSpecs))for(const dir of [-1,1]){
 assert.equal(new Set(carRentals.map(d=>d.id)).size,carRentals.length);
 for(const l of carRentals){
   assert.ok(carFits(l)&&daeguWalkable(carExit(l))&&daeguWalkable(localDaegu(l.access)),l.name);
-  assert.ok(route(daeguPoint(places[l.place]),l.access).length,l.id+" walk route");
+  const arrival=l.place==="gangjeong"?westParking:places[l.place];
+  assert.ok(route(daeguPoint(arrival),l.access).length,l.id+" walk route");
   const {me,enter,ctrl,press,step,buttons}=driver(l);
   me.bike={};ctrl.update(true);assert.ok(buttons["daegu-car"].hidden);delete me.bike;
   enter();step(151,["w"]);
@@ -246,8 +248,8 @@ try{
   const spot=carRentals[2];
   const avatarOf=(res,p)=>res.walkers.find(row=>row.id===p.id).avatar;
   const send=(user,avatar,carBoard,status=200)=>post("room",{room,...user,view,avatar,carBoard},status);
-  {
-    const camper=driver(spot),m=camper.me;
+  for(const type of ["suv","box"]){
+    const camper=driver(spot,type),m=camper.me;
     camper.enter();
     Object.assign(m.daeguRide,{controls:63,hornAt:Date.now(),washAt:Date.now()});
     await send(owner,m);
@@ -386,10 +388,14 @@ try{
     await send(guest,rider.me);
     const retry=await send(guest,{x:d.x,y:d.y,heading:0},request);
     assert.ok(!avatarOf(retry,guest).daeguRide);
-    driverCar.ctrl.setBrake(true);driverCar.step(190);driverCar.press();
+    // Braking time varies with speed after the same 408-frame run-up.
+    const stopTime=Math.hypot(d.vx,d.vy)/carSpec(model).brake+.35;
+    driverCar.ctrl.setBrake(true);driverCar.step(Math.ceil(60*stopTime));
+    assert.equal(Math.hypot(d.vx,d.vy),0,model+" must stop before parking");
+    driverCar.press();assert.ok(d.parkedCar&&!d.daeguRide,model+" parked");
     const parked=await send(owner,d);
     for(const p of friends)assert.ok(!avatarOf(parked,p).daeguRide);
   }
-  console.log("SUV 125, sedan 145, convertible 200 km/h: authenticated live frames, 4/4/2 seat limits, boarding, alighting and driver departure passed.");
+  console.log(Object.keys(carSpecs).length,"car types: authenticated live frames, seat limits, boarding, alighting and driver departure passed.");
   console.log("Passed",carRentals.length,"Daegu hire sites, walking approaches, keyboard and stick controls, brakes, reverse, parking, recovery, collision, peer snapshots and cross-site return.");
 }finally{client.close();}

@@ -3,8 +3,10 @@ import {apsanBarrier} from "./daegu-apsan.js";
 import {insideDaeguBikeRack} from "./daegu-bike.js";
 import {kiosks} from "./daegu-art-kiosks.js";
 import {roadLines,footprints as coreLots} from "./daegu-geography.js";
-import {westRoads,westLots} from "./daegu-west-geometry.js";
+import {westLots} from "./daegu-west-geometry.js";
+import {riverRoads} from "./daegu-levee.js";
 import "./daegu-west-bridges.js";
+import {lookoutLevel,weirBarrier} from "./daegu-weir.js";
 import {laneData} from "./daegu-lane-data.js";
 import {forestLanding as dureau,duryuParks,duryuBlocked} from "./daegu-duryu.js";
 import {musicSegments,musicPoint} from "./daegu-music.js";
@@ -42,7 +44,7 @@ function walkingLine(road){
   return road;
 }
 // Coordinates, widths, building dimensions and the camera all use metres.
-export const roads=roadLines.map(walkingLine).concat(westRoads);
+export const roads=roadLines.map(walkingLine).concat(riverRoads());
 export const roadProfile=i=>roads[i]?.lanes??laneData(i);
 export const footprints=coreLots.concat(westLots);
 export const buildings=[],benches=[],parks=[river,lake,...westAreas];
@@ -120,6 +122,7 @@ function insideBox(p,b,c,s,r){
   return !b.points||insideParcel(p.x,p.z,b,r);
 }
 function onBridge(x,z){
+  if(x< -12156&&lookoutLevel(x,z)!==undefined)return true;
   for(const {a,dx,dz,len,r} of bridges.get(cell(x,z))??[]){
     const u=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/len));
     if((x-a.x-u*dx)**2+(z-a.z-u*dz)**2<r*r)return true;
@@ -275,6 +278,7 @@ frontages.clear();
 import {insideChurch,churchFloor} from "./daegu-cathedral.js";
 import {arcWall} from "./daegu-river.js";
 export function daeguWalkable(p){
+  if(p.x< -12174&&weirBarrier(p.x,p.z))return false;
   if(arcWall(p.x,p.z))return false;
   if(p.x< -11400&&p.z>3200&&p.z<3251){
     if(Math.abs(p.x+11553)<4.25&&Math.abs(p.z-3247)<1.85)return false;

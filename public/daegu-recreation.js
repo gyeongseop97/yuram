@@ -180,8 +180,8 @@ export function createRecreation(hooks){
       if(end)activity.end=end;
     }
   }
-  function tick(time,dt,keys,thumb){
-    if(river.active())return river.tick(time,dt,keys,thumb);
+  function tick(time,dt,keys,thumb,pad){
+    if(river.active())return river.tick(time,dt,keys,thumb,pad);
     if(!activity)return false;
     if(state()?.kind!==activity.kind){cancel();return false;}
     dt=Math.min(.12,Math.max(0,dt));
@@ -200,7 +200,7 @@ export function createRecreation(hooks){
     if(activity.kind==="inline")return "인라인 · "+(activity.ride.speed*3.6).toFixed(0)+"km/h · "+activity.laps+"바퀴";
     return state().slide?"두류 슬라이드":state().pool==="lanes"?(activity.ends?"수영 · "+activity.ends*50+"m 완주":"두류수영장 · 50m 레인"):"두류 물놀이장";
   }
-  return {update,tick,title,cancel,active:()=>!!activity||river.active(),walking:()=>river.active()?river.walking():activity?.game?.walking()??
+  return {update,tick,title,cancel,motorized:river.motorized,active:()=>!!activity||river.active(),walking:()=>river.active()?river.walking():activity?.game?.walking()??
     (activity?.kind==="pool"&&Math.hypot(me.vx,me.vy)>.06),
     space(){if(activity?.game)main();else if(activity?.kind==="inline")extra();}};
 }

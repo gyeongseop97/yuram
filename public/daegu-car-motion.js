@@ -216,7 +216,10 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
   // from survey noise and the edges of bridge decks.
   const slope=(surfaceAt(car.x+dx,car.z+dz)-surfaceAt(car.x-dx,car.z-dz))/spec.axle;
   const grade=9.81*clamp(slope,-.18,.18);
-  const rough=roughness(car.x,car.z);
+  // All vehicles share road and obstacle geometry. The long-wheelbase
+  // off-roader loses less drive on a loose verge, the coupe a little more.
+  const surface=roughness(car.x,car.z);
+  const rough=car.model==="box"?surface*.54:car.model==="coupe"?Math.min(1,surface*1.18):surface;
   const frames=Math.ceil(dt*60),step=dt/frames;
   for(let f=0;f<frames;f++){
     const previous=car.slipAngle||0;

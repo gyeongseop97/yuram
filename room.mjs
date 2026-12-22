@@ -54,16 +54,18 @@ const finite = (value,min,max) => typeof value==="number" && value>=min && value
 const validPoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y) && inGameWorld(point);
 const validTime = (value) => finite(value,0,9999999999999);
 import {validCityTrip} from "./public/daegu-services.js";
-import {carSpec,validCarModel,rentalById} from "./public/daegu-car.js";
+import {carSpec,validCarModel,rentalById,canCamp} from "./public/daegu-car.js";
+import {arc,isRiverRide,riverFleet} from "./public/daegu-river.js";
 import {boardCar,positionPassengers} from "./server/daegu-car.mjs";
 import {validTennis} from "./public/daegu-tennis-state.js";
 function validDaeguRide(r){
   if(!finite(r.h,-100,1100)||!validTime(r.start))return false;
   if(r.kind==="tennis")return validTennis(r);
   if(r.kind==="inline")return true;
-  if(r.kind==="arc")return Math.abs(r.h+7.6)<.01&&r.driver===undefined;
-  if(r.kind==="cart"||r.kind==="tandem")return typeof r.pedal==="boolean"&&Number.isInteger(r.seat)&&
-    r.seat>=0&&r.seat<(r.kind==="cart"?4:2)&&(r.seat?validId(r.driver):r.driver===undefined);
+  if(r.kind==="arc")return Math.abs(r.h-(arc.grade+arc.roof))<.01&&r.driver===undefined;
+  if(isRiverRide(r))return typeof r.pedal==="boolean"&&Number.isInteger(r.seat)&&
+    (r.steer===undefined||finite(r.steer,-1,1))&&r.seat>=0&&r.seat<riverFleet[r.kind].seats.length&&
+    (r.seat?validId(r.driver):r.driver===undefined);
   if(r.kind==="spark")return r.slot===undefined&&r.seat===undefined||
     Number.isInteger(r.slot)&&r.slot>=0&&r.slot<28&&Number.isInteger(r.seat)&&r.seat>=0&&r.seat<4;
   if(r.kind==="busking")return r.strum===undefined||validTime(r.strum);
@@ -145,6 +147,8 @@ const validCoast=s=>s==null||coastModes.has(s.mode)&&typeof s.board==="boolean"&
   (s.mode!=="bus"||Number.isInteger(s.coach)&&finite(s.coach,0,coastBusCount-1)&&Number.isInteger(s.chair)&&finite(s.chair,0,7));
 function validVelocity(a){
   const downhill=a.sport==="sled"||a.sport==="luge";
+  if(isRiverRide(a.daeguRide))return [a.vx,a.vy].every(v=>v===undefined||Number.isFinite(v))&&
+    Math.hypot(a.vx??0,a.vy??0)<=riverFleet[a.daeguRide.kind].kph/3.6+.001;
   if(a.daeguRide?.kind==="car")return [a.vx,a.vy].every(v=>v===undefined||Number.isFinite(v))&&
     Math.hypot(a.vx??0,a.vy??0)<=carSpec(a.daeguRide.model).kph/3.6+.001;
   const limit=downhill?Math.max(12,hillVelocityAllowance(a,a.sport)):a.coast?.mode==="glide"&&inCoastSpace(a)?maxGlideSpeed:12;
@@ -170,7 +174,7 @@ const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkSta
     Math.hypot(a.x-a.parkedCar.x,a.y-a.parkedCar.y)<2.3) &&
   (a.daeguRide?.kind!=="car"||(!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&(!a.parkedCar||a.daeguRide.driver))) &&
   (a.parkedCar==null||inDaeguSpace(a)&&validPoint(a.parkedCar)&&inDaeguSpace(a.parkedCar)&&
-    (a.parkedCar.hatch===undefined||a.parkedCar.hatch===true&&a.parkedCar.model==="suv")&&
+    (a.parkedCar.hatch===undefined||a.parkedCar.hatch===true&&canCamp(a.parkedCar.model))&&
     rentalById.has(a.parkedCar.id)&&finite(a.parkedCar.heading,0,360)&&(a.parkedCar.model===undefined||validCarModel(a.parkedCar.model))) &&
   (a.daeguShow==null || ["sing","dj","tambourine"].includes(a.daeguShow.mode)&&validTime(a.daeguShow.at)&&
     Number.isInteger(a.daeguShow.track)&&a.daeguShow.track>=0&&a.daeguShow.track<=2&&

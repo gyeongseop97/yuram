@@ -1,4 +1,4 @@
-import {carRentals,rentalById,carSpec,carBoardDistance,carBoardSpeed} from "./daegu-car.js";
+import {carRentals,rentalById,carSpec,carBoardDistance,carBoardSpeed,canCamp} from "./daegu-car.js";
 import {roadUsers,velocity,receiveImpact} from "./daegu-contact.js";
 import {rollDuration} from "./daegu-roll.js";
 import {chooseCar} from "./daegu-car-choice.js";
@@ -127,7 +127,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     }
   }
   let campExit=null;
-  const atHatch=()=>!me.daeguRide&&!me.assignedDrive&&!pending&&me.parkedCar?.model==="suv"&&byCar()&&available();
+  const atHatch=()=>!me.daeguRide&&!me.assignedDrive&&!pending&&canCamp(me.parkedCar?.model)&&byCar()&&available();
   function liftGate(){
     if(!atHatch())return;
     if(me.parkedCar.hatch)delete me.parkedCar.hatch;
@@ -144,7 +144,8 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     const q=parked(),a=q.heading*rad;
     campExit={x:me.x,y:me.y,heading:me.heading};
     cancelTravel();halt();
-    const seat={x:q.x-2.05*Math.sin(a),z:q.z+2.05*Math.cos(a)};
+    const tail=q.model==="box"?2.27:2.05;
+    const seat={x:q.x-tail*Math.sin(a),z:q.z+tail*Math.cos(a)};
     Object.assign(me,daeguPoint(seat),{heading:(q.heading+180)%360,wave:0,kick:0});
     me.daeguRide={kind:"camp",start:Math.floor(gameTime()),h:surfaceAt(seat.x,seat.z)+.008,sleep:false};
     look((q.heading+23)%360,5);sync();

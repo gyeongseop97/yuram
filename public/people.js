@@ -5,6 +5,7 @@ import {busAt} from "./raft-client.js";
 import {canRideBikeSegment} from "./bike-movement.js";
 import {isBikeDriver,isCycling} from "./sejong-bike.js";
 import {drawLiveMotion} from "./motion-stream.js";
+import {isRiverRide} from "./daegu-river.js";
 import {HAND_SPACING} from "./social-events.js";
 import {receiveArcade} from "./arcade-presence.js";
 import {boardingStep,boardingHeight} from "./park-boarding.js";
@@ -64,7 +65,7 @@ export function receivePeople(people,rows,self,serverTime){
 }
 
 function walkProjectionLimit(frame,avatar,clock,limit){
-  if(avatar.daeguRide?.kind==="car")return Math.min(limit,.12);
+  if(avatar.daeguRide?.kind==="car"||isRiverRide(avatar.daeguRide))return Math.min(limit,.12);
   if(avatar.daeguRide?.kind==="boat")return Math.min(limit,.28);
   if(frame.parkStair||avatar.up||avatar.sport||isCycling(avatar)||avatar.coast&&avatar.coast.mode!=="walk"||
      jumpLift(avatar,clock)>0||loftStair(frame.x,frame.y)!=null)return limit;
@@ -109,6 +110,7 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep,samp
     }
     person.drawnGlide=null;
     person.drawnCar=null;
+    person.drawnRiver=null;
     if(drawLiveMotion(person,serverTime,seconds,walkProjectionLimit)){
       if(transit&&!["platform","hall","metroPlatform"].includes(avatar.daeguRide.kind))person.stepping=person.running=false;
       continue;
@@ -133,7 +135,7 @@ export function smoothPeople(people,seconds,serverTime,roundTrip=65,airStep,samp
         if(a.parkStair){
           const stair=boardingStep(a,guess);
           if(stair!==false){goal={...guess,parkStair:stair};break;}
-        }else if(a.daeguRide?.kind==="car"){
+        }else if(a.daeguRide?.kind==="car"||isRiverRide(a.daeguRide)){
           const dt=Math.min(.15,lead);
           goal={x:a.x+(a.vx??0)*dt,y:a.y+(a.vy??0)*dt};break;
         }else if(a.daeguRide?.kind==="boat"){

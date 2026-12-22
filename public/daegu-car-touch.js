@@ -11,7 +11,7 @@ export function createCarTouch({scene,touch,resetInput,beginManualMove}){
   try{split=localStorage.getItem(storageKey)!=="stick";}catch{/* Session preference only. */}
   setting.querySelector(split?"[value=buttons]":"[value=stick]").checked=true;
   setting.hidden=!touch.matches;
-  let active=false,buttons=false,steering=null,pedal=null,canReverse=false;
+  let active=false,buttons=false,steering=null,pedal=null,canReverse=false,allowDrift=true;
   const input={split:false,turn:0,power:0,brake:false,drift:false};
 
   function select(owner,button){
@@ -45,7 +45,7 @@ export function createCarTouch({scene,touch,resetInput,beginManualMove}){
   function clear(){release(steering);release(pedal);}
   function press(event){
     const key=event.currentTarget,turn=key===left||key===right;
-    if(!active||event.button!==0||(!buttons&&key!==drift))return;
+    if(!active||event.button!==0||(key===drift?!allowDrift:!buttons))return;
     event.preventDefault();event.stopPropagation();
     if(turn?steering:pedal)return;
     const id=event.pointerId,owner={id,source:key};
@@ -75,7 +75,7 @@ export function createCarTouch({scene,touch,resetInput,beginManualMove}){
       // Captured events keep the original target. Hit test so one thumb can
       // slide from throttle into a powered drift and back without lifting.
       const over=document.elementFromPoint(event.clientX,event.clientY)?.closest("button");
-      if(over===gas||over===brake||over===drift){
+      if(over===gas||over===brake||allowDrift&&over===drift){
         if(over!==brake)pedal.reverse=false;
         select(pedal,over);
       }
@@ -88,15 +88,15 @@ export function createCarTouch({scene,touch,resetInput,beginManualMove}){
   }
   for(const type of ["pointerup","pointercancel"])window.addEventListener(type,finish,true);
   window.addEventListener("pointermove",move,{capture:true,passive:true});
-  function display(show){
+  function display(show,drifting=allowDrift){
     const next=show&&split;
-    if(active===show&&buttons===next)return;
+    if(active===show&&buttons===next&&allowDrift===drifting)return;
     clear();
-    active=show;buttons=next;input.split=next;
+    active=show;buttons=next;input.split=next;allowDrift=drifting;
     scene.toggleAttribute("data-car-pad",next);
     stick.setAttribute("aria-label",next?"자동차 방향 조절":"이동 조이스틱");
     gas.hidden=brake.hidden=wheel.hidden=!next;
-    drift.hidden=!show;
+    drift.hidden=!show||!allowDrift;
   }
   setting.addEventListener("change",e=>{
     split=e.target.value==="buttons";
@@ -107,8 +107,8 @@ export function createCarTouch({scene,touch,resetInput,beginManualMove}){
     setting.hidden=!touch.matches;resetInput();display(false);
   });
   window.addEventListener("orientationchange",clear);
-  function sample(driver,dt,speed){
-    display(!!driver&&touch.matches);
+  function sample(driver,dt,speed,drifting=true){
+    display(!!driver&&touch.matches,drifting);
     if(!active)return null;
     if(buttons){
       canReverse=speed<.12;

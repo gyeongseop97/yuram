@@ -2,9 +2,13 @@ import * as T from "three";
 import {artKit} from "./daegu-art-kit.js";
 import {arcScene} from "./daegu-arc-scene.js";
 import {campus} from "./daegu-campus.js";
+import {leveeObjects} from "./daegu-levee-scene.js";
 import {riverHire} from "./daegu-river.js";
 import {serviceStations} from "./daegu-west-service.js";
 import {westRoads} from "./daegu-west-geometry.js";
+import {roads} from "./daegu-layout.js";
+import {avenueStops} from "./daegu-dalgu-scene.js";
+import {dasaObjects,flyover} from "./daegu-dasa-scene.js";
 const steel=0x84989c,ivory=0xe2e7e6,teal=0x608485;
 function lamps(f,u,s){
   f.mass(u,4.97,0,.17,10.1,.17,steel);
@@ -13,27 +17,6 @@ function lamps(f,u,s){
   f.beam([u,10.62,s*.66],[u,10.88,s*3.55],.089,steel);
   f.mass(u,10.89,s*3.6,.48,.17,1.2,0x486c7b);
   f.lamp(u,10.786,s*3.6,.4,.05,1.14,0xffecd6);
-}
-function flyover(k){
-  const f=k.frame(-11355,1639,-1.435,-16.5);
-  f.mass(0,0,0,294,2.35,23,0xa3b1ba);
-  for(const s of [-1,1]){
-    const z=s*10.8;
-    f.mass(0,1.54,z,294,1.1,.54,ivory);
-    for(let x=-132;x<=132;x+=44)if(Math.abs(x)>22){
-      f.mass(x,-9,s*6,3.5,17,3.4,0xa7a59e);f.mass(x,-2,s*6,5.1,2.58,9.8,0xcac9c2);
-    }
-    // Arch ribs and cable hangers over the expressway crossing.
-    for(let i=-14;i<14;i++){
-      const curve=j=>2+24*(1-(j/14)**2);
-      const y=curve(i),dy=curve(i+1)-y;
-      const a=f.at((i+.5)*4.85,z),sub=k.frame(a.x,a.z,f.yaw,f.base);
-      sub.box(0,y+dy/2,0,Math.hypot(4.85,dy)+.12,1.48,1.2,ivory,0,0,Math.atan2(dy,4.85));
-      // Keep the outline in the far batch.
-      for(let j=0;j<4;j++)f.mass((i+j/4)*4.85,curve(i+j/4),z,1.52,1.46,1.05,ivory);
-      if(i%2===0&&i!==-14)f.mass(i*4.85,y/2+.72,z,.12,y-1.5,.12,ivory);
-    }
-  }
 }
 function bridge(k){
   flyover(k);
@@ -73,25 +56,6 @@ function bridge(k){
   }
 }
 
-function weir(k){
-  for(const [x,z] of [[-12111,3097],[-12146,3131],[-12178,3168],[-12206,3208]]){
-    const f=k.frame(x,z,-.69,-26);
-    for(const s of [-1,1]){
-      f.mass(15*s,-9.95,0,15,23,7.1,0xb0b2ae);
-      f.mass(13*s,3,0,9,5,6.8,0xd4d4cd);
-      f.mass(13*s,4.76,0,9.44,1.34,7.27,0x336988);
-      for(let u=-3;u<=3;u+=1.24)f.box(13*s+u,3,3.49,.94,1.6,.09,0x2c4757);
-      const ring=k.profile("gate",()=>new T.TorusGeometry(4,.53,8,36));
-      f.shape(ring,13*s,5,0,1,1,2,0x6498b2);
-      for(let j=0;j<8;j++){
-        const a=j*Math.PI/8;
-        f.beam([13*s-4*Math.cos(a),5-4*Math.sin(a),0],[13*s+4*Math.cos(a),5+4*Math.sin(a),0],.095,ivory);
-      }
-    }
-    f.mass(0,6,0,22,.66,2.8,ivory);
-    for(const z of [-1.24,1.24])f.box(0,6.87,z,22,.11,.1,steel);
-  }
-}
 function fuel(k,p){
   const f=k.frame(p.x,p.z);
   f.mass(0,5.4,0,18,.87,11,ivory);f.mass(0,5.6,0,18.14,.4,11.08,0x147f95);
@@ -114,7 +78,7 @@ function forecourt(k){
   f.mass(0,2.99,4.31,8.57,.25,5.18,0x2c6382);
   for(let i=-9;i<=9;i++)f.box(i*.43,2.63,1.94,.43,.41,.11,i%2?ivory:0x53b3bb);
   f.box(0,1.44,3.37,7,1.45,.15,0x213d4c);f.box(0,.85,3,7.52,.15,.96,0xcdb18a);
-  f.sign(0,2.72,1.81,5.2,.81,"강변 대여소","전동 카트  ·  2인 자전거",1,Math.PI);
+  f.sign(0,2.72,1.81,5.2,.81,"강변 대여소","전동 카트  ·  모터바이크  ·  2인 자전거",1,Math.PI);
   for(const x of [-4,4])f.pole(x,1.47,2,.094,2.95,0x855942);
   // Diagonal exit at the end of the three parking aisles.
   const ramp=k.frame(-11569.39,3168.81,.797);
@@ -148,28 +112,33 @@ function forecourt(k){
 }
 
 function median(k,segments){
-  for(const [x,z,a,i] of segments){
+  for(const [x,z,a,i,gap] of segments){
     const f=k.frame(x,z,a);
-    f.mass(0,.085,0,9.24,.23,2.3,0xa9a18d);
-    f.mass(0,.362,0,9.22,.42,1.88,i%3?0x5c8041:0x69884d);
-    k.tree(x,z,6.8+i%4*.64,i%5?"cloud":"branchy",i%4?"deep":"fresh",5.75);
+    const span=9.24/Math.cos(a),bed=Math.min(8.9,gap-.8);
+    f.mass(0,.022,0,span,.44,bed,0xa9a69b);
+    f.mass(0,.257,0,span,.15,bed-.38,0x597e3c);
+    for(const s of [-1,1]){
+      f.mass(0,.53,s*(bed*.5-.68),span,.52,1.04,i%3?0x476f35:0x527840);
+      if(i%3!==0)k.shrub(x+s*Math.sin(a)*(bed*.5-.75),f.base+.38,z+s*Math.cos(a)*(bed*.5-.75),1.03,"olive");
+    }
+    k.tree(x,z,7.6+i%4*.62,i%5?"cloud":"branchy",i%4?"deep":"fresh",6.36);
     if(!(i%4))lamps(f,3,-1);
   }
 }
 function medianSegments(){
   const spans=[],crossings=[];
-  for(const r of westRoads){
+  for(const r of roads){
     if(r.kind!=="street"||r.bridge)continue;
     const main=r.name==="달구벌대로";
     for(let j=1;j<r.points.length;j++){
       const a=r.points[j-1],b=r.points[j];
-      if(a.x< -11050||a.x> -4700||a.z<1200||a.z>2450)continue;
+      if(a.x< -11050||a.x> -1750||a.z<405||a.z>2450)continue;
       if(!main){if(Math.abs(a.z-b.z)>2)crossings.push([a,b,r.width]);continue;}
       if(Math.abs(a.x-b.x)>1)spans.push([a,b,r.width]);
     }
   }
   const chunks=new Map();
-  for(let x=-10980,i=0;x<-4780;x+=9.2,i++){
+  for(let x=-10980,i=0;x<-1900;x+=9.2,i++){
     const lines=[];
     for(const [a,b,w] of spans)if((x>=a.x)!==(x>=b.x)){
       const m=(b.z-a.z)/(b.x-a.x);
@@ -177,14 +146,14 @@ function medianSegments(){
     }
     if(lines.length!==2)continue;
     const [a,b]=lines.sort((u,v)=>u.z-v.z);
-    const gap=b.z-a.z-(a.w+b.w)/2,z=(a.z+b.z)/2;
+    const gap=(b.z-a.z)/Math.hypot(1,(a.m+b.m)/2)-(a.w+b.w)/2,z=(a.z+b.z)/2;
     if(gap<3.3||gap>13||crossings.some(([p,q,w])=>{
       const t=Math.max(0,Math.min(1,(z-p.z)/(q.z-p.z)));
       return Math.hypot(x-p.x-t*(q.x-p.x),z-p.z-t*(q.z-p.z))<w/2+8;
     }))continue;
     const key=Math.floor(x/132);
     if(!chunks.has(key))chunks.set(key,[]);
-    chunks.get(key).push([x,z,-Math.atan((a.m+b.m)/2),i]);
+    chunks.get(key).push([x,z,-Math.atan((a.m+b.m)/2),i,gap]);
   }
   return chunks;
 }
@@ -198,16 +167,17 @@ export function createWest(parent,kit){
     item(-11510,3339,1050,()=>{glow=arcScene(parent,k);});
     [-10076,-9798,-9520].forEach((x,i)=>item(x,1800,435,()=>campus(k,i)));
     item(-11555,3180,395,()=>forecourt(k));
+    leveeObjects(k,item);
+    avenueStops(k,item);
+    dasaObjects(k,item);
     item(-11181,1680,730,()=>bridge(k));
-    item(-12150,3150,820,()=>weir(k));
     for(const p of serviceStations)item(p.x,p.z,310,()=>fuel(k,p));
     for(const points of medianSegments().values())item(points[0][0]+60,points[0][1],366,()=>median(k,points));
   }
   return (camera,quality,night,time)=>{
     const {x,z}=camera.position;
-    if(!items&&x> -4160)return;
-    if(x> -4160&&!root.visible)return;
-    root.visible=x<=-4160;
+    if(x> -1460&&(!items||!root.visible))return;
+    root.visible=x<=-1460;
     if(root.visible&&!items)buildIndex();
     if(!items)return;
     let next;

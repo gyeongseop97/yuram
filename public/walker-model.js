@@ -1368,6 +1368,12 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       headJoint.rotation.set(-.004-sprint*.07+crouch*.16+(eatingMeal?.dip??0)*.18+(eatingMeal?.lift??0)*.078+(bodyPose?.headPitch??0)*idleGesture,
         armBeat*sway*mix(.059,.078,sprint)+wobble*.65+breath*.022*(1-stride),(position.kiss||0)*.105+breath*.020*(1-.8*sway*(1-sprint))-lateral*.045+(bodyPose?.headRoll??0)*idleGesture+wobble);
     }
+    if(seat?.peg){
+      // Let the torso reach the controls while keeping the eyes on the road.
+      chest.rotation.x+=seat.lean*seated;
+      headJoint.rotation.x-=seat.lean*.86*seated;
+      headJoint.rotation.z-=seat.bank*.48;
+    }
     if(groundedRig){
       // Keep the supporting leg long through mid-stance. The pelvis
       // follows the reach of the planted foot, easing over the heel strike.
@@ -1447,6 +1453,14 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         const footZ=side<0?scooterFit.frontFootZ:scooterFit.rearFootZ;
         leg.target.set(side*scooterFit.footX/BODY,ankle-pelvis.position.y,footZ/BODY);
         solve(leg,leg.target,forward);
+        leg.end.quaternion.copy(globalLower).invert();
+        continue;
+      }
+      if(seat?.peg){
+        const peg=seat.peg;
+        leg.target.set(side*peg.x/BODY,(peg.y-body.position.y)/BODY+ankleHeight(0)-pelvis.position.y,peg.z/BODY-.027);
+        pole.set(side*(seat.bar?.75:.18),.55,1);
+        solve(leg,leg.target,pole);
         leg.end.quaternion.copy(globalLower).invert();
         continue;
       }
@@ -1580,8 +1594,14 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       if(steeringGrips){
         // Convert the grip from the rider's local frame into the chest joint's frame.
         inverseChest.copy(chest.quaternion).invert();
-        pitch.setFromAxisAngle(xAxis,seat?.chair?-1.12:-.25);
-        target.set(0,-.044,.024).applyQuaternion(pitch).multiplyScalar(scooting?BODY*HAND:BODY);
+        if(seat?.bar){
+          arm.hand.geometry=handleHands[i];
+          pitch.setFromAxisAngle(xAxis,.24);
+          target.set(0,-.048,.067).applyQuaternion(pitch).multiplyScalar(BODY*HAND);
+        }else{
+          pitch.setFromAxisAngle(xAxis,seat?.chair||seat?.peg?-1.12:-.25);
+          target.set(0,-.044,.024).applyQuaternion(pitch).multiplyScalar(scooting?BODY*HAND:BODY);
+        }
         arm.target.copy(steeringGrips[i]).sub(target).multiplyScalar(1/BODY)
           .addScaledVector(body.position,-1/BODY).sub(pelvis.position).sub(chest.position).applyQuaternion(inverseChest);
         pole.set(side*.58,-.73,-.24);

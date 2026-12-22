@@ -1029,16 +1029,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     return carGrips;
   }
   function seatAt(position,clock){
-    if(daegu&&(position.daeguRide?.kind==="cart"||position.daeguRide?.kind==="tandem")){
-      const r=position.daeguRide,tandem=r.kind==="tandem",seat=daeguCity.riverPosition(position,r);
-      seat.base=footBathSeatBase(r.h+(tandem?.89:.76));
-      if(tandem||!r.seat){
-        const grip=tandem?.225:.155;
-        for(let i=0;i<2;i++)carGrips[i].set((i?1:-1)*grip,r.h-seat.base+(tandem?1.1:1.13),tandem?.36:.392);
-        seat.grips=carGrips;
-      }
-      if(tandem)seat.pedal=r.pedal?(clock-r.start)*.007:0;
-      return seat;
+    if(daegu&&position.daeguRide){
+      const river=daeguCity.riverSeat(position,clock,footBathSeatBase(0),carGrips);
+      if(river)return river;
     }
     if(daegu&&position.daeguRide?.kind==="camp"){
       if(position.daeguRide.sleep)return null;
@@ -1607,10 +1600,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
           (atmosphere.windX*Math.cos((player.heading??0)*Math.PI/180)+atmosphere.windZ*Math.sin((player.heading??0)*Math.PI/180))*.64)),
         detailHands:player===me&&quality.mode==="high"&&!quality.sparse,
         turnEase:player===me&&!state.portraitFlash?1-Math.exp(-delta*22):1,steeringGrips:tableSeat?.grips??(tableSeat?.driver?wheelGrips(tableSeat):player===pilot?rowing?.hands:null)});
-      if(tableSeat?.bank||model.carBank){
+      if(tableSeat?.river){
+        model.group.rotation.set(tableSeat.pitch,model.group.rotation.y,tableSeat.bank,"YXZ");
+        model.ridePose=true;
+      }else if(tableSeat?.bank||model.carBank){
         model.carBank=tableSeat?.bank||0;model.group.rotation.z=model.carBank;
       }
-      if(tableSeat?.chair||camping){
+      if(tableSeat?.chair||tableSeat?.river||camping){
         if(model.plushBack)model.plushBack.visible=false;
         if(model.umbrella)model.umbrella.visible=false;
       }
@@ -1681,7 +1677,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       if(index<roster.length||Math.abs(player.x-anchor.x)+Math.abs(player.y-anchor.y)<35)
         joinPose(model,player,animationDelta,tableSeat,parkRiders.get(player.id));
       else if(model.motionBlend)model.motionBlend.key=null;
-      if(model.label)model.label.visible=!state.photoCapture&&!(player===me&&player.fishing)&&!(firstPersonRaft&&player.bus?.index===bus.index);
+      // Show the other rider's name without covering it with the local tag.
+      const sharedRide=tableSeat?.river&&player===me&&
+        (player.daeguRide?.driver||state.peers.some(p=>p.daeguRide?.driver===me.id));
+      if(model.label)model.label.visible=!state.photoCapture&&!sharedRide&&!(player===me&&player.fishing)&&!(firstPersonRaft&&player.bus?.index===bus.index);
       if(state.photoCapture){
         model.emote.visible=false;
         if(model.chatSprite)model.chatSprite.visible=false;
@@ -1752,7 +1751,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       else anchorPoint.set(wx(anchor.x),seat.groundY+1.47-.23*rush,wz(anchor.y));
     }
     const useEyeJoint=!driving&&anchorModel&&(tavernView||rowingView||walkingEyes&&typeof waterEye!=="number");
-    if(useEyeJoint){
+    if(useEyeJoint&&seat?.river&&seat.peg){
+      // On an open kart or bike the normal walking eye lead puts the lens
+      // above the handlebar. Keep it just ahead of the seated shoulders.
+      anchorModel.group.localToWorld(anchorPoint.set(0,1.13,seat.bar?.063:.032));
+    }else if(useEyeJoint){
       anchorModel.headJoint.localToWorld(anchorPoint.set(0,.38,0));
       const lead=eyeLead(view.tilt+(tavernView?15:0),camera.fov);
       anchorPoint.x+=lead*Math.sin(angle);anchorPoint.z-=lead*Math.cos(angle);

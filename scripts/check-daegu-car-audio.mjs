@@ -68,6 +68,12 @@ const stopped=()=>assert(sources.every(s=>s.stopped)&&nodes.every(n=>n===master|
 stopped();
 drive(42,{...sport,model:"sedan"});assert.notEqual(sources[2].wave,motor.wave);
 drive(42,{...sport,model:"suv"});assert(sources[2].stopped&&sources[3].stopped);
+for(const model of ["box","coupe","mini"]){
+  const previous=sources.at(-2);
+  drive(48,{...sport,model});
+  assert.ok(previous.stopped);
+  assert.notEqual(sources.at(-2).wave,previous.wave);
+}
 drive(65,{...sport,drift:.8});assert.equal(sources.filter(s=>!s.stopped).length,3);
 audio.setVolume(0);stopped();drive(30);stopped();
 audio.setVolume(40);drive(30);assert.equal(master.gain.value,.4);

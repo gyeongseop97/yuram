@@ -2,8 +2,8 @@ import {insideChurch,churchCamera,church} from "./daegu-cathedral.js";
 import {createCathedral} from "./daegu-cathedral-scene.js";
 import {poseBusker,buildBandstand} from "./daegu-busking-scene.js";
 import {createWest} from "./daegu-west-scene.js";
-import {drawRiverRides} from "./daegu-river-rides.js";
-import {riverPosition,hill,arcWall} from "./daegu-river.js";
+import {drawRiverRides,riverSeat} from "./daegu-river-rides.js";
+import {hill,arcWall} from "./daegu-river.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {spark,groundY} from "./daegu-spark.js";
 import {createSpark} from "./daegu-spark-scene.js";
@@ -33,7 +33,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
   const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
   const cars=drawCars(parent,walkerModels),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
   return {
-    riverPosition,
+    riverSeat,
     poseSwimmer(p,m,t){poseSwimmer(p,m,t);poseBusker(p,m,t,walkerModels);},
     hideName:p=>venueInside(p)||p.daeguRide?.kind==="spark"||p.daeguRide?.kind==="busking"||p.daeguRide?.kind==="camp",
     benches:[...city.benches,...venueBenches],

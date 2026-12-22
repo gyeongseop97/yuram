@@ -1,10 +1,11 @@
 import * as T from "three";
 import {spans} from "./daegu-west-bridges.js";
+import {gangjeongWeir} from "./daegu-weir-scene.js";
 
 // One static batch per independent span, built only when approaching.
 // All rails, stripes, beams and columns follow the same metric stationing.
 function build(root,deck){
-  const {half,path,total,runs,level}=deck;
+  const {half,total,runs,level}=deck;
   const pos=[],rgb=[],idx=[],color=new T.Color();
   function pt(d,x,h,span=deck){
     const run=span.runs.find(r=>d<=r.start+r.len)??span.runs.at(-1);
@@ -17,8 +18,7 @@ function build(root,deck){
     for(let i=0;i<4;i++)rgb.push(color.r,color.g,color.b);
     idx.push(n,n+1,n+2,n,n+2,n+3);
   }
-  // Interpolate side normals at joints. Avoid a sawtooth silhouette on
-  // the bends towards the Goryeong end of the weir.
+  // Interpolate side normals at joints on Gangchang Bridge.
   const sections=[];
   for(let i=0;i<runs.length;i++){
     const r=runs[i],prev=runs[i-1]??r,next=runs[i+1]??r;
@@ -36,10 +36,9 @@ function build(root,deck){
     const a=sections[i-1],b=sections[i];
     const strip=(x,w,y,c)=>quad(a(x-w/2,y),a(x+w/2,y),b(x+w/2,y),b(x-w/2,y),c);
     const wall=(x,y,h,c)=>quad(a(x,y),b(x,y),b(x,y+h),a(x,y+h),c);
-    strip(0,half*2,0,path?0xb89778:0x62686e);
+    strip(0,half*2,0,0x62686e);
     strip(0,half*2,-.64,0x5d747d);
-    if(path)strip(0,.08,.012,0xe7d7af);
-    else if(i%4<2)for(const x of [-3.2,0,3.2])strip(x,.135,.018,0xfaf9e9);
+    if(i%4<2)for(const x of [-3.2,0,3.2])strip(x,.135,.018,0xfaf9e9);
     for(const side of [-1,1]){
       const edge=side*(half-.12);
       wall(half*side,-.64,.68,0x9aabaf);
@@ -49,13 +48,11 @@ function build(root,deck){
       wall(edge,.44,.065,0x506571);
       strip(edge,.117,.90,0x829596);
       quad(a(edge,.05),a(edge,.90),a(edge+.085,.90),a(edge+.085,.05),0x526670);
-      if(!path){
-        strip(side*(half-.79),1.47,.067,0xbebbb0);
-        strip(side*6.27,.14,.018,side===1?0xf7f3e1:0xeac25b);
-      }
+      strip(side*(half-.79),1.47,.067,0xbebbb0);
+      strip(side*6.27,.14,.018,side===1?0xf7f3e1:0xeac25b);
     }
   }
-  if(!path&&deck.points[0].x>deck.points.at(-1).x){
+  if(deck.points[0].x>deck.points.at(-1).x){
     // Carriageways diverge around the two abutments. Join corresponding
     // stations of the opposing alignments so the median follows both.
     const other=spans.find(s=>!s.path&&s!==deck);
@@ -72,9 +69,9 @@ function build(root,deck){
       }
     }
   }
-  for(let d=16;d<total-8;d+=path?21:29){
+  for(let d=16;d<total-8;d+=29){
     for(const side of [-1,1]){
-      const x=side*half*.46,w=path ? .55 :.88;
+      const x=side*half*.46,w=.88;
       const a=pt(d-w,x-w,-.63),b=pt(d-w,x+w,-.63),c=pt(d+w,x+w,-.63),e=pt(d+w,x-w,-.63);
       for(const [u,v] of [[a,b],[b,c],[c,e],[e,a]])quad(u,v,[v[0],-40,v[2]],[u[0],-40,u[2]],0x99a39d);
     }
@@ -90,11 +87,17 @@ function build(root,deck){
 
 export function westBridges(root){
   const list=spans.map(deck=>({deck,mid:deck.points[Math.floor(deck.points.length/2)]}));
-  return eye=>{
+  return (eye,seconds=0,night=0,quality)=>{
     for(const s of list){
       const visible=(s.mid.x-eye.x)**2+(s.mid.z-eye.z)**2<1350**2;
-      if(visible&&!s.mesh)s.mesh=build(root,s.deck);
+      if(visible&&!s.mesh){
+        if(s.deck.path){
+          const {group,tick}=gangjeongWeir(root,s.deck);
+          s.mesh=group;s.tick=tick;
+        }else s.mesh=build(root,s.deck);
+      }
       if(s.mesh)s.mesh.visible=visible;
+      if(visible&&s.tick)s.tick(eye,seconds,night,quality);
     }
   };
 }

@@ -65,7 +65,7 @@ export function createDriveClub({me,people,economy,daeguCar,gameTime,session,toa
   $("work-tracker").after(tracker);
 
   function setStyle(model){
-    style={...(economy.state()?.garage?.[model]??{model,paint:{sedan:1,suv:0,sport:3}[model],rim:0})};
+    style={...(economy.state()?.garage?.[model]??{model,paint:{sedan:1,suv:0,sport:3,box:2,coupe:7,mini:5}[model],rim:0})};
   }
   async function exchange(cmd,done){
     if(busy)return;

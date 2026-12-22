@@ -191,7 +191,7 @@ export function waterside(root,{parks}){
   const animate=parks.filter(p=>p===lake).map(p=>fountain(root,p,jets));
   const glow=reflections(root,lake);
   return (seconds,night,camera,quality)=>{
-    decks(camera.position);
+    decks(camera.position,seconds,night,quality);
     tickWater(materials,seconds,night);
     glow(seconds,night,camera.position,quality);
     for(const fn of animate)fn(seconds,camera.position,quality);

@@ -6,6 +6,7 @@ import {streetFronts} from "./daegu-fronts.js";
 import {upperShop} from "./daegu-art-streets.js";
 import {academic} from "./daegu-campus.js";
 import {shopfront} from "./daegu-shopfront.js";
+import {avenueProfile,visibleShop,avenueWall} from "./daegu-avenue-fronts.js";
 
 const walls=[0xccc7bf,0xb7aaa1,0xa57561,0x988582,0xd8c8ad,0xd4d5cf,0xe7e0d5,0x93a0a1,0xacb7be,0xd3c7bd];
 const outlines=new WeakMap();
@@ -65,7 +66,7 @@ export function distantParcels(lots,mat){
 
 function obstructed(tile,b,x,z){
   for(const o of tile.walls){
-    if(o.b===b)continue;
+    if(o.b===b||o.b===b.source)continue;
     const dx=x-o.b.x,dz=z-o.b.z;
     if(Math.abs(dx*o.c-dz*o.s)>o.b.w/2+.05||Math.abs(dx*o.s+dz*o.c)>o.b.d/2+.05)continue;
     if(!o.b.points||insideParcel(x,z,o.b,.04))return true;
@@ -147,7 +148,27 @@ function destinationFront(k,site,height){
   f.lamp(0,2.574,1.202,3.57,.054,.07,light);
 }
 
-export function parcelBuilding(k,b,grid,mode){
+// Duryu and Jukjeon still have fitted boxes. Use the same four corners
+// as the original collision volume without changing the map's source lots.
+const rectangles=new WeakMap();
+export function avenueLot(k,b,grid,mode){
+  if(b.kind!=="office"&&b.kind!=="shop"&&b.kind!=="arcade"&&b.kind!=="cafe")return false;
+  const p=avenueProfile(b);
+  if(!p)return false;
+  let lot=rectangles.get(b);
+  if(!lot){
+    const c=Math.cos(b.yaw),s=Math.sin(b.yaw);
+    const points=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>({
+      x:b.x+(c*b.w*u+s*b.d*v)/2,z:b.z+(-s*b.w*u+c*b.d*v)/2
+    }));
+    lot={...b,source:b,points,footprint:p.seed+1000000};
+    rectangles.set(b,lot);
+  }
+  parcelBuilding(k,lot,grid,mode,p);
+  return true;
+}
+
+export function parcelBuilding(k,b,grid,mode,profile=avenueProfile(b)){
   const {points,base}=outline(b);
   const college=academic(b);
   shellFaces(b,(v,i,c)=>k.far.face(v,i,c));
@@ -196,6 +217,19 @@ export function parcelBuilding(k,b,grid,mode){
         continue;
       }
       const n=Math.abs(b.footprint*137+i*17+j),f=k.frame(x,z,yaw,base);
+      if(profile&&span>=3){
+        const front=visibleShop(x,z,nx,nz,type)&&
+          !insideParcel(x+nx*1.25,z+nz*1.25,b)&&!obstructed(grid.at(x,z),b,x+nx*1.25,z+nz*1.25);
+        const grade=surfaceAt(x,z),height=b.h+base-grade;
+        if(avenueWall(k.frame(x,z,yaw,grade),span,height,profile,front,small,n)){
+          if(front){
+            const sill=Math.max(.08,grade-Math.min(surfaceAt(x-dx/count*.5,z-dz/count*.5),
+              surfaceAt(x+dx/count*.5,z+dz/count*.5))+.075);
+            f.mass(0,grade-base-sill*.5,.078,span-.036,sill+.04,.159,0x78736b);
+          }
+          continue;
+        }
+      }
       if(span>=2.8&&b.h>=3.55&&(type===3||type===2&&(core||(!small&&b.kind!=="office"&&n%2)))){
         // Storeys share the roof line, while thresholds step down with
         // the pavement. Back the raised edge of each bay with a stone sill.

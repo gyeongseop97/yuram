@@ -4,7 +4,7 @@ import {makeRentalCar} from "../public/daegu-car-model.js";
 import {makeCarMirrors} from "../public/daegu-car-mirrors.js";
 import {vehiclePower,accumulateWear,serviceNear} from "../public/daegu-car-tools.js";
 import {humps,suspension,tyreRise} from "../public/daegu-car-road.js";
-import {carSpecs,carRentals} from "../public/daegu-car.js";
+import {carSpecs,carRentals,canCamp} from "../public/daegu-car.js";
 import {serviceStations} from "../public/daegu-west-service.js";
 
 for(const model of Object.keys(carSpecs)){
@@ -18,8 +18,8 @@ for(const model of Object.keys(carSpecs)){
   assert(part("turn-left").visible&&part("turn-right").visible);
   assert(!part("door-glass").visible);
   assert.equal(!!part("cabriolet")?.visible,model==="sport");
-  assert.equal(!!part("camp-mat")?.visible,model==="suv");
-  if(model==="suv")assert(part("tailgate").rotation.x>1.7&&!part("rear-bench").visible);
+  assert.equal(!!part("camp-mat")?.visible,canCamp(model));
+  if(canCamp(model))assert(part("tailgate").rotation.x>1.7&&!part("rear-bench").visible);
   car.group.updateMatrixWorld(true);
   for(const o of car.group.children){
     assert(o.geometry.getAttribute("position").array.every(Number.isFinite));

@@ -68,6 +68,41 @@ function readSurface(tiff){
 
 const tiff=await load(),sample=readSurface(tiff);
 const hash=createHash("sha256").update(tiff).digest("hex");
+if(process.argv.includes("--boulevard")){
+  // The city-wide low envelope includes waterways and sunken courtyards.
+  // Follow the two road centrelines instead and reject tall roadside clutter.
+  const {roadLines}=await import("../public/daegu-geography.js");
+  const {westRoads}=await import("../public/daegu-west-geometry.js");
+  const ways=[...roadLines,...westRoads].filter(r=>r.kind==="street"&&r.name==="달구벌대로");
+  const centre=x=>{
+    const cross=[];
+    for(const {points} of ways)for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i];
+      if((a.x<=x)!==(b.x<=x))cross.push(a.z+(b.z-a.z)*(x-a.x)/(b.x-a.x));
+    }
+    assert.equal(cross.length,2,"Missing carriageway at "+x);
+    return (cross[0]+cross[1])/2;
+  };
+  const start=-11040,step=20,profile=[];
+  for(let x=start;x<=-2640;x+=step){
+    const samples=[];
+    for(let u=x-40;u<=x+40;u+=10){
+      const z=centre(u);
+      for(let j=-18;j<=18;j+=9)samples.push(sample(u,z+j));
+    }
+    profile.push(Math.round(centre(x)*10),Math.round(samples.sort((a,b)=>a-b)[9]*100));
+  }
+  const data=[
+    "// Rebuild with node scripts/build-daegu-terrain.mjs N35E128.tif --boulevard",
+    "// DalguBeol-daero OSM centre z (dm), Copernicus GLO-30 road elevation (cm).",
+    "// Same attributions as daegu-geography.js and daegu-west-elevations.js.",
+    "// Original tile SHA-256 "+hash,
+    "export const start="+start+",step="+step+",survey=["+profile.join(",")+"];",""
+  ];
+  await writeFile(new URL("../public/daegu-boulevard-survey.js",import.meta.url),data.join("\n"));
+  console.log(profile.length/2,"boulevard cross sections");
+  process.exit(0);
+}
 // --west stores only the additional Seongseo / Gangjeong reach. Both
 // sheets include the same source column at x=-6000 for a seamless join.
 const extension=process.argv.includes("--west");

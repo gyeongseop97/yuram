@@ -48,4 +48,4 @@ for(const model of Object.keys(carSpecs)){
   }
   assert(car.speed<10.9&&car.speed>0,"brake while turning");
 }
-console.log("Three rental cars passed low-speed turns, highway taps, braking, reverse and countersteer at 20–120Hz.");
+console.log(Object.keys(carSpecs).length,"rental cars passed low-speed turns, highway taps, braking, reverse and countersteer at 20–120Hz.");

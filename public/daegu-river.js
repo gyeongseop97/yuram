@@ -4,10 +4,10 @@ export const riverHire={x:-11553,z:3242};
 export const summit={x:-11516,z:3339};
 export const arcDoor={x:-11523.2,z:3339};
 export const plaza=[{...westParking,heading:160,description:"차를 세워 두고 남쪽 산책로를 따라가면 대여소와 디아크가 나와요."},
-  {...riverHire,name:"강정보 강변 대여소",heading:180,description:"4인 전동 카트와 둘이 함께 페달을 밟는 자전거를 빌려 강변을 돌아보세요."},
+  {...riverHire,name:"강정보 강변 대여소",heading:180,description:"4인 전동 카트, 2인 포뮬러 카트, 오토바이와 2인 자전거를 빌려 강변을 돌아보세요. 친구는 정차 중인 탈것 옆에서 동승할 수 있어요."},
   {...arcDoor,name:"디아크 문화관",heading:90,category:"culture",priority:1,description:"낙동강과 금호강이 만나는 곳에 자리한 물 문화관이에요. 서쪽 입구로 가면 옥상 전망대와 카페로 올라갈 수 있어요."},
   {x:-11570,z:3302,name:"강변 버스킹",description:"마이크 앞에서 공연하거나 연주를 듣고 팁을 건네 보세요."},
-  {x:-11566,z:3366,name:"강변 피크닉 잔디밭",category:"park",description:"잔디 위에서 ‘돗자리·의자 펴기’를 누르면 접이식 의자가 두 개 나와요. 동쪽 강변 치맥에서 치킨과 음료를 사서 친구와 나눠 보세요."},
+  {x:-11574,z:3332,name:"강변 피크닉 잔디밭",category:"park",description:"잔디 위에서 ‘돗자리·의자 펴기’를 누르면 접이식 의자가 두 개 나와요. 남동쪽 강변 치맥에서 치킨과 음료를 사서 친구와 나눠 보세요."},
   {x:-11991.43,z:2976.42,name:"강정보 인증센터",category:"culture",description:"자전거길을 따라 남서쪽으로 가면 낙동강을 가로지르는 보가 나와요."},
   {x:-12154.08,z:3139.27,name:"강정고령보",heading:224,priority:1,category:"culture",description:"낙동강 위 자전거길에서 수문과 양쪽 강변을 내려다보세요."}];
 export const boulevard=[
@@ -24,7 +24,7 @@ export function westDistrict({x,z}){
 }
 // A banked apron, sharing its height field with the walkable grass mesh.
 export function hill(x,z){
-  const r=((x-arc.x)/49)**2+((z-arc.z)/62)**2;
+  const r=((x-arc.x)/41)**2+((z-arc.z)/55)**2;
   if(r>=1)return 0;
   const t=Math.min(1,(1-r)*1.35);
   return 4*t*t*(3-2*t);
@@ -33,8 +33,16 @@ export function arcWall(x,z){
   return x<-11493&&x>-11527&&((x-arc.x)/11.7)**2+((z-arc.z)/23)**2<1;
 }
 
+// The rental menu, controller, seat transforms and room limits use one fleet.
+// Seat coordinates are in metres relative to the axle midpoint, nose along -Z.
+export const riverFleet={
+  cart:{name:"전동 카트",kph:40,turn:92,accel:5.2,halfWidth:.76,seats:[[-.366,-.43],[.366,-.43],[-.366,.55],[.366,.55]]},
+  formula:{name:"포뮬러 카트",kph:72,turn:128,accel:10,halfWidth:.76,seats:[[-.346,.108],[.346,.108]]},
+  moto:{name:"오토바이",kph:65,turn:113,accel:8.5,halfWidth:.19,seats:[[0,-.18],[0,.398]]},
+  tandem:{name:"2인 자전거",kph:36,turn:86,accel:3.8,halfWidth:.15,seats:[[0,-.46],[0,.498]]}
+};
+export const isRiverRide=r=>typeof r?.kind==="string"&&Object.hasOwn(riverFleet,r.kind);
 export function riverPosition(p,r,seat=r.seat){
-  const a=p.heading*Math.PI/180,u=r.kind==="cart"?(seat%2 ? .366:-.366):0;
-  const v=r.kind==="cart"?(seat>=2 ? .55:-.43):seat ? .498:-.46;
+  const a=p.heading*Math.PI/180,[u,v]=riverFleet[r.kind].seats[seat];
   return {x:p.x+u*Math.cos(a)-v*Math.sin(a),y:p.y+u*Math.sin(a)+v*Math.cos(a),heading:p.heading};
 }

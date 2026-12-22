@@ -23,7 +23,9 @@ export const CHAIR_GAP=1.42;
 export function riverPicnic(point){
   if(!point||!inDaeguSpace(point))return false;
   const {x,z}=localDaegu(point);
-  return x>=-11593.5&&x<=-11562.5&&z>=3252&&z<=3378&&
+  // Follow the inside of the diagonal plaza path and stop before the
+  // link to the cycleway. Keep the same light check on server and client.
+  return x>=-11593.5&&x<=-11584+.28*(z-3284)&&z>=3260&&z<=3335&&
     (Math.abs(x+11570)>7||Math.abs(z-3302)>6);
 }
 export function picnicChairs(mat){

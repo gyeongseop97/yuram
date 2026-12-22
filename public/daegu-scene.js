@@ -1,6 +1,6 @@
 import * as T from "three";
 import * as layout from "./daegu-layout.js";
-import {parcelBuilding} from "./daegu-boulevard.js";
+import {avenueLot,parcelBuilding} from "./daegu-boulevard.js";
 import {artKit} from "./daegu-art-kit.js";
 import {groundDetails,skyline} from "./daegu-art-ground.js";
 import {waterside,shores} from "./daegu-art-water.js";
@@ -162,6 +162,7 @@ export function createDaeguScene(outdoors,origin,kit={}){
         if(landmark(k,b))continue;
         if(b.points){parcelBuilding(k,b,grid,mode);continue;}
         const anonymous=!b.district&&b.yaw!=null;
+        if(anonymous&&avenueLot(k,b,grid,mode))continue;
         const compact=anonymous&&(!b.name||b.kind==="block"||++count>limit);
         if(anonymous&&!b.frontResolved){
           // Select the entrance nearest a street edge in the building's frame.

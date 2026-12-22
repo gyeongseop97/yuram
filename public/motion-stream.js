@@ -1,6 +1,7 @@
 import {receiveArcade} from "./arcade-presence.js";
 import {maxGlideSpeed} from "./glide-pose.js";
 import {carSpec} from "./daegu-car.js";
+import {isRiverRide,riverFleet} from "./daegu-river.js";
 import {blendBoarding} from "./boarding-motion.js";
 import {boardingHeight,boardingStep} from "./park-boarding.js";
 
@@ -36,14 +37,16 @@ export function createMotionStream(request){
       const parkStair=me.parkStair??null;
       const glide=me.coast?.mode==="glide"?me.coast.glide:null;
       const car=me.daeguRide?.kind==="car"?me.daeguRide:null;
-      const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade,parkStair,glide,car?.drift,car?.steer]);
+      const river=isRiverRide(me.daeguRide)?me.daeguRide:null;
+      const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade,parkStair,glide,car?.drift,car?.steer,river?.kind,river?.start,river?.steer]);
       const send=key!==lastKey||now-lastSend>=1000;
-      next=now+(car?120:arcade?150:220);
+      next=now+(car||river?120:arcade?150:220);
       const motion={x,y};
-      if(send&&!car?.driver){
+      if(send&&!car?.driver&&!river?.driver){
         motion.frame={seq:++sequence,at:clock,heading,vx,vy,running:Boolean(running),blocked:Boolean(blocked),arcade,parkStair};
         if(glide)motion.frame.glide=glide;
         if(car)Object.assign(motion.frame,{car:car.model,steer:car.steer,drift:car.drift??0});
+        if(river)Object.assign(motion.frame,{river:river.kind,start:river.start,steer:river.steer??0});
         lastKey=key;lastSend=now;
       }
       inflight++;
@@ -65,8 +68,10 @@ export function createMotionStream(request){
           const previous=live.frames.at(-1);
           const gap=previous?frame.at-previous.at:0;
           const maxTravel=previous?.car&&frame.car?Math.max(7,gap*carSpec(frame.car).kph/3600+1):
+            previous?.river&&riverFleet[frame.river]?Math.max(7,gap*riverFleet[frame.river].kph/3600+1):
             previous?.glide&&frame.glide?Math.max(7,gap*maxGlideSpeed/1000+1):7;
-          if(previous&&(gap<=0||gap>1400||Math.hypot(frame.x-previous.x,frame.y-previous.y)>maxTravel)){
+          if(previous&&(previous.river!==frame.river||previous.start!==frame.start||
+            gap<=0||gap>1400||Math.hypot(frame.x-previous.x,frame.y-previous.y)>maxTravel)){
             live.frames.length=0;live.playAt=null;live.delay=null;live.interval=null;
           }
           const spacing=live.frames.length?Math.min(550,gap):220;
@@ -98,6 +103,8 @@ export function drawLiveMotion(person,clock,seconds,projectionLimit){
   if(!last)return false;
   const {avatar,position}=person;
   if((last.car||avatar.daeguRide?.kind==="car")&&last.car!==avatar.daeguRide?.model)return false;
+  if((last.river||isRiverRide(avatar.daeguRide))&&(last.river!==avatar.daeguRide?.kind||
+    last.start!==avatar.daeguRide?.start||avatar.daeguRide.driver))return false;
   if(avatar.seat!=null||avatar.groundSit||avatar.bikeRide||avatar.bus)return false;
   if((avatar.parkStair||position.parkStair)&&last.parkStair===undefined)return false;
   // A newer full update may have moved this player across a portal.
@@ -136,6 +143,10 @@ export function drawLiveMotion(person,clock,seconds,projectionLimit){
     const start=a.drift??0,steer=a.steer??avatar.daeguRide?.steer??0;
     const fade=Math.max(0,Math.min(1,(last.at+620-renderAt)/320));
     person.drawnCar={steer:steer+((b.steer??steer)-steer)*t,drift:(start+((b.drift??0)-start)*t)*fade};
+  }
+  if(last.river){
+    const steer=a.steer??0;
+    person.drawnRiver={start:last.start,steer:steer+((b.steer??avatar.daeguRide.steer??0)-steer)*t};
   }
   const ahead=Math.max(0,renderAt-last.at)/1000;
   const horizon=Math.max(.20,Math.min(.46,spacing*.00125));

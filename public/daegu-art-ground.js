@@ -7,6 +7,7 @@ import {daeguOrigin,localDaegu} from "./region-coordinates.js";
 import {buildBikeDocks} from "./sejong-bike-model.js";
 import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
 import {seongseoSidewalk} from "./daegu-lanes.js";
+import {nearStationFurniture} from "./daegu-dalgu-stops.js";
 import {nearbySignals} from "./daegu-signals.js";
 import {dongseongFurniture,replacesPlanting} from "./daegu-dongseong-furniture.js";
 import {insideParcel} from "./daegu-parcels.js";
@@ -92,6 +93,7 @@ function streetPlanting(k,tile){
     }
   }
   function blocked(p,own){
+    if(nearStationFurniture(p.x,p.z))return true;
     if(clearWest(p.x,p.z))return true;
     if(signals.some(h=>(h.x-p.x)**2+(h.z-p.z)**2<25))return true;
     if(stops.some(q=>(q.x-p.x)**2+(q.z-p.z)**2<18))return true;
@@ -130,12 +132,12 @@ function streetPlanting(k,tile){
   let i=0;
   for(const line of tile.roads){
     const {a,dx,dz,len,width,road,start}=line;
-    if(road.bridge||width<5.4||len<3)continue;
+    if(road.bridge||road.finish||width<5.4||len<3)continue;
     const broadWalk=seongseoSidewalk(road,a,width)>3;
     const step=broadWalk?9:road.kind==="walk"?13:22;
     const axis=Math.atan2(dx,dz),at=localFrame(a.x,a.z,axis);
     for(let v=(8-start%step+step)%step;v<len;v+=step){
-      const sign=a.x<-6000&&road.name==="달구벌대로"&&road.lanes?.oneway===1?
+      const sign=a.x<-1850&&road.name==="달구벌대로"?
         -1:(Math.floor((v+start)/step)%2)?-1:1;
       const p=at(sign*(broadWalk?width*.5+1.65:Math.max(width*.5-.82,carriageway(line)+.81)),v);
       if(p.x>=-10215&&p.x<=-9380&&road.name==="달구벌대로")continue;

@@ -46,16 +46,22 @@ let color,dash=false,yellow=0,dividers=0,crossings=0;
 const g=new Proxy({
   set strokeStyle(v){color=v;},
   setLineDash(v){dash=v.length>0;},
-  stroke(){if(color==="#ffbe33")yellow++;if(dash)dividers++;},
+  stroke(){if(color==="#ffbe33")yellow++;if(dash){assert.equal(color,"#f0eee1");dividers++;}},
   fillRect(...args){assert(args.every(Number.isFinite));crossings++;}
 },{get(target,k){return target[k]??((...args)=>assert(args.every(Number.isFinite)));}});
 for(const road of roads){
   const plan=lanePlan(road);
   if(road.kind!=="street"){assert.equal(plan,null);continue;}
   assert(plan.laneWidth>0&&plan.forward<=plan.count);
-  const before=yellow;
+  const before=yellow,previousDividers=dividers;
   paintLanes(g,[{road}],0,0,8);
-  if(plan.oneway)assert.equal(yellow,before);
+  // A divided boulevard has gold curb markings on the outer edges.
+  // These must never take the place of white dividers between lanes.
+  if(plan.oneway){
+    const avenue=road.name==="달구벌대로"&&plan.count>=3;
+    assert.equal(yellow-before,avenue?3*plan.geometry.runs.length:0);
+    assert.equal(dividers-previousDividers,(plan.count-1)*plan.geometry.runs.length);
+  }
   for(const run of plan.geometry.runs)assert(run.at(-1).d>run[0].d);
 }
 assert(yellow>0&&dividers>0&&crossings>0);

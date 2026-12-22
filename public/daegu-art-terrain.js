@@ -8,6 +8,9 @@ import {paintCulture} from "./daegu-culture.js";
 import {paintStreets} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
 import {clearWest} from "./daegu-water.js";
+import {riverPaving} from "./daegu-levee-scene.js";
+import {stopPaving} from "./daegu-dalgu-scene.js";
+import {dasaPaving} from "./daegu-dasa.js";
 import {bankTile,splitBank} from "./daegu-embankment.js";
 import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
 import {SIZE} from "./daegu-art-grid.js";
@@ -73,6 +76,8 @@ function pavement(tile,px,samples){
     boundary(p);
     g.fillStyle=p.kind==="plaza"?paving:p.kind==="hill"?paint("forest","#678956"):park;g.fill();
   }
+  if(tile.x<-11240&&tile.x>-12100&&tile.z>1450&&tile.z<3140)dasaPaving(g,u,v,scale,SIZE);
+  if(tile.x<-11240&&tile.x>-12100&&tile.z>2820&&tile.z<3600)riverPaving(g,u,v,scale,tile);
   let water=false;
   for(const p of tile.parks){
     if(!wet(p))continue;
@@ -98,7 +103,7 @@ function pavement(tile,px,samples){
     else if(type!=="walk")line(l,l.width,type==="trail"?wood:"#b3afa4");
   }
   for(const l of roads){
-    if(l.road.kind!=="walk")continue;
+    if(l.road.kind!=="walk"||l.road.finish)continue;
     line(l,l.width,paving);
     if(l.width<5||scale<1.5)continue;
     if(l.first||l.last){
@@ -109,10 +114,20 @@ function pavement(tile,px,samples){
     line(l,.65,"#777875");
     for(const s of [-1,1])line(l,.10,"#e4b64e",s*.43);
   }
+  stopPaving(g,tile,u,v,scale);
   // Carriageways cover paths that cross them. The same width drives both
   // the dashed white lane markings and the traffic simulation.
   for(const l of roads){
     const plan=lanePlan(l.road);
+    if(l.road.kind==="alley"&&l.a.x< -11300&&l.a.x> -11920&&l.a.z>2010&&l.a.z<3150&&
+      (l.road.name==="강정본길"||l.road.name==="대실역남로4길"||!l.road.name&&l.a.z>2825)){
+      const w=l.width-.22;
+      line(l,w,asphalt);
+      if(w>4.8){
+        line(l,.104,"#e4b84f");
+        for(const side of [-1,1])line(l,.097,"#e4e2d6",side*(w*.5-.15));
+      }
+    }
     if(plan)line(l,plan.width,asphalt);
   }
   paintLanes(g,roads,u,v,scale);
@@ -148,6 +163,7 @@ function pavement(tile,px,samples){
 }
 
 export function terrain(tile,step){
+  if(tile.x<-11240&&tile.x>-12100&&tile.z>2820&&tile.z<3600&&step>3)step=Math.max(3,step/2);
   const raised=bankTile(tile.x-SIZE/2,tile.z-SIZE/2);
   if(raised)step=step===3?1:step<=6?3:step<=12?6:12;
   const n=SIZE/step,s=n+1,count=s*s,worldU=tile.x-SIZE*.5,worldV=tile.z-SIZE*.5;

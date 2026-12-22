@@ -4,6 +4,9 @@ import {elevation} from "./daegu-terrain.js";
 import {lake,shoreDistance,wetWest} from "./daegu-water.js";
 import {places,mast,cableBase,cableTop} from "./daegu-sites.js";
 import {bankArea,bankSide,bankRise} from "./daegu-embankment.js";
+import {atLevee,leveeGrade} from "./daegu-levee.js";
+import {dasaGrade} from "./daegu-dasa.js";
+import {boulevardGrade} from "./daegu-boulevard-grade.js";
 
 // The venue floor and its street entrances share this local zero.
 const datum=elevation(10,20),sample=(x,z)=>elevation(x,z)-datum;
@@ -34,10 +37,10 @@ pad({x:1430,z:4530},40,36,23);
 pad({x:-11556,z:3190,y:-27},93,225,44);
 pad({x:-11788,z:2952,y:-27},72,162,58);
 pad({x:-11936,z:2897,y:-26},18,14,47);
-pad({x:-11018,z:1739,y:-24.5},24,28,55);
-pad({x:-11336,z:1641,y:-26.5},28,30,52);
+pad({x:-11018,z:1739,y:-15.5},24,28,55);
+pad({x:-11336,z:1641,y:-17.5},28,30,52);
 pad({x:-11985,z:2987,y:-26},13,13,34);
-pad({x:-12334,z:3429,y:-26},12,12,39);
+pad({x:-12524.2,z:3592.9,y:-26},18,18,65);
 const smooth=t=>t*t*(3-2*t);
 function direct(x,z){
   if(z< -3800)return 0;
@@ -88,9 +91,13 @@ function direct(x,z){
 // Heights in the renderer and for gameplay are sampled at identical centres.
 export const lowerGrade=direct;
 export function grade(x,z){
-  const base=direct(x,z);
+  const base=boulevardGrade(x,z,direct(x,z));
   // A few coarse DEM cells include riverbed estimates below the water
   // datum. Keep even those unpainted patches above the shared water plane.
-  if(x<-9400)return Math.max(-33,base);
+  if(x<-9400){
+    if(x< -11235&&x> -11810&&z>=1480&&z<2920&&!wetWest(x,z))return Math.max(-33,dasaGrade(x,z,base));
+    if(atLevee(x,z)&&!wetWest(x,z))return Math.max(-33,leveeGrade(x,z,base));
+    return Math.max(-33,base);
+  }
   return bankArea(x,z)&&bankSide(x,z)>0?base+bankRise(x,z):base;
 }

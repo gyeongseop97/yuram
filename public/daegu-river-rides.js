@@ -2,7 +2,8 @@ import * as T from "three";
 import {parts} from "./travel-parts.js";
 import {localDaegu} from "./region-coordinates.js";
 import {surfaceAt} from "./daegu-art-grid.js";
-import {riverHire} from "./daegu-river.js";
+import {riverHire,riverFleet,isRiverRide,hill} from "./daegu-river.js";
+import {motors,buildMotor,steerMotor} from "./daegu-river-motors.js";
 
 function assemble(kind,material){
   const b=parts(T),block=new T.BoxGeometry(),tire=new T.TorusGeometry(.88,.12,7,28),plate=new T.CylinderGeometry(1,1,1,22);
@@ -69,36 +70,101 @@ function assemble(kind,material){
   block.dispose();plate.dispose();tire.dispose();mesh.castShadow=mesh.receiveShadow=true;
   return mesh;
 }
-export function drawRiverRides(parent){
-  let cart,tandem,mat;
-  const active=[],stands=[];
-  return (state,camera)=>{
-    if(camera.position.x> -10900&&!cart)return;
-    const near=(camera.position.x-riverHire.x)**2+(camera.position.z-riverHire.z)**2<182**2;
-    let i=0;
-    function load(){
-      if(cart)return;
-      mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.65});
-      cart=assemble("cart",mat);tandem=assemble("tandem",mat);
-      for(const [template,x,z] of [[cart,-6,1],[tandem,5,1],[tandem,6,1]]){
-        const m=template.clone();m.position.set(riverHire.x+x,0,riverHire.z+z);
-        m.position.y=surfaceAt(m.position.x,m.position.z);m.rotation.y=.44;parent.add(m);stands.push(m);
-      }
+const point=new T.Vector3(),tilt=new T.Euler(0,0,0,"YXZ");
+const ground=(x,z)=>surfaceAt(x,z)+hill(x,z);
+const clamp=(v,limit)=>Math.max(-limit,Math.min(limit,v));
+
+// Fit the axle line to the walkable mesh, including the mound. The cabin,
+// occupants and handlebars all rotate about the same tyre contact plane.
+function frame(kind,x,z,heading,height,steer,speed){
+  const spec=motors[kind],a=heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  const front=spec?-spec.axles[0][0]:1.01,rear=spec?spec.axles[1][0]:1.01;
+  const half=spec?spec.track:kind==="cart"?.74:0;
+  const f=ground(x+s*front,z-c*front),b=ground(x-s*rear,z+c*rear);
+  const pitch=clamp(Math.atan2(f-b,front+rear),.42);
+  const bank=half?clamp(Math.atan2(ground(x+c*half,z+s*half)-ground(x-c*half,z-s*half),2*half),.32)
+    :-steer*Math.min(1,Math.max(0,speed)/8)*(kind==="moto"?.34:.13);
+  tilt.set(pitch,-a,bank);
+  return height+clamp((f*rear+b*front)/(front+rear)-height,.12)+.006;
+}
+function place(p){
+  const r=p.daeguRide,q=localDaegu(p),steer=r.steer||0;
+  const speed=Math.hypot(p.vx||0,p.vy||0);
+  const h=frame(r.kind,q.x,q.z,p.heading,r.h,steer,speed);
+  return {h,steer};
+}
+export function riverSeat(p,clock,root,grips){
+  const r=p.daeguRide;
+  if(!isRiverRide(r))return null;
+  const seat={heading:p.heading},spec=motors[r.kind],passenger=!!r.seat;
+  const tandem=r.kind==="tandem",bike=r.kind==="moto";
+  const fit=spec?.seats[passenger?1:0],top=fit?fit.top:tandem?.89:.76;
+  const {h,steer}=place(p);
+  const [u,v]=riverFleet[r.kind].seats[r.seat??0];
+  point.set(u,top+root,v).applyEuler(tilt);
+  seat.x=p.x+point.x;seat.y=p.y+point.z;seat.base=h+point.y;
+  seat.river=true;seat.pitch=-tilt.x;seat.bank=-tilt.z;
+  if(fit){
+    seat.lean=fit.lean;
+    const [x,y,z]=fit.peg;
+    seat.peg={x,y:y-top-root,z};
+    seat.bar=bike;
+  }
+  if(tandem||!passenger||bike){
+    const turn=spec?steer*spec.lock:0;
+    for(let i=0;i<2;i++){
+      const dx=(i?1:-1)*(spec?spec.grip:tandem?.225:.155);
+      const hand=grips[i];
+      if(bike&&passenger)hand.set((i?1:-1)*.199,.868-top-root,-.067);
+      else if(spec)hand.set(dx*Math.cos(turn),spec.controls[1]-top-root+(bike?0:dx*Math.sin(turn)),
+        -spec.controls[2]+v+(bike?dx*Math.sin(turn):0));
+      else hand.set(dx,(tandem?1.1:1.13)-top-root,tandem?.36:.392);
     }
+    seat.grips=grips;
+  }
+  if(tandem)seat.pedal=r.pedal?(clock-r.start)*.007:0;
+  return seat;
+}
+export function drawRiverRides(parent){
+  const fleet=new Map(),stands=[];
+  let mat,last;
+  function pool(kind){
+    if(!fleet.has(kind)){
+      mat??=new T.MeshStandardMaterial({vertexColors:true,roughness:.53,metalness:.08});
+      const template=motors[kind]?buildMotor(kind,mat):{rig:assemble(kind,mat)};
+      fleet.set(kind,{...template,active:[],used:0});
+    }
+    return fleet.get(kind);
+  }
+  function showroom(){
+    for(const [kind,u,v,heading] of [["cart",-7.2,1,24],["formula",-4.65,.57,26],["moto",4.8,.73,-30],["tandem",6.31,1,-24]]){
+      const sample=pool(kind),m=(sample.parked??sample.rig).clone(),x=riverHire.x+u,z=riverHire.z+v;
+      m.position.set(x,frame(kind,x,z,heading,ground(x,z),0,0),z);
+      m.rotation.copy(tilt);parent.add(m);stands.push(m);
+    }
+  }
+  return (state,camera)=>{
+    if(camera.position.x> -10900&&!fleet.size)return;
+    const near=(camera.position.x-riverHire.x)**2+(camera.position.z-riverHire.z)**2<145**2;
+    const dt=clamp((state.clock-last)*.001||0,.12);last=state.clock;
+    if(near&&!stands.length)showroom();
+    for(const m of stands)m.visible=near;
+    for(const f of fleet.values())f.used=0;
     function draw(p){
       const r=p.daeguRide;
-      if((r?.kind!=="cart"&&r?.kind!=="tandem")||r.driver)return;
+      if(!isRiverRide(r)||r.driver)return;
       const q=localDaegu(p);
       if((q.x-camera.position.x)**2+(q.z-camera.position.z)**2>160**2)return;
-      load();
-      const template=r.kind==="cart"?cart:tandem;
-      if(!active[i]){active[i]=template.clone();parent.add(active[i]);}
-      const m=active[i++];m.geometry=template.geometry;m.visible=true;
-      m.position.set(q.x,r.h,q.z);m.rotation.y=-p.heading*Math.PI/180;
+      const f=pool(r.kind),i=f.used++;
+      if(!f.active[i]){f.active[i]=f.rig.clone();parent.add(f.active[i]);}
+      const m=f.active[i],{h,steer}=place(p);
+      m.visible=true;m.position.set(q.x,h,q.z);m.rotation.copy(tilt);
+      if(motors[r.kind]){
+        const speed=-(p.vx||0)*Math.sin(tilt.y)-(p.vy||0)*Math.cos(tilt.y);
+        steerMotor(m,r.kind,steer,speed,dt);
+      }
     }
-    if(near)load();
     draw(state.me);for(const p of state.peers)draw(p);
-    for(const m of stands)m.visible=near;
-    for(;i<active.length;i++)active[i].visible=false;
+    for(const f of fleet.values())for(let i=f.used;i<f.active.length;i++)f.active[i].visible=false;
   };
 }

@@ -185,7 +185,10 @@ export function makeSound(){
   const engines={
     suv:{rpm:4900,gears:[38,66,96,134],harmonics:[0,.52,1,.23,.41,.14,.18,.05,.09]},
     sedan:{rpm:6100,gears:[47,78,109,151],harmonics:[0,.27,1,.14,.49,.13,.21,.07,.11]},
-    sport:{rpm:8100,gears:[63,101,139,177,214],harmonics:[0,.39,.25,1,.18,.23,.55,.11,.15,.31,.07,.06,.16]}
+    sport:{rpm:8100,gears:[63,101,139,177,214],harmonics:[0,.39,.25,1,.18,.23,.55,.11,.15,.31,.07,.06,.16]},
+    box:{rpm:5400,gears:[43,76,111,141,175],harmonics:[0,.66,1,.33,.6,.13,.31,.09,.16]},
+    coupe:{rpm:7600,gears:[55,91,124,154,187,226],harmonics:[0,.31,.4,1,.17,.33,.46,.07,.21,.23,.1,.05,.08]},
+    mini:{rpm:6500,gears:[39,68,97,126,162],harmonics:[0,.47,1,.1,.27,.22,.39,.11,.16]}
   };
   let cabin=null,cabinStop=null,passengerImpact=0;
   function stopCabin(){
@@ -263,19 +266,19 @@ export function makeSound(){
       cabinStop=setTimeout(stopCabin,180);
       return;
     }
-    const tune=ride.model==="sport"?engines.sport:ride.model==="sedan"?engines.sedan:engines.suv;
+    const tune=Object.hasOwn(engines,ride.model)?engines[ride.model]:engines.suv;
     if(cabin&&cabin.tune!==tune)stopCabin();
     if(!cabin)startCabin(ctx,tune);
     if(cabinStop!==null){clearTimeout(cabinStop);cabinStop=null;cabin.at=-Infinity;}
     const c=cabin,now=ctx.currentTime,dt=now-c.at;
     if(dt<1/30)return;
-    const kph=Math.min(speed*3.6,200),pace=kph/200,moving=fraction(speed/3);
+    const kph=speed*3.6,pace=fraction(kph/200),moving=fraction(speed/3);
     // Separate up/down thresholds avoid searching for a gear at a steady speed.
     const previous=c.gear;
     while(c.gear<tune.gears.length-1&&kph>tune.gears[c.gear])c.gear++;
     while(c.gear&&kph<tune.gears[c.gear-1]*.8)c.gear--;
     if(c.gear>previous&&dt<.3)c.shift=now;
-    const demand=fraction((speed-c.speed)/dt/(tune===engines.sport?6:3)+fraction(ride.drift)*.5);
+    const demand=fraction((speed-c.speed)/dt/(tune===engines.sport||tune===engines.coupe?6:3)+fraction(ride.drift)*.5);
     // Remote velocities can arrive in small steps. Let revs decay between packets.
     c.load=ride.braking?0:Math.max(demand,c.load*Math.exp(-dt/.12));
     c.speed=speed;c.at=now;

@@ -61,7 +61,8 @@ for(const p of [parkPoint(0,0),parkPoint(50,28),{x:-3100,z:2788},{x:1230,z:760}]
 
 // Real road coordinates on the straight segment of the expressway.
 const start={x:-5298.1,z:-2854.7,heading:252.522188,speed:0,steer:0};
-const expected={suv:[8.85,37.52],sedan:[7.4,35.44],sport:[2.9,33.42]};
+const expected={suv:[8.85,37.52],sedan:[7.4,35.44],sport:[2.9,33.42],
+  box:[4.83,37.05],coupe:[3.18,32.79],mini:[5.97,35.73]};
 for(const rate of [20,60,120])for(const [model,spec] of Object.entries(carSpecs)){
   const car={...start,model},stop={...start,model,speed:100/3.6};
   let hundred,top;

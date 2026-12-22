@@ -25,7 +25,7 @@ export function arcScene(parent,k){
   const glaze=new T.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.32,side:T.DoubleSide});
   const stone=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const bank=fabric(group,96,26,stone,(u,t,j,r)=>{
-    const x=49*Math.cos(u*2*Math.PI)*t,z=62*Math.sin(u*2*Math.PI)*t;
+    const x=41*Math.cos(u*2*Math.PI)*t,z=55*Math.sin(u*2*Math.PI)*t;
     const path=x<-6&&Math.abs(z)<3.8;
     const lawn=new T.Color(path?0xcbbfae:t<.4?0x999e94:0x7ca24f);
     return [x,hill(arc.x+x,arc.z+z)+.022,z,lawn.multiplyScalar(.97+.027*Math.sin(j*6+r*13))];
@@ -95,8 +95,8 @@ export function arcScene(parent,k){
     }
   }
   for(let j=0;j<34;j++){
-    const a=2*Math.PI*j/34,x=Math.cos(a)*51,z=Math.sin(a)*64;
-    if(Math.abs(z)<6||Math.abs(x+48)<6&&z<0)continue;
+    const a=2*Math.PI*j/34,x=Math.cos(a)*42,z=Math.sin(a)*56;
+    if(Math.abs(z)<6||Math.abs(x+42)<6&&z<0||z-x>52)continue;
     f.pole(x,.39,z,.07,.83,0x3a4f59);
     f.lamp(x,.775,z,.149,.161,.149,0xffd499);
     if(j%3===2)k.shrub(x+arc.x,arc.grade,z+arc.z,1.38,"fresh");

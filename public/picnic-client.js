@@ -130,7 +130,7 @@ export function makePicnic({send,self,getAvatar,getPeople,focusGame,onOffer,chai
     hint.textContent=!mat?"":!reachable?"돗자리 가까이에서 음식을 나눌 수 있어요.":!hasRoom?"돗자리에 음식이 가득해요.":
       !ready&&mat.items.length?"한 몫을 받으려면 한 손을 비워 주세요.":
       hasFood?"음식을 올리면 친구가 한 몫을 받을 수 있어요.":"음식이나 음료를 들고 오면 함께 나눌 수 있어요.";
-    if(reachable&&riverPicnic(mat)&&!hasFood&&!mat.items.length)hint.textContent="동쪽 강변 치맥에서 치킨과 캔맥주, 식혜를 사 와서 친구와 나눠 보세요.";
+    if(reachable&&riverPicnic(mat)&&!hasFood&&!mat.items.length)hint.textContent="잔디밭 남동쪽 강변 치맥에서 치킨과 캔맥주, 식혜를 사 와서 친구와 나눠 보세요.";
     hint.hidden=!hint.textContent;
     foodRows(mat,reachable&&ready&&!busy,reachable&&peers.length>0&&!busy);
     pack.hidden=!mat||!own;pack.disabled=busy||!reachable||Boolean(mat?.items.length);

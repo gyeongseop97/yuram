@@ -10,6 +10,8 @@ import {footBathSeatBase} from "./walker-model.js";
 // Optional roof kits share a single mesh per occupation. They are
 // separated from the main body to keep rental geometry reusable.
 const shared=new Map();
+// Height and longitudinal centre of each additional roof, in model space.
+const mounts={box:[2.049,-.542],mini:[1.74,-.398],coupe:[1.6,-.261]};
 function roofKit(kind){
   let mesh=shared.get(kind);
   if(mesh)return mesh.clone();
@@ -119,7 +121,9 @@ export function buildDuty(parent,walkers){
       detach(car);if(!tag)return;
       car.dutyKey=tag;
       const kit=car.dutyKit=roofKit(tag);
-      kit.position.set(0,carSpec(model).seatY+(model==="sport"?.56:1.248),model==="sport"?-1.25:-.35);
+      const mount=mounts[model];
+      if(mount)kit.position.set(0,mount[0],mount[1]);
+      else kit.position.set(0,carSpec(model).seatY+(model==="sport"?.56:1.248),model==="sport"?-1.25:-.35);
       car.group.add(kit);
     }
   };
