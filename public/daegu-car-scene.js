@@ -81,12 +81,12 @@ export function drawCars(parent,walkers,refreshShadows){
   const shadows=carShadows(parent);
   const traffic=createTraffic(),draw=buildTraffic(parent,shadows),smoke=tyreSmoke(parent);
   let previous;
-  return (state,camera,night,quality)=>{
+  return (state,camera,night,quality,sun,intensity)=>{
     const eye=camera.position;
     fx.begin(eye);
     const dt=Math.max(0,Math.min(.25,(state.clock-(previous??state.clock))/1000||0));
     previous=state.clock;
-    shadows.begin(camera,night,quality);
+    shadows.begin(camera,night,quality,sun,intensity);
     smoke.begin(state.clock,camera,quality);
     const range=quality==="low"?85:quality==="medium"?126:172;
     const near=(x,z)=>(x-eye.x)**2+(z-eye.z)**2<range**2;
@@ -111,7 +111,7 @@ export function drawCars(parent,walkers,refreshShadows){
       // Invalidate just on a parking transition, including pooled shells.
       if(car.setParked(!ride))refreshShadows?.();
       const roll=align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
-      shadows.add(car,x,z,heading,car.ground-.008+car.contacts.lift,car.spec,roll);
+      shadows.add(car,x,z,heading,car.ground-.008+car.contacts.lift,car.spec,roll,!!ride);
       car.meter?.(ride&&eye.distanceToSquared(car.group.position)<7?
         Math.hypot(person.vx||0,person.vy||0):null);
       fx.show(car,ride,state.clock,night,person===state.me||person?.id===state.me.daeguRide?.driver);

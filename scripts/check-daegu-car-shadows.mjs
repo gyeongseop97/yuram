@@ -54,6 +54,38 @@ assert.equal(contact.geometry.drawRange.count,48*96);
 shadows.begin(camera,0,"high");shadows.finish();
 assert(!contact.visible);
 
+// Sun projection moves with the car without writing back to the shared
+// shadow map. Test the physical direction, not just mesh visibility.
+function extent(sun,offset=0,moving=true,night=0){
+  shadows.begin(camera,night,"high",sun,3);
+  shadows.add(group,x+offset,z,37,y,carSpecs.gt,0,moving);
+  shadows.finish();
+  const shade=group.getObjectByName("daegu-car-sun");
+  assert(!shade.castShadow&&!shade.receiveShadow&&!shade.material.depthWrite);
+  if(!shade.visible)return null;
+  const g=shade.geometry,p=g.attributes.position;
+  let lo=Infinity,hi=-Infinity;
+  for(let i=0;i<g.drawRange.count;i++){
+    const j=g.index.getX(i),u=p.getX(j)-x;
+    assert(Math.abs(p.getY(j)-y)<1);
+    lo=Math.min(lo,u);hi=Math.max(hi,u);
+  }
+  return [lo,hi];
+}
+const east={x:.85,y:.52,z:0},west={...east,x:-.85};
+const a=extent(east),b=extent(west),c=extent(east,.46);
+assert(a[0]<b[0]-1&&b[1]>a[1]+1);
+assert(Math.abs(c[0]-a[0]-.46)<.03);
+assert.equal(extent(east,0,false),null);
+assert.equal(extent(east,0,true,1),null);
+assert.equal(extent({...east,y:-.5}),null);
+shadows.begin(camera,0,"high",west,3);
+for(let i=0;i<80;i++)shadows.add({},x+i*.3,z,i*5,y,carSpecs.suv);
+shadows.finish();
+const sunBatch=group.getObjectByName("daegu-car-sun").geometry;
+assert(sunBatch.drawRange.count>=80*4*9);
+assert(sunBatch.index.array.subarray(0,sunBatch.drawRange.count).every(i=>i<sunBatch.attributes.position.count));
+
 // Local driver, passenger, parked peer, showroom and ambient traffic.
 let refreshes=0;
 const world=new Group(),render=drawCars(world,null,()=>refreshes++),lot=carRentals[6];

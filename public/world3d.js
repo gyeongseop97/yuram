@@ -2051,7 +2051,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       sparse:quality.sparse,pixelRatio:quality.pinned?quality.max:quality.ratio,night});
     drawFootWeather(anchor,anchorModel,indoors,clock,atmosphere,quality.sparse||quality.mode==="low"||reducedMotion.matches);
     const effects=quality.sparse?"low":quality.mode;
-    daeguCity?.update(state,night,camera,effects,models);
+    daeguCity?.update(state,night,camera,effects,models,sunDirection,sun.intensity);
     seaside?.update(state,night,camera,renderer.domElement.height,effects==="low"||quality.ratio<.8,locals,effects);
     const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models,season,fog,effects)??0;
     // A ride camera and its seats move after the regular walker pass. Use
