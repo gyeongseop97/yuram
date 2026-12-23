@@ -1,6 +1,7 @@
 import * as T from "three";
 import {profile,cushion} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
+import {touringBody,touringSpokes,touringConsole,speedDisplay} from "./daegu-touring-model.js";
 import {carSpecs,validCarModel,handwheel} from "./daegu-car.js";
 
 // Local +Z is forward, +X driver's side. All hard points use the dimensions
@@ -14,6 +15,10 @@ const ink=0x18222a,rubber=0x1b1e22,trim=0x293540,grain=0x455763,alloy=0xcdd5dc,
 // The axle centres and occupant hard points come from physics. The crease,
 // window and roof lines are independent coachwork for each silhouette.
 const bodyDesigns={
+  gt:{touring:true,gt:true,belt:.891,tyre:.353,front:1.052,rear:-1.99,roofY:1.491,
+    roofFront:.266,roofRear:-.925,hide:0x8a3e36,lip:.127},
+  cross:{touring:true,suv:true,belt:1.043,tyre:.359,front:1.035,rear:-1.974,roofY:1.706,
+    roofFront:.526,roofRear:-1.739,hide:0xbb7740,lip:.198},
   box:{box:true,suv:true,belt:1.101,tyre:.372,front:1.169,rear:-2.066,roofY:1.968,
     roofFront:.932,roofRear:-2.016,hide:0x855039,up:.805,lip:.26,head:.823,tail:.583},
   coupe:{coupe:true,belt:.785,tyre:.326,front:.948,rear:-1.936,roofY:1.514,
@@ -44,7 +49,7 @@ function strip(rows,loop=false){
 // Underside exposed when a vehicle rolls. Bake just the road-facing
 // surfaces into the existing trim, with a folded lip on the metalwork.
 // Each section gives longitudinal position, lateral centre and half width.
-export function addUnderbody(kit,halfWidth,axle,floor){
+export function addUnderbody(kit,halfWidth,axle,floor,electric=false){
   function panel(color,depth,rows,fold=0){
     const y=floor-depth;
     kit.add(strip(rows.map(([z,x,w])=>fold?
@@ -60,6 +65,10 @@ export function addUnderbody(kit,halfWidth,axle,floor){
   panel(0x647681,.016,[[axle-.5,0,.21],[axle-.34,0,.397],[axle+.21,0,.397],[axle+.32,0,.29]],.009);
   for(const d of [.07,.16,.25]){
     panel(ink,.021,[[axle-d-.022,0,.24],[axle-d+.022,0,.24]]);
+  }
+  if(electric){
+    panel(trim,.036,[[-axle,.0,halfWidth*.65],[axle,0,halfWidth*.65]],.012);
+    return;
   }
   // The exhaust bends out of the central tunnel into an offset silencer.
   panel(0xcab99c,.043,[[-axle-.46,.32,.04],[-axle+.57,.32,.04],
@@ -449,7 +458,7 @@ function fascia(k,v){
 }
 
 function wheel(v,rim=0){
-  const kit=parts(T),r=v.tyre,face=v.sport?.721:v.suv?.608:.662,hub=face*r;
+  const kit=parts(T),r=v.tyre,face=v.gt?.76:v.touring?.683:v.sport?.721:v.suv?.608:.662,hub=face*r;
   const tire=profile(T,[[-.111,r*.616],[-.109,r*.805],[-.091,r*.951],[-.074,r],
     [-.044,r],[-.041,r-.006],[-.037,r],[-.004,r],[0,r-.006],[.004,r],[.037,r],[.041,r-.006],
     [.044,r],[.074,r],[.092,r*.951],[.106,r*.813],[.108,hub]],{sides:28,axis:"x"});
@@ -458,7 +467,8 @@ function wheel(v,rim=0){
     {axis:"x",sides:32,paint:j=>j<3?alloy:ink}));
   const spoke=new T.BoxGeometry(),count=rim===1?5:rim===2?12:v.sport?5:v.suv?6:9;
   const metal=rim===1?0x434857:rim===2?0xe6bd79:v.sport?bronze:alloy;
-  for(let j=0;j<count;j++){
+  if(v.touring&&!rim)touringSpokes(kit,v.gt,hub);
+  else for(let j=0;j<count;j++){
     const a=j*2*pi/count;
     for(const side of sides){
       const t=a+side*(rim===1?.054:rim===2?.114:v.suv?.112:.143);
@@ -510,7 +520,7 @@ function interior(k,v){
       row.soft(sport?ink:hide,x,restY+.008,z-.295,.258,.105,.089);
       for(let j=0;j<4;j++)row.box(sport?trim:0x9f7b5e,x,seatY+.176+j*.056,z-.155-j*.008,.277,.008,.012,-.127);
     }
-    k.soft(grain,side*(W-(v.coupe?.151:.106)),seatY+.074,frontZ-.065,.065,.552,v.capacity===2?1.12:1.72);
+    k.soft(grain,side*(W-(v.touring?.182:v.coupe?.151:.106)),seatY+.074,frontZ-.065,.065,.552,v.capacity===2?1.12:1.72);
     k.soft(trim,side*(W-.156),seatY+.089,frontZ-.011,.124,.079,.393);
     k.soft(chrome,side*(W-.163),seatY+.209,frontZ+.121,.035,.03,.138);
   }
@@ -518,6 +528,7 @@ function interior(k,v){
   k.soft(trim,0,y-.184,z+.329,1.62,.365,.376);
   k.soft(grain,0,y-.094,z+.195,1.53,.133,.169);
   k.soft(sport?bronze:chrome,0,y-.11,z+.102,1.453,.02,.026);
+  if(v.touring)return touringConsole(k,v,y,z);
   k.soft(ink,seatX,y+.042,z+.207,.415,.184,.141);
   for(const s of sides){
     const x=seatX+s*.095;
@@ -590,10 +601,12 @@ function camper(v,k){
 
 function build(model){
   const v=design(model),k=shop();
-  bodyShell(k,v);glazing(k,v);fascia(k,v);interior(k,v);
+  if(v.touring)touringBody(k,v,strip,addUnderbody);
+  else{bodyShell(k,v);glazing(k,v);fascia(k,v);}
+  interior(k,v);
   return {v,paint:k.paint.finish(),details:k.detail.finish(),glass:k.glass.finish(),
     camper:v.suv?camper(v,k):null,
-    windows:k.windows.finish().translate(0,-v.belt,0),signals:signals(v),canopy:v.sport?canopy(v):null,
+    windows:k.windows.finish().translate(0,-v.belt,0),signals:k.indicators??signals(v),canopy:v.sport?canopy(v):null,
     rear:k.rear.finish(),front:k.front.finish(),wheel:wheel(v),handWheel:steering(v.sport)};
 }
 
@@ -617,7 +630,8 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   const paint=standard(.273,.245,{color});
   mesh(geom.paint,paint);
   mesh(geom.details,palette);
-  const glass=standard(.139,.085,{color:0x94c3d2,transparent:true,opacity:.207,depthWrite:false});
+  const glass=standard(.139,.085,{color:v.touring?0x48778b:0x94c3d2,transparent:true,
+    opacity:v.touring?.39:.207,depthWrite:false});
   glass.forceSinglePass=true;
   mesh(geom.glass,glass,false);
   const tail=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true,side:T.DoubleSide});
@@ -625,6 +639,13 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   mesh(geom.front,light,false);
   mesh(geom.rear,tail,false);
   const hand=mesh(geom.handWheel,palette);
+  const readout=v.touring?mesh(speedDisplay(0),new T.MeshBasicMaterial({
+    color:v.gt?0xafffff:0xffda85,toneMapped:false
+  }),false):null;
+  if(readout){
+    readout.name="speed-kph";readout.visible=false;
+    readout.position.set(v.seatX,v.seatY+.522,v.frontZ+.617);
+  }
   hand.position.set(v.seatX,v.seatY+handwheel.height,v.frontZ+handwheel.depth);
   hand.rotation.x=handwheel.tilt;
   const windows=mesh(geom.windows,glass,false);
@@ -697,5 +718,9 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
     }
   }
   update();
-  return {group,update};
+  const meter=readout?speed=>{
+    readout.visible=speed!=null;
+    if(readout.visible)readout.geometry=speedDisplay(Math.min(v.kph,Math.round(Math.abs(speed)*3.6)));
+  }:null;
+  return {group,update,meter};
 }

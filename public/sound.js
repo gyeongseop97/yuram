@@ -180,15 +180,17 @@ export function makeSound(){
     engine.muffler.frequency.setTargetAtTime(inside?155+speed*115:265+speed*350,now,.19);
     engine.volume.gain.setTargetAtTime(proximity*(inside?.085:.115)*(.68+speed*.32),now,.11);
   }
-  // Engine harmonics relative to crank speed. Shift speeds are in km/h and
-  // affect sound only. One oscillator and one noise source serve the cabin.
+  // Shift speeds are in km/h. loadAt sets full engine sound in m/s².
+  // One oscillator and one noise source serve the cabin.
   const engines={
     suv:{rpm:4900,gears:[38,66,96,134],harmonics:[0,.52,1,.23,.41,.14,.18,.05,.09]},
     sedan:{rpm:6100,gears:[47,78,109,151],harmonics:[0,.27,1,.14,.49,.13,.21,.07,.11]},
-    sport:{rpm:8100,gears:[63,101,139,177,214],harmonics:[0,.39,.25,1,.18,.23,.55,.11,.15,.31,.07,.06,.16]},
+    sport:{rpm:8100,loadAt:6,gears:[63,101,139,177,214],harmonics:[0,.39,.25,1,.18,.23,.55,.11,.15,.31,.07,.06,.16]},
     box:{rpm:5400,gears:[43,76,111,141,175],harmonics:[0,.66,1,.33,.6,.13,.31,.09,.16]},
-    coupe:{rpm:7600,gears:[55,91,124,154,187,226],harmonics:[0,.31,.4,1,.17,.33,.46,.07,.21,.23,.1,.05,.08]},
-    mini:{rpm:6500,gears:[39,68,97,126,162],harmonics:[0,.47,1,.1,.27,.22,.39,.11,.16]}
+    coupe:{rpm:7600,loadAt:6,gears:[55,91,124,154,187,226],harmonics:[0,.31,.4,1,.17,.33,.46,.07,.21,.23,.1,.05,.08]},
+    mini:{rpm:6500,gears:[39,68,97,126,162],harmonics:[0,.47,1,.1,.27,.22,.39,.11,.16]},
+    gt:{electric:true,kph:235,loadAt:6,harmonics:[0,1,.32,.08,.12]},
+    cross:{turbo:true,rpm:6700,loadAt:5,gears:[46,77,108,139,168,202],harmonics:[0,.38,1,.14,.68,.12,.27,.05,.14]}
   };
   let cabin=null,cabinStop=null,passengerImpact=0;
   function stopCabin(){
@@ -215,6 +217,13 @@ export function makeSound(){
     motor.start();air.start(ctx.currentTime,Math.random()*noise.duration);
     cabin={tune,motor,air,exhaust,road,wind,rev,roll,rush,gear:0,at:-Infinity,speed:0,load:0,shift:-Infinity,
       nodes:[motor,air,exhaust,road,wind,rev,roll,rush]};
+    if(tune.turbo){
+      // A narrow band of the same airflow swells and cuts with the engine.
+      const turbo=ctx.createBiquadFilter();
+      turbo.type="bandpass";turbo.Q.value=4;
+      air.connect(turbo).connect(rev);
+      cabin.turbo=turbo;cabin.nodes.push(turbo);
+    }
   }
   // Bake one short bodywork impact on demand. A downward pitch sweep carries
   // the weight, with irregular panel resonances audible on small speakers.
@@ -273,20 +282,29 @@ export function makeSound(){
     const c=cabin,now=ctx.currentTime,dt=now-c.at;
     if(dt<1/30)return;
     const kph=speed*3.6,pace=fraction(kph/200),moving=fraction(speed/3);
-    // Separate up/down thresholds avoid searching for a gear at a steady speed.
-    const previous=c.gear;
-    while(c.gear<tune.gears.length-1&&kph>tune.gears[c.gear])c.gear++;
-    while(c.gear&&kph<tune.gears[c.gear-1]*.8)c.gear--;
-    if(c.gear>previous&&dt<.3)c.shift=now;
-    const demand=fraction((speed-c.speed)/dt/(tune===engines.sport||tune===engines.coupe?6:3)+fraction(ride.drift)*.5);
+    const demand=fraction((speed-c.speed)/dt/(tune.loadAt??3)+fraction(ride.drift)*.5);
     // Remote velocities can arrive in small steps. Let revs decay between packets.
     c.load=ride.braking?0:Math.max(demand,c.load*Math.exp(-dt/.12));
     c.speed=speed;c.at=now;
-    const rpm=1100+(tune.rpm-1100)*fraction(kph/tune.gears[c.gear]);
-    const cut=1-.76*fraction(1-(now-c.shift)/.115);
-    c.motor.frequency.setTargetAtTime(rpm/60*(1+.003*Math.sin(now*25)),now,.043);
-    c.exhaust.frequency.setTargetAtTime(260+rpm*.063+c.load*640,now,.056);
-    c.rev.gain.setTargetAtTime(moving*(.013+.072*c.load)*cut,now,.033);
+    if(tune.electric){
+      // Fixed reduction: speed sets pitch, torque brings out the upper harmonics.
+      const hz=62+226*fraction(kph/tune.kph);
+      c.motor.frequency.setTargetAtTime(hz,now,.065);
+      c.exhaust.frequency.setTargetAtTime(hz*(1.55+2.2*c.load),now,.085);
+      c.rev.gain.setTargetAtTime(moving*(.006+.03*c.load),now,.065);
+    }else{
+      // Separate up/down thresholds avoid searching for a gear at a steady speed.
+      const previous=c.gear;
+      while(c.gear<tune.gears.length-1&&kph>tune.gears[c.gear])c.gear++;
+      while(c.gear&&kph<tune.gears[c.gear-1]*.8)c.gear--;
+      if(c.gear>previous&&dt<.3)c.shift=now;
+      const rpm=1100+(tune.rpm-1100)*fraction(kph/tune.gears[c.gear]);
+      const cut=1-.76*fraction(1-(now-c.shift)/.115);
+      c.motor.frequency.setTargetAtTime(rpm/60*(1+.003*Math.sin(now*25)),now,.043);
+      c.exhaust.frequency.setTargetAtTime(260+rpm*.063+c.load*640,now,.056);
+      c.turbo?.frequency.setTargetAtTime(520+rpm*.11+c.load*780,now,.14);
+      c.rev.gain.setTargetAtTime(moving*(.013+.072*c.load)*cut,now,.033);
+    }
     c.air.playbackRate.setTargetAtTime(.74+.59*pace+.025*Math.sin(now*3.2),now,.1);
     c.road.frequency.setTargetAtTime(145+pace*320,now,.1);
     c.roll.gain.setTargetAtTime(.115*Math.sqrt(pace)*moving,now,.065);

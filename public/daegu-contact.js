@@ -1,10 +1,12 @@
 import {localDaegu} from "./region-coordinates.js";
-import {carSpec} from "./daegu-car.js";
+import {carSpec,carSpecs} from "./daegu-car.js";
 import {rollDirection,rollDuration,startRoll} from "./daegu-roll.js";
 // Local vehicle contact manifold. Keep the same objects that were drawn
 // last frame, including stationary rentals. Never move a remote player.
 export const roadUsers=[];
 const rad=Math.PI/180;
+// Two long cars can touch at their corners more than five metres apart.
+const maxContactSquared=Math.max(...Object.values(carSpecs).map(s=>s.width**2+s.length**2));
 export function overlap(p,a,q,b,slack=0){
   const dx=q.x-p.x,dz=q.z-p.z;
   const ac=Math.cos(p.heading*rad),as=Math.sin(p.heading*rad);
@@ -112,7 +114,7 @@ export function receiveImpact(car,ride,id,people,time){
 }
 export function contact(car,next,spec,others,time){
   for(const q of others){
-    if((q.x-next.x)**2+(q.z-next.z)**2>25||Math.abs(q.h-car.h)>2.25)continue;
+    if((q.x-next.x)**2+(q.z-next.z)**2>maxContactSquared||Math.abs(q.h-car.h)>2.25)continue;
     const size=q.spec??sedan,hit=overlap(next,spec,q,size);
     if(!hit)continue;
     const prior=overlap(car,spec,q,size);

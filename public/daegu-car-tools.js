@@ -10,8 +10,11 @@ export function vehiclePower(stats){
   const fuel=stats.fuel>0?1:.25;
   return fuel*(.62+.38*Math.min(1,stats.condition/50));
 }
-export function accumulateWear(stats,metres,pedal,impact){
-  stats.fuel=Math.max(0,stats.fuel-metres*(.0014+.0009*Math.abs(pedal)));
+export function accumulateWear(stats,metres,pedal,impact,battery=false){
+  // Recovery is distance-limited. A collision or server correction can't
+  // charge the battery just because the speed changed abruptly.
+  const rate=battery&&!pedal&&!impact?-.00038:.0014+.0009*Math.abs(pedal);
+  stats.fuel=Math.min(100,Math.max(0,stats.fuel-metres*rate));
   stats.dust=Math.min(100,stats.dust+metres*.012+impact*9);
   stats.condition=Math.max(0,stats.condition-metres*.00025-impact*18);
 }
@@ -54,6 +57,7 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
   const seen=new Map();
   let stats=fresh(),song=0,lastSong=1,work=null,pilot=null,turning=false;
   let mode=0,lastUi=0,nextListen=0;
+  const serviceLabel=key=>key==="fuel"&&pilot?.model==="gt"?"충전":service[key][0];
   function sync(){
     me.daeguRide.controls=mode|(stats.dust>=35?32:0);
     wakeSync();
@@ -80,9 +84,10 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
       }
     }
     track.textContent=song?"♪  "+stationTitles[song-1]:"라디오 꺼짐";
-    levels.textContent="연료 "+Math.ceil(stats.fuel)+"%   ·   차체 "+Math.ceil(stats.condition)+"%   ·   청결 "+Math.ceil(100-stats.dust)+"%";
+    action("fuel").textContent=serviceLabel("fuel");
+    levels.textContent=(pilot.model==="gt"?"배터리 ":"연료 ")+Math.ceil(stats.fuel)+"%   ·   차체 "+Math.ceil(stats.condition)+"%   ·   청결 "+Math.ceil(100-stats.dust)+"%";
     for(const key of Object.keys(service))action(key).disabled=!!work||!place||speed>.3;
-    help.textContent=work?service[work.kind][0]+" 중  ·  "+Math.max(0,Math.ceil((work.end-gameTime())/1000))+"초":
+    help.textContent=work?serviceLabel(work.kind)+" 중  ·  "+Math.max(0,Math.ceil((work.end-gameTime())/1000))+"초":
       place?place.name+(speed>.3?" · 정차 후 이용":" · 무료 서비스"):"주유소 또는 대여소에 정차하면 이용할 수 있어요.";
   }
   function use(name){
@@ -142,13 +147,14 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
         if(work.kind==="wash")stats.dust=0;
         if(work.kind==="fix")stats.condition=100;
         if(work.kind==="fuel")stats.fuel=100;
-        toast(service[work.kind][0]+" 완료");
+        toast(serviceLabel(work.kind)+" 완료");
       }else toast("서비스 구역을 벗어났어요.");
       work=null;sync();
     }
     const clean=stats.dust<35,hasFuel=stats.fuel>0;
-    accumulateWear(stats,metres,pedal,impact);
-    if(hasFuel&&!stats.fuel)toast("예비 연료로 주행 중입니다. 주유소나 대여소에 들러 주세요.");
+    const electric=pilot.model==="gt";
+    accumulateWear(stats,metres,pedal,impact,electric&&pilot.speed>3&&!pilot.braking);
+    if(hasFuel&&!stats.fuel)toast(electric?"배터리가 부족합니다. 주유소나 대여소에서 충전하세요.":"예비 연료로 주행 중입니다. 주유소나 대여소에 들러 주세요.");
     if(clean&&stats.dust>=35)sync();
     const blink=mode&3;
     if(blink===1||blink===2){

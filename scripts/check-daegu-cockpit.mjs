@@ -10,6 +10,25 @@ import {serviceStations} from "../public/daegu-west-service.js";
 for(const model of Object.keys(carSpecs)){
   const car=makeRentalCar(0x1778bb,model),part=name=>car.group.getObjectByName(name);
   const update=(flags,t,hatch)=>car.update(2,.2,false,0,flags,t,2,null,0,0,hatch);
+  if(model==="gt"||model==="cross"){
+    const v=carSpecs[model],other=makeRentalCar(0xe34a36,model);
+    const bounds=new T.Box3().setFromObject(car.group,true);
+    assert(Math.abs(bounds.min.y)<.001&&Math.abs(bounds.max.z-v.length/2)<.035);
+    assert(Math.abs(bounds.min.z+v.length/2)<.035);
+    assert(bounds.max.y>v.seatY+1&&bounds.max.y<(model==="gt"?1.52:1.85));
+    // Both production shells must still fit the existing off-roader budget.
+    assert(car.group.children.filter(o=>o.visible).length<=17);
+    assert(car.group.children.reduce((n,m)=>n+m.geometry.index.count/3,0)<38000);
+    car.group.children.forEach((m,i)=>assert.equal(m.geometry,other.group.children[i].geometry));
+    const eye=new T.Vector3(v.seatX,v.seatY+.79,v.frontZ+.08);
+    const ray=new T.Raycaster(eye,new T.Vector3(0,0,1));
+    const hits=ray.intersectObjects(car.group.children.filter(o=>o.visible&&!o.material.transparent));
+    assert(!hits.length,model+" opaque object blocks the driver's forward view");
+    car.meter(100/3.6);
+    assert(part("speed-kph").visible&&part("speed-kph").geometry.index.count===84);
+    car.meter(null);
+    assert(!part("speed-kph").visible);
+  }
   update(1,12,false);
   assert(part("turn-left").visible&&!part("turn-right").visible);
   update(2,12,false);
@@ -44,6 +63,16 @@ accumulateWear(stats,2000,1,.5);
 assert(stats.condition<100&&stats.fuel<100&&stats.dust>0);
 accumulateWear(stats,70000,1,1);
 assert(stats.fuel===0&&stats.dust===100&&vehiclePower(stats)>.1&&vehiclePower(stats)<=.25);
+const ev={condition:100,fuel:90,dust:0};
+accumulateWear(ev,100,0,0,true);
+assert(ev.fuel>90);
+const coast=ev.fuel;
+accumulateWear(ev,100,0,1,true);
+assert(ev.fuel<coast);
+accumulateWear(ev,100,1,0,true);
+assert(ev.fuel<90);
+accumulateWear(ev,50000,0,0,true);
+assert.equal(ev.fuel,100);
 for(const site of [...carRentals,...serviceStations])assert.equal(serviceNear(site).id,site.id);
 
 const mirrors=makeCarMirrors(T),world=new T.Scene();

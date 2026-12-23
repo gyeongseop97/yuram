@@ -35,6 +35,10 @@ const slide={x:.035,z:-.2,heading:10};
 assert(!contact(side,slide,spec,[parked],6300));
 assert(side.speed<15&&side.speed>10&&slide.x<.035,"glancing contact slides along body");
 
+const gt=carSpec("gt"),longCar={x:0,z:0,heading:0,h:4,speed:10,model:"gt"};
+const offset={x:gt.width-.2,z:-gt.length-.04,heading:0,h:4,speed:0,spec:gt};
+assert(contact(longCar,{...longCar,z:-.08},gt,[offset],6400),"offset GT bumper contact");
+
 // Transfer part of the closing speed into a stationary peer. The sender
 // never writes the remote avatar. Only the receiving client moves its car.
 const sender="a".repeat(32),target="b".repeat(32),start=4200;

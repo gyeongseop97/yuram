@@ -34,10 +34,16 @@ for(const [index,{kind,points,name,bridge}] of roads.entries()){
     for(let d=0;d<len;d+=1){
       const x=a.x+dx*d/len,z=a.z+dz*d/len;
       if(x<bounds.minX+3||z<bounds.minZ+3||x>bounds.maxX-3||z>bounds.maxZ-3)continue;
-      // The convertible has the widest body. Include intersections,
+      // Cover both a short and a long body. Include intersections,
       // both bridge abutments and bends, not just the original nodes.
       if(!carFits({x,z,heading,model:"sport"}))assert.fail(
         (name||"street")+" #"+index+" blocked at "+x.toFixed(2)+", "+z.toFixed(2));
+      const hit={};
+      if(!carFits({x,z,heading,model:"gt"},hit)){
+        // At a dead end the GT's nose can reach a wall beyond the road.
+        assert(!bridge&&i===points.length-1&&(hit.x-b.x)*dx+(hit.z-b.z)*dz>0,
+          "GT blocked on "+(name||"street")+" #"+index+" at "+x.toFixed(2)+", "+z.toFixed(2));
+      }
       samples++;
       if(bridge)bridges++;
     }
@@ -49,9 +55,15 @@ console.log("Daegu driving:",samples,"centreline points including",bridges,"brid
 // Leave the road at Daegu station and return across the same forecourt.
 // The loose surface adds drag and reduces grip, without locking the car.
 const lot=carRentals.find(p=>p.place==="daegu");
-const loose={...lot,heading:80,speed:18,steer:0};
-for(let n=0;n<85;n++)driveCar(loose,.05,1,0,false);
-assert(loose.x>lot.x+55&&loose.speed>7&&loose.speed<14&&!loose.hit&&carExit(loose));
+function forecourt(model){
+  const car={...lot,model,heading:80,speed:18,steer:0};
+  for(let n=0;n<85;n++)driveCar(car,.05,1,0,false);
+  assert(!car.hit&&carExit(car));
+  return car;
+}
+const loose=forecourt("suv"),cross=forecourt("cross");
+assert(cross.speed>forecourt("mini").speed&&cross.speed<forecourt("box").speed,"crossover on loose ground");
+assert(loose.x>lot.x+55&&loose.speed>7&&loose.speed<14);
 loose.heading+=180;
 for(let n=0;n<140&&loose.x>lot.x+1;n++)driveCar(loose,.05,1,0,false);
 assert(!loose.hit&&Math.hypot(loose.x-lot.x,loose.z-lot.z)<1.5);
@@ -62,7 +74,7 @@ for(const p of [parkPoint(0,0),parkPoint(50,28),{x:-3100,z:2788},{x:1230,z:760}]
 // Real road coordinates on the straight segment of the expressway.
 const start={x:-5298.1,z:-2854.7,heading:252.522188,speed:0,steer:0};
 const expected={suv:[8.85,37.52],sedan:[7.4,35.44],sport:[2.9,33.42],
-  box:[4.83,37.05],coupe:[3.18,32.79],mini:[5.97,35.73]};
+  box:[4.83,37.05],coupe:[3.18,32.79],mini:[5.97,35.73],gt:[2.7,33.08],cross:[5.17,34.91]};
 for(const rate of [20,60,120])for(const [model,spec] of Object.entries(carSpecs)){
   const car={...start,model},stop={...start,model,speed:100/3.6};
   let hundred,top;
@@ -86,6 +98,9 @@ for(const rate of [20,60,120])for(const [model,spec] of Object.entries(carSpecs)
 const coasting={...start,speed:16};
 for(let i=0;i<60;i++)driveCar(coasting,1/60,0,0,false);
 assert(coasting.speed>14&&coasting.speed<16);
+const electric={...start,model:"gt",speed:16};
+for(let i=0;i<60;i++)driveCar(electric,1/60,0,0,false);
+assert(electric.speed>14&&electric.speed<coasting.speed-.8,"mild GT lift-off regeneration");
 for(let i=0;i<150&&coasting.speed>0;i++)driveCar(coasting,1/60,-1,0,false);
 assert.equal(Math.abs(coasting.speed),0);
 for(let i=0;i<12;i++)driveCar(coasting,1/60,-1,0,false);

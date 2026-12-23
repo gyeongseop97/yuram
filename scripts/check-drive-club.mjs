@@ -4,7 +4,7 @@ import {initializeDatabase} from "../database/initialize.mjs";
 import {adaptDatabase} from "../server/database.mjs";
 import {economyRequest} from "../server/economy.mjs";
 import {assignedCars,duties,validDriveFields,sameConvoy,convoyRoute,dutyCommand} from "../public/drive-contracts.js";
-import {garageOrder,listPrice} from "../public/drive-garage.js";
+import {garageOrder,listPrice,paints} from "../public/drive-garage.js";
 import {riverAudience,riverMic,songLength} from "../public/river-busking.js";
 import {initialCash} from "../public/economy.js";
 import {daeguPoint} from "../public/region-coordinates.js";
@@ -32,9 +32,13 @@ garageOrder(garage,{...order,type:"garageTune",rim:2,paint:3},ctx);
 assert.equal(out,listPrice.sedan+4300);
 assert.deepEqual(garage.garage.sedan,{model:"sedan",paint:3,rim:2});
 assert.deepEqual(Object.keys(carSpecs).sort(),Object.keys(listPrice).sort());
-for(const model of ["box","coupe","mini"]){
+for(const model of ["box","coupe","mini","gt","cross"]){
   const balance=out;
-  garageOrder(garage,{...order,model},ctx);
+  const paint=model==="gt"?8:model==="cross"?9:0;
+  garageOrder(garage,{...order,model,paint},ctx);
+  assert.deepEqual(garage.garage[model],{model,paint,rim:1});
+  assert(validDriveFields({autoStyle:garage.garage[model]}));
+  assert(!validDriveFields({autoStyle:{model,paint:paints.length,rim:1}}));
   garageOrder(garage,{type:"garageTune",model,rim:2,paint:7},ctx);
   assert.equal(out-balance,listPrice[model]+4300);
   assert.ok(thumbnail(model,"#ffce48",2).includes("#ffce48"));

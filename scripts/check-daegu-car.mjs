@@ -50,13 +50,13 @@ function driver(lot,model="suv",people=new Map(),id){
 // Include the automatic turn out of the Dongseong-ro 2·28 Park rental bay.
 // A full gas pedal and W must produce the same launch through the entire turn.
 const parkLot=carRentals.find(l=>l.place==="park");
-for(const rate of [10,20,60,120]){
-  const keyboard=driver(parkLot,"sport"),mobile=driver(parkLot,"sport");
+for(const [model,target] of [["sport",2.93],["gt",2.72],["cross",5.17]])for(const rate of [10,20,60,120]){
+  const keyboard=driver(parkLot,model),mobile=driver(parkLot,model);
   const gas={split:true,turn:0,power:1,brake:false,drift:false};
   const w=new Set(["w"]),empty=new Set(),start=Date.now();
   keyboard.enter();mobile.enter();
   let assisted=false,hundred;
-  for(let i=1;i<=4*rate;i++){
+  for(let i=1;i<=(target+1)*rate;i++){
     const time=start+i*1000/rate;
     keyboard.ctrl.tick(time,1/rate,w,[0,0]);
     mobile.ctrl.tick(time,1/rate,empty,[0,0],false,gas);
@@ -64,8 +64,8 @@ for(const rate of [10,20,60,120]){
     assisted||=Math.abs(mobile.me.daeguRide.steer)>.01;
     if(Math.hypot(mobile.me.vx,mobile.me.vy)*3.6>=100){hundred=i/rate;break;}
   }
-  assert(assisted&&Math.abs(hundred-2.93)<.05+1/rate,"rental launch at "+rate+" Hz");
-  if(rate===60)console.log("2·28 Park sports car, W and pedal:",hundred.toFixed(2)+" s to 100 km/h");
+  assert(assisted&&Math.abs(hundred-target)<.05+1/rate,model+" rental launch at "+rate+" Hz");
+  if(rate===60)console.log("2·28 Park",model,"W and pedal:",hundred.toFixed(2)+" s to 100 km/h");
 }
 // A full diagonal on the round mobile stick should command the same
 // throttle, steering and chase-camera turn as the corresponding key pair.
@@ -248,7 +248,7 @@ try{
   const spot=carRentals[2];
   const avatarOf=(res,p)=>res.walkers.find(row=>row.id===p.id).avatar;
   const send=(user,avatar,carBoard,status=200)=>post("room",{room,...user,view,avatar,carBoard},status);
-  for(const type of ["suv","box"]){
+  for(const type of ["suv","box","cross"]){
     const camper=driver(spot,type),m=camper.me;
     camper.enter();
     Object.assign(m.daeguRide,{controls:63,hornAt:Date.now(),washAt:Date.now()});
@@ -264,7 +264,7 @@ try{
     camper.press("-camp");assert(m.daeguRide.sleep);
     await send(owner,m);
     assert.equal(avatarOf(await post("room",{room,...guest}),owner).daeguRide.sleep,true);
-    for(const invalid of [{parkedCar:undefined},{x:m.x+9},{parkedCar:{...m.parkedCar,model:"sedan"}},
+    for(const invalid of [{parkedCar:undefined},{x:m.x+9},{parkedCar:{...m.parkedCar,model:"sedan"}},{parkedCar:{...m.parkedCar,model:"gt"}},
       {daeguRide:{...m.daeguRide,sleep:1}}])await send(owner,{...m,...invalid},undefined,400);
     camper.press();assert.deepEqual({x:m.x,y:m.y},exit);
     camper.press("-hatch");assert(!m.parkedCar.hatch);camper.press();
@@ -380,10 +380,15 @@ try{
     frame.drift=.62;frame.steer=-.32;
     const motion={x:d.x,y:d.y,frame};
     await post("room",{room,...owner,motion:{...motion,frame:{...frame,drift:1.01}}},400);
+    const limit=carSpec(model).kph/3.6;
+    await post("room",{room,...owner,motion:{...motion,frame:{...frame,vx:limit+.1,vy:0}}},400);
     await send(owner,{...d,daeguRide:{...d.daeguRide,drift:-.1}},undefined,400);
     await post("room",{room,...owner,motion});
     const live=await post("room",{room,...guest,motion:{x:d.x,y:d.y}});
     assert.ok(live.frames.some(s=>s.id===owner.id&&s.car===model&&s.drift===.62&&s.steer===-.32));
+    await post("room",{room,...owner,motion:{...motion,frame:{...frame,seq:frame.seq+1,vx:limit,vy:0}}});
+    const fastest=await post("room",{room,...guest,motion:{x:d.x,y:d.y}});
+    assert.ok(fastest.frames.some(s=>s.id===owner.id&&s.car===model&&s.vx===limit));
     rider.press();rider.press();assert.ok(!rider.ctrl.driving());
     await send(guest,rider.me);
     const retry=await send(guest,{x:d.x,y:d.y,heading:0},request);

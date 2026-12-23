@@ -11,7 +11,7 @@ import {footBathSeatBase} from "./walker-model.js";
 // separated from the main body to keep rental geometry reusable.
 const shared=new Map();
 // Height and longitudinal centre of each additional roof, in model space.
-const mounts={box:[2.049,-.542],mini:[1.74,-.398],coupe:[1.6,-.261]};
+const mounts={box:[2.049,-.542],mini:[1.74,-.398],coupe:[1.6,-.261],gt:[1.491,-.35],cross:[1.706,-.43]};
 function roofKit(kind){
   let mesh=shared.get(kind);
   if(mesh)return mesh.clone();

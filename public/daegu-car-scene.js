@@ -13,7 +13,8 @@ import {surfaceAt} from "./daegu-art-grid.js";
 import {localDaegu} from "./region-coordinates.js";
 
 const paint=[0x2984c9,0x1b827d,0xe77537,0xe3b342,0xbe4252,0x6377bf];
-const defaults={sport:0xe74435,sedan:0x608eb4,box:0x415560,coupe:0xffc23e,mini:0x38bed1};
+const defaults={sport:0xe74435,sedan:0x608eb4,box:0x415560,coupe:0xffc23e,mini:0x38bed1,
+  gt:0xa9cde0,cross:0x81996c};
 const colours=new Map(carRentals.map(({id},i)=>[id,paint[i%paint.length]]));
 const clampSlope=a=>Math.max(-.32,Math.min(.32,a));
 
@@ -99,6 +100,8 @@ export function drawCars(parent,walkers){
       }
       car.group.visible=true;
       align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch);
+      car.meter?.(ride&&eye.distanceToSquared(car.group.position)<7?
+        Math.hypot(person.vx||0,person.vy||0):null);
       fx.show(car,ride,state.clock,night,person===state.me||person?.id===state.me.daeguRide?.driver);
       duty.attach(car,person,model,state);
       if(ride?.drift>0)smoke.emit(car,ride);

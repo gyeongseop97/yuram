@@ -5,10 +5,11 @@ import {localDaegu} from "./region-coordinates.js";
 // not the network pose, is authoritative for purchases and modifications.
 export const paints=[
   ["바다",0x2584dc],["진주",0xeaece4],["밤하늘",0x202939],["체리",0xea423a],
-  ["귤",0xf98330],["민트",0x42c0a2],["연보라",0xa29bd4],["유채",0xffce48]
+  ["귤",0xf98330],["민트",0x42c0a2],["연보라",0xa29bd4],["유채",0xffce48],
+  ["빙하",0xa9cde0],["세이지",0x81996c]
 ];
 export const rims=["기본","블랙 스포크","샴페인 메쉬"];
-export const listPrice={sedan:28000,suv:48000,sport:128000,box:108000,coupe:148000,mini:35000};
+export const listPrice={sedan:28000,suv:48000,sport:128000,box:108000,coupe:148000,mini:35000,gt:168000,cross:78000};
 export const tunePrice=(old,style)=>(old.paint!==style.paint?1800:0)+(old.rim!==style.rim?2500:0);
 export const validStyle=s=>Boolean(s&&validCarModel(s.model)&&Number.isInteger(s.paint)&&s.paint>=0&&s.paint<paints.length&&
   Number.isInteger(s.rim)&&s.rim>=0&&s.rim<rims.length);
@@ -31,5 +32,5 @@ export function garageOrder(state,cmd,{city,position,debit}){
     debit(price,name+" 맞춤 작업");
   }else throw Error("보유 차량을 확인해 주세요.");
   garage[model]={model,paint,rim};
-  return owned?name+" 도색과 휠을 저장했어요.":name+"을 차고에 넣었어요. 원하는 지점에서 꺼내세요.";
+  return owned?name+" 도색과 휠을 저장했어요.":name+" 구입 완료 · 원하는 지점에서 꺼내세요.";
 }

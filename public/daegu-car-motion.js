@@ -164,7 +164,7 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const waiting=!v&&car.shift>0;
   if(waiting)car.shift=Math.max(0,car.shift-dt);
   car.braking=brake||opposite||waiting;
-  car.throttle=car.braking||!pedal?0:approach(car.throttle??0,pedal,dt/.23);
+  car.throttle=car.braking||!pedal?0:approach(car.throttle??0,pedal,dt/(spec.throttleTime??.23));
   const pressure=brake?1:opposite ? .87*Math.abs(pedal) : 0;
   car.pressure=pressure?approach(car.pressure||0,pressure,dt/(brake ? .075 : .16)):0;
   const grip=1-.4*rough,dir=Math.sign(v)||Math.sign(pedal);
@@ -177,7 +177,9 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   car.driveAccel=dir*Math.max(0,drive-drag);
   // In a coupled pair the pushed wheels roll freely unless the driver
   // applies the brakes. A small throttle input can still move both cars.
-  const coast=!pedal&&!brake ? (pushed ? .06 : .33)+.011*speed : 0;
+  // Regenerative braking fades out near walking pace for gentle parking.
+  const regen=(spec.regen??0)*clamp(v/3,0,1);
+  const coast=!pedal&&!brake ? (pushed ? .06 : .33+regen)+.011*speed : 0;
   // Preserve useful braking while carving a tight bend. Tyre scrub
   // bleeds speed under full lock without penalising straight-line driving.
   const scrub=load*load*Math.min(2.3,speed*.13)+(car.drift||0)*Math.min(2.6,speed*.15);
@@ -217,10 +219,8 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
   // from survey noise and the edges of bridge decks.
   const slope=(surfaceAt(car.x+dx,car.z+dz)-surfaceAt(car.x-dx,car.z-dz))/spec.axle;
   const grade=9.81*clamp(slope,-.18,.18);
-  // All vehicles share road and obstacle geometry. The long-wheelbase
-  // off-roader loses less drive on a loose verge, the coupe a little more.
-  const surface=roughness(car.x,car.z);
-  const rough=car.model==="box"?surface*.54:car.model==="coupe"?Math.min(1,surface*1.18):surface;
+  // On a loose verge road tyres lose more grip than all-terrain tyres.
+  const rough=Math.min(1,roughness(car.x,car.z)*(spec.roughFactor??1));
   const frames=Math.ceil(dt*60),step=dt/frames;
   for(let f=0;f<frames;f++){
     const previous=car.slipAngle||0;

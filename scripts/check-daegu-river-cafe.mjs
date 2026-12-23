@@ -54,7 +54,8 @@ for(const [model,spec] of Object.entries(carSpecs)){
   const target=cafePoint(15.565,-3.105);
   for(let i=0;i<900;i++){
     const turn=car.z>=target.z-spec.axle/.695&&car.heading<268?1:0;
-    const brake=car.x-target.x<.64;
+    // At 2.8 m/s, braking half a metre out centres even the longest car.
+    const brake=car.x-target.x<.48;
     const throttle=brake?0:Math.max(0,Math.min(1,(2.8-car.speed)*1.4));
     driveCar(car,1/60,throttle,turn,brake);
     assert(!car.hit,model+" hit an obstacle");
@@ -69,7 +70,8 @@ for(const [model,spec] of Object.entries(carSpecs)){
     assert(carFits(bay)&&carExit(bay));
   }
 }
-console.log("Gangjeongbon-gil navigation in both directions, six parking maneuvers and 48 bay checks passed.");
+const cars=Object.keys(carSpecs).length;
+console.log("Gangjeongbon-gil navigation in both directions,",cars,"parking maneuvers and",cars*8,"bay checks passed.");
 for(const table of seats){
   assert(!table.entered(cafeEntrance));
   assert(table.entered(cafeCounter));

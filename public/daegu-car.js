@@ -32,16 +32,18 @@ export const carSpecs={
   suv:{name:"SUV",width:1.69,length:3.65,seatX:.34,seatY:.58,frontZ:.035,rearZ:-.76,capacity:4,kph:125,mass:1740,acceleration:4.15,power:63,drag:.00034,brake:10.2,axle:2.21,driftAngle:.45},
   sedan:{name:"세단",width:1.78,length:4.16,seatX:.36,seatY:.45,frontZ:.09,rearZ:-.81,capacity:4,kph:145,mass:1510,acceleration:4.8,power:75,drag:.00029,brake:10.85,axle:2.57,driftAngle:.52},
   sport:{name:"오픈 스포츠카",width:1.84,length:4.09,seatX:.385,seatY:.445,frontZ:-.15,rearZ:null,capacity:2,kph:200,mass:1350,acceleration:10.2,power:277,drag:.00027,brake:11.55,axle:2.48,driftAngle:.59},
-  box:{name:"오프로더",width:1.94,length:4.82,seatX:.405,seatY:.655,frontZ:.145,rearZ:-.83,capacity:4,kph:165,mass:2430,acceleration:6.25,power:149,drag:.00043,brake:10.3,axle:2.87,driftAngle:.427},
-  coupe:{name:"스포츠 쿠페",width:1.86,length:4.52,seatX:.377,seatY:.419,frontZ:-.134,rearZ:null,capacity:2,kph:215,mass:1440,acceleration:9.3,power:259,drag:.00023,brake:11.8,axle:2.46,driftAngle:.554},
-  mini:{name:"미니 해치백",width:1.76,length:3.94,seatX:.344,seatY:.508,frontZ:.083,rearZ:-.727,capacity:4,kph:150,mass:1190,acceleration:5.7,power:95,drag:.00031,brake:10.75,axle:2.56,driftAngle:.504}
+  box:{name:"오프로더",width:1.94,length:4.82,seatX:.405,seatY:.655,frontZ:.145,rearZ:-.83,capacity:4,kph:165,mass:2430,acceleration:6.25,power:149,drag:.00043,brake:10.3,axle:2.87,driftAngle:.427,roughFactor:.54},
+  coupe:{name:"스포츠 쿠페",width:1.86,length:4.52,seatX:.377,seatY:.419,frontZ:-.134,rearZ:null,capacity:2,kph:215,mass:1440,acceleration:9.3,power:259,drag:.00023,brake:11.8,axle:2.46,driftAngle:.554,roughFactor:1.18},
+  mini:{name:"미니 해치백",width:1.76,length:3.94,seatX:.344,seatY:.508,frontZ:.083,rearZ:-.727,capacity:4,kph:150,mass:1190,acceleration:5.7,power:95,drag:.00031,brake:10.75,axle:2.56,driftAngle:.504},
+  gt:{name:"전기 GT",width:1.96,length:4.96,seatX:.39,seatY:.408,frontZ:.015,rearZ:-.925,capacity:4,kph:235,mass:2230,acceleration:10.6,power:309,drag:.000205,brake:11.7,axle:2.9,driftAngle:.522,roughFactor:1.13,throttleTime:.055,regen:.95},
+  cross:{name:"크로스오버",width:1.84,length:4.44,seatX:.37,seatY:.571,frontZ:.11,rearZ:-.795,capacity:4,kph:190,mass:1685,acceleration:5.98,power:127,drag:.00035,brake:11,axle:2.69,driftAngle:.481,roughFactor:.77}
 };
 export const validCarModel=model=>typeof model==="string"&&Object.hasOwn(carSpecs,model);
 export const carSpec=model=>validCarModel(model)?carSpecs[model]:carSpecs.suv;
 // The visible rim and the driver's arm targets share one steering column.
 export const handwheel={height:.418,depth:.395,tilt:.24,radius:.153,ratio:2.21};
 export const maxCarSpeed=Math.max(...Object.values(carSpecs).map(s=>s.kph))/3.6;
-export const canCamp=model=>model==="suv"||model==="box";
+export const canCamp=model=>model==="suv"||model==="box"||model==="cross";
 export const carBoardDistance=3.65;
 export const carBoardSpeed=.45;
 export function cabinSeat(ride){

@@ -74,7 +74,36 @@ for(const model of ["box","coupe","mini"]){
   assert.ok(previous.stopped);
   assert.notEqual(sources.at(-2).wave,previous.wave);
 }
+const gt={...sport,model:"gt"},cross={...sport,model:"cross"};
+drive(10,gt);
+const [electric,road]=sources.slice(-2),hum=electric.outputs[0].outputs[0].gain;
+const [tyres,airflow]=road.outputs.map(filter=>filter.outputs[0].gain);
+for(let kph=11;kph<=235;kph++){
+  const pitch=electric.frequency.value;
+  drive(kph,gt);
+  assert(electric.frequency.value>pitch,"the GT has no gear changes");
+}
+const top=electric.frequency.value,pull=hum.value;
+assert(pull>0&&pull<loud*.5&&tyres.value>0&&airflow.value>0);
+drive(235,gt,.5);
+assert.equal(electric.frequency.value,top,"steady electric pitch at cruise");
+assert(hum.value<pull*.25);
+drive(180,{...gt,braking:true});
+assert(electric.frequency.value<top&&hum.value<pull*.25);
+drive(43,cross);
+assert(electric.stopped&&road.stopped);
+const [four,intake]=sources.slice(-2),turbo=intake.outputs[2];
+assert.equal(turbo.outputs[0],four.outputs[0].outputs[0]);
+const low=turbo.frequency.value;
+drive(46,cross);
+const boost=turbo.frequency.value,beforeShift=four.frequency.value;
+assert(boost>low);
+drive(47,cross);
+assert(four.frequency.value<beforeShift,"the crossover shifts under load");
+drive(42,{...cross,braking:true});
+assert(turbo.frequency.value<boost);
 drive(65,{...sport,drift:.8});assert.equal(sources.filter(s=>!s.stopped).length,3);
+assert(turbo.disconnected);
 audio.setVolume(0);stopped();drive(30);stopped();
 audio.setVolume(40);drive(30);assert.equal(master.gain.value,.4);
 document.hidden=true;document.dispatchEvent(new Event("visibilitychange"));stopped();
@@ -95,4 +124,4 @@ audio.carImpact(.52);
 assert.equal(sources.at(-1).buffer,crash.buffer);
 assert(sources.at(-1).outputs[0].gain.value<1);
 audio.setVolume(0);audio.carImpact(1);assert.equal(sources.length,count+2);
-console.log("Cabin audio: revs, gear changes, rolling, airflow, passenger, skid, crash, mute and releases passed.");
+console.log("Cabin audio: revs, gear changes, electric GT, turbo crossover, rolling, airflow, passenger, skid, crash, mute and releases passed.");

@@ -34,16 +34,19 @@
 #drive-club .dc-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #drive-club .dc-row span{overflow-wrap:anywhere}
 #drive-club .dc-row button:last-child{margin-left:auto}
-#drive-club nav,#drive-club .dc-models,#drive-club .dc-rims,#drive-club .dc-colours{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#drive-club nav,#drive-club .dc-models,#drive-club .dc-rims,#drive-club .dc-colours{display:grid;gap:6px}
+#drive-club nav,#drive-club .dc-rims{grid-template-columns:repeat(3,minmax(0,1fr))}
 #drive-club nav{background:#061e3445;padding:4px;border-radius:15px}
 #drive-club nav button,#drive-club .dc-rims button{padding:8px 4px}
 #drive-club nav button[aria-pressed=false]{border-color:transparent;box-shadow:none;background:none}
 #drive-club .dc-page{display:flex;flex-direction:column;gap:10px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:3px;scrollbar-width:thin}
 #drive-club .dc-page>*{flex-shrink:0}
+#drive-club:has(.dc-models){width:532px;max-width:calc(100vw - 24px)}
+#drive-club .dc-models{grid-template-columns:repeat(4,minmax(0,1fr))}
 #drive-club .dc-models button{flex-direction:column;gap:6px;padding:10px 3px;overflow:hidden}
 #drive-club .dc-models strong,#drive-club .dc-models small{font-size:13px}
 #drive-club .dc-models svg{max-width:92%}
-#drive-club .dc-colours{grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+#drive-club .dc-colours{grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
 #drive-club .dc-colours button{position:relative;padding:0;background:transparent;border-width:2px}
 #drive-club .dc-colours button::before{content:"";width:min(69%,28px);aspect-ratio:1;border-radius:50%;background:var(--paint);box-shadow:inset 0 2px 4px #ffffff6e,0 1px 5px #0411255c}
 #drive-club .dc-colours [aria-pressed=true]::after{content:"";position:absolute;width:10px;height:5px;transform:rotate(-45deg);border-left:2px solid #fff;border-bottom:2px solid #fff;filter:drop-shadow(0 1px 1px #022949)}
@@ -53,6 +56,17 @@
 #drive-club .dc-stop.dc-current{color:#91f5e9;border-color:#58daca}
 #game-shell #drive-order{pointer-events:auto;text-align:left;min-height:32px;padding:6px 10px;max-width:min(232px,100%);font-size:13px;color:#adfff6;background:#0c314adc;border-color:#5feee89e}
 #game-shell #drive-order[hidden],#game-shell :is(.photo-active,.bungeo-active,.arcade-classic-active) #drive-order{display:none}
+@media(max-width:519px){
+  #drive-club .dc-colours{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(max-width:459px){
+  #drive-club .dc-models{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:459px),(max-height:450px){
+  #drive-club .dc-models button{padding:4px 3px;gap:2px}
+  #drive-club .dc-models svg{max-height:clamp(30px,9dvh,36px)}
+  #drive-club .dc-page:has(.dc-models){gap:8px}
+}
 @media(max-width:380px),(max-height:510px){
   #drive-club{padding:10px;max-height:calc(100dvh - 12px)}
   #drive-club[open]{gap:5px}
