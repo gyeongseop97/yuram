@@ -618,12 +618,24 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   if(!shared.has(model))shared.set(model,build(model));
   const geom=shared.get(model),{v}=geom;
   const group=new T.Group();group.name="유람 렌터카 "+v.name;
+  // The city sun map is reused for several frames. While driving, only
+  // receive it: a moving caster would shade the car from its old position.
+  // Keep the road-following contact shadow independent of that map.
+  const casters=[];
+  let parked=false;
+  function setParked(value){
+    if(parked===value)return false;
+    parked=value;
+    for(const mesh of casters)mesh.castShadow=parked;
+    return true;
+  }
   const standard=(roughness,metalness,extra)=>new T.MeshStandardMaterial({
     vertexColors:true,side:T.DoubleSide,roughness,metalness,...extra
   });
   function mesh(geometry,material,shadow=true){
     const m=new T.Mesh(geometry,material);
-    m.castShadow=shadow;m.receiveShadow=shadow;group.add(m);
+    if(shadow)casters.push(m);
+    m.receiveShadow=shadow;group.add(m);
     return m;
   }
   const palette=standard(.53,.19);
@@ -723,5 +735,5 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
     readout.visible=speed!=null;
     if(readout.visible)readout.geometry=speedDisplay(Math.min(v.kph,Math.round(Math.abs(speed)*3.6)));
   }:null;
-  return {group,update,meter};
+  return {group,update,meter,setParked};
 }

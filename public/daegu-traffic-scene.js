@@ -85,7 +85,7 @@ export function buildTraffic(group,shadows){
   const sets=[];
   // Batches grow only when a denser street comes into view. No arbitrary
   // truncation, and no replacement mesh allocation in steady traffic.
-  function batch(geometry,material,coloured=false,cast=false){
+  function batch(geometry,material,coloured=false){
     let mesh,size=0;
     function reserve(n){
       if(size>=n)return;
@@ -94,7 +94,8 @@ export function buildTraffic(group,shadows){
       next.instanceMatrix.setUsage(T.DynamicDrawUsage);
       next.name="대구 도로 교통";
       next.frustumCulled=false;
-      next.castShadow=cast;
+      // Instances move every frame. Use their current contact shadows
+      // instead of baking obsolete silhouettes into the city sun map.
       next.receiveShadow=material===lit;
       if(coloured){
         next.setColorAt(0,color);
@@ -125,7 +126,7 @@ export function buildTraffic(group,shadows){
   const color=new T.Color(),car=new T.Object3D(),part=new T.Matrix4();
   const models=styles.map(style=>{
     const [body,trim]=shell(style);
-    return {paint:batch(body,lit,true,true),details:batch(trim,lit)};
+    return {paint:batch(body,lit,true),details:batch(trim,lit)};
   });
   const wheels=batch(axle(),lit),taxi=batch(taxiSign(),lit),lights=batch(brakes(),bulbs,true);
   const tracked=new Map();

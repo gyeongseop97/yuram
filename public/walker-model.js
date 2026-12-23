@@ -783,7 +783,8 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     if(!geometry){if(node)node.visible=false;return;}
     if(!node){
       node=model[id]=part(parent,geometry,shopTrim,0,0,0,1,1,1);
-      node.castShadow=true;
+      if(model.cabinCasters)model.cabinCasters.push(node);
+      else node.castShadow=true;
     }
     node.geometry=geometry;node.visible=true;
   }
@@ -1415,6 +1416,18 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     }
     body.rotation.z=riding?model.bankAngle:scooting?0:-(fall?.weight??0)*1.48;
     model.shadow.visible = !seat&&!scooting&&rider<.1&&!hasSunShadow();
+    // A driver or passenger left in the cached sun map would still flash
+    // across the moving bodywork. Save only actual casters on boarding,
+    // so leaving a car never turns a label or contact patch into a caster.
+    if(seat?.chair&&!model.cabinCasters){
+      const casters=model.cabinCasters=[];
+      group.traverse(node=>{
+        if(node.castShadow){casters.push(node);node.castShadow=false;}
+      });
+    }else if(!seat?.chair&&model.cabinCasters){
+      for(const node of model.cabinCasters)node.castShadow=true;
+      model.cabinCasters=null;
+    }
     model.shadow.position.y = .012-lift-(contactPlane-ground);
     model.shadow.material.opacity = .25 - sprint*bob*1.12 - airborne*.09;
     model.shadow.scale.set(1+sprint*.05-airborne*.18,1+crouch*.13-airborne*.18,1);
@@ -1771,7 +1784,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       if([handGeometry[i],fistGeometry[i],peaceGeometry[i],openHand[i],handleHands[i]].includes(hand.geometry))
         hand.geometry=nearHand(hand.geometry,i);
     }
-    secondary.update(model,secondaryMotion&&!position.preview&&!position.rideHands&&
+    secondary.update(model,secondaryMotion&&!seat?.chair&&!position.preview&&!position.rideHands&&
       (!position.coast||position.coast.mode!=="swim")&&!["pool","car"].includes(position.daeguRide?.kind),
       delta,!wasVisible||delta>.15||travel>Math.max(.85,delta*15),gust);
     const reaction = position.emote, age = (clock-reaction?.at)/1000;

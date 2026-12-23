@@ -74,7 +74,7 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   return roll;
 }
 
-export function drawCars(parent,walkers){
+export function drawCars(parent,walkers,refreshShadows){
   const fx=carEffects(parent);
   const duty=buildDuty(parent,walkers);
   const active=new Map(),spare=new Map(),claimed=new Set(),occupied=[];
@@ -108,6 +108,8 @@ export function drawCars(parent,walkers){
         parent.add(car.group);
       }
       car.group.visible=true;
+      // Invalidate just on a parking transition, including pooled shells.
+      if(car.setParked(!ride))refreshShadows?.();
       const roll=align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
       shadows.add(car,x,z,heading,car.ground-.008+car.contacts.lift,car.spec,roll);
       car.meter?.(ride&&eye.distanceToSquared(car.group.position)<7?

@@ -119,5 +119,24 @@ for(let i=0;i<=57;i++){
   }
 }
 models.dispose(turner);
+// The same model can walk, ride in either seat, and walk again.
+const rider=models.create(0x4089ac,null,null,"driver");
+const pose=seat=>models.update(rider,{x:0,y:0,heading:0,character:"woman",look:{hair:"long"}},
+  {now:now+=17,clock:now,delta:1/60,seat,secondaryMotion:false});
+const casters=()=>{
+  const nodes=[];
+  rider.group.traverse(n=>{if(n.castShadow)nodes.push(n.id);});
+  return nodes;
+};
+pose(null);
+const initial=casters();
+assert(initial.length);
+for(const driver of [true,false]){
+  pose({x:0,y:0,heading:0,base:.45,chair:{x:.4,y:.6,z:0},driver});
+  assert.deepEqual(casters(),[],"seated passenger shadows must not flash on bodywork");
+  pose(null);
+  assert.deepEqual(casters(),initial,"restore the original pedestrian shadow");
+}
+models.dispose(rider);
 assert(!root.children.length);
 console.log("SpringBone: 15 styles, 7 moving cuts, two accessories, skin weights, LOD, reset, caps, preview and isolated rigs passed on Three r"+T.REVISION);

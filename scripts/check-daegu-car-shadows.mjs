@@ -55,7 +55,8 @@ shadows.begin(camera,0,"high");shadows.finish();
 assert(!contact.visible);
 
 // Local driver, passenger, parked peer, showroom and ambient traffic.
-const world=new Group(),render=drawCars(world),lot=carRentals[6];
+let refreshes=0;
+const world=new Group(),render=drawCars(world,null,()=>refreshes++),lot=carRentals[6];
 camera.position.set(lot.x,4,lot.z);
 const ride={kind:"car",id:"car-daegu",model:"sport",start:900};
 const me={...daeguPoint({x:lot.x+12,z:lot.z}),heading:91,daeguRide:ride,id:"me"};
@@ -70,5 +71,30 @@ for(const quality of ["low","medium","high"]){
   for(const offset of [12,-14,0])assert.equal(close(lot.x+offset,lot.z),1);
   const traffic=roadUsers.filter(q=>q.ambient&&Math.hypot(q.x-lot.x,q.z-lot.z)<65);
   assert(traffic.length&&traffic.every(q=>close(q.x,q.z)===1));
+  const shells=world.children.filter(n=>n.name==="대구 도로 교통"&&n.visible);
+  assert(shells.some(n=>n.receiveShadow)&&shells.every(n=>!n.castShadow));
 }
+// A 75ms sun-map interval can hold a caster nearly two metres behind.
+// Follow the same car through driving, parking and driving again.
+const car=world.children.find(n=>n.name.startsWith("유람 렌터카 ")&&Math.abs(n.position.x-lot.x-12)<.01);
+const parked=world.children.find(n=>n.name.startsWith("유람 렌터카 ")&&Math.abs(n.position.x-lot.x+14)<.01);
+assert(parked.children.some(n=>n.castShadow));
+const start=refreshes;
+for(let i=1;i<=12;i++){
+  me.x+=100/3.6/60;
+  render({clock:1000+i*1000/60,me,peers},camera,0,"medium");
+  assert(car.visible&&car.parent===world&&car.children.some(n=>n.receiveShadow));
+  assert(car.children.every(n=>!n.castShadow));
+  const p=world.getObjectByName(label).geometry.attributes.position;
+  assert(Math.abs(p.getX(12)-car.position.x)<.002,"contact shadow lags behind driver");
+}
+assert.equal(refreshes,start,"driving must not force a city shadow redraw every frame");
+me.daeguRide=null;
+me.parkedCar={...ride,x:me.x,y:me.y,heading:me.heading};
+render({clock:1300,me,peers:peers.slice(1)},camera,0,"medium");
+assert(car.children.some(n=>n.castShadow)&&refreshes===start+1);
+me.daeguRide=ride;
+delete me.parkedCar;
+render({clock:1400,me,peers},camera,0,"medium");
+assert(car.children.every(n=>!n.castShadow)&&refreshes===start+2);
 console.log("Vehicle contact shadows follow tyres, ramp levels, parked cars and shared traffic in one batch.");
