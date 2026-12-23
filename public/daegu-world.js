@@ -2,6 +2,9 @@ import {insideChurch,churchCamera,church} from "./daegu-cathedral.js";
 import {createCathedral} from "./daegu-cathedral-scene.js";
 import {poseBusker,buildBandstand} from "./daegu-busking-scene.js";
 import {createWest} from "./daegu-west-scene.js";
+import {createOverpasses} from "./daegu-overpass-scene.js";
+import {createInterchangeSigns} from "./daegu-interchange-signs.js";
+import {roadHeight} from "./daegu-overpass.js";
 import {drawRiverRides,riverSeat} from "./daegu-river-rides.js";
 import {hill,arcWall} from "./daegu-river.js";
 import {riverCafe,cafeInside,cafeWall,riverCafeBenches} from "./daegu-river-cafe.js";
@@ -25,6 +28,8 @@ export {residentStreets} from "./daegu-resident-streets.js";
 export function createDaeguWorld(parent,origin,kit,walkerModels){
   const city=createDaeguScene(parent,origin,kit,walkerModels);
   const west=createWest(parent,kit),bandstand=buildBandstand(parent);
+  const overpasses=createOverpasses(parent);
+  const roadSigns=createInterchangeSigns(parent,kit);
   const rides=drawRiverRides(parent);
   const streetStaff=createStreetStaff(parent,walkerModels,city.surface,kit.chatTexture);
   const venueStaff=createVenuePeople(parent,walkerModels,kit.chatTexture);
@@ -42,7 +47,8 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
     surface(p){
       if(p.daeguRide?.kind==="car"){
         const {x,z}=localDaegu(p);
-        return city.surface(p)+.003+suspension(x,z,p.heading,carSpec(p.daeguRide.model)).heave;
+        const h=roadHeight(x,z,p.daeguRide.h);
+        return h+.003+suspension(x,z,p.heading,carSpec(p.daeguRide.model),h).heave;
       }
       if(p.daeguRide)return p.daeguRide.h;
       const local=localDaegu(p);
@@ -76,6 +82,8 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       if(cathedral&&cathedral.visible!==inside){cathedral.visible=inside;kit.refreshShadows?.();}
       city.update(state,night,camera,quality,inside);
       west(camera,quality,night,state.clock);
+      overpasses(camera,quality);
+      roadSigns(camera,quality,night);
       bandstand(camera);
       rides(state,camera);
       venue(state,night,camera,models,walkerModels);

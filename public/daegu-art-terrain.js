@@ -8,6 +8,7 @@ import {paintCulture} from "./daegu-culture.js";
 import {paintStreets} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
 import {clearWest} from "./daegu-water.js";
+import {underDeck} from "./daegu-overpass.js";
 import {riverPaving} from "./daegu-levee-scene.js";
 import {cafePaving} from "./daegu-river-cafe-scene.js";
 import {stopPaving} from "./daegu-dalgu-scene.js";
@@ -15,6 +16,8 @@ import {dasaPaving} from "./daegu-dasa.js";
 import {bankTile,splitBank} from "./daegu-embankment.js";
 import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
 import {SIZE} from "./daegu-art-grid.js";
+import {roads as cityRoads} from "./daegu-layout.js";
+import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
 import {lanePlan,paintLanes,seongseoSidewalk} from "./daegu-lanes.js";
 import {distantCrown} from "./lowpoly-trees.js";
 import {randomSeed} from "./gyeongju-mesh.js";
@@ -97,7 +100,24 @@ function pavement(tile,px,samples){
     g.beginPath();g.moveTo(x+dx*step*start,z+dz*step*start);g.lineTo(x+dx*step*end,z+dz*step*end);
     g.lineWidth=width*scale;g.strokeStyle=color;g.stroke();
   }
-  const roads=tile.x<-10900?tile.roads.filter(l=>!l.road.deck):tile.roads;
+  const roads=tile.roads.filter(l=>!l.road.deck&&!underDeck(l));
+  // Continuous paving across the elevated forecourt, taxi access and
+  // platforms. Asphalt, walking routes and road markings go on top.
+  if(Math.abs(tile.x-2852)<182&&Math.abs(tile.z+1100)<295){
+    g.save();g.scale(scale,scale);g.translate(-u,-v);
+    g.beginPath();
+    for(const [x,z] of [[2781,-1303],[2847,-1312],[2868,-1240],[2917,-1213],
+      [2936,-1177],[2942,-933],[2893,-895],[2775,-891],[2781,-954],
+      [2774,-1088],[2781,-1172],[2808,-1202]])g.lineTo(x,z);
+    g.closePath();g.clip();
+    g.fillStyle="#bcbab2";g.fillRect(2760,-1320,200,450);
+    g.lineWidth=.08;g.strokeStyle="#a9a8a1";g.beginPath();
+    for(let x=2770;x<2960;x+=2.4){g.moveTo(x,-1320);g.lineTo(x,-870);}
+    for(let z=-1320;z< -870;z+=2.4){g.moveTo(2760,z);g.lineTo(2960,z);}
+    g.stroke();g.lineWidth=.54;g.strokeStyle="#909592";g.beginPath();
+    for(let z=-1320;z< -870;z+=12){g.moveTo(2760,z);g.lineTo(2960,z);}
+    g.stroke();g.restore();
+  }
   // Shopfronts along the short village approach open onto paved shoulders.
   // Do not pave through the fields south of the mountain road.
   if(tile.x<-11590&&tile.x>-12200&&tile.z>2770&&tile.z<3050){
@@ -126,6 +146,18 @@ function pavement(tile,px,samples){
   stopPaving(g,tile,u,v,scale);
   // Carriageways cover paths that cross them. The same width drives both
   // the dashed white lane markings and the traffic simulation.
+  if(Math.abs(tile.x-2840)<160&&Math.abs(tile.z+1120)<198){
+    for(const l of roads)if(l.road.taxiBay){
+      line(l,l.width,asphalt);
+      for(const side of [-1,1])line(l,.115,side<0?"#e3b251":"#f2ebd7",side*(l.width/2-.12));
+    }
+    // Rental apron between the east taxi loop and the northbound lanes.
+    g.save();g.scale(scale,scale);g.translate(-u,-v);g.translate(2863.1,-1104);g.rotate(.091);
+    g.fillStyle="#737b7f";g.fillRect(-3,-10,6,14);
+    g.strokeStyle="#f3edda";g.lineWidth=.14;
+    g.beginPath();g.moveTo(-1.64,3.1);g.lineTo(-1.64,-3);g.lineTo(1.64,-3);g.lineTo(1.64,3.1);g.stroke();
+    g.restore();
+  }
   for(const l of roads){
     const plan=lanePlan(l.road);
     if(l.road.kind==="alley"&&l.a.x< -11300&&l.a.x> -12150&&l.a.z>2010&&l.a.z<3150&&
@@ -140,6 +172,23 @@ function pavement(tile,px,samples){
     if(plan)line(l,plan.width,asphalt);
   }
   paintLanes(g,roads,u,v,scale);
+  // The shared footway across the station bus islands is on a bridge,
+  // where automatic junction crossings are deliberately suppressed.
+  if(Math.abs(tile.x-2840)<114&&Math.abs(tile.z+1123)<84){
+    g.save();g.scale(scale,scale);g.translate(-u,-v);
+    const path=cityRoads[11147].points;
+    for(const p of path.slice(1,-1)){
+      const r=[5746,8116,8115,5738].map(i=>cityRoads[i]).find(r=>r.points.some(q=>q.x===p.x&&q.z===p.z));
+      if(!r)continue;
+      const half=r.width/2;
+      g.save();g.translate(p.x,p.z);g.rotate(.078);
+      g.fillStyle="#f4f0e6";
+      for(let x=.45-half;x<half-.27;x+=.84)g.fillRect(x,-1.86,.414,3.72);
+      g.fillRect(.15-half,p.x<2835?-3.3:2.97,2*half-.3,.33);
+      g.restore();
+    }
+    g.restore();
+  }
   if(tile.x<-11870&&tile.x>-12090&&tile.z>2840&&tile.z<3040)cafePaving(g,u,v,scale);
   // The east forecourt is painted by paintRail, clear of Dongdaegu-ro.
   paintDistrict(g,tile,u,v,scale);
@@ -253,6 +302,7 @@ export function terrainTiles(parent,kit){
   const updateWake=lakeWake(T,wetMaterial);
   const active=new Map(),todo=[];
   const canopy=distantCrown(T),leaf=new T.MeshStandardMaterial({roughness:1,flatShading:true,vertexColors:true});
+  const lanes=createDaeguRoadClearance(cityRoads),allPaths={accept:()=>true};
   // Uninhabited ridges and large parks seen across the lake and from the lift.
   // Skip streets, structures and shorelines. Near trees have their own meshes.
   function grove(tile,m){
@@ -265,6 +315,7 @@ export function terrainTiles(parent,kit){
     // Opposite-bank silhouettes use the very same tree anchors as the
     // nearby meshes. No random background trees on the deck or in water.
     if(bank?.length)for(const {x,z} of bank){
+      if(!lanes.isClear(x,z,3.25))continue;
       obj.position.set(x,grade(x,z)+2.21,z);
       obj.rotation.y=rng()*6;
       obj.scale.set(2.7,3.1+rng()*1.1,2.7);obj.updateMatrix();
@@ -278,11 +329,8 @@ export function terrainTiles(parent,kit){
       if(clearRidge(x,z)||t>-.03&&t<1.03&&Math.abs(z-cableBase.z-t*(cableTop.z-cableBase.z))<10)continue;
       if(tile.walls.some(({b})=>Math.hypot(x-b.x,z-b.z)<Math.hypot(b.w,b.d)/2+4))continue;
       if(tile.parks.some(p=>wet(p)&&p.has(x,z)))continue;
-      if(tile.roads.some(l=>{
-        const u=Math.max(0,Math.min(1,((x-l.a.x)*l.dx+(z-l.a.z)*l.dz)/(l.len*l.len)));
-        return (x-l.a.x-u*l.dx)**2+(z-l.a.z-u*l.dz)**2<(l.width/2+3)**2;
-      }))continue;
       const r=2.8+rng()*2.9;
+      if(!lanes.isClear(x,z,r*1.2,allPaths))continue;
       obj.position.set(x,grade(x,z)+r*.42,z);
       obj.rotation.y=rng()*6;
       obj.scale.set(r,r*(1+rng()*.59),r);obj.updateMatrix();

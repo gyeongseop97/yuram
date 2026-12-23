@@ -1,6 +1,9 @@
 import * as T from "three";
 import {drawSymbol,signSymbol} from "./sign-symbols.js";
 import {surfaceAt} from "./daegu-art-grid.js";
+import {roads} from "./daegu-layout.js";
+import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
+import {deckAbove} from "./daegu-overpass.js";
 import {districtMeshes,localFrame,registerDistrictLod,updateDistrictBatches,randomSeed} from "./gyeongju-mesh.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 
@@ -175,15 +178,30 @@ export function artKit(root,kit){
   const steel=new T.MeshStandardMaterial({roughness:.75}),cube=new T.BoxGeometry();
   const geo=new Map();
   const profile=(id,builder)=>{if(!geo.has(id))geo.set(id,builder());return geo.get(id);};
+  const lanes=createDaeguRoadClearance(roads);
   let ground=0,rand=randomSeed(2569);
   const treeKit=makeTreeBuilder(T,null,{faceted:true,snapshotPart(m){
     const saved=m.position.y;m.position.y+=ground;far.treePart(m);m.position.y=saved;
   },registerCrownLod:registerDistrictLod,rand:()=>rand(),clearance:{meshFits:()=>true,trim:()=>true}});
   const shrub=(x,y,z,size,palette)=>{
+    if(!lanes.isClear(x,z,size*1.25))return;
     ground=y;rand=randomSeed(1+Math.abs(Math.round(x*127+z*721)));
     treeKit.shrub(x,z,size,palette);
   };
-  const tree=(x,z,h,style,palette,spread)=>{
+  const tree=(x,z,h,style,palette,spread=h*.62)=>{
+    // The same final check covers handmade gardens, medians and the
+    // streamed street rows. Keep low crowns narrow at a kerb while taller
+    // trees can shade the road above the vehicles.
+    if(!lanes.plantingFits(x,z))return;
+    const edge=lanes.nearest(x,z,0,{range:spread});
+    if(edge){
+      // A tall canopy can still meet a rising ramp. The limits below
+      // include the branch lengths and crown lobes in lowpoly-trees.
+      const deck=edge.road.bridge||deckAbove(x,z,spread);
+      const reach=style==="column"?.44:style==="cone"?.8:
+        style==="branchy"?(deck||h<8?.98:.52):deck||h<6.7?.78:.36;
+      spread=Math.min(spread,edge.clearance/reach);
+    }
     ground=surfaceAt(x,z)-.039;
     rand=randomSeed(1+Math.abs(Math.round(x*113+z*711)));
     treeKit.grow(x,z,{height:h,style,palette,spread});

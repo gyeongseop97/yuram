@@ -1,6 +1,8 @@
 import * as T from "three";
 import {westRoads} from "./daegu-west-geometry.js";
 import {surfaceAt} from "./daegu-art-grid.js";
+import {grade} from "./daegu-grade.js";
+import {ringPiers} from "./daegu-piers.js";
 import {wood,daesilPark} from "./daegu-dasa.js";
 
 const ivory=0xe8e9df,concrete=0xa5aaa9,metal=0x667784,blue=0x246896;
@@ -32,25 +34,9 @@ export function flyover(k){
       f.mass(5.62*s,.051,z,.136,.014,2.95,ivory);
     }
     for(const z of [-47.6,47.6]){
+      const p=f.at(5.72*s,z),bottom=grade(p.x,p.z)-f.base-1;
       f.mass(5.72*s,-2.68,z,10.98,1.82,4.72,0xc7c8bd);
-      f.mass(5.72*s,-8.74,z,2.86,11.74,3.18,concrete);
-    }
-  }
-  // Smooth tangent approaches; a pair of sealed box girders, not a wall
-  // across the lower slip roads.
-  for(const s of [-1,1]){
-    const length=s>0?174:203,slope=s>0?.054:.063;
-    const y=f.base-length*slope/2,t=s*Math.atan(slope);
-    const plank=(x,dy,w,h,col)=>{
-      const p=f.at(x,s*(48+length/2));
-      k.far.piece(p.x,y+dy,p.z,w,h,Math.hypot(length,length*slope)+.28,col,f.yaw,t);
-    };
-    plank(0,-.54,22.97,1.08,concrete);plank(0,.014,22,.061,0x5e6268);
-    for(const side of [-1,1])plank(11.2*side,.58,.53,1.19,ivory);
-    for(let dz=37;dz<length-18;dz+=37){
-      const p=f.at(0,s*(48+dz)),g=k.frame(p.x,p.z,f.yaw,f.base-dz*slope);
-      g.mass(0,-1.8,0,21,1.48,3.11,0xb6b8b1);
-      for(const side of [-1,1])g.mass(side*5.57,-7.78,0,2.15,10.86,2.52,concrete);
+      f.mass(5.72*s,(bottom-3.5)/2,z,2.86,-3.5-bottom,3.18,concrete);
     }
   }
 }
@@ -58,25 +44,10 @@ export function flyover(k){
 // The southern Geumho span bends towards Dalseo. Use both measured
 // carriageways, the second way continues above the wetland to the east.
 function ringBridge(k){
-  for(const r of westRoads){
-    if(!r.bridge||r.name!=="대구외곽순환고속도로"||r.points[0].z<2500)continue;
-    let d=0,next=18;
-    for(let j=1;j<r.points.length;j++){
-      const a=r.points[j-1],b=r.points[j],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
-      const f=k.frame((a.x+b.x)/2,(a.z+b.z)/2,Math.atan2(dx,dz),-12.86);
-      f.mass(0,-.51,0,10.45,1.02,len+.62,concrete);
-      f.mass(0,0,0,9.83,.072,len+.43,0x5b6066);
-      for(const s of [-1,1]){
-        f.mass(s*5.02,.62,0,.41,1.24,len+.61,ivory);
-        f.mass(s*3.12,-1.44,0,1.24,1.39,len+.54,0x72868c);
-      }
-      for(;next<d+len;next+=44){
-        const v=next-d-len*.5;
-        f.mass(0,-2.57,v,9.58,1.29,3.47,concrete);
-        f.mass(0,-13.07,v,2.94,20.3,2.84,0xaeafa9);
-      }
-      d+=len;
-    }
+  for(const {x,z,yaw} of ringPiers()){
+    const f=k.frame(x,z,yaw,-12.86);
+    f.mass(0,-1.39,0,9.58,1.29,3.47,concrete);
+    f.mass(0,-13.07,0,2.94,22.3,2.84,0xaeafa9);
   }
 }
 function woodland(k,points,minX,minZ,width,depth,spacing){

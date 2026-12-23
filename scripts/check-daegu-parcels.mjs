@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {roadLines} from "../public/daegu-geography.js";
-import {footprints} from "../public/daegu-layout.js";
+import {footprints,districtLots} from "../public/daegu-layout.js";
 import {northFootprints} from "../public/daegu-north.js";
 import {infillFootprints} from "../public/daegu-infill.js";
 import {centreFootprints} from "../public/daegu-centre.js";
@@ -27,19 +27,20 @@ for(const points of [l,l.slice().reverse()]){
 
 const parcels=buildings.filter(b=>b.points);
 const source=footprints.filter(f=>f.points.some(inDongseong));
-const northern=parcels.filter(b=>b.footprint>=footprints.length);
+const northern=parcels.filter(b=>b.footprint>=footprints.length&&b.footprint<footprints.length+supplemental.length);
 assert.equal(northern.length,supplemental.length);
 assert.equal(new Set(supplemental.map(b=>b.id)).size,northern.length);
+assert.deepEqual(districtLots.slice(0,supplemental.length).map(b=>b.id),supplemental.map(b=>b.id));
 let untouched=0;
 for(const b of parcels){
   assert.ok(Number.isInteger(b.footprint)&&b.footprint>=0);
-  const original=footprints[b.footprint]??supplemental[b.footprint-footprints.length];
+  const original=footprints[b.footprint]??districtLots[b.footprint-footprints.length];
   if(b.footprint===0){
     // The station retains its custom concourse height on the exact OSM ring.
     assert.equal(b.kind,"station");assert.equal(b.points,original.points);assert.equal(b.h,21);
   }else assert.equal(original.h,b.h);
   if(original.id)assert.equal(b.points,original.points);
-  else if(b.points===original.points)untouched++;
+  if(b.points===original.points)untouched++;
   assert.ok(b.points.length>=3);
   const c=Math.cos(b.yaw),s=Math.sin(b.yaw);
   for(const p of b.points){
@@ -107,6 +108,6 @@ for(const end of targets){
   }
   assert.ok(Math.hypot(prev.x+50000-end.x,prev.z+40000-end.y)<.6,end.name);
 }
-console.log(untouched,"unmodified OSM footprints,",northern.length,"supplemental footprints,",
-  parcels.length-untouched-northern.length,"playable building cutouts,",
+console.log(untouched,"original outlines including",northern.length,"central supplemental footprints,",
+  parcels.length-untouched,"playable building cutouts,",
   Math.round(distance),"m of streets and",targets.length,"destinations checked.");

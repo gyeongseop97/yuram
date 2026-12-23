@@ -1,4 +1,5 @@
 import * as T from "three";
+import {bridgeRails,dividerSections} from "./daegu-dividers.js";
 import {westBridges} from "./daegu-west-bridge-scene.js";
 import {jetWater,jetTube,tickWater} from "./water-shader.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
@@ -27,6 +28,42 @@ function rail(k,a,b,lakeside=false){
   }
 }
 
+function islandSection(k,{a,b,x,z,width,kind}){
+  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+  const f=k.frame(x,z,Math.atan2(dx,dz));
+  f.mass(0,.016,0,width,.34,len+.035,0xb5b6af);
+  if(kind==="bridge"){
+    f.mass(0,.427,0,width*.65,.493,len+.037,0x999f9f);
+    f.box(0,.719,0,width*.74,.095,len+.039,slate);
+    for(const s of [-1,1])f.box(s*width*.334,.565,0,.022,.075,.16,0xf4b440);
+  }else if(kind==="garden"){
+    f.mass(0,.241,0,width-.24,.157,len+.041,0x65824b);
+    f.mass(0,.443,0,width-.53,.313,len+.028,Math.floor(z/11)%2?0x486b37:0x4d743f);
+  }else if(width>1.21){
+    // Dongdaegu's platforms flank the central pair of bus lanes. Keep
+    // the pedestrian crossing between them completely open.
+    f.box(width/2-.28,.199,0,.24,.027,len,0xe6b742);
+    const stop=dz>0?-1086:-1155;
+    if(Math.floor((a.z+1108)/28)!==Math.floor((b.z+1108)/28)&&Math.abs(z-stop)>6){
+      f.mass(0,3.88,0,.137,7.42,.137,slate);
+      f.mass(0,.58,0,.27,.82,.27,black);
+      f.box(0,7.624,0,3.88,.119,.14,slate);
+      for(const side of [-1,1]){
+        f.box(1.94*side,7.616,0,.77,.172,.34,black);
+        f.lamp(1.94*side,7.525,0,.69,.065,.31,0xfff0cb);
+      }
+    }
+    if((a.z>stop)===(b.z>stop)||width<2.45)return;
+    for(const v of [-2.86,0,2.86])f.mass(-.92,1.61,v,.104,2.94,.12,slate);
+    f.mass(-.072,3.014,0,2.19,.17,6.64,0x567e93);
+    f.box(-.54,.642,0,.52,.127,4.82,0x8c6846);
+    for(const v of [-2.04,2.04])f.box(-.54,.397,v,.122,.443,.137,slate);
+    f.mass(1,2.872,0,.12,.469,6.59,0x195c89);
+    f.sign(1.076,2.87,0,6.41,.46,"동대구역","Dongdaegu Station",9,Math.PI/2);
+    f.lamp(.63,2.907,0,.112,.057,5.85,0xe2f6ff);
+  }
+}
+
 export function shores(k,tile,dock){
   if(Math.abs(tile.x-dock.x)<SIZE*.5&&Math.abs(tile.z-dock.z)<SIZE*.5){
     const f=k.frame(dock.x,dock.z+4.59,-.064,lakeSurface+.13);
@@ -47,12 +84,8 @@ export function shores(k,tile,dock){
       m.beam([.98,.25,0],[.737,.42,1.16],.015,0xdac688);
     }
   }
-  for(const {a,b,dx,dz,len,width} of tile.bridges){
-    for(const s of [-1,1]){
-      const x=s*dz/len*(width*.5-.119),z=-s*dx/len*(width*.5-.119);
-      rail(k,{x:a.x+x,z:a.z+z},{x:b.x+x,z:b.z+z});
-    }
-  }
+  for(const segment of tile.bridges)bridgeRails(segment,(a,b)=>rail(k,a,b));
+  dividerSections(tile,section=>islandSection(k,section));
   for(const p of tile.parks){
     // Only Suseong has this railing and fixed water datum. Seongdang has its own footbridges.
     if(p!==lake)continue;

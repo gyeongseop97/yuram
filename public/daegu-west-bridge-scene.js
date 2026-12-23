@@ -1,5 +1,6 @@
 import * as T from "three";
 import {spans} from "./daegu-west-bridges.js";
+import {gangchangPiers} from "./daegu-piers.js";
 import {gangjeongWeir} from "./daegu-weir-scene.js";
 
 // One static batch per independent span, built only when approaching.
@@ -69,9 +70,9 @@ function build(root,deck){
       }
     }
   }
-  for(let d=16;d<total-8;d+=29){
-    for(const side of [-1,1]){
-      const x=side*half*.46,w=.88;
+  for(const {d,legs} of gangchangPiers(deck)){
+    for(const {u:x} of legs){
+      const w=.88;
       const a=pt(d-w,x-w,-.63),b=pt(d-w,x+w,-.63),c=pt(d+w,x+w,-.63),e=pt(d+w,x-w,-.63);
       for(const [u,v] of [[a,b],[b,c],[c,e],[e,a]])quad(u,v,[v[0],-40,v[2]],[u[0],-40,u[2]],0x99a39d);
     }

@@ -1,5 +1,6 @@
 import {roads,daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
+import {roadHeight} from "./daegu-overpass.js";
 import {seongdang} from "./daegu-duryu.js";
 import {parkCoords} from "./daegu-pools.js";
 import {river} from "./daegu-water.js";
@@ -73,23 +74,35 @@ function drivableSlope(x,z,c,s,w,d){
   return Math.abs(front-back)<d*.8&&Math.abs(left-right)<w*.7&&
     Math.abs(front+back-left-right)<1.05;
 }
-export function carFits({x,z,heading,model},blocked){
+// An elevated road can pass over a river, a building footprint or another
+// road. Only test objects on the vehicle's own level. At the outside edge
+// of a deck the next sample would drop to ground level in a single step.
+export function onOverpass(x,z,h){
+  return Number.isFinite(h)&&h>surfaceAt(x,z)+.12;
+}
+function deckFits(x,z,h){
+  return Math.abs(roadHeight(x,z,h)-h)<1;
+}
+export function carFits({x,z,heading,model,h},blocked,level=Number.isFinite(h)?roadHeight(x,z,h):null){
   const c=Math.cos(heading*rad),s=Math.sin(heading*rad);
   const spec=carSpec(model),w=spec.width*.5,d=spec.length*.5-.04;
-  const unsealed=roughness(x,z)>0;
+  // Steering and sideswipe probes carry the previous position's height.
+  // Descending a slope is not evidence of a deck at the new position.
+  const elevated=onOverpass(x,z,level),unsealed=!elevated&&roughness(x,z)>0;
   for(let j=-3;j<=3;j++){
     const v=j*d/3;
     for(let i=-1;i<=1;i++){
       const u=w*i,px=x+c*u+s*v,pz=z+s*u-c*v;
-      if(!safePatch(px,pz,unsealed)){
-        if(blocked){blocked.x=px;blocked.z=pz;}
+      if(elevated?!deckFits(px,pz,level):!safePatch(px,pz,unsealed)){
+        if(blocked){blocked.x=px;blocked.z=pz;blocked.deck=elevated?level:null;}
         return false;
       }
     }
   }
   return !unsealed||drivableSlope(x,z,c,s,w,d);
 }
-export function carExit({x,z,heading},seat=0){
+export function carExit({x,z,heading,h},seat=0){
+  if(onOverpass(x,z,h))return null;
   const c=Math.cos(heading*rad),s=Math.sin(heading*rad);
   const side=seat%2?1:-1,zSeat=seat>1?-1.12:.14;
   for(const [u,v] of [[side*1.58,zSeat],[-side*1.58,zSeat],[side*1.52,-1.45],[-side*1.52,-1.45],[0,-2.65],[0,2.65]]){
@@ -199,7 +212,8 @@ function wallContact(car,hit,time){
   // clips a corner, keep the component parallel to the wall.
   if(hit.x!=null)for(let i=0;i<12;i++){
     const c=Math.cos(i*Math.PI/6),s=Math.sin(i*Math.PI/6);
-    if(!safePatch(hit.x+.31*c,hit.z+.31*s,true)){nx+=c;nz+=s;}
+    const x=hit.x+.31*c,z=hit.z+.31*s;
+    if(hit.deck!=null?!deckFits(x,z,hit.deck):!safePatch(x,z,true)){nx+=c;nz+=s;}
   }
   if(!nx&&!nz){nx=v.x;nz=v.z;}
   const norm=Math.hypot(nx,nz)||1;nx/=norm;nz/=norm;
@@ -217,7 +231,8 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
   const a=car.heading*rad,dx=Math.sin(a)*spec.axle*.5,dz=-Math.cos(a)*spec.axle*.5;
   // The same two contact heights as the renderer. Limit extreme gradients
   // from survey noise and the edges of bridge decks.
-  const slope=(surfaceAt(car.x+dx,car.z+dz)-surfaceAt(car.x-dx,car.z-dz))/spec.axle;
+  car.h=roadHeight(car.x,car.z,car.h)+.008;
+  const slope=(roadHeight(car.x+dx,car.z+dz,car.h)-roadHeight(car.x-dx,car.z-dz,car.h))/spec.axle;
   const grade=9.81*clamp(slope,-.18,.18);
   // On a loose verge road tyres lose more grip than all-terrain tyres.
   const rough=Math.min(1,roughness(car.x,car.z)*(spec.roughFactor??1));
@@ -249,11 +264,16 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
       const next={x:car.x+s*travel+c*slide,z:car.z-c*travel+s*slide,heading:(car.heading+yaw/rad+360)%360,model:car.model};
       if(others.length&&contact(car,next,spec,others,time)){endDrift(car);return;}
       const hit={};
-      if(!carFits(next,hit)){
+      const level=roadHeight(next.x,next.z,car.h);
+      next.h=level+.008;
+      if(car.h-next.h>=1&&onOverpass(car.x,car.z,car.h)){
+        hit.x=next.x;hit.z=next.z;hit.deck=car.h;
+      }
+      if(hit.deck!=null||!carFits(next,hit,level)){
         endDrift(car);wallContact(car,hit,time);
         return;
       }
-      car.x=next.x;car.z=next.z;car.heading=next.heading;car.hit=false;
+      car.x=next.x;car.z=next.z;car.h=next.h;car.heading=next.heading;car.hit=false;
     }
   }
 }

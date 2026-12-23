@@ -171,14 +171,23 @@ function shoulderRecovery(ms,x,z,hz=20){
     const visible=shoulder(bendTime+n*1000/hz,observer,1/hz);
     assert(visible.includes(shifted),"keep the same car in traffic");
     assert(carFits({...shifted,model:"sedan"}),"keep the actual car clear on re-entry");
-    if(n===1.25*hz)assert((shifted.x-before.x)*c+(shifted.z-before.z)*s>10);
+    if(n===1.25*hz){
+      const displacement=(shifted.x-before.x)*c+(shifted.z-before.z)*s;
+      assert(displacement>8,"side impact should displace the car well beyond its lane");
+      // Beside the building a full ten metres would put the bumper
+      // through the wall. Check the remaining clearance with the car body.
+      if(ms===2500)assert(displacement>10);
+      else assert(!carFits({...shifted,x:shifted.x+2*c,z:shifted.z+2*s,model:"sedan"}));
+    }
   }
   assert(shifted.speed>5,"the recovered car should drive away");
 }
-shoulderRecovery(2700,2796,-940);
-// Four tenths later the same impact wedges the car against the corner.
-shoulderRecovery(3100,2795,-935);
-shoulderRecovery(3100,2795,-935,60);
+// The outer lane moved west with the wider station approach.
+shoulderRecovery(2500,2793,-944);
+shoulderRecovery(2500,2793,-944,60);
+shoulderRecovery(2700,2792,-941);
+shoulderRecovery(3100,2791,-937);
+shoulderRecovery(3100,2791,-937,60);
 
 // Watch the northbound bar at Jungang. Moving the observer just outside
 // the ordinary queue cleanup radius must not delete a car waiting on red.

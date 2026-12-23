@@ -1,7 +1,8 @@
 import * as T from "three";
-import {SIZE,surfaceAt} from "./daegu-art-grid.js";
+import {SIZE} from "./daegu-art-grid.js";
 import {places} from "./daegu-sites.js";
 import {railStations as stops,hallPlan} from "./daegu-railway.js";
+import {stationPiers} from "./daegu-piers.js";
 import {liftShafts} from "./daegu-lift-scene.js";
 import {transitText} from "./transport-signs.js";
 
@@ -587,25 +588,25 @@ function monorail(k,p,i){
   canopy(k,f);
   // The concourse and braced piers span the intermediate level beneath
   // the rails. The top of the train and chase-camera corridor remain open.
-  if(!p.entrances.length){
-    for(const x of [-8.55,4.17])for(const z of [-24,-11,0,11,24]){
-      const q=f.at(x,z),ground=surfaceAt(q.x,q.z)-p.h-.376;
-      f.mass(x,(ground+soffit)*.5,z,.51,soffit-ground,.664,silver);
+  for(const pier of stationPiers(p)){
+    const z=pier.v;
+    if(!pier.legs){
+      const ground=pier.base-p.h;
+      f.mass(pier.u,(ground+soffit)*.5,z,.51,soffit-ground,.664,silver);
+      continue;
     }
-  }else for(let j=-2;j<=2;j++){
-    const z=j*10.302,x=-2.19,at=f.at(x,z),base=surfaceAt(at.x,at.z)-p.h-.42;
-    if(p.entrances.some(e=>Math.abs(e.v-z)<2.87&&Math.abs(e.u-x)<2.86))continue;
-    f.mass(x,(base-6.48)*.5,z,1.76,-6.48-base,2.216,0xa4a09a);
-    f.mass(x,base+.827,z,2.112,1.691,2.58,steel);
-    for(const s of [-1,1]){
-      const reach=Math.min(5.87,...p.entrances.filter(e=>Math.abs(e.v-z)<2.89&&(e.u-x)*s>0)
-        .map(e=>Math.abs(e.u-x)-1.61));
-      f.mass(x+s*reach/2,-6.68,z,reach,.698,2.429,silver);
-      if(reach<2.1)continue;
-      f.beam([x+s*.492,-9.572,z],[x+s*(reach-1.21),-6.74,z],.459,silver);
-      f.mass(x+s*.896,-10.258,z,.181,5.76,1.266,trim);
-      if(Math.abs(j)!==1)continue;
-      for(let h=0;h<3;h++)f.box(x+s*.992,-8.622-.25*h,z,.029,.092,1.086,gold);
+    const y=pier.top-p.h-pier.depth;
+    f.mass(mid+pier.mid,y+pier.depth/2,z,pier.width,pier.depth,2.429,silver);
+    for(const leg of pier.legs){
+      const x=mid+leg.u,base=leg.base-p.h;
+      f.mass(x,(base+y)*.5,z,1.76,y-base,2.216,0xa4a09a);
+      f.mass(x,base+.827,z,2.112,1.691,2.58,steel);
+      for(const s of [-1,1]){
+        const reach=Math.min(4,pier.width/2+s*(pier.mid-leg.u)-.6);
+        if(reach>2)f.beam([x+s*.57,y-.95,z],[x+s*reach,y,z],.347,silver);
+        f.mass(x+s*.896,(base+y)/2,z,.181,y-base,1.266,trim);
+        for(let h=0;h<3;h++)f.box(x+s*.992,base+2.04+.25*h,z,.029,.092,1.086,gold);
+      }
     }
   }
   const shafts=liftShafts(p);

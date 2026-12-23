@@ -1,0 +1,157 @@
+import * as T from "three";
+import {roads} from "./daegu-layout.js";
+import {lanePlan,rampColor} from "./daegu-lanes.js";
+import {deckSections,roadHeight} from "./daegu-overpass.js";
+import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
+
+const concrete=0xb9bcb6,rail=0xc7dadb,steel=0x61777e,white=0xf0eee1;
+const colors=new Map();
+function rgb(hex){
+  if(!colors.has(hex))colors.set(hex,new T.Color(hex));
+  return colors.get(hex);
+}
+const corner=(p,x,y)=>[p.x+x*p.nx,p.y+y,p.z+x*p.nz];
+const lerp=(p,q,t)=>p.map((v,i)=>v+(q[i]-v)*t);
+
+// Static ribbons share a single vertex-colour material per tile. No scene
+// nodes for individual rail posts, dashed lines, girders or screen panels.
+function batch(){
+  const pos=[],col=[],indices=[];
+  function quad(a,b,c,d,tint){
+    const n=pos.length/3,{r,g,b:blue}=rgb(tint);
+    pos.push(...a,...b,...c,...d);
+    for(let i=0;i<4;i++)col.push(r,g,blue);
+    indices.push(n,n+1,n+2,n,n+2,n+3);
+  }
+  function ribbon(a,b,x,y,u,v,c,t0=0,t1=1){
+    const p=corner(a,x,y),q=corner(b,x,y),r=corner(a,u,v),s=corner(b,u,v);
+    if(t0===0&&t1===1)quad(p,r,s,q,c);
+    else quad(lerp(p,q,t0),lerp(r,s,t0),lerp(r,s,t1),lerp(p,q,t1),c);
+  }
+  function pier(x,z,y,r,w,d,h,color){
+    const p=(a,b,c)=>[x+a*r.ux+b*r.uz,y+c,z+a*r.uz-b*r.ux];
+    const pts=[[-w,-d],[w,-d],[w,d],[-w,d]].map(([a,b])=>[p(a,b,0),p(a,b,h)]);
+    pts.forEach(([a,b],i)=>{const [d,c]=pts[(i+1)%4];quad(a,d,c,b,color);});
+    quad(...pts.map(pair=>pair[0]),color);quad(...pts.map(pair=>pair[1]),color);
+  }
+  function finish(material){
+    const g=new T.BufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute(pos,3));
+    g.setAttribute("color",new T.Float32BufferAttribute(col,3));
+    g.setIndex(indices);g.computeVertexNormals();
+    const mesh=new T.Mesh(g,material);
+    mesh.name="daegu-road-decks";mesh.castShadow=mesh.receiveShadow=true;
+    mesh.matrixAutoUpdate=false;
+    return mesh;
+  }
+  return {ribbon,quad,pier,finish};
+}
+
+const arch=id=>id===14557||id===14559;
+function roadSection(mesh,s,clearance){
+  const {a,b,id,style,half,road}=s;
+  if(arch(id))return; // The modelled arch includes its own pavement.
+  const {ribbon,quad}=mesh;
+  const rise=((a.y-a.g)+(b.y-b.g))*.5,link=style==="link";
+  if(rise<.035)return;
+  const w=half+(link?.56:style==="ring"?1.02:.48);
+  const plan=lanePlan(road);
+  const strip=(x,y,u,v,c,t0,t1)=>ribbon(a,b,x,y,u,v,c,t0,t1);
+  strip(-w,0,w,0,0x525961);
+  strip(w,-.77,-w,-.77,0x85929a);
+  for(let lane=1;lane<plan.count;lane++){
+    const x=lane*plan.laneWidth-half;
+    // Dash length and phase follow travelled metres, even on bends.
+    for(let d=Math.floor(a.d/8)*8;d<b.d;d+=8){
+      const t0=Math.max(0,(d-a.d)/s.len),t1=Math.min(1,(d+3.65-a.d)/s.len);
+      if(t0<t1)strip(x-.075,.021,x+.075,.021,white,t0,t1);
+    }
+  }
+  if(link)strip(-.21,.017,.21,.017,rampColor(road)??0xe7749b);
+  for(const sign of [-1,1]){
+    const edge=sign*w,line=sign*(half-.14);
+    strip(line-.076,.023,line+.076,.023,sign<0?0xffc447:white);
+    strip(edge,-.77,edge,0,0xa0b5bb);
+    strip(edge+sign*.018,-.61,edge+sign*.018,-.41,style==="screen"?0x469ead:0x60839b);
+    // Leave room to turn where a slip road meets the carriageway.
+    if(rise<.35)continue;
+    const x=(a.x+b.x+(a.nx+b.nx)*edge)*.5,z=(a.z+b.z+(a.nz+b.nz)*edge)*.5;
+    if(!clearance.isClear(x,z,.32,{ignore:r=>r===road||Math.abs(roadHeight(x,z,null,r)-(a.y+b.y)/2)>2.6}))continue;
+    const inside=edge-sign*.32;
+    const top=link?.59:.91;
+    strip(inside,0,inside,top,concrete);strip(inside,top,edge,top,0xdadbd2);
+    strip(edge,top,edge,0,0xb7c4c2);
+    const wall=style==="screen"&&rise>1.8;
+    const peak=wall?3.44:link?1.26:1.12;
+    if(wall){
+      strip(edge,top,edge,1.83,0x7c9b91);
+      strip(edge,1.83,edge,2.47,0xd5d9ca);
+      strip(edge,2.47,edge,peak,0x96b7ac);
+    }else if(link)strip(edge,.83,edge,.92,0x518476);
+    strip(edge,peak-.12,edge,peak,rail);
+    strip(edge,top,edge,peak,steel,0,Math.min(1,.12/s.len));
+    if(style==="screen"&&rise<6.6){
+      const toe=sign*Math.min(8,rise*1.1);
+      const outer=edge+toe;
+      if(clearance.isClear(x+(a.nx+b.nx)*toe*.25,z+(a.nz+b.nz)*toe*.25,Math.abs(toe)*.5,{ignore:r=>r===road})){
+        quad(corner(a,edge,-.64),corner(a,outer,a.g-a.y-.5),corner(b,outer,b.g-b.y-.5),corner(b,edge,-.64),0x84975a);
+      }
+    }
+  }
+}
+
+export function supportSites(sections,clearance){
+  const sites=[];
+  let last=-Infinity;
+  for(const s of sections){
+    const {a,style,id,road,half}=s;
+    if(s.first)last=-Infinity;
+    if(arch(id)||a.y-a.g<2.7||a.d-last<28)continue;
+    if(style==="ring"&&road.bridge&&road.points[0].z>2500)continue; // ringPiers
+    const r=style==="link"?.66:1.08;
+    if(!clearance.isClear(a.x,a.z,Math.SQRT2*r+.5,{accept:()=>true,ignore:other=>other===road}))continue;
+    sites.push({s,r,cap:half*.93});last=a.d;
+  }
+  return sites;
+}
+
+export function createOverpasses(parent){
+  let tiles,material,clearance;
+  function prepare(){
+    const sections=deckSections(),byCell=new Map(),size=160;
+    clearance=createDaeguRoadClearance(roads);
+    const tile=p=>{
+      const u=Math.floor(p.x/size),v=Math.floor(p.z/size),key=u*4096+v;
+      if(!byCell.has(key))byCell.set(key,{x:(u+.5)*size,z:(v+.5)*size,roads:[],posts:[]});
+      return byCell.get(key);
+    };
+    for(const s of sections)tile(s.a).roads.push(s);
+    for(const p of supportSites(sections,clearance))tile(p.s.a).posts.push(p);
+    tiles=[...byCell.values()];
+    material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  }
+  function buildTile(t){
+    const mesh=batch();
+    for(const s of t.roads)roadSection(mesh,s,clearance);
+    for(const {s,r,cap} of t.posts){
+      const {a}=s;
+      mesh.pier(a.x,a.z,a.g-1.4,s,r,r,a.y-a.g+.1,0xb0b3ac);
+      mesh.pier(a.x,a.z,a.y-1.52,s,r+.32,cap,.79,concrete);
+    }
+    t.mesh=mesh.finish(material);
+    parent.add(t.mesh);
+  }
+  return (camera,quality)=>{
+    if(!tiles)prepare();
+    const {x,z}=camera.position,range=quality==="low"?440:quality==="high"?900:640;
+    for(const t of tiles){
+      const d=(x-t.x)**2+(z-t.z)**2;
+      if(d<range*range&&!t.mesh)buildTile(t);
+      if(!t.mesh)continue;
+      t.mesh.visible=d<range*range;
+      if(d>(range+450)**2){
+        parent.remove(t.mesh);t.mesh.geometry.dispose();t.mesh=null;
+      }
+    }
+  };
+}

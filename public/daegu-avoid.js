@@ -16,7 +16,7 @@ export function freeSpace(v,x,z,active,drivers,backing=false){
     const c=Math.abs(Math.cos(theta)),s=Math.abs(Math.sin(theta));
     return a<2.2+2.1*c+s&&b<1.01+c+2.1*s;
   };
-  return !active.some(near)&&!drivers.some(near)&&carFits({x,z,heading:v.heading,model:"sedan"});
+  return !active.some(near)&&!drivers.some(near)&&carFits({x,z,h:v.h,heading:v.heading,model:"sedan"});
 }
 
 function pass(v,other,active,drivers,gap,time){

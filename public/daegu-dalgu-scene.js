@@ -2,6 +2,7 @@ import {dalguStops,nearStationFurniture,eachStationFixture} from "./daegu-dalgu-
 import {SIZE} from "./daegu-art-grid.js";
 import {roads} from "./daegu-layout.js";
 import {lanePlan} from "./daegu-lanes.js";
+import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
 const green=0x047b58,steel=0x526271,silver=0xb5bdbf,glass=0x638790,ivory=0xf5f0df;
 function shelter(k,p){
   const f=k.frame(p.x,p.z,p.yaw);
@@ -85,6 +86,7 @@ function gantry(k,q){
 // Project directional signs on the approaching carriageway. Positions
 // refer to the junction, not to a guessed straight line through its centre.
 function directions(){
+  const clear=createDaeguRoadClearance(roads);
   const signs=[],route=roads.filter(r=>r.name==="달구벌대로"&&!r.bridge&&r.kind==="street");
   for(const [at,name,en] of junctions)for(const sign of [-1,1]){
     const target=at-sign*145;
@@ -96,9 +98,12 @@ function directions(){
         const a=r.points[i-1],b=r.points[i],dx=b.x-a.x,dz=b.z-a.z;
         if((a.x<target)===(b.x<target)||Math.abs(dx)<Math.abs(dz)||Math.sign(dx)!==sign)continue;
         const l=Math.hypot(dx,dz),roadZ=a.z+(target-a.x)*dz/dx;
-        const x=target-dz/l*(spec.width*.5+1.32),z=roadZ+dx/l*(spec.width*.5+1.32);
-        if(nearStationFurniture(x,z))continue;
-        hit={x,z,name,en,yaw:Math.atan2(-dz,dx),thru:sign>0?"도심":at< -9300?"다사":"성서"};
+        for(const shift of [0,-3,3,-6,6,-9,9]){
+          const x=target+(shift*dx-dz*(spec.width*.5+1.32))/l,z=roadZ+(shift*dz+dx*(spec.width*.5+1.32))/l;
+          if(nearStationFurniture(x,z)||!clear.isClear(x,z,.53,{accept:()=>true}))continue;
+          hit={x,z,name,en,yaw:Math.atan2(-dz,dx),thru:sign>0?"도심":at< -9300?"다사":"성서"};
+          break;
+        }
       }
     }
     if(hit)signs.push(hit);

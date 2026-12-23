@@ -1,6 +1,6 @@
 import {roads,daeguWalkable} from "./daegu-layout.js";
-import {surfaceAt} from "./daegu-art-grid.js";
-import {carFits} from "./daegu-car-motion.js";
+import {roadHeight} from "./daegu-overpass.js";
+import {carFits,onOverpass} from "./daegu-car-motion.js";
 import {rollDuration} from "./daegu-roll.js";
 import {lanePlan} from "./daegu-lanes.js";
 import {signalAhead} from "./daegu-signals.js";
@@ -25,6 +25,7 @@ const cell=96,limit=26,spawn=193,despawn=244,rad=Math.PI/180;
 const bin=n=>Math.floor(n/cell),key=(x,z)=>x*4096+z;
 const node=p=>Math.round(p.x*10)*200000+Math.round(p.z*10);
 const separation=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
+const sameLevel=(a,b)=>a.h==null||b.h==null||Math.abs(a.h-b.h)<=2.6;
 let network;
 
 function buildNetwork(){
@@ -59,6 +60,8 @@ function buildNetwork(){
     for(const q of choices){
       const dot=e.ux*q.ux+e.uz*q.uz;
       if(dot<-.43||q.lane!==e.lane)continue;
+      if(q.road!==e.road&&(q.layer!==e.layer||e.road.bridge||q.road.bridge)&&
+        Math.abs(roadHeight(e.b.x,e.b.z,null,e.road)-roadHeight(q.a.x,q.a.z,null,q.road))>1)continue;
       const score=dot+(e.road===q.road ? .28 : e.road.name&&e.road.name===q.road.name ? .19 : 0)
         -(q.layer===e.layer?0:.08);
       if(score>best){best=score;e.next=q;}
@@ -123,7 +126,7 @@ function pose(v){
   if(t<2&&e.prev)sample(e.prev,e.prev.len+t-2,rear);else sample(e,t-2,rear);
   if(t+2>e.len&&e.next)sample(e.next,t+2-e.len,front);else sample(e,t+2,front);
   v.x=(rear.x+2*v.x+front.x)*.25;v.z=(rear.z+2*v.z+front.z)*.25;
-  v.h=surfaceAt(v.x,v.z);
+  v.h=roadHeight(v.x,v.z,v.h,e.road);
   const dx=front.x-rear.x,dz=front.z-rear.z,n=Math.hypot(dx,dz);
   v.ux=n>.01?dx/n:e.ux;v.uz=n>.01?dz/n:e.uz;
   v.heading=(360+Math.atan2(v.ux,-v.uz)/rad)%360;
@@ -150,7 +153,7 @@ function addNearby(active,ids,time,observer,drivers,initial){
           pose(v);
           const distance=separation(v,observer);
           if(distance>spawn**2||(!initial&&distance<90**2))continue;
-          if(!daeguWalkable(v))continue;
+          if(!onOverpass(v.x,v.z,v.h)&&!daeguWalkable(v))continue;
           v.distance=distance;
           candidates.push(v);
         }
@@ -160,7 +163,8 @@ function addNearby(active,ids,time,observer,drivers,initial){
   candidates.sort((a,b)=>a.distance-b.distance);
   for(const v of candidates){
     if(active.length>=limit)break;
-    if(active.some(q=>separation(q,v)<8**2)||drivers.some(q=>separation(q,v)<10**2))continue;
+    if(active.some(q=>separation(q,v)<8**2&&sameLevel(q,v))||
+       drivers.some(q=>separation(q,v)<10**2&&sameLevel(q,v)))continue;
     const key=stable(v.id),cab=key%6===0,type=cab?0:(key>>>5)%3;
     v.car={id:v.id,ambient:true,type,cab,paintIndex:key>>>10,spec:styles[type]};
     active.push(v);ids.add(v.id);
@@ -172,7 +176,7 @@ function avoid(v,p,player){
   // its real position, including when it comes to rest in an adjacent lane.
   const dx=p.x+(p.drift?.x??0)-v.x-(v.drift?.x??0);
   const dz=p.z+(p.drift?.z??0)-v.z-(v.drift?.z??0);
-  if(dx*dx+dz*dz>38**2||Math.abs(p.h-v.h)>2.6)return;
+  if(dx*dx+dz*dz>38**2||!sameLevel(p,v))return;
   const ahead=dx*v.ux+dz*v.uz,across=dx*v.uz-dz*v.ux;
   if(ahead<.01)return;
   const ox=player?Math.sin((p.heading??0)*rad):p.ux,oz=player?-Math.cos((p.heading??0)*rad):p.uz;
@@ -220,7 +224,11 @@ function clearLane(v,travel){
   const x=v.x,z=v.z,ux=v.ux,uz=v.uz;
   const side=v.edge.offset<0?-1:1;
   let target=0;
-  if(!v.clearAt||separation(v,v.clearAt)>1){
+  if(onOverpass(x,z,v.h)){
+    // A surface obstruction under the viaduct must not push traffic
+    // sideways into an adjacent lane.
+    v.clearAt=null;
+  }else if(!v.clearAt||separation(v,v.clearAt)>1){
     for(let i=0;i<=4;i++){
       const shift=i*side*.48;
       probe.x=x+uz*shift;probe.z=z-ux*shift;
@@ -248,7 +256,7 @@ function advance(v,dt,active,drivers,time){
     if(!freeSpace(v,x,z,active,drivers,true)){
       v.reverseUntil=0;
     }else{
-      v.at-=distance;v.x=x;v.z=z;v.h=surfaceAt(x,z);
+      v.at-=distance;v.x=x;v.z=z;v.h=roadHeight(x,z,v.h,v.edge.road);
     }
     v.braking=true;v.speed=0;return;
   }
@@ -257,7 +265,7 @@ function advance(v,dt,active,drivers,time){
     previous+Math.max(-8.4*dt,Math.min(3.2*dt,v.target-previous))));
   v.braking=v.speed<.45||v.target+.45<previous||v.speed+.06<previous;
   if(v.speed===0)return;
-  const x=v.x,z=v.z,heading=v.heading,travel=v.speed*dt;
+  const x=v.x,z=v.z,h=v.h,heading=v.heading,travel=v.speed*dt;
   const edge=v.edge,at=v.at,shift=v.shift,passing=v.pass,remaining=passing?.remaining;
   v.at+=travel;
   while(v.at>v.edge.len&&v.edge.next){
@@ -272,13 +280,15 @@ function advance(v,dt,active,drivers,time){
   if(passing&&dist>.001)v.heading=Math.atan2(dx,-dz)/rad;
   const yaw=(v.heading-heading+540)%360-180,turn=dt*(111-2.4*v.speed);
   v.heading=(heading+Math.max(-turn,Math.min(turn,yaw))+360)%360;
-  let blocked=!daeguWalkable(v);
+  v.h=roadHeight(v.x,v.z,h,v.edge.road);
+  let blocked=!onOverpass(v.x,v.z,v.h)&&!daeguWalkable(v);
+  if(h-v.h>=1&&onOverpass(x,z,h))blocked=true;
   if(passing&&!freeSpace(v,v.x,v.z,active,drivers))blocked=true;
   // The road itself may be clear while a displaced body is still on the
   // shoulder. If it cannot drive ahead, ease back towards the lane first.
   if(v.drift){
     const d=v.drift;
-    d.rejoin=!carFits({x:v.x+d.x,z:v.z+d.z,heading:v.heading,model:"sedan"});
+    d.rejoin=!carFits({x:v.x+d.x,z:v.z+d.z,h:v.h,heading:v.heading,model:"sedan"});
     if(d.rejoin){
       blocked=true;
       // At a corner the wall can also block the sideways correction.
@@ -290,18 +300,17 @@ function advance(v,dt,active,drivers,time){
     }
   }
   for(const q of active){
-    if(q===v||Math.abs(q.h-v.h)>2.6)continue;
+    if(q===v||!sameLevel(q,v))continue;
     const qx=q.x+(q.drift?.x??0)-(v.drift?.x??0),qz=q.z+(q.drift?.z??0)-(v.drift?.z??0);
     const d=(qx-v.x)**2+(qz-v.z)**2;
     if(d<2.65**2&&d<(qx-x)**2+(qz-z)**2){blocked=true;break;}
   }
   if(blocked){
-    v.x=x;v.z=z;v.heading=heading;v.speed=0;v.braking=true;
+    v.x=x;v.z=z;v.h=h;v.heading=heading;v.speed=0;v.braking=true;
     v.shift=shift;
     if(passing){passing.remaining=remaining;v.pass=passing;}
     v.edge=edge;v.at=at;
   }else if(v.signal<Infinity)v.signal=Math.max(0,v.signal-Math.hypot(v.x-x,v.z-z));
-  v.h=surfaceAt(v.x,v.z);
   v.ux=Math.sin(v.heading*rad);v.uz=-Math.cos(v.heading*rad);
 }
 
@@ -319,10 +328,14 @@ function finishSlide(v,time,dt){
       while(v.at<0&&v.edge.prev){v.edge=v.edge.prev;v.at+=v.edge.len;}
       v.at=Math.max(0,Math.min(v.edge.len,v.at));
       pose(v);
+      // The lane reference may round a bend during a sideswipe. Keep
+      // the yaw of the body that actually cleared the wall in slideQueue.
+      // Steering can resume once the impact has settled.
+      v.heading=p.heading;
     }
   }
   d.x=p.x-v.x;d.z=p.z-v.z;
-  p.h=surfaceAt(p.x,p.z);
+  p.h=roadHeight(p.x,p.z,v.h,v.edge.road);
   if(recovering&&v.wait>.9&&v.speed<.3&&Math.hypot(d.x,d.z)<1.65&&Math.hypot(d.vx,d.vz)<.04){
     // At rest the lane correction has no forward travel to work with.
     // Hand the offset back to the steering planner at the actual position
@@ -369,7 +382,7 @@ export function createTraffic(){
     let sliding=false;
     for(const v of active){
       const p=v.car;
-      p.x=v.x+(v.drift?.x??0);p.z=v.z+(v.drift?.z??0);p.h=v.drift?surfaceAt(p.x,p.z):v.h;
+      p.x=v.x+(v.drift?.x??0);p.z=v.z+(v.drift?.z??0);p.h=v.drift?roadHeight(p.x,p.z,v.h,v.edge.road):v.h;
       p.heading=v.heading;p.braking=v.braking;p.speed=v.speed;
       const speed=time<v.reverseUntil?-reverseSpeed:v.speed;
       p.vx=speed*v.ux;p.vz=speed*v.uz;

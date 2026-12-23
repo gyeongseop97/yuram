@@ -22,7 +22,8 @@ assert.equal(drivingCue([],one[0]),null);
 // A pair of pins in the middle of the same one-way road is a common
 // re-routing case. Check both a divided street and a one-way alley.
 for(const [a,b] of [
-  [{x:52841.78,y:38940.92},{x:52845.02,y:38904.98}],
+  // Dongdaegu northbound centreline alongside the bus island.
+  [{x:52844.73,y:38940.92},{x:52847.97,y:38904.98}],
   [{x:50015.425,y:40118.175},{x:50069.075,y:40133.325}]
 ]){
   const there=route(a,b),back=route(b,a);

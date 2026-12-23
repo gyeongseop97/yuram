@@ -103,7 +103,7 @@ const nodes=[
 ];
 // These four stop pins sit at the rear of the sidewalk, inside the
 // surveyed shop corners. Move the shelter towards the kerb, away from the wall.
-const clearance=new Map([[9357734670,1],[9357734759,1.75],[9357734827,2],[9357734845,.5]]);
+const clearance=new Map([[9357734670,1],[9357734759,1.75],[9357734827,2],[9357734845,1.25]]);
 export const dalguStops=nodes.map(([x,z,yaw,gap,name,exit,id])=>{
   // A bus node may be on the lane itself. Put its shelter on the pavement.
   const move=Math.max(0,(exit?2.5:1.9)+1.1-gap)-(clearance.get(id)??0);

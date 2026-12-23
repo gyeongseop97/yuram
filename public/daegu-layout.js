@@ -19,6 +19,8 @@ import {quarterFootprints} from "./daegu-quarters.js";
 import {musicFootprints} from "./daegu-bangcheon.js";
 import {lakeFootprints} from "./daegu-lake-footprints.js";
 import {northFootprints} from "./daegu-north.js";
+import {additionalLots,fullPerimeters,rooflines} from "./daegu-rooflines.js";
+import {surfaceAt} from "./daegu-art-grid.js";
 import {places,bounds,nearestPlace,coffee,spot,mast,stage,plaza,stagePillars} from "./daegu-sites.js";
 import {insideParcel,inDongseong,parcelRings} from "./daegu-parcels.js";
 import {lake,river,lakePoint,westAreas,wetWest} from "./daegu-water.js";
@@ -47,8 +49,35 @@ function walkingLine(road){
 }
 // Coordinates, widths, building dimensions and the camera all use metres.
 export const roads=applyCarriageways(roadLines.map(walkingLine).concat(riverRoads()),laneData);
+// Dongdaegu viaduct has nine to ten lanes including the two central
+// busways. The base extract omits lane counts on the bridge itself.
+// Spread the through carriageways out around the platforms, retaining
+// their shared fork and merge nodes and the position of both busways.
+// https://www.yna.co.kr/view/AKR20170801143200053
+const platformNodes=new Map();
+for(const [i,count,width,offset] of [[5746,4,11.8,-2.95],[5738,4,11.8,2.95],
+  [8115,1,3.55,0],[8116,1,3.55,0],[9466,5,14.75,0],[9482,4,11.8,0]]){
+  const r=roads[i],source=laneData(i);
+  if(!r.bridge||source.layer!==1||source.oneway!==1)throw Error("Station road mismatch "+i);
+  const points=r.points.map((p,j,pts)=>{
+    if(!offset||!j||j===pts.length-1)return p;
+    const t=Math.min(1,Math.abs(p.z-pts[0].z)/28,Math.abs(p.z-pts.at(-1).z)/28);
+    const moved={x:p.x+t*offset,z:p.z};
+    platformNodes.set(p.x+","+p.z,moved);
+    return moved;
+  });
+  roads[i]={...r,points,width,lanes:{...source,count,forward:count}};
+}
+// Share the corrected nodes with the pedestrian crossing and taxi bays.
+for(const id of [11147,8117,8119,8957,8958]){
+  const r=roads[id];
+  const points=r.points.map(p=>platformNodes.get(p.x+","+p.z)??p);
+  roads[id]={...r,points,taxiBay:r.kind==="alley"};
+}
 export const roadProfile=i=>roads[i]?.lanes??laneData(i);
-export const footprints=coreLots.concat(westLots);
+export const footprints=rooflines(coreLots.concat(westLots));
+export const districtLots=rooflines(northFootprints.concat(infillFootprints,centreFootprints,
+  lakeFootprints,quarterFootprints,musicFootprints),footprints.length).concat(additionalLots);
 export const buildings=[],benches=[],parks=[river,lake,...westAreas];
 const park=(name,kind,p,w,d)=>parks.push({name,kind,x:p.x,z:p.z,w,d});
 function house(name,kind,front,p,w,d,h,district="동성로",yaw=0){
@@ -216,7 +245,7 @@ function clearLanes(b,c,s,bw,bd){
 }
 // The oriented frame is a broad-phase bound for exact ring lots. Only the
 // older peripheral blocks still use their fitted rectangle as the mesh.
-function lot(points,h,footprint){
+function lot(points,h,footprint,peripheral=false){
   const exact=footprint!==undefined;
   let longest=0,angle=0,area=0;
   for(let i=0,j=points.length-1;i<points.length;j=i++){
@@ -240,7 +269,7 @@ function lot(points,h,footprint){
     if(!(w>=2.4&&d>=2.4)||w>265||d>265)return;
   }
   const bw=Math.abs(c*w)+Math.abs(s*d),bd=Math.abs(c*d)+Math.abs(s*w);
-  if(!exact)for(const p of reserved)if(Math.abs(p.x-x)<(bw+p.w)*.5+.2&&Math.abs(p.z-z)<(bd+p.d)*.5+.2)return;
+  if(peripheral)for(const p of reserved)if(Math.abs(p.x-x)<(bw+p.w)*.5+.2&&Math.abs(p.z-z)<(bd+p.d)*.5+.2)return;
   const n=Math.abs((Math.round(x*10)*6151+Math.round(z*10)*523)|0);
   const kind=h>19||w>29||w<5?"office":n%8===2?"arcade":n%3?"shop":"cafe";
   const b={x,z,w,d,h:Math.max(4,h||9),kind,name:kind==="office"?"":signs[n%signs.length],front:n%2?"s":"n",yaw:angle};
@@ -255,6 +284,20 @@ const gameAccess=[places.daegu,plaza];
 // as well as the game service counters and the recessed performance stage.
 const bangcheon=p=>p.x>889&&p.x<1130&&p.z>755&&p.z<1120;
 const marketLots=[...buildings,...kiosks].filter(b=>bangcheon(b)&&b.kind!=="mural");
+// Promote only perimeters verified clear of the full paved road and footways.
+// Keep the same reserved areas around gameplay entrances and hangout spots.
+function peripheralLot(source,index){
+  const added=index>=footprints.length+districtLots.length-additionalLots.length;
+  let exact=added||fullPerimeters.has(index);
+  if(exact){
+    const heights=source.points.map(p=>surfaceAt(p.x,p.z));
+    if(Math.max(...heights)-Math.min(...heights)>source.h-2.5){
+      if(added)return;
+      exact=false;
+    }
+  }
+  lot(source.points,source.h,exact?index:undefined,true);
+}
 marketLots.push({...stageSite,w:11.4,d:6.3});
 for(const {start,len} of musicSegments){
   marketLots.push({...musicPoint(start+len/2,.72),w:len+1.2,d:8.26});
@@ -270,13 +313,15 @@ for(const [i,source] of footprints.entries()){
     for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,i);
   }else if(source.points.some(bangcheon)){
     for(const ring of parcelRings(source,marketLots,[kim]))lot(ring,source.h,i);
-  }else lot(source.points,source.h);
+  }else peripheralLot(source,i);
 }
 // Preserve original source indices used for individual shopfronts.
-for(const [i,source] of [...northFootprints,...infillFootprints,...centreFootprints].entries()){
-  for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,footprints.length+i);
+const centralLots=northFootprints.length+infillFootprints.length+centreFootprints.length;
+for(const [i,source] of districtLots.entries()){
+  if(i<centralLots){
+    for(const ring of parcelRings(source,gameLots,gameAccess))lot(ring,source.h,footprints.length+i);
+  }else peripheralLot(source,footprints.length+i);
 }
-for(const list of [lakeFootprints,quarterFootprints,musicFootprints])for(const f of list)lot(f.points,f.h);
 frontages.clear();
 import {insideChurch,churchFloor} from "./daegu-cathedral.js";
 import {arcWall} from "./daegu-river.js";

@@ -1,5 +1,6 @@
 import * as T from "three";
 import {artKit} from "./daegu-art-kit.js";
+import {deckAbove} from "./daegu-overpass.js";
 import {arcScene} from "./daegu-arc-scene.js";
 import {campus} from "./daegu-campus.js";
 import {leveeObjects} from "./daegu-levee-scene.js";
@@ -117,14 +118,31 @@ function median(k,segments){
   for(const [x,z,a,i,gap] of segments){
     const f=k.frame(x,z,a);
     const span=9.24/Math.cos(a),bed=Math.min(8.9,gap-.8);
+    // Low divided approach and crash barrier, keeping the sightline open
+    // at the ramps and beneath Seongseo's stacked carriageways.
+    if(x> -6830&&x< -6090){
+      const width=Math.min(2.86,bed);
+      f.mass(0,.014,0,span,.45,width,0xb5b4aa);
+      if(x< -6540){
+        f.mass(0,.395,0,span,.52,width-.16,0x66834a);
+        if(i%2)k.shrub(x,f.base+.53,z,.66,"olive");
+      }else{
+        f.mass(0,.49,0,span,.57,.49,0xcccac1);
+        f.mass(0,.807,0,span,.094,.41,0xdad9cd);
+        for(const s of [-1,1])f.mass(0,.626,s*.254,.24,.104,.03,0xf9bc4f);
+      }
+      continue;
+    }
     f.mass(0,.022,0,span,.44,bed,0xa9a69b);
     f.mass(0,.257,0,span,.15,bed-.38,0x597e3c);
     for(const s of [-1,1]){
       f.mass(0,.53,s*(bed*.5-.68),span,.52,1.04,i%3?0x476f35:0x527840);
       if(i%3!==0)k.shrub(x+s*Math.sin(a)*(bed*.5-.75),f.base+.38,z+s*Math.cos(a)*(bed*.5-.75),1.03,"olive");
     }
-    k.tree(x,z,7.6+i%4*.62,i%5?"cloud":"branchy",i%4?"deep":"fresh",6.36);
-    if(!(i%4))lamps(f,3,-1);
+    if(!deckAbove(x,z,4)){
+      k.tree(x,z,7.6+i%4*.62,i%5?"cloud":"branchy",i%4?"deep":"fresh",6.36);
+      if(!(i%4))lamps(f,3,-1);
+    }
   }
 }
 function medianSegments(){

@@ -1,7 +1,8 @@
 import * as T from "three";
 import {grade,lakeSurface} from "./daegu-grade.js";
 import {moorings} from "./daegu-water.js";
-import {railPoint,railLength,railTrack,eachTrain,hubs,stops,launch,marks} from "./daegu-travel.js";
+import {railPoint,railLength,railTrack,eachTrain,hubs,stops,launch} from "./daegu-travel.js";
+import {guidewayPiers} from "./daegu-piers.js";
 import {buildLifts} from "./daegu-lift-scene.js";
 import {localDaegu} from "./region-coordinates.js";
 import {railStops} from "./daegu-sites.js";
@@ -341,18 +342,18 @@ export function drawTransit(parent,kit,walkerModels,nearBuses=[]){
     part.box(x,y-1.23,z,.96,1.1,length+.17,0xa5afb2,angle,pitch);
     part.box(x,y-.74,z,1.03,.13,length+.17,navy,angle,pitch);
   }
-  for(let d=8;d<railLength;d+=26){
-    if(marks.some(m=>Math.abs(d-m)<26))continue;
-    const p=railPoint(d),pieces=section(p);
-    const bottom=grade(p.x,p.z)-.38,top=p.h-1.78;
-    const pair=d>returnStart&&d<returnEnd,q=pair?parallel(d):p,a=pair?q.yaw:-p.heading*Math.PI/180;
-    const x=(p.x+q.x)/2,z=(p.z+q.z)/2;
-    pieces.box(x,(top+bottom)/2,z,pair?1.34:.91,Math.max(.1,top-bottom),pair?1.49:.91,0xa5afb2,a);
-    pieces.box(x,top-.24,z,pair?6.25:2.62,.58,1.7,0xa5afb2,a);
-    if(pair){
-      pieces.box(x,top-.77,z,3.69,.51,1.54,0xa5afb2,a);
-      pieces.box(x,top-1.234,z,1.86,.41,1.52,0xa5afb2,a);
-      pieces.box(x,bottom+.71,z,1.56,1.52,1.74,navy,a);
+  for(const p of guidewayPiers()){
+    const pieces=section(p),{top,yaw,mid,width,depth,legs}=p;
+    const bx=p.x+p.c*mid,bz=p.z-p.s*mid,y=top-depth;
+    pieces.box(bx,top-depth/2,bz,width,depth,1.7,0xa5afb2,yaw);
+    if(legs.length===2)pieces.box(bx,y+.063,bz,width,.156,1.82,0x657680,yaw);
+    for(const {x,z,u,base} of legs){
+      pieces.box(x,(base+y)/2,z,1.34,y-base,1.49,0xa5afb2,yaw);
+      pieces.box(x,base+.76,z,1.56,1.52,1.74,navy,yaw);
+      // Step the cap towards the load, keeping the verge side flush.
+      const shift=Math.max(-.72,Math.min(.72,mid-u));
+      pieces.box(x+p.c*shift,y-.24,z-p.s*shift,3.62,.51,1.54,0xa5afb2,yaw);
+      pieces.box(x,y-.68,z,1.86,.41,1.52,0xa5afb2,yaw);
     }
   }
   for(const s of spans.values()){s.parts.finish();delete s.parts;}

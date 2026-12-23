@@ -81,13 +81,22 @@ function geometry(road,plan){
     const mix=k=>a[k]+f*(b[k]-a[k]);
     return {x:mix("x"),z:mix("z"),nx:mix("nx"),nz:mix("nz"),dx:a.dx,dz:a.dz,d:t};
   }
+  const segment=(lo,hi)=>[sample(lo),...pts.filter(q=>q.d>lo&&q.d<hi),sample(hi)];
+  const exits=approaches.get(road)?.map(([x,id])=>({d:pts.find(p=>Math.abs(p.x-x)<.01)?.d,color:rampColor(roads[id])}));
   function section(lo,hi,atStart,atEnd){
     if(hi-lo<1.5)return;
     const marked=urban&&hi-lo>(atStart&&atEnd?19:10)&&plan.width>=5.6;
     if(marked&&atStart)stops.push({node:atStart,p:sample(lo+1.7),sign:-1,arrow:hi-lo>29});
     if(marked&&atEnd)stops.push({node:atEnd,p:sample(hi-1.7),sign:1,arrow:hi-lo>29});
     if(marked){if(atStart)lo+=4.85;if(atEnd)hi-=4.85;}
-    runs.push([sample(lo),...pts.filter(q=>q.d>lo&&q.d<hi),sample(hi)]);
+    const run=segment(lo,hi);
+    // Clip the approach just like the lane stripes. A shared node can
+    // lie beyond the end of the painted run, across a pedestrian cut.
+    if(exits)for(const {d,color} of exits){
+      const a=Math.max(lo,d-92),b=Math.min(hi,d);
+      if(b-a>5)(run.guides??=[]).push({path:segment(a,b),color});
+    }
+    runs.push(run);
   }
   let start=0,previous;
   for(const [lo,hi,node] of cuts){
@@ -98,6 +107,46 @@ function geometry(road,plan){
   return {runs,stops};
 }
 const white="#f0eee1",gold="#ffbe33";
+// The split ramps are separate source ways. Continue a route's colour
+// across those boundaries and use the same choice on the elevated decks.
+const secondBranch=new Set([13643,13645,13646,13647,13648,13656,13663,13664,14653,14694].map(i=>roads[i]));
+export function rampColor(road){
+  const plan=lanePlan(road);
+  if(!plan?.oneway||road.points[0].x>-6000||!["trunk_link","motorway_link"].includes(plan.highway))return null;
+  return secondBranch.has(road)?"#65bb8b":"#e7749b";
+}
+// Paint only the outside lane on a signed approach. Each entry is the
+// actual fork node and its departing way, in direction of travel.
+const approaches=new Map([
+  [14664,[[-6250.6,13649]]],[14144,[[-6738,13656],[-6597.2,13657]]],
+  [14289,[[-6613,13529]]],[13680,[[-6293.9,14699]]],
+  [14543,[[-11301.9,14565]]],[13825,[[-11393.5,14653]]]
+].map(([i,exits])=>[roads[i],exits]));
+function guidance(g,road,plan,run,stripe,close){
+  const tint=rampColor(road);
+  if(!tint&&!run.guides)return;
+  const sign=plan.oneway,offset=sign*(plan.width-plan.laneWidth)*.5;
+  function paint(path,color,branch){
+    stripe(path,offset,.57,color);
+    if(!close)return;
+    // Space arrows in metres, independent of tile size and bend density.
+    let i=1;
+    for(let d=path[0].d+12;d<path.at(-1).d-5;d+=32){
+      while(path[i].d<d)i++;
+      const a=path[i-1],b=path[i],t=(d-a.d)/(b.d-a.d);
+      const x=a.x+(b.x-a.x)*t+offset*(a.nx+(b.nx-a.nx)*t);
+      const z=a.z+(b.z-a.z)*t+offset*(a.nz+(b.nz-a.nz)*t);
+      g.save();
+      g.transform(-a.dz*sign,a.dx*sign,a.dx*sign,a.dz*sign,x,z);
+      g.fillStyle=white;
+      if(branch)g.rotate(-.36);
+      arrow(g,0);
+      g.restore();
+    }
+  }
+  if(tint)paint(run,tint,false);
+  if(run.guides)for(const {path,color} of run.guides)paint(path,color,true);
+}
 function arrow(g,x,turn){
   g.save();g.translate(x,0);
   g.fillRect(-.092,-1.64,.184,2.48);
@@ -134,10 +183,12 @@ export function paintLanes(g,segments,u,v,scale){
       g.stroke();
     }
     for(const run of plan.geometry.runs){
+      guidance(g,r,plan,run,stripe,close);
       if(close){
         const avenue=r.name==="달구벌대로"&&plan.oneway&&count>=3;
-        stripe(run,.23-half,.16,avenue?gold:white);
-        stripe(run,half-.23,.16,avenue?gold:white);
+        const edge=plan.highway==="busway"?"#2787cb":avenue?gold:white;
+        stripe(run,.23-half,.16,edge);
+        stripe(run,half-.23,.16,edge);
         if(avenue)stripe(run,half-.46,.105,gold);
       }
       for(let i=1;i<count;i++){

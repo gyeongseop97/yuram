@@ -4,7 +4,7 @@ import {rollDuration} from "./daegu-roll.js";
 import {chooseCar} from "./daegu-car-choice.js";
 import {makeCarTools} from "./daegu-car-tools.js";
 export {createCarTouch} from "./daegu-car-touch.js";
-import {carFits,carExit,driveCar,endDrift} from "./daegu-car-motion.js";
+import {carFits,carExit,driveCar,endDrift,onOverpass} from "./daegu-car-motion.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
 import {venueFloor} from "./daegu-venue.js";
@@ -63,6 +63,9 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
   function stepOut(giveBack,dutyEnd=false){
     if(!driving()||passenger()||tipped(gameTime()))return;
     if(tools?.busy){toast("차량 서비스가 끝나면 내릴 수 있어요.");return;}
+    if(onOverpass(car.x,car.z,car.h)){
+      toast("고가도로에서는 내릴 수 없어요. 지상 도로에서 정차해 주세요.");return;
+    }
     if(Math.hypot(car.speed,car.slide??0)>.45){stop=true;toast("정차한 뒤 다시 눌러 주세요.");return;}
     const exit=carExit(car),lot=lotHere(9);
     if(giveBack&&!lot&&!dutyEnd)return;
@@ -92,21 +95,30 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       if(r?.kind!=="car"||r.driver||gameTime()-r.rollAt<rollDuration||!r.model||Math.hypot(p.avatar.vx??0,p.avatar.vy??0)>carBoardSpeed)continue;
       const d=Math.hypot(p.position.x-me.x,p.position.y-me.y);
       if(d>reach)continue;
+      const q=localDaegu(p.position);
+      if(onOverpass(q.x,q.z,r.h))continue;
       let count=1;
       for(const q of people.values())if(q.avatar.daeguRide?.driver===p.id&&q.avatar.daeguRide.start===r.start)count++;
       if(count<carSpec(r.model).capacity){best=p;reach=d;}
     }
     return best;
   }
-  function exitPassenger(){
-    const p=localDaegu(me),exit=carExit({...p,heading:me.heading},me.daeguRide.seat);
+  function exitPassenger(disconnected=false){
+    const p=localDaegu(me),{h,seat}=me.daeguRide;
+    if(!disconnected&&onOverpass(p.x,p.z,h)){
+      exitRequested=false;
+      toast("고가도로에서는 내릴 수 없어요. 지상 도로에서 내려 주세요.");return;
+    }
+    // If the driver disconnects on a flyover the nearest hire point is
+    // reachable on foot. Never place the passenger on the road below.
+    const exit=carExit({...p,h,heading:me.heading},seat);
     halt();
     Object.assign(me,exit?daeguPoint(exit):nearest(p).access);
     toast("렌터카에서 내렸어요.");sync();
   }
   function follow(){
     const r=me.daeguRide,d=people.get(r.driver),v=d?.avatar.daeguRide;
-    if(v?.kind!=="car"||v.driver||v.start!==r.start||v.model!==r.model){exitPassenger();return;}
+    if(v?.kind!=="car"||v.driver||v.start!==r.start||v.model!==r.model){exitPassenger(true);return;}
     const {x,y,heading}=d.position;
     turnView((heading-me.heading+540)%360-180);
     Object.assign(me,{x,y,heading,vx:d.avatar.vx??0,vy:d.avatar.vy??0,running:false,blocked:false});
@@ -127,7 +139,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       if(passenger())toast(ticket.seat===1?"조수석에 탔어요.":"뒷좌석에 탔어요.");
       sync();
     }else if(passenger()&&(ticket?.driver!==me.daeguRide.driver||ticket.start!==me.daeguRide.start)){
-      exitPassenger();
+      exitPassenger(true);
     }
   }
   let campExit=null;
@@ -181,9 +193,9 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     if(!carFits(pose)){rescue();return;}
     const resuming=lastParked===me.parkedCar;
     cancelTravel();halt();delete me.parkedCar;
-    car={...pose,speed:0,steer:0,hit:false,origin:rentalById.get(id)};
+    car={...pose,h:surfaceAt(pose.x,pose.z)+.008,speed:0,steer:0,hit:false,origin:rentalById.get(id)};
     if(distance(pose,car.origin)>.1)car.origin=null;
-    me.daeguRide={kind:"car",model:car.model,id,start:Math.floor(gameTime()),steer:0,braking:false,h:surfaceAt(car.x,car.z)+.008};
+    me.daeguRide={kind:"car",model:car.model,id,start:Math.floor(gameTime()),steer:0,braking:false,h:car.h};
     Object.assign(me,daeguPoint(car),{heading:car.heading,wave:0,kick:0});
     tools?.begin(car,resuming);
     look(car.heading,3);sync();
@@ -327,7 +339,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     }
     const v=velocity(car);
     Object.assign(me,daeguPoint(car),{heading:car.heading,vx:v.x,vy:v.z});
-    Object.assign(me.daeguRide,{steer:car.steer,drift:Math.round((car.drift||0)*100)/100,braking:car.braking,h:surfaceAt(car.x,car.z)+.008});
+    Object.assign(me.daeguRide,{steer:car.steer,drift:Math.round((car.drift||0)*100)/100,braking:car.braking,h:car.h});
     turnView((car.heading-heading+540)%360-180);
     return wasMoving||!!car.speed||!!car.slide||prevBrake!==car.braking||Math.abs(prevSteer-car.steer)>.002;
   }

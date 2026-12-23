@@ -6,7 +6,9 @@ import {transitStops} from "./daegu-transit.js";
 import {daeguOrigin,localDaegu} from "./region-coordinates.js";
 import {buildBikeDocks} from "./sejong-bike-model.js";
 import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
+import {roads} from "./daegu-layout.js";
 import {seongseoSidewalk} from "./daegu-lanes.js";
+import {createDaeguRoadClearance,expressRoad,roadHalfWidth} from "./daegu-road-clearance.js";
 import {nearStationFurniture} from "./daegu-dalgu-stops.js";
 import {subwayEntrances} from "./daegu-dalgu-scene.js";
 import {nearbySignals} from "./daegu-signals.js";
@@ -76,24 +78,15 @@ function streetLight(k,x,z,yaw){
   for(const s of [-1,1])f.lamp(-.337,2.381+s*.144,0,.345,.09,.071,pale,0);
 }
 
-function streetPlanting(k,tile){
+export function streetPlanting(k,tile){
   const rng=randomSeed(Math.abs(tile.key)+3911);
-  const bins=new Map(),occupied=[];
+  const lanes=createDaeguRoadClearance(roads),occupied=[];
   const signals=tile.roads.some(l=>seongseoSidewalk(l.road,l.a,l.width)>3)
     ?nearbySignals(tile.x,tile.z,SIZE*.71+5,[]):[];
   const stops=transitStops.filter(q=>Math.abs(q.x-tile.x)<SIZE/2+5&&Math.abs(q.z-tile.z)<SIZE/2+5);
-  const index=(i,j)=>i*4096+j;
-  for(const seg of tile.roads){
-    const {a,b,width}=seg,pad=width*.5+1.7;
-    const minX=Math.floor((Math.min(a.x,b.x)-pad)/18),maxX=Math.floor((Math.max(a.x,b.x)+pad)/18);
-    const minZ=Math.floor((Math.min(a.z,b.z)-pad)/18),maxZ=Math.floor((Math.max(a.z,b.z)+pad)/18);
-    for(let i=minX;i<=maxX;i++)for(let j=minZ;j<=maxZ;j++){
-      const key=index(i,j);
-      if(!bins.has(key))bins.set(key,[]);
-      bins.get(key).push(seg);
-    }
-  }
-  function blocked(p,own){
+  const inTile=p=>Math.abs(p.x-tile.x)<SIZE/2&&Math.abs(p.z-tile.z)<SIZE/2;
+  function blocked(p,opts){
+    if(!inTile(p)||!lanes.plantingFits(p.x,p.z,opts))return true;
     if(nearStationFurniture(p.x,p.z))return true;
     if(clearWest(p.x,p.z))return true;
     if(signals.some(h=>(h.x-p.x)**2+(h.z-p.z)**2<25))return true;
@@ -101,14 +94,7 @@ function streetPlanting(k,tile){
     if(rentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<14||(r.access.x-p.x)**2+(r.access.z-p.z)**2<6))return true;
     if(carRentals.some(r=>(r.x-p.x)**2+(r.z-p.z)**2<16))return true;
     if(openGround(p.x,p.z)||scheduledGarden(p.x,p.z)||railPlaza(p.x,p.z)||customStreet(p.x,p.z))return true;
-    if(Math.abs(p.x-tile.x)>=SIZE/2||Math.abs(p.z-tile.z)>=SIZE/2||underCable(p)||clearRidge(p.x,p.z))return true;
-    for(const l of bins.get(index(Math.floor(p.x/18),Math.floor(p.z/18)))??[]){
-      if(l.road===own&&own.kind!=="street"&&own.kind!=="alley")continue;
-      const x=p.x-l.a.x,z=p.z-l.a.z;
-      const t=Math.max(0,Math.min(1,(x*l.dx+z*l.dz)/(l.len*l.len)));
-      const clearance=l.road===own?carriageway(l)+.66:l.width*.5+.68;
-      if((x-t*l.dx)**2+(z-t*l.dz)**2<clearance**2)return true;
-    }
+    if(underCable(p)||clearRidge(p.x,p.z))return true;
     for(const {b,c,s} of tile.walls){
       if(b.points){if(insideParcel(p.x,p.z,b,1.2))return true;continue;}
       const x=p.x-b.x,z=p.z-b.z;
@@ -118,18 +104,12 @@ function streetPlanting(k,tile){
       occupied.some(q=>(p.x-q.x)**2+(p.z-q.z)**2<16)||
       tile.parks.some(q=>(q.kind==="river"||q.kind==="lake")&&contains(q,p.x,p.z));
   }
-  // Same physical half-width as the asphalt pass in daegu-art-terrain.
-  // Check the whole street, including adjacent bends sharing the same way.
-  function carriageway({road,width}){
-    if(road.points[0].x<-6000)return width*.5;
-    return road.kind==="street"?Math.max(.65*width,width-4.4)*.5:
-      road.kind==="alley"?width*.5:0;
-  }
   function tree(p,i){
     k.tree(p.x,p.z,4.4+rng()*3.31,["cloud","branchy","cone","cloud","column"][i%5],
       ["fresh","deep","olive","ginkgo","fresh","pine","deep"][i%7]);
     occupied.push(p);
   }
+  const allPaths={accept:()=>true};
   let i=0;
   for(const line of tile.roads){
     const {a,dx,dz,len,width,road,start}=line;
@@ -137,12 +117,27 @@ function streetPlanting(k,tile){
     const broadWalk=seongseoSidewalk(road,a,width)>3;
     const step=broadWalk?9:road.kind==="walk"?13:22;
     const axis=Math.atan2(dx,dz),at=localFrame(a.x,a.z,axis);
+    // Centreline widths already exclude the footway. On a pedestrian way
+    // leave its own tree strip open, but still protect every crossing.
+    const vehicle=road.kind==="street"||road.kind==="alley";
+    const opts=vehicle?allPaths:{accept:r=>r!==road};
+    const setback=expressRoad(road)?2.25:broadWalk?1.65:road.kind==="street"?1.45:.98;
+    const offset=vehicle?roadHalfWidth(road)+setback:width*.5-.82;
     for(let v=(8-start%step+step)%step;v<len;v+=step){
       const sign=a.x<-1850&&road.name==="달구벌대로"?
         -1:(Math.floor((v+start)/step)%2)?-1:1;
-      const p=at(sign*(broadWalk?width*.5+1.65:Math.max(width*.5-.82,carriageway(line)+.81)),v);
-      if(p.x>=-10215&&p.x<=-9380&&road.name==="달구벌대로")continue;
-      if(replacesPlanting(p.x,p.z)||blocked(p,road))continue;
+      // Keep the original tile as owner. If a corner or doorway occupies
+      // the preferred site, try a short shift along the same kerb.
+      if(!inTile(at(sign*offset,v)))continue;
+      let p;
+      for(const along of [v,v+2.8,v-2.8]){
+        if(along<0||along>=len)continue;
+        const q=at(sign*offset,along);
+        if(q.x>=-10215&&q.x<=-9380&&road.name==="달구벌대로")continue;
+        if(replacesPlanting(q.x,q.z)||blocked(q,opts))continue;
+        p=q;break;
+      }
+      if(!p)continue;
       if(i++%3===0){streetLight(k,p.x,p.z,axis+(sign>0?Math.PI:0));occupied.push(p);}
       else tree(p,i);
       if(occupied.length>=48)break;
@@ -153,7 +148,7 @@ function streetPlanting(k,tile){
   if(!forest.length)return;
   for(let j=0;j<128&&occupied.length<68;j++){
     const p={x:tile.x+(rng()-.5)*SIZE,z:tile.z+(rng()-.5)*SIZE};
-    if(forest.some(b=>contains(b,p.x,p.z))&&!blocked(p))tree(p,++i);
+    if(forest.some(b=>contains(b,p.x,p.z))&&!blocked(p,allPaths))tree(p,++i);
   }
 }
 

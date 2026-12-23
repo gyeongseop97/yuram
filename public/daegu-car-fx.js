@@ -1,6 +1,7 @@
 import * as T from "three";
 import {buildHumps} from "./daegu-car-road.js";
-import {surfaceAt} from "./daegu-art-grid.js";
+import {roadHeight} from "./daegu-overpass.js";
+import {onOverpass} from "./daegu-car-motion.js";
 import {daeguWalkable} from "./daegu-layout.js";
 
 // A single ground-following headlight footprint. Avoid adding a spot light
@@ -28,14 +29,32 @@ function makeBeam(parent){
     angle=car.heading;vertex.copy(origin);last=time;
     const a=angle*Math.PI/180,s=Math.sin(a),c=Math.cos(a);
     mat.opacity=.13+night*.46;
-    let range=34;
+    let range=34,height=car.ground;
     for(let r=2;r<range;r+=1.5){
-      if(!daeguWalkable({x:origin.x+r*s,z:origin.z-r*c}))range=r;
+      const x=origin.x+r*s,z=origin.z-r*c,h=roadHeight(x,z,height);
+      if(Math.abs(h-height)>=1){range=Math.max(1.98,r-1.5);break;}
+      if(!onOverpass(x,z,h)&&!daeguWalkable({x,z})){range=r;break;}
+      height=h;
     }
-    for(let i=0;i<=rows;i++)for(let j=0;j<=columns;j++){
-      const d=1.98+(range-1.98)*i/rows,u=(j/columns*2-1)*(1.1+d*.175);
-      const x=origin.x+s*d+c*u,z=origin.z-c*d+s*u;
-      p.setXYZ(i*(columns+1)+j,x,surfaceAt(x,z)+.105,z);
+    // Sweep from the beam centre outwards. Clip the fan to the edge of
+    // the viaduct instead of projecting a bright wall down to the street.
+    height=car.ground;
+    for(let i=0;i<=rows;i++){
+      const d=1.98+(range-1.98)*i/rows,step=(1.1+d*.175)*2/columns;
+      const x=origin.x+s*d,z=origin.z-c*d,mid=i*(columns+1)+columns/2;
+      height=roadHeight(x,z,height);
+      p.setXYZ(mid,x,height+.105,z);
+      for(const sign of [-1,1]){
+        let u=0,h=height,clipped=false;
+        for(let j=1;j<=columns/2;j++){
+          if(!clipped){
+            const v=j*sign*step,y=roadHeight(x+c*v,z+s*v,height);
+            if(Math.abs(y-height)>=1)clipped=true;
+            else{u=v;h=y;}
+          }
+          p.setXYZ(mid+sign*j,x+c*u,h+.105,z+s*u);
+        }
+      }
     }
     p.needsUpdate=true;
   }

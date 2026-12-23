@@ -3,7 +3,7 @@ import {daeguPoint} from "./region-coordinates.js";
 // Heading is clockwise from north. The curbside sign and the pedestrian
 // arrival point are offset from the car, never at the driver's origin.
 const lots=[
-  ["station","동대구역",2844.65,-1077,185.2,-1],
+  ["station","동대구역",2863.1,-1104,5.2,-1],
   ["daegu","대구역 남쪽",145.43,-719.81,283.6],
   ["park","동성로 · 2·28공원",155.29,-95.96,10.1],
   ["jungang","중앙로역",-136.87,-203.76,7.6],

@@ -1,6 +1,8 @@
 import * as T from "three";
 import {insideParcel} from "./daegu-parcels.js";
 import {roadLines} from "./daegu-geography.js";
+import {roads} from "./daegu-layout.js";
+import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
 import {makeRidingBike} from "./sejong-bike-model.js";
 import {profile} from "./model-profiles.js";
@@ -49,7 +51,7 @@ cableRun([[33,-3.09],[60,-1.27],[89,-1.28],[114,-2.38],[132,-2.38],[161,-2.38],[
 row("board",3.53,[44,121,168,206,259,339,392]);
 
 function sideStreet(kind,x,z,yaw=.11){
-  props.push({kind,x,z,yaw});
+  props.push({kind,x,z,yaw,m:Math.round(Math.abs(x))});
 }
 // Dongseong-ro 5-gil, from the brick retail alley to the narrower one-way
 // section. Route the overhead utilities along the north edge of the latter.
@@ -496,8 +498,16 @@ function blocked(tile,p){
 
 export function dongseongFurniture(k,tile){
   for(const b of tile.seats)if(b.teak)teakBench(k,k.frame(b.x,b.z,b.yaw));
-  for(const p of props){
-    if(p.x<tile.x-SIZE/2||p.x>=tile.x+SIZE/2||p.z<tile.z-SIZE/2||p.z>=tile.z+SIZE/2||blocked(tile,p))continue;
+  for(const source of props){
+    if(source.x<tile.x-SIZE/2||source.x>=tile.x+SIZE/2||source.z<tile.z-SIZE/2||source.z>=tile.z+SIZE/2)continue;
+    let p=source;
+    if(p.kind==="tree"){
+      // Move the whole 1.33 m square tree pit, ironwork and trunk together.
+      const site=createDaeguRoadClearance(roads).moveToVerge(p.x,p.z,1);
+      if(!site)continue;
+      p={...p,...site};
+    }
+    if(blocked(tile,p))continue;
     const f=k.frame(p.x,p.z,p.yaw);
     switch(p.kind){
       case "tree":

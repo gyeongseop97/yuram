@@ -27,7 +27,9 @@
 
 ## 대구 건물
 
-[Overture Maps Foundation](https://docs.overturemaps.org/attribution/#buildings) 2026-12-16.0 건물 타일에서 [동성로 북쪽](public/daegu-north.js), [광장과 클럽골목](public/daegu-centre.js), [교동·반월당](public/daegu-infill.js), [서문시장·삼덕동·계산성당·동대구역](public/daegu-quarters.js), [방천시장](public/daegu-bangcheon.js), [수성못](public/daegu-lake-footprints.js)의 빈 구역에 들어갈 윤곽을 선별하고 게임 좌표로 변환했습니다. [데이터베이스와 변환 데이터에 적용되는 ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 원본은 OpenStreetMap 기여자의 건물 자료와 [Qian Shi 외, 2023, Zenodo](https://doi.org/10.5281/zenodo.8174931)의 동아시아 건물 데이터이며 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)으로 제공됩니다. 위성 추정치로 높이 자료가 없는 건물에는 9m를 적용했습니다.
+[Overture Maps Foundation](https://docs.overturemaps.org/attribution/#buildings) 2026-12-16.0 건물 타일에서 [동성로 북쪽](public/daegu-north.js), [광장과 클럽골목](public/daegu-centre.js), [교동·반월당](public/daegu-infill.js), [서문시장·삼덕동·계산성당·동대구역](public/daegu-quarters.js), [방천시장](public/daegu-bangcheon.js), [수성못](public/daegu-lake-footprints.js)의 빈 구역에 들어갈 윤곽을 선별하고 게임 좌표로 변환했습니다. [데이터베이스와 변환 데이터에 적용되는 ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 원본은 OpenStreetMap 기여자의 건물 자료와 [Qian Shi 외, 2023, Zenodo](https://doi.org/10.5281/zenodo.8174931)의 동아시아 건물 데이터이며 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)으로 제공됩니다.
+
+건물 높이는 OpenStreetMap에 기록된 높이와 층수를 우선 적용합니다. 정보가 없는 곳은 건물 윤곽을 대조해 [Yangzi Che 외, *Building height of Asia in 3D-GloBFP* v3 (2024)](https://doi.org/10.5281/zenodo.12674244)의 2020년 기준 추정값을 0.5m 단위로 변환했습니다. 수성못과 달구벌대로 주변의 빈 구역에는 같은 자료의 건물 윤곽과 추정 높이를 함께 적용했습니다. [원자료 이용 조건은 CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)입니다. [게임용 높이 및 윤곽 색인](public/daegu-rooflines.js)은 ODbL 1.0을 따릅니다. 자료를 연결할 수 없으면 기존 추정값을 유지합니다.
 
 ## 경주
 

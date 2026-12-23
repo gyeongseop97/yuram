@@ -10,6 +10,7 @@ import {paints,validStyle} from "./drive-garage.js";
 import {buildDuty} from "./drive-duty-scene.js";
 import {carRentals,carSpec} from "./daegu-car.js";
 import {surfaceAt} from "./daegu-art-grid.js";
+import {roadHeight} from "./daegu-overpass.js";
 import {localDaegu} from "./region-coordinates.js";
 
 const paint=[0x2984c9,0x1b827d,0xe77537,0xe3b342,0xbe4252,0x6377bf];
@@ -29,15 +30,16 @@ function align(car,x,z,heading,ride,night,dt,time,hatch){
   // possible displacement, including a margin for network corrections.
   const reach=4+(ride?car.spec.kph/3.6*dt:0);
   const fresh=car.heading==null||dx*dx+dz*dz>reach*reach;
-  if(fresh||dx||dz||heading!==car.heading){
+  if(fresh||dx||dz||heading!==car.heading||car.hint!==ride?.h){
     const wheelbase=car.spec.axle,track=car.spec.width-.286;
-    const front=surfaceAt(x+sx*wheelbase/2,z-cz*wheelbase/2);
-    const rear=surfaceAt(x-sx*wheelbase/2,z+cz*wheelbase/2);
-    const left=surfaceAt(x-cz*track/2,z-sx*track/2);
-    const right=surfaceAt(x+cz*track/2,z+sx*track/2);
+    car.hint=ride?.h;
+    car.ground=roadHeight(x,z,car.hint)+.008;
+    const front=roadHeight(x+sx*wheelbase/2,z-cz*wheelbase/2,car.ground);
+    const rear=roadHeight(x-sx*wheelbase/2,z+cz*wheelbase/2,car.ground);
+    const left=roadHeight(x-cz*track/2,z-sx*track/2,car.ground);
+    const right=roadHeight(x+cz*track/2,z+sx*track/2,car.ground);
     car.pitch=clampSlope(-Math.atan2(front-rear,wheelbase));
     car.bank=clampSlope(Math.atan2(left-right,track));
-    car.ground=surfaceAt(x,z)+.008;
     car.heading=heading;
   }
   const blend=fresh?1:1-Math.exp(-dt*14);
@@ -48,7 +50,7 @@ function align(car,x,z,heading,ride,night,dt,time,hatch){
   const roll=rollAngle(ride,time);
   const age=time-ride?.impactAt;
   const kick=age>=0&&age<500?Math.sin(age*.037)*Math.exp(-.009*age)*Math.min(1,ride.impact||0):0;
-  const axle=ride&&!roll?suspension(x,z,heading,car.spec):null;
+  const axle=ride&&!roll?suspension(x,z,heading,car.spec,car.ground):null;
   // Semi-implicit sprung body follows both axles. Tyres stay on the ridge.
   if(fresh||!axle){car.lift=axle?.heave??0;car.spring=0;}
   else for(let left=dt;left>0;left-=1/90){
@@ -123,8 +125,9 @@ export function drawCars(parent,walkers){
       if(person===state.me)claimed.add(id);
       const q=localDaegu(pos);
       if(!near(q.x,q.z))continue;
-      if(!ride&&occupied.some(p=>(q.x-p.x)**2+(q.z-p.z)**2<1.72**2))continue;
-      const body={...q,h:ride?.h??surfaceAt(q.x,q.z),heading:pos.heading??0,
+      const h=roadHeight(q.x,q.z,ride?.h)+.008;
+      if(!ride&&occupied.some(p=>(q.x-p.x)**2+(q.z-p.z)**2<1.72**2&&Math.abs(p.h-h)<2.25))continue;
+      const body={...q,h,heading:pos.heading??0,
         driver:ride?person.id:null,start:ride?.start,vx:pos.vx??0,vz:pos.vy??0,
         speed:Math.hypot(pos.vx??0,pos.vy??0),spec:carSpec((ride??pos).model)};
       occupied.push(body);
@@ -133,8 +136,9 @@ export function drawCars(parent,walkers){
     }
     for(const lot of carRentals){
       if(claimed.has(lot.id)||!near(lot.x,lot.z))continue;
-      if(occupied.some(p=>(lot.x-p.x)**2+(lot.z-p.z)**2<3.9**2))continue;
-      const body={...lot,h:surfaceAt(lot.x,lot.z),speed:0,spec:carSpec("suv")};
+      const h=surfaceAt(lot.x,lot.z);
+      if(occupied.some(p=>(lot.x-p.x)**2+(lot.z-p.z)**2<3.9**2&&Math.abs(p.h-h)<2.25))continue;
+      const body={...lot,h,speed:0,spec:carSpec("suv")};
       roadUsers.push(body);occupied.push(body);
       show(lot.id,lot.id,lot.x,lot.z,lot.heading,null);
     }

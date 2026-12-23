@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import {carSpec} from "../public/daegu-car.js";
 import {driveCar} from "../public/daegu-car-motion.js";
+import {surfaceAt} from "../public/daegu-art-grid.js";
 import {contact,velocity,receiveImpact} from "../public/daegu-contact.js";
 
-const origin={x:-188,z:440,h:4,heading:0,model:"sport",speed:54,steer:0};
-const at=(x,z)=>({x,z,heading:180,h:4,speed:7,ambient:true});
+const origin={x:-188,z:440,h:surfaceAt(-188,440)+.008,heading:0,model:"sport",speed:54,steer:0};
+const at=(x,z)=>({x,z,heading:180,h:surfaceAt(x,z)+.008,speed:7,ambient:true});
 const other=at(origin.x,origin.z-6.8),car={...origin};
 driveCar(car,.16,1,0,false,[other],5000);
 assert(car.bumpAt===5000&&car.force>.95&&other.impactUntil>5000);

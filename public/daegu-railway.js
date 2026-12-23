@@ -98,6 +98,13 @@ const coords=[
   [35.81853465,128.6468886,35.81810352,128.6469488]
 ];
 const pi=Math.PI;
+// The measured points locate the entrances, but the simplified carriageways
+// cut into some shafts and landings. Shift those banks across the station
+// frame to the adjoining verge. The hall, lift, and map use the same point.
+const liftOffsets={
+  gongdan:[-9.5],wondae:[-8.75],myeongdeok:[.5,-1.25],geondeul:[4.25,1.7],
+  daebong:[0,-1.25],hwanggeum:[4.25],lakeRail:[1.75],beommul:[0,-5.25]
+};
 export const railStations=marks.map((d,i)=>{
   const p=railPoint(d),yaw=pi-p.heading*pi/180,id=stations[i],q=hubs[id],c=Math.cos(yaw),s=Math.sin(yaw);
   const arrival=(q.x-p.x)*c-(q.z-p.z)*s;
@@ -106,7 +113,7 @@ export const railStations=marks.map((d,i)=>{
   for(let j=0;j<pair.length;j+=2){
     const q=project(pair[j],pair[j+1]),v=(q.x-p.x)*s+(q.z-p.z)*c;
     // Clear the upper lift and its door landing.
-    const u=id==="daebong"&&j===2?-10.8:(q.x-p.x)*c-(q.z-p.z)*s+(id==="geondeul"&&j===2?1.7:0);
+    const u=(id==="daebong"&&j===2?-10.8:(q.x-p.x)*c-(q.z-p.z)*s)+(liftOffsets[id]?.[j/2]??0);
     const x=p.x+u*c+v*s,z=p.z-u*s+v*c;
     const bridgeZ=id==="daebong"&&!j?-16:(id==="beom"||id==="manpyeong")&&v>0?16:v-Math.sign(v)*3.1;
     entrances.push({x,z,u,v,bridgeZ,yaw:yaw+(v>0?pi:0),h:surfaceAt(x,z)});

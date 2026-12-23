@@ -19,10 +19,15 @@ export function tyreRise(x,z){
   }
   return 0;
 }
-export function suspension(x,z,heading,spec){
+export function suspension(x,z,heading,spec,hintY){
   const angle=heading*Math.PI/180,s=Math.sin(angle),c=Math.cos(angle);
   const sx=s*spec.axle/2,sz=c*spec.axle/2,tx=c*(spec.width/2-.143),tz=s*(spec.width/2-.143);
-  const lift=(x,z)=>(tyreRise(x+tx,z+tz)+tyreRise(x-tx,z-tz))*.5;
+  // Humps belong to the rental forecourt, never to a deck above it.
+  const tyre=(x,z)=>{
+    const rise=tyreRise(x,z);
+    return rise&&hintY>surfaceAt(x,z)+1?0:rise;
+  };
+  const lift=(x,z)=>(tyre(x+tx,z+tz)+tyre(x-tx,z-tz))*.5;
   const front=lift(x+sx,z-sz),rear=lift(x-sx,z+sz);
   return {front,rear,heave:(front+rear)*.5,pitch:(rear-front)/spec.axle};
 }
