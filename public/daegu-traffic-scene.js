@@ -79,7 +79,7 @@ function brakes(){
   return lamp.finish();
 }
 
-export function buildTraffic(group){
+export function buildTraffic(group,shadows){
   const lit=new T.MeshLambertMaterial({vertexColors:true});
   const bulbs=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
   const sets=[];
@@ -161,6 +161,7 @@ export function buildTraffic(group){
       // Keep the centre of the cabin over its collision footprint when the
       // shell rolls onto a side. Wheels, sign, lights and trim share this pose.
       const angle=rolling?rollAngle(vehicle,time):0;
+      shadows?.add(p,x,z,heading,h,spec,angle);
       const offset=angle?Math.sin(angle)*spec.top*.5:0;
       car.position.set(x-offset*c,base+.012+rollLift(angle,spec.width),z-offset*s);
       car.rotation.set(p.pitch,Math.PI-theta,angle+(axle?.bank??0),"YXZ");

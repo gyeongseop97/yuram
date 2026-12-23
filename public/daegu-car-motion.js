@@ -174,18 +174,33 @@ function slipStep(car,spec,dt,input,held,brake,rough){
   const speed=car.speed,turn=clamp(input,-1,1);
   // A straight line, a parking manoeuvre or reversing must never kick
   // the tail out. Require actual steering, including on countersteer.
-  const rolling=clamp((speed-4)/5,0,1);
+  const rolling=clamp((speed-4)/4,0,1);
   const lock=clamp((Math.abs(turn)-.12)/.88,0,1);
   const tire=spec.driftAngle;
   const target=held&&!brake&&!car.braking&&!car.hit&&car.steer*turn>0?
-    Math.sign(turn)*tire*rolling*lock*(1+.1*rough):0;
+    Math.sign(turn)*tire*rolling*lock*(1.13+.025*rough):0;
   const reversing=angle*turn<0;
-  const rate=brake||reversing?10:!target?6.7:5.5;
+  const rate=car.braking?16:reversing?12:!target?9:10;
   let next=angle+(target-angle)*(1-Math.exp(-dt*rate));
   if(Math.abs(next)<.002||speed<.6)next=0;
   car.slipAngle=next;
   car.drift=clamp(Math.abs(next)/tire*Math.min(1,Math.max(0,speed/8)),0,1);
   return next;
+}
+// During a powerslide the nose and the *path* both turn. Steering alone
+// is limited by the ordinary tyre model, which straightens the path at
+// speed. Blend in a tighter arcade arc as the rear actually breaks loose.
+// Bound the yaw rate as well as the turning radius. No pivot at rest,
+// and no extra steering into the old turn when catching a slide.
+function driftArc(car,spec,turn,angle,rough,distance,dt,arc){
+  if(car.braking||turn*angle<=0||car.steer*turn<=0||distance<=0)return arc;
+  const speed=distance/dt;
+  const lock=clamp((Math.abs(turn)-.12)/.88,0,1);
+  const grip=1-.25*rough;
+  const rate=(2.86+3.1*(spec.driftAngle-.427))*grip/Math.hypot(1,Math.max(0,speed-15)/20);
+  const pivot=Math.min(distance/(spec.axle*1.28),rate*dt);
+  const bite=lock*Math.min(1,Math.abs(angle)/(.9*spec.driftAngle));
+  return arc+Math.sign(turn)*bite*Math.max(0,pivot-Math.abs(arc));
 }
 // Longitudinal and lateral speeds are local to the chassis. Integrate drive
 // force, tyre grip, slope, coast drag and service brake independently.
@@ -200,7 +215,9 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   car.braking=brake||opposite||waiting;
   car.throttle=car.braking||!pedal?0:approach(car.throttle??0,pedal,dt/(spec.throttleTime??.23));
   const pressure=brake?1:opposite ? .87*Math.abs(pedal) : 0;
-  car.pressure=pressure?approach(car.pressure||0,pressure,dt/(brake ? .075 : .16)):0;
+  const urgency=clamp((speed-3)/4,0,1);
+  const ramp=brake?.075-.04*urgency:.16-.09*urgency;
+  car.pressure=pressure?approach(car.pressure||0,pressure,dt/ramp):0;
   const grip=1-.4*rough,dir=Math.sign(v)||Math.sign(pedal);
   steerCar(car,spec,dt,turn,speed,grip);
   const load=Math.min(.94,Math.abs(Math.tan(car.steer))*speed*speed/(spec.axle*spec.brake*grip));
@@ -216,8 +233,12 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const coast=!pedal&&!brake ? (pushed ? .06 : .33+regen)+.011*speed : 0;
   // Preserve useful braking while carving a tight bend. Tyre scrub
   // bleeds speed under full lock without penalising straight-line driving.
-  const scrub=load*load*Math.min(2.3,speed*.13)+(car.drift||0)*Math.min(2.6,speed*.15);
-  const force=drive-drag-coast-scrub-spec.brake*car.pressure*Math.max(available,.74*grip)-dir*grade;
+  const scrub=load*load*Math.min(2.3,speed*.13)+(car.drift||0)*Math.min(8,speed*.25);
+  // Separate the service brake from the tyre rating used for normal
+  // steering. Keep pedal travel for parking and part-pressure stick input.
+  const bite=1+urgency*(brake?1.22:.91)*car.pressure;
+  const braking=spec.brake*car.pressure*bite*Math.max(available,.89*grip);
+  const force=drive-drag-coast-scrub-braking-dir*grade;
   const cap=dir<0?Math.max(speed,6):spec.kph/3.6;
   car.speed=!v&&(!drive||waiting)?0:dir*clamp(speed+force*dt,0,cap);
   // Restore lateral traction after the tyres skid from a sideswipe.
@@ -275,8 +296,9 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
     const curvature=Math.tan(car.steer)/spec.axle;
     // The rear pivots out faster than the nose on entry. While grip
     // returns, the travel direction smoothly catches up with the body.
-    const kick=(angle-previous)*(Math.abs(angle)>Math.abs(previous)?.86:.28);
-    const rotation=curvature*distance*(1+.19*(car.drift||0))+kick;
+    const kick=(angle-previous)*(Math.abs(angle)>Math.abs(previous)?1:.1);
+    const arc=curvature*distance;
+    const rotation=kick+(driftHeld&&angle?driftArc(car,spec,turn,angle,rough,distance,step,arc):arc);
     const steps=Math.max(1,Math.ceil((Math.hypot(distance,lateral)+Math.abs(rotation)*spec.length*.5)/.22));
     const travel=distance/steps,slide=lateral/steps,yaw=rotation/steps;
     for(let i=0;i<steps;i++){

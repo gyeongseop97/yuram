@@ -6,6 +6,38 @@ import {drawLiveMotion} from "../public/motion-stream.js";
 
 const start={x:-5298.1,z:-2854.7,heading:252.522188,steer:0};
 const delta=(a,b)=>(a-b+540)%360-180;
+// Compare actual travel direction, not just visual yaw. At 60 km/h a
+// committed slide should put the car on the way back in a few lanes.
+function hairpin(model,hz,dir,pedal){
+  const c={...start,model,speed:60/3.6};
+  let yaw=0,track=0,last=c.heading,path=last,width=0;
+  const a=start.heading*Math.PI/180;
+  for(let i=0;i<hz*1.6;i++){
+    const slide=i<hz*.8;
+    driveCar(c,1/hz,pedal,slide?dir:0,false,[],i*1000/hz,slide);
+    assert(!c.hit);
+    const v=velocity(c),bearing=Math.atan2(v.x,-v.z)*180/Math.PI;
+    yaw+=dir*delta(c.heading,last);last=c.heading;
+    track+=dir*delta(bearing,path);path=bearing;
+    width=Math.max(width,dir*((c.x-start.x)*Math.cos(a)+(c.z-start.z)*Math.sin(a)));
+    if(i+1===hz*.5)assert(track>65&&track<98,"corner entry");
+  }
+  assert(yaw>146&&yaw<190&&Math.abs(track-yaw)<.15,"controlled drift exit");
+  assert(!c.drift&&width<16.5);
+  if(model==="sport")assert(Math.abs(track-180)<6&&width<10.5,"sport hairpin");
+  return track;
+}
+for(const model of Object.keys(carSpecs))for(const dir of [-1,1]){
+  for(const pedal of [0,1]){
+    const angle=hairpin(model,60,dir,pedal);
+    for(const hz of [20,30,120])assert(Math.abs(hairpin(model,hz,dir,pedal)-angle)<2);
+  }
+  const c={...start,model,speed:60/3.6};
+  driveCar(c,.35,1,dir,false,[],0,true);
+  const startSpeed=Math.hypot(c.speed,c.slide);
+  for(let i=0;i<75;i++)driveCar(c,1/60,1,dir,true,[],0,true);
+  assert(startSpeed>12&&!c.hit&&!c.drift&&!c.slide&&!c.speed,"brake wins over a powered slide");
+}
 function run(model,hz,dir){
   const car={...start,model,speed:50/3.6},plain={...car};
   const dt=1/hz;

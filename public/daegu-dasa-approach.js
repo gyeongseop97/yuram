@@ -95,9 +95,17 @@ export function buildDasaEdges(mesh,roads){
   // Keep the separation island clear of the entry to the ramp and leave
   // the branching lane unobstructed until the two centre lines diverge.
   const path=roads[14632].points;
-  for(let i=0;i<66;i++){
+  // The right-hand exit continues into the local road past z=1809.
+  // Begin the concrete wall only after both carriageways and their
+  // shoulders have separated. The rendered cap and collision start together.
+  const start=6; // z=1816, 18 m beyond the original wall tip
+  for(let i=start;i<66;i++){
     const a=at(path,1798+3*i),b=at(path,1801+3*i);
     const r=(x,y,u,v,c,s,e)=>mesh.ribbon(a,b,x,y,u,v,c,s,e);
+    if(i===start){
+      mesh.quad(point(a,-4.33,-.24),point(a,-3.81,-.24),point(a,-4.01,.53),point(a,-4.33,.53),0xc3bfb4);
+      mesh.quad(point(a,-4.33,.53),point(a,-4.01,.53),point(a,-4.08,1.21),point(a,-4.33,1.21),ivory);
+    }
     r(-3.81,-.24,-3.81,.21,0xaca69c);
     r(-3.81,.21,-4.01,.53,0xc3bfb4);
     r(-4.01,.53,-4.08,1.21,ivory);

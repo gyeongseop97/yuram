@@ -48,6 +48,23 @@ assert.deepEqual(sample(),{...neutral,power:1});
 send(gas,"lostpointercapture",1);
 assert.deepEqual(sample(),neutral);
 
+// Drift can start before steering. Full lock within five 60 Hz frames.
+send(drift,"pointerdown",20);
+send(left,"pointerdown",21);
+for(let i=0;i<5;i++)sample();
+assert.equal(sample().turn,-1);
+send(brake,"pointerdown",22);
+send(window,"pointerup",20);
+assert.deepEqual(sample(),{...neutral,turn:-1,brake:true});
+send(window,"pointerup",22);
+send(window,"pointerup",21);
+send(gas,"pointerdown",23);
+send(brake,"pointerdown",24);
+send(window,"pointerup",23);
+assert.deepEqual(sample(0),{...neutral,brake:true});
+send(window,"pointerup",24);
+assert.deepEqual(sample(),neutral);
+
 // A thumb held through a complete stop must never engage reverse.
 send(brake,"pointerdown",3);
 assert.equal(sample().brake,true);

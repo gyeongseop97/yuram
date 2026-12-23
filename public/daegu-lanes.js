@@ -151,6 +151,19 @@ function geometry(road,plan){
     lo+=first;hi-=last;
     if(hi-lo<.08)return;
     const run=segment(lo,hi);
+    // The three southbound ways share their first 20 m of pavement at
+    // Dasa. Only mark a ramp edge once it clears the through lanes.
+    // Distances are measured along each way, from the common fork node.
+    if(!runs.length&&(road.dasaSpur||road===roads[14653]||road.dasaSouth)){
+      if(road.dasaSouth){
+        run.fork=segment(lo,22);
+        const edge=segment(22,hi);
+        run.edges=[edge,edge];
+      }else{
+        const start=road.dasaSpur?[25,9]:[8,23];
+        run.edges=start.map(d=>segment(d,hi));
+      }
+    }
     for(const {sign,incoming,turn,stop,terminal} of ends){
       const turns=turn.split("|").slice(0,incoming);
       if(!turns.some(knownTurn))continue;
@@ -331,7 +344,7 @@ export function paintLanes(g,segments,u,v,scale,vectors){
     // Reuse the arrow batch on the signed approaches. The city-wide
     // network and distant tiles retain the baked markings.
     const sharp=vectors&&close&&!r.bridge&&!r.tunnel&&!plan.layer&&
-      (r.dasaApproach||r.dasaSouth||plan.brokenSouthOfGate||plan.geometry.arrows.some(a=>
+      (r.dasaApproach||r.dasaSouth||r.dasaSpur||r===roads[14653]||plan.brokenSouthOfGate||plan.geometry.arrows.some(a=>
         a.x>=u-10&&a.x<=u+span+10&&a.z>=v-10&&a.z<=v+span+10));
     function stripe(run,x,w,color,dash=false){
       if(sharp&&(color===gold||color===white)){
@@ -349,8 +362,13 @@ export function paintLanes(g,segments,u,v,scale,vectors){
       if(close){
         const avenue=r.name==="달구벌대로"&&plan.oneway&&count>=3;
         const edge=plan.highway==="busway"?"#2787cb":avenue||r.dasaApproach||r.dasaSouth||plan.yellowEdge||broken?gold:white;
-        stripe(run,.23-half,.16,edge,broken);
-        stripe(run,half-.23,.16,edge,broken);
+        if(run.fork){
+          g.setLineDash([3,5]);
+          for(const offset of [.23-half,half-.23])stripe(run.fork,offset,.16,white,true);
+          g.setLineDash([]);
+        }
+        stripe(run.edges?.[0]??run,.23-half,.16,edge,broken);
+        stripe(run.edges?.[1]??run,half-.23,.16,edge,broken);
         if(avenue)stripe(run,half-.46,.105,gold);
       }
       for(let i=1;i<count;i++){

@@ -31,6 +31,11 @@ export function applyJunctions(roads,profile){
   paho.lanes={...profile(13580),backTurn:"left;reverse||right"};
   section(14620,6.6,2,{},[-11377.8,1663.6]);
   section(14570,6.6,2);
+  // Southbound Dasa fork: the two through lanes continue onto 14632.
+  // The access road bends away to the right and feeds a one-lane link.
+  // A second lane on that spur would terminate in the middle of the fork.
+  const spur=section(14570,roads[13686].width,1,{},[-11393.3,1783]);
+  spur.dasaSpur=true;
   section(14632,6.6,2).dasaSouth=true;
   // Narrow two-way streets. The arrows belong at the photographed
   // junction only, not at every crossing on these long polylines.

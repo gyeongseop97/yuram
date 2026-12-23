@@ -66,11 +66,19 @@ for(const road of roads){
     const avenue=road.name==="달구벌대로"&&plan.count>=3;
     const goldEdges=avenue?3:road.dasaApproach||road.dasaSouth?2:0;
     assert.equal(yellow-before,goldEdges*plan.geometry.runs.length);
-    assert.equal(dividers-previousDividers,(plan.count-1)*plan.geometry.runs.length);
+    // Both exits at the Dasa fork also get a dashed boundary for the
+    // first 22 metres. These two lines do not add through lanes.
+    const exitDashes=road===roads[14632]?2:0;
+    assert.equal(dividers-previousDividers,(plan.count-1)*plan.geometry.runs.length+exitDashes);
   }
   for(const run of plan.geometry.runs)assert(run.at(-1).d>run[0].d);
 }
 assert(yellow>0&&dividers>0&&crossings>0);
+const forkMarks=new Set();
+paintLanes(g,[{road:roads[14632]}],-11430,1770,8,forkMarks);
+const dashed=[...forkMarks].filter(m=>m.dash);
+assert.deepEqual(dashed.map(m=>m.offset).sort((a,b)=>a-b),[-3.07,0,3.07]);
+for(const m of dashed)assert(m.offset===0?m.run.at(-1).d>22:m.run.at(-1).d===22);
 const way=roads.find(r=>r.name==="달구벌대로"&&lanePlan(r)?.count===4&&lanePlan(r).oneway===1&&lanePlan(r).geometry.runs.length);
 const count=dividers;
 paintLanes(g,[{road:way},{road:way}],144,288,6);

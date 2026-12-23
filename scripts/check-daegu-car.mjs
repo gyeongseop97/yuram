@@ -50,6 +50,13 @@ function driver(lot,model="suv",people=new Map(),id){
 // Include the automatic turn out of the Dongseong-ro 2·28 Park rental bay.
 // A full gas pedal and W must produce the same launch through the entire turn.
 const parkLot=carRentals.find(l=>l.place==="park");
+for(const keys of [["w","s"],["ArrowUp","ArrowDown"]]){
+  const car=driver(parkLot,"sport");car.enter();
+  car.step(103,[keys[0]]);
+  assert(Math.hypot(car.me.vx,car.me.vy)>12);
+  car.step(65,keys);
+  assert(car.me.daeguRide.braking&&Math.hypot(car.me.vx,car.me.vy)===0,"opposing keys stop the car");
+}
 for(const [model,target] of [["sport",2.93],["gt",2.72],["cross",5.17]])for(const rate of [10,20,60,120]){
   const keyboard=driver(parkLot,model),mobile=driver(parkLot,model);
   const gas={split:true,turn:0,power:1,brake:false,drift:false};

@@ -4,7 +4,8 @@ import {buildDasaEdges} from "../public/daegu-dasa-approach.js";
 import {nearbySignals,signalColor} from "../public/daegu-signals.js";
 import {obstacleBox,obstacleAt} from "../public/daegu-obstacles.js";
 import {roadHeight} from "../public/daegu-overpass.js";
-import {lanePlan} from "../public/daegu-lanes.js";
+import {lanePlan,laneGeometry} from "../public/daegu-lanes.js";
+import {trafficNetwork,createTraffic} from "../public/daegu-traffic.js";
 
 let faces=0,posts=0,probes=0;
 function finite(...values){assert(values.every(Number.isFinite));}
@@ -28,7 +29,28 @@ buildDasaEdges({
 assert(posts>5&&faces>2000);
 const approaches=roads.filter(r=>r.dasaApproach||r.dasaSouth);
 assert.equal(approaches.length,3);
-for(const road of [...approaches,roads[14652],roads[14653]]){
+const spur=roads.find(r=>r.dasaSpur);
+assert(spur&&spur.points[0]===roads[14570].points.at(-1));
+assert.deepEqual(spur.points.at(-1),roads[13686].points[0]);
+assert.equal(lanePlan(spur).count,lanePlan(roads[13686]).count);
+// No X of white ramp lines drawn through the two southbound lanes.
+const main=roads[14632],[origin,next]=main.points;
+const dx=next.x-origin.x,dz=next.z-origin.z;
+const trunk=laneGeometry(main).runs[0];
+assert.equal(trunk.fork.at(-1).d,trunk.edges[0][0].d);
+for(const r of [roads[14653],spur]){
+  const run=laneGeometry(r).runs[0];
+  for(const [i,edge] of run.edges.entries()){
+    const offset=(i?1:-1)*(lanePlan(r).width/2-.23);
+    for(const p of edge){
+      if(p.d>40)break;
+      const x=p.x+p.nx*offset-origin.x,z=p.z+p.nz*offset-origin.z;
+      const side=(dx*z-dz*x)/Math.hypot(dx,dz);
+      assert((r===spur?side:-side)>main.width/2,"ramp paint crosses through lane");
+    }
+  }
+}
+for(const road of [...approaches,roads[14570],spur,roads[13686],roads[14652],roads[14653]]){
   const plan=lanePlan(road);
   for(let i=1;i<road.points.length;i++){
     const a=road.points[i-1],b=road.points[i],d=Math.hypot(b.x-a.x,b.z-a.z);
@@ -54,4 +76,33 @@ for(const d of [-7.23,-5.49,5.49]){
   const x=mid+d;
   assert(obstacleAt(x,wallZ,.2,roadHeight(x,wallZ)),"missing wall/rail collision");
 }
-console.log({faces,posts,probes});
+
+// The right-side exit to the neighbourhood is only one lane. Both lanes
+// from Gangchang Bridge must have a continuous path down the main road.
+const lanes=new Set();
+for(const tile of trafficNetwork().values())for(const {e} of tile){
+  if(e.road!==roads[14570]||e.b!==e.road.points.at(-1))continue;
+  assert(e.next?.road===roads[14632]&&e.next.lane===e.lane&&e.route.usable);
+  lanes.add(e.lane);
+}
+assert.equal(lanes.size,2);
+// Spawn exactly where the former concrete nose stopped a column of cars.
+// Track the same IDs across the fork so despawning cannot count as passing.
+const observer={x:-11400,z:1798};
+const passed=[];
+for(const epoch of [0,60000,700000]){
+  const traffic=createTraffic(),approaching=new Set(),clear=new Set(),waiting=new Map();
+  for(let i=0;i<1200;i++){
+    for(const car of traffic(epoch+i*50,observer,.05)){
+      if(car.x< -11435||car.x> -11385||car.z<1750||car.z>1844)continue;
+      const wait=car.speed<.1?(waiting.get(car.id)??0)+1:0;
+      waiting.set(car.id,wait);
+      assert(wait<150,"stationary traffic by the exit at "+car.x+", "+car.z);
+      if(car.z<1783&&car.vz>0)approaching.add(car.id);
+      if(car.z>1819&&approaching.has(car.id)&&car.x< -11397)clear.add(car.id);
+    }
+  }
+  assert(clear.size>0,"no southbound traffic through Dasa");
+  passed.push(clear.size);
+}
+console.log({faces,posts,probes,passed});

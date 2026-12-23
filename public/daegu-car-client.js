@@ -294,7 +294,11 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     const scale=axis?Math.min(1,Math.hypot(tx,ty))/axis:0;
     // Button steering and throttle are independent, even at partial lock.
     let turn=(pad?.split?pad.turn:tx*scale)+key("d","ArrowRight")-key("a","ArrowLeft");
-    const pedal=(pad?.split?pad.power:-ty*scale)+key("w","ArrowUp")-key("s","ArrowDown");
+    const forward=key("w","ArrowUp"),back=key("s","ArrowDown");
+    const pedal=(pad?.split?pad.power:-ty*scale)+forward-back;
+    // Pressing the opposite key before releasing the throttle means
+    // stop, not neutral. S alone retains brake-then-reverse behaviour.
+    const braking=brakeHeld||stop||!!pad?.brake||!!(forward&&back);
     const heading=car.heading,wasMoving=!!car.speed||!!car.slide,prevSteer=car.steer,prevBrake=car.braking;
     // Ease across the parking shoulder on departure. Steering input takes
     // control immediately, even before the car clears the bay.
@@ -314,7 +318,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     // to drag the car away while its wheels are off the ground.
     if(onSide){car.steer=0;endDrift(car);}
     const oldX=car.x,oldZ=car.z;
-    driveCar(car,Math.min(dt,maxDriveStep),onSide?0:pedal*(tools?.power??1),onSide?0:turn,onSide||tools?.busy||brakeHeld||stop||!!pad?.brake,roadUsers,time,
+    driveCar(car,Math.min(dt,maxDriveStep),onSide?0:pedal*(tools?.power??1),onSide?0:turn,onSide||tools?.busy||braking,roadUsers,time,
       !onSide&&(driftInputs.size>0||!!pad?.drift)&&!car.origin);
     tools?.tick(time,Math.hypot(car.x-oldX,car.z-oldZ),pedal,bump!==car.bumpAt?car.force:0);
     if(tipped(time)&&me.daeguRide.rollAt!==car.rollAt){

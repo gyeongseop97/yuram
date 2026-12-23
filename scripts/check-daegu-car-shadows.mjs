@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import {Group,PerspectiveCamera} from "three";
+import {carShadows} from "../public/daegu-car-shadows.js";
+import {drawCars} from "../public/daegu-car-scene.js";
+import {carSpecs,carRentals} from "../public/daegu-car.js";
+import {drivingHeight} from "../public/daegu-car-motion.js";
+import {deckSections} from "../public/daegu-overpass.js";
+import {roadUsers} from "../public/daegu-contact.js";
+import {daeguPoint} from "../public/region-coordinates.js";
+import {surfaceAt} from "../public/daegu-art-grid.js";
+
+const label="daegu-car-contact",camera=new PerspectiveCamera();
+const group=new Group(),shadows=carShadows(group),contact=group.getObjectByName(label);
+assert(contact.material.transparent&&!contact.material.depthWrite&&contact.material.depthTest);
+assert(!contact.castShadow&&!contact.receiveShadow);
+const {data,width,height}=contact.material.map.image;
+const density=(u,v)=>data[4*(Math.floor((.5+u/3.1)*width)+width*Math.floor((.5+v/2.5)*height))+3];
+for(const s of [-1,1])for(const t of [-1,1]){
+  assert(density(.84*s,.6*t)>density(0,0));
+  assert.equal(density(1.53*s,1.23*t),0);
+}
+
+// The upper and lower roads share the same plan position. Every corner
+// and tyre contact must stay on the selected level, including on ramps.
+const ramp=deckSections().find(s=>s.a.y-s.a.g>5&&s.half>3&&Math.abs(s.a.y-s.b.y)>.13);
+assert(ramp);
+const {x,z,y}=ramp.a,heading=Math.atan2(ramp.ux,-ramp.uz)*180/Math.PI;
+camera.position.set(x,5,z);
+for(const h of [y,surfaceAt(x,z)]){
+  shadows.begin(camera,1,"low");
+  for(const spec of Object.values(carSpecs))shadows.add(spec,x,z,heading,h,spec);
+  shadows.finish();
+  const g=contact.geometry,p=g.attributes.position;
+  assert(contact.visible&&contact.material.opacity>.5);
+  const models=Object.values(carSpecs);
+  assert.equal(g.drawRange.count,96*models.length);
+  for(const [k,spec] of models.entries()){
+    for(let i=k*25;i<(k+1)*25;i++){
+      const road=drivingHeight(p.getX(i),p.getZ(i),h);
+      assert(Math.abs(road-h)<.95&&Math.abs(p.getY(i)-road-.026)<.002);
+    }
+    for(const j of [6,8,16,18]){
+      const i=k*25+j,dx=p.getX(i)-x,dz=p.getZ(i)-z;
+      assert(Math.abs(Math.abs(dx*ramp.ux+dz*ramp.uz)-spec.axle*.5)<.002);
+      assert(Math.abs(Math.abs(dx*ramp.uz-dz*ramp.ux)-(spec.width*.5-.143))<.002);
+    }
+  }
+}
+shadows.begin(camera,0,"high");
+for(let i=0;i<48;i++)shadows.add({},x+i,z,heading,y,carSpecs.sedan);
+shadows.finish();
+assert.equal(group.children.length,1);
+assert.equal(contact.geometry.drawRange.count,48*96);
+shadows.begin(camera,0,"high");shadows.finish();
+assert(!contact.visible);
+
+// Local driver, passenger, parked peer, showroom and ambient traffic.
+const world=new Group(),render=drawCars(world),lot=carRentals[6];
+camera.position.set(lot.x,4,lot.z);
+const ride={kind:"car",id:"car-daegu",model:"sport",start:900};
+const me={...daeguPoint({x:lot.x+12,z:lot.z}),heading:91,daeguRide:ride,id:"me"};
+const peers=[{...me,id:"guest",daeguRide:{...ride,driver:"me"}},
+  {id:"friend",parkedCar:{...daeguPoint({x:lot.x-14,z:lot.z}),heading:45,id:"car-suseong",model:"gt"}}];
+for(const quality of ["low","medium","high"]){
+  render({clock:1000,me,peers},camera,.8,quality);
+  const {geometry}=world.getObjectByName(label);
+  const p=geometry.attributes.position;
+  const centres=Array.from({length:geometry.drawRange.count/96},(_,i)=>i*25+12);
+  const close=(x,z)=>centres.filter(i=>Math.hypot(p.getX(i)-x,p.getZ(i)-z)<.003).length;
+  for(const offset of [12,-14,0])assert.equal(close(lot.x+offset,lot.z),1);
+  const traffic=roadUsers.filter(q=>q.ambient&&Math.hypot(q.x-lot.x,q.z-lot.z)<65);
+  assert(traffic.length&&traffic.every(q=>close(q.x,q.z)===1));
+}
+console.log("Vehicle contact shadows follow tyres, ramp levels, parked cars and shared traffic in one batch.");

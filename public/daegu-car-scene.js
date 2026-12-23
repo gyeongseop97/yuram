@@ -3,6 +3,7 @@ import {createTraffic} from "./daegu-traffic.js";
 import {rollAngle,rollLift} from "./daegu-roll.js";
 import {roadUsers} from "./daegu-contact.js";
 import {tyreSmoke} from "./daegu-car-smoke.js";
+import {carShadows} from "./daegu-car-shadows.js";
 import {makeRentalCar} from "./daegu-car-model.js";
 import {carEffects} from "./daegu-car-fx.js";
 import {suspension} from "./daegu-car-road.js";
@@ -70,19 +71,22 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   // have opposite signs. Reverse motion unwinds the wheel rotation.
   car.update(fresh?0:dx*sx-dz*cz,-(ride?.steer||0),!!ride?.braking,ride?night:0,
     ride?.controls,time,fresh?2:dt,axle,rise,flex,hatch);
+  return roll;
 }
 
 export function drawCars(parent,walkers){
   const fx=carEffects(parent);
   const duty=buildDuty(parent,walkers);
   const active=new Map(),spare=new Map(),claimed=new Set(),occupied=[];
-  const traffic=createTraffic(),draw=buildTraffic(parent),smoke=tyreSmoke(parent);
+  const shadows=carShadows(parent);
+  const traffic=createTraffic(),draw=buildTraffic(parent,shadows),smoke=tyreSmoke(parent);
   let previous;
   return (state,camera,night,quality)=>{
     const eye=camera.position;
     fx.begin(eye);
     const dt=Math.max(0,Math.min(.25,(state.clock-(previous??state.clock))/1000||0));
     previous=state.clock;
+    shadows.begin(camera,night,quality);
     smoke.begin(state.clock,camera,quality);
     const range=quality==="low"?85:quality==="medium"?126:172;
     const near=(x,z)=>(x-eye.x)**2+(z-eye.z)**2<range**2;
@@ -104,7 +108,8 @@ export function drawCars(parent,walkers){
         parent.add(car.group);
       }
       car.group.visible=true;
-      align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
+      const roll=align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
+      shadows.add(car,x,z,heading,car.ground-.008+car.contacts.lift,car.spec,roll);
       car.meter?.(ride&&eye.distanceToSquared(car.group.position)<7?
         Math.hypot(person.vx||0,person.vy||0):null);
       fx.show(car,ride,state.clock,night,person===state.me||person?.id===state.me.daeguRide?.driver);
@@ -148,6 +153,7 @@ export function drawCars(parent,walkers){
     smoke.draw(camera,night);
     const vehicles=traffic(state.clock,eye,dt,occupied);
     draw(vehicles,camera,state.clock);
+    shadows.finish();
     for(const q of vehicles)roadUsers.push(q);
     // Retain at most one idle shell of each paint colour; shared geometry
     // remains live while a vehicle is visible elsewhere.

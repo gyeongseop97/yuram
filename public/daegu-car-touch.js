@@ -47,6 +47,10 @@ export function createCarTouch({scene,touch,resetInput,beginManualMove}){
     const key=event.currentTarget,turn=key===left||key===right;
     if(!active||event.button!==0||(key===drift?!allowDrift:!buttons))return;
     event.preventDefault();event.stopPropagation();
+    // A separate finger on the brake overrides a held gas/drift pedal.
+    // Discard the old pointer so lifting it cannot release the brake.
+    const override=key===brake&&pedal&&pedal.key!==brake;
+    if(override)release(pedal);
     if(turn?steering:pedal)return;
     const id=event.pointerId,owner={id,source:key};
     if(turn){
@@ -55,7 +59,7 @@ export function createCarTouch({scene,touch,resetInput,beginManualMove}){
       owner.center=bounds.left+bounds.width/2;
     }else{
       pedal=owner;
-      owner.reverse=key===brake&&canReverse;
+      owner.reverse=key===brake&&canReverse&&!override;
     }
     select(owner,key);beginManualMove();
     byId("game").focus({preventScroll:true});
@@ -120,7 +124,9 @@ export function createCarTouch({scene,touch,resetInput,beginManualMove}){
       }
       if(steering){
         // Short taps trim the lane. A sustained press reaches full wheel lock.
-        steering.elapsed+=Math.min(dt,.08);
+        // Keep regular lane changes progressive. A drift reaches lock
+        // in 80 ms without losing steering when the thumb returns to gas.
+        steering.elapsed+=Math.min(dt,.08)*(input.drift?2:1);
         const t=Math.min(1,steering.elapsed/.16);
         input.turn=steering.dir*(.42+.58*t*t*(3-2*t));
       }
