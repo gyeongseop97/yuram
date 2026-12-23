@@ -9,7 +9,8 @@ import {aboveCity} from "./daegu-apsan.js";
 import {overlooks} from "./daegu-art-overlooks.js";
 import {streetside} from "./daegu-art-streets.js";
 import {landmark} from "./daegu-art-landmarks.js";
-import {cityGrid,surfaceAt} from "./daegu-art-grid.js";
+import {cityGrid,surfaceAt,groundAt} from "./daegu-art-grid.js";
+import {walkerFloor,trackWalker} from "./daegu-footing.js";
 import {pavementRise} from "./daegu-sidewalk.js";
 import {grade} from "./daegu-grade.js";
 import {terrainTiles} from "./daegu-art-terrain.js";
@@ -185,11 +186,14 @@ export function createDaeguScene(outdoors,origin,kit={}){
         const b=wall.b;
         if(b.kind==="pavilion"&&inside(x,z,wall,.11))return surfaceAt(b.x,b.z)+.323;
       }
-      return surfaceAt(x,z)+pavementRise(x,z)+.005;
+      const h=walkerFloor(x,z,world.daeguRide?.h);
+      return h+pavementRise(x,z,h)+.005;
     },
     cameraBlocked(world,y){
       const x=world.x-origin.x,z=world.y-origin.y;
-      if(y<surfaceAt(x,z)+pavementRise(x,z)+.06)return true;
+      let floor=surfaceAt(x,z);
+      if(x< -11000&&x> -11360&&z>1600&&z<1770&&y<floor-1.35)floor=groundAt(x,z);
+      if(y<floor+pavementRise(x,z,floor)+.06)return true;
       for(const wall of grid.at(x,z).walls){
         const b=wall.b;
         if(b.kind==="venue"||!inside(x,z,wall,.34))continue;
@@ -202,6 +206,7 @@ export function createDaeguScene(outdoors,origin,kit={}){
     },
     entryReady(){return true;},
     update(state,night,camera,quality="high",indoors=false){
+      if(state.me)trackWalker(state.me.x-origin.x,state.me.y-origin.y,state.me.daeguRide?.h);
       scenery.visible=!indoors&&camera.position.z>layout.bounds.minZ-480;
       const ride=state.me?.daeguRide?.kind;
       const airborne=ride==="tower"||ride==="cable"||aboveCity(camera.position.x,camera.position.z);

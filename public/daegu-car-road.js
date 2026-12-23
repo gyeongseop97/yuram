@@ -20,8 +20,8 @@ export function tyreRise(x,z){
   }
   return 0;
 }
-function tyreContact(x,z){
-  return tyreRise(x,z)+pavementRise(x,z);
+function tyreContact(x,z,hintY){
+  return tyreRise(x,z)+pavementRise(x,z,hintY);
 }
 export function suspension(x,z,heading,spec,hintY){
   // Neither raised footways nor humps belong to the deck overhead.
@@ -30,9 +30,9 @@ export function suspension(x,z,heading,spec,hintY){
   const sx=s*spec.axle/2,sz=c*spec.axle/2,tx=c*(spec.width/2-.143),tz=s*(spec.width/2-.143);
   // At an oblique kerb one tyre rises first. The body rides on the mean
   // of the four contacts; each wheel retains its own vertical travel.
-  const fl=tyreContact(x+sx-tx,z-sz-tz),fr=tyreContact(x+sx+tx,z-sz+tz);
-  const rl=tyreContact(x-sx-tx,z+sz-tz),rr=tyreContact(x-sx+tx,z+sz+tz);
-  const centre=pavementRise(x,z);
+  const fl=tyreContact(x+sx-tx,z-sz-tz,hintY),fr=tyreContact(x+sx+tx,z-sz+tz,hintY);
+  const rl=tyreContact(x-sx-tx,z+sz-tz,hintY),rr=tyreContact(x-sx+tx,z+sz+tz,hintY);
+  const centre=pavementRise(x,z,hintY);
   if(!(fl||fr||rl||rr||centre))return flat;
   const front=(fl+fr)/2,rear=(rl+rr)/2,lift=(front+rear)*.5;
   return {fl,fr,rl,rr,front,rear,lift,heave:lift-centre,pitch:(rear-front)/spec.axle,

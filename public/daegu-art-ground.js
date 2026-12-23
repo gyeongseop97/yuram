@@ -101,6 +101,11 @@ export function streetPlanting(k,tile){
   const inTile=p=>Math.abs(p.x-tile.x)<SIZE/2&&Math.abs(p.z-tile.z)<SIZE/2;
   function blocked(p,opts){
     if(!inTile(p)||!lanes.plantingFits(p.x,p.z,opts))return true;
+    if(p.z>1655&&p.z<2008){
+      const x=p.x+.127*(p.z-1679.6);
+      if(p.z<1828&&x>-11356&&x< -11330)return true;
+      if(p.z>1775&&x>-11406&&x< -11368)return true;
+    }
     for(const {p:c,limit} of landings){
       const x=p.x-c.x,z=p.z-c.z;
       if(Math.abs(x*c.dx+z*c.dz)<(limit>9?4.35:2.43)&&Math.abs(x*c.dz-z*c.dx)<limit)return true;
@@ -128,6 +133,27 @@ export function streetPlanting(k,tile){
     occupied.push(p);
   }
   const allPaths={accept:()=>true};
+  // The campus side of Gyeongdae-ro and both verges of the Paho
+  // approach are continuous rows. Reserve them before the sparser
+  // generic street furniture, without planting across side roads.
+  for(const {a,dx,dz,len,road,start} of tile.roads){
+    if(road.kind!=="street"||len<1)continue;
+    const campus=road.name==="경대로",paho=road.name==="성서공단서로";
+    if(!campus&&!paho)continue;
+    const at=localFrame(a.x,a.z,Math.atan2(dx,dz));
+    const gap=campus?8.6:9.8;
+    for(let v=(gap*1.5-start%gap)%gap;v<len;v+=gap){
+      for(const side of [-1,1]){
+        const distance=roadHalfWidth(road)+(campus&&side>0?1.35:2.35);
+        const p=at(side*distance,v);
+        if(campus?(p.z> -1860||p.z< -2250):(p.z<1772||p.z>2100))continue;
+        if(blocked(p,allPaths))continue;
+        const n=Math.floor((v+start)/gap);
+        k.tree(p.x,p.z,8.4+(n%5)*.43,n%3?"cloud":"branchy",n%2?"deep":"fresh");
+        occupied.push(p);
+      }
+    }
+  }
   let i=0;
   for(const line of tile.roads){
     const {a,dx,dz,len,width,road,start}=line;

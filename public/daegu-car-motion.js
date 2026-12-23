@@ -79,16 +79,16 @@ function drivableSlope(x,z,c,s,w,d){
 // The kerb is part of the ground, never a second traffic level. Decks
 // above that ground retain their own asphalt and guardrail heights.
 export function drivingHeight(x,z,hintY,road){
-  const y=roadHeight(x,z,hintY,road),rise=pavementRise(x,z);
-  return rise>0?Math.max(y,surfaceAt(x,z)+rise):y;
+  const y=roadHeight(x,z,hintY,road),rise=pavementRise(x,z,y);
+  return rise>0?Math.max(y,surfaceAt(x,z,y)+rise):y;
 }
 // An elevated road can pass over a river, a building footprint or another
 // road. Only test objects on the vehicle's own level. At the outside edge
 // of a deck the next sample would drop to ground level in a single step.
 export function onOverpass(x,z,h){
   if(!Number.isFinite(h))return false;
-  const rise=h-surfaceAt(x,z);
-  return rise>.12&&rise>pavementRise(x,z)+.02;
+  const rise=h-surfaceAt(x,z,h);
+  return rise>.12&&rise>pavementRise(x,z,h)+.02;
 }
 function deckFits(x,z,h){
   return Math.abs(roadHeight(x,z,h)-h)<1;
@@ -125,10 +125,10 @@ export function carExit({x,z,heading,h},seat=0){
   for(const [u,v] of [[side*1.58,zSeat],[-side*1.58,zSeat],[side*1.52,-1.45],[-side*1.52,-1.45],[0,-2.65],[0,2.65]]){
     const p={x:x+c*u+s*v,z:z+s*u-c*v};
     const mid={x:(x+p.x)*.5,z:(z+p.z)*.5};
-    if(!outdoor(p)||!outdoor(mid)||obstacleAt(p.x,p.z,.3,drivingHeight(p.x,p.z)))continue;
+    if(!outdoor(p)||!outdoor(mid)||obstacleAt(p.x,p.z,.3,drivingHeight(p.x,p.z,h)))continue;
     // A thin rail can lie between the door and a clear landing spot.
     const angle=heading+Math.atan2(u,v)/rad;
-    if(!obstacleBox(mid.x,mid.z,angle,.22,Math.hypot(u,v)*.5,drivingHeight(mid.x,mid.z)))return p;
+    if(!obstacleBox(mid.x,mid.z,angle,.22,Math.hypot(u,v)*.5,drivingHeight(mid.x,mid.z,h)))return p;
   }
   return null;
 }
@@ -297,7 +297,7 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
       // A sharp kerb scrubs a little speed. Charge the change in step
       // height only, so there is no persistent drag on level paving.
       if(Math.abs(next.h-car.h)>.004&&!onOverpass(next.x,next.z,next.h)){
-        const step=pavementRise(next.x,next.z)-pavementRise(car.x,car.z);
+        const step=pavementRise(next.x,next.z,next.h)-pavementRise(car.x,car.z,car.h);
         const damp=1-Math.min(.055,Math.abs(step)*(step>0?.34:.13));
         car.speed*=damp;car.slide*=damp;
       }

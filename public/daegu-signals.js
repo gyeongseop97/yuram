@@ -9,7 +9,7 @@ function build(){
   const groups=[],index=new Map();
   for(const road of roads){
     const plan=lanePlan(road);
-    if(!plan||!["primary","secondary","tertiary"].includes(plan.highway)||plan.layer!==0||road.bridge)continue;
+    if(!plan||(!road.dasaApproach&&!["primary","secondary","tertiary"].includes(plan.highway))||plan.layer!==0||road.bridge)continue;
     const {width,laneWidth,count,forward}=plan;
     for(const {p,node,sign} of laneGeometry(road).stops){
       const lanes=sign>0?forward:count-forward;
@@ -21,9 +21,9 @@ function build(){
         groups.push(group);
       }
       const broadWalk=seongseoSidewalk(road,p,width)>3;
-      const right=half+(broadWalk?2.45:.45),mid=half-approach/2;
+      const right=half+(road.dasaApproach?1.22:broadWalk?2.45:.45),mid=half-approach/2;
       // On divided avenues the far kerb can already be the next crossing.
-      const pole=broadWalk?-1.85:1.55;
+      const pole=road.dasaApproach?-3.6:broadWalk?-1.85:1.55;
       const head={x:p.x+ux*pole-uz*right,z:p.z+uz*pole+ux*right,ux,uz,
         stopX:p.x-ux*3.06-uz*mid,stopZ:p.z-uz*3.06+ux*mid,
         width:approach,offset:right-mid,phase:group.offset,road};

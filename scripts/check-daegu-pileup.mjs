@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import {carRentals} from "../public/daegu-car.js";
 import {driveCar} from "../public/daegu-car-motion.js";
-import {createTraffic,styles} from "../public/daegu-traffic.js";
+import {createTraffic,styles,trafficNetwork} from "../public/daegu-traffic.js";
 import {slideQueue} from "../public/daegu-pileup.js";
 import {overlap} from "../public/daegu-contact.js";
 
 // Real four-car red-light queue on Keunjang-ro, Seomun Market. The last
 // two used to overlap by 1.22 m while the leading two never moved.
+// Keep the headway, arrival phase and cruising speed of this approach
+// fixed in this test process. Reindexing a split road changes all three
+// ambient values. Cars still approach, brake and queue on their own.
+const approaches=new Set();
+for(const pieces of trafficNetwork().values())for(const {e} of pieces){
+  if(e.b.x===-1447.2&&e.b.z===-167.2&&e.lane===1&&e.uz<-.98)approaches.add(e.route);
+}
+assert.equal(approaches.size,1);
+const [approach]=approaches;
+Object.assign(approach,{speed:13.7,spacing:45,phase:12});
 function push(rate,speed,duration){
   const sim=createTraffic(),observer=carRentals.find(r=>r.place==="seomun");
   let cars,time;

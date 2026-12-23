@@ -32,15 +32,42 @@ for(let i=0;i<roads.length;i++){
   }
 }
 export const lanePlan=road=>plans.get(road)??null;
+export function laneTurns(road,p,sign){
+  const plan=lanePlan(road);
+  const field=sign>0?"turn":"backTurn";
+  return plan.junctions?.find(c=>key(c)===key(p))?.[field]??
+    (key(p)===key(road.points.at(sign>0?-1:0))?plan[field]:null);
+}
 
 // Compute once in metres. The same junction cuts, mitres and dash phase
 // survive tile boundaries, changes in map resolution and very short links.
+const tracing=new Set();
 export function laneGeometry(road){
   const plan=lanePlan(road);
-  return plan.geometry??=geometry(road,plan);
+  if(plan.geometry)return plan.geometry;
+  tracing.add(road);
+  try{return plan.geometry=geometry(road,plan);}
+  finally{tracing.delete(road);}
+}
+// A lane may span several short ways. Keep the last row before the
+// intersection and space the rows upstream across those data seams.
+function nextRow(road,sign,turn,gap){
+  const end=road.points.at(sign>0?-1:0);
+  for(const next of nodes.get(key(end))??[]){
+    if(tracing.has(next)||key(next.points.at(sign>0?0:-1))!==key(end))continue;
+    const plan=lanePlan(next),field=sign>0?"turn":"backTurn";
+    if(plan[field]!==turn&&!plan.junctions?.some(c=>c[field]===turn))continue;
+    const markers=laneGeometry(next).arrows;
+    const row=sign>0?markers.find(a=>a.sign===sign):markers.findLast(a=>a.sign===sign);
+    if(row)return Math.max(0,gap-Math.hypot(row.x-end.x,row.z-end.z));
+  }
+  return 0;
 }
 function geometry(road,plan){
-  const pts=[],cuts=[];
+  const pts=[],cuts=[],arrows=[];
+  const limited=/^(trunk|motorway|busway)/.test(plan.highway);
+  const ground=!limited&&!road.bridge&&!road.tunnel&&!road.deck&&!plan.layer;
+  const urban=ground&&!plan.highway?.endsWith("_link");
   let prev,d=0;
   for(const p of road.points){
     const len=prev?Math.hypot(p.x-prev.x,p.z-prev.z):0;
@@ -50,30 +77,39 @@ function geometry(road,plan){
     if(prev){prev.dx=(p.x-prev.x)/len;prev.dz=(p.z-prev.z)/len;}
     pts.push(q);prev=q;
   }
-  if(pts.length<2)return {runs:[],stops:[]};
+  if(pts.length<2)return {runs:[],stops:[],arrows};
   for(let i=0;i<pts.length;i++){
     const p=pts[i],a=pts[i-1]??p,b=pts[i+1]?p:a;
     const div=Math.max(.82,1+a.dx*b.dx+a.dz*b.dz);
     p.nx=-(a.dz+b.dz)/div;p.nz=(a.dx+b.dx)/div;
-    let arms=i&&i<pts.length-1?2:1,clearance=0;
+    // A long source polyline can have different turning lanes before
+    // each junction. An explicit stop applies just to this surveyed node.
+    const control=plan.junctions?.find(c=>key(c)===key(p));
+    let arms=i&&i<pts.length-1?2:1,clearance=0,transverse=false;
+    let allOneWay=!!plan.oneway;
+    let inbound=Number(!!i&&plan.oneway>0)+Number(i<pts.length-1&&plan.oneway<0);
     for(const other of nodes.get(key(p))??[]){
       if(other===road)continue;
       const j=other.points.findIndex(q=>key(q)===key(p)),op=lanePlan(other);
       for(const n of [other.points[j-1],other.points[j+1]]){
         if(!n)continue;
         arms++;
+        allOneWay&&=!!op.oneway;
+        if(op.oneway>0?n===other.points[j-1]:n===other.points[j+1])inbound++;
         const dx=n.x-p.x,dz=n.z-p.z;
         const cross=Math.abs(a.dx*dz-a.dz*dx)/Math.max(.01,Math.hypot(dx,dz));
         if(cross>.24)clearance=Math.max(clearance,op.width*.5/Math.max(.68,cross));
+        if(cross>.44&&!/^(trunk|motorway|busway)|_link$/.test(op.highway))transverse=true;
       }
     }
-    if(arms>=3&&clearance>0){
-      const gap=clearance+.65;
-      cuts.push([p.d-gap,p.d+gap,p]);
+    if(control||(arms>=3&&clearance>0)){
+      const merge=allOneWay&&Math.min(inbound,arms-inbound)<2;
+      const crossing=ground&&(control?.crosswalk??(urban&&transverse&&!merge));
+      const gap=Math.max(clearance,control?.clearance??0)+.65;
+      cuts.push([p.d-gap,p.d+gap,{node:p,control,crossing}]);
     }
   }
   const runs=[],stops=[];
-  const urban=!/^(trunk|motorway)|_link$/.test(plan.highway)&&!road.bridge;
   function sample(t){
     let i=1;
     while(i<pts.length-1&&pts[i].d<t)i++;
@@ -84,12 +120,72 @@ function geometry(road,plan){
   const segment=(lo,hi)=>[sample(lo),...pts.filter(q=>q.d>lo&&q.d<hi),sample(hi)];
   const exits=approaches.get(road)?.map(([x,id])=>({d:pts.find(p=>Math.abs(p.x-x)<.01)?.d,color:rampColor(roads[id])}));
   function section(lo,hi,atStart,atEnd){
+    // Both ends of the Gangchang span have open turning aprons. Keep
+    // arrows clear of the same setback as the raised deck and its rails.
+    if(road.deck){
+      const setback=plan.width/2+6.5;
+      lo=Math.max(lo,setback);hi=Math.min(hi,d-setback);
+    }
     if(hi-lo<1.5)return;
-    const marked=urban&&hi-lo>(atStart&&atEnd?19:10)&&plan.width>=5.6;
-    if(marked&&atStart)stops.push({node:atStart,p:sample(lo+1.7),sign:-1,arrow:hi-lo>29});
-    if(marked&&atEnd)stops.push({node:atEnd,p:sample(hi-1.7),sign:1,arrow:hi-lo>29});
-    if(marked){if(atStart)lo+=4.85;if(atEnd)hi-=4.85;}
+    const space=hi-lo,ends=[];
+    function approach(cut,sign){
+      const key=sign>0?"turn":"backTurn",incoming=sign>0?plan.forward:plan.count-plan.forward;
+      const turn=laneTurns(road,cut?.node??pts.at(sign>0?-1:0),sign);
+      const crosswalk=!!cut?.crossing&&(plan.width>=5.6||cut.control?.crosswalk===true)&&
+        space>(atStart?.crossing&&atEnd?.crossing?19:10);
+      // A surveyed vehicle-only stop bar may precede a turn even where
+      // there is no pedestrian crossing. A motorway exit never gets one.
+      const bar=ground&&incoming&&cut?.control&&space>8&&
+        (cut.control.stop??(cut.control.crosswalk===false&&cut.control[key]));
+      let stop;
+      if(crosswalk||bar){
+        const inset=crosswalk?1.7:.24;
+        const p=sample(sign>0?hi-inset:lo+inset);
+        stop={node:cut.node,p,sign,crosswalk,arrow:false};
+        stops.push(stop);
+      }
+      if(turn&&incoming)ends.push({sign,incoming,turn,stop,terminal:!cut||cut.node.d===(sign>0?d:0)});
+      return crosswalk?4.85:bar?3.39:0;
+    }
+    const first=approach(atStart,-1),last=approach(atEnd,1);
+    lo+=first;hi-=last;
+    if(hi-lo<.08)return;
     const run=segment(lo,hi);
+    for(const {sign,incoming,turn,stop,terminal} of ends){
+      const turns=turn.split("|").slice(0,incoming);
+      if(!turns.some(knownTurn))continue;
+      // Korean marking 537. Work backwards from the stop bar by road
+      // distance, keeping each stamp tangent to its own stretch of lane.
+      const gap=limited?300:plan.highway==="primary"?38:plan.highway==="tertiary_link"?32:28;
+      const available=hi-lo;
+      const size=Math.min(1,available/(stop?7.4:6.2));
+      if(size<.64)continue;
+      if(stop)stop.arrow=true;
+      const lead=stop?4.76*size:Math.max(3.45*size,terminal?nextRow(road,sign,turn,gap):0);
+      for(let back=lead;back+2.5*size<=Math.min(available,road.deck?194:115);back+=gap){
+        // U-turn bays are often tightly hooked in their last few metres.
+        // Put the marking in the straight pocket, not across the apex.
+        if(incoming===1&&/reverse|uturn/.test(turn)){
+          const limit=Math.min(back+10,available-2.5*size);
+          while(back+1<=limit){
+            const t=sign>0?hi-back:lo+back;
+            const a=sample(t-2.5*size),b=sample(t+2.5*size);
+            if(a.dx*b.dx+a.dz*b.dz>.975)break;
+            back++;
+          }
+        }
+        const p=sample(sign>0?hi-back:lo+back);
+        const left=plan.width*.5-incoming*plan.laneWidth;
+        for(const [i,direction] of turns.entries())if(knownTurn(direction)){
+          const offset=left+plan.laneWidth*(i+.5),x=p.x+sign*p.nx*offset,z=p.z+sign*p.nz*offset;
+          arrows.push({x,z,dx:p.dx*sign,dz:p.dz*sign,d:p.d,sign,lane:i,direction,size});
+        }
+      }
+      if(stop&&incoming>1){
+        const margin=Math.min(available,plan.highway==="primary"?28:17);
+        (run.solid??=[]).push({incoming,sign,path:sign>0?segment(hi-margin,hi):segment(lo,lo+margin)});
+      }
+    }
     // Clip the approach just like the lane stripes. A shared node can
     // lie beyond the end of the painted run, across a pedestrian cut.
     if(exits)for(const {d,color} of exits){
@@ -104,7 +200,7 @@ function geometry(road,plan){
     if(hi>start){start=hi;previous=node;}
   }
   section(start,d,previous,null);
-  return {runs,stops};
+  return {runs,stops,arrows};
 }
 const white="#f0eee1",gold="#ffbe33";
 // The split ramps are separate source ways. Continue a route's colour
@@ -117,11 +213,24 @@ export function rampColor(road){
 }
 // Paint only the outside lane on a signed approach. Each entry is the
 // actual fork node and its departing way, in direction of travel.
+export function forkSection(id,x){
+  // A surveyed lane count change can put the fork on a later section.
+  // Prefer the incoming section if the fork itself is also a cut.
+  return roads[id].laneSections?.find(k=>roads[k].points.some((p,i)=>i>0&&p.x===x))??id;
+}
 const approaches=new Map([
   [14664,[[-6250.6,13649]]],[14144,[[-6738,13656],[-6597.2,13657]]],
   [14289,[[-6613,13529]]],[13680,[[-6293.9,14699]]],
   [14543,[[-11301.9,14565]]],[13825,[[-11393.5,14653]]]
-].map(([i,exits])=>[roads[i],exits]));
+].flatMap(([i,exits])=>{
+  const groups=new Map();
+  for(const entry of exits){
+    const road=roads[forkSection(i,entry[0])];
+    if(!groups.has(road))groups.set(road,[]);
+    groups.get(road).push(entry);
+  }
+  return [...groups];
+}));
 function guidance(g,road,plan,run,stripe,close){
   const tint=rampColor(road);
   if(!tint&&!run.guides)return;
@@ -140,35 +249,77 @@ function guidance(g,road,plan,run,stripe,close){
       g.transform(-a.dz*sign,a.dx*sign,a.dx*sign,a.dz*sign,x,z);
       g.fillStyle=white;
       if(branch)g.rotate(-.36);
-      arrow(g,0);
+      flatArrow(g,"through");
       g.restore();
     }
   }
   if(tint)paint(run,tint,false);
   if(run.guides)for(const {path,color} of run.guides)paint(path,color,true);
 }
-function arrow(g,x,turn){
-  g.save();g.translate(x,0);
-  g.fillRect(-.092,-1.64,.184,2.48);
-  if(!turn||turn.includes("through")){
-    g.beginPath();g.moveTo(0,1.87);g.lineTo(-.52,.53);g.lineTo(.52,.53);g.fill();
+const knownTurn=s=>/(^|;)(through|reverse|uturn|((slight|sharp)_)?(left|right))($|;)/.test(s);
+const stamps=new Map();
+// Convex pieces in the driver's frame, five metres long. Reuse the same
+// outline for texture painting and near-field geometry on the road surface.
+export function arrowParts(turn){
+  if(stamps.has(turn))return stamps.get(turn);
+  const parts=[],tokens=turn.split(";");
+  const straight=tokens.includes("through"),uTurn=tokens.includes("reverse")||tokens.includes("uturn");
+  function stem(x,a,b){
+    parts.push([x-.14,a,x+.14,a,x+.14,b,x-.14,b]);
+  }
+  const origin=uTurn&&!straight?.38:0;
+  if(straight){
+    stem(0,-2.5,.56);
+    parts.push([-.6,.56,.6,.56,0,2.5]);
+  }
+  if(uTurn){
+    const radius=straight?.38:.56,top=straight?-.16:1.8;
+    if(!straight)stem(origin,-2.5,top);
+    const left=origin-radius*2;
+    function ring(t){
+      const a=Math.PI*t/12,c=Math.cos(a),s=Math.sin(a);
+      const p=r=>[origin-radius+r*c,top+r*s];
+      return [p(radius-.14),p(radius+.14)];
+    }
+    let [a,b]=ring(0);
+    for(let j=1;j<=12;j++){
+      const [c,d]=ring(j);
+      parts.push([...a,...b,...d,...c]);
+      a=c;b=d;
+    }
+    stem(left,top-.8,top);
+    parts.push([left-.42,top-.8,left+.42,top-.8,left,top-2.08]);
   }
   for(const side of [-1,1]){
-    if(!turn?.includes(side<0?"left":"right"))continue;
-    g.save();g.scale(side,1);
-    g.fillRect(0,.2,.8,.18);
-    g.beginPath();g.moveTo(1.24,.29);g.lineTo(.54,.72);g.lineTo(.54,-.14);g.fill();
-    g.restore();
+    const dir=side<0?"left":"right";
+    if(!tokens.some(t=>t===dir||t==="slight_"+dir||t==="sharp_"+dir))continue;
+    const slight=tokens.includes("slight_"+dir);
+    const y=straight?(slight?-.82:-.48):uTurn?-1.36:slight?.28:1.38;
+    if(!straight&&!uTurn)stem(0,-2.5,y);
+    const x=side*.58;
+    if(slight){
+      parts.push([-.14*side,y,.14*side,y,x+side*.14,y+.89,x-side*.14,y+.89]);
+      parts.push([x-.48*side,y+1.21,x+.45*side,y+.55,side*1.14,y+2.22]);
+    }else{
+      const tail=origin*side;
+      parts.push([side*(tail-.14),y-.03,side*(tail+.14),y-.21,x,y-.21,x,y+.21,side*(tail-.14),y+.21]);
+      parts.push([x,y-1.12,x,y+1.12,side*1.19,y]);
+    }
   }
-  if(turn==="reverse"){
-    g.beginPath();g.arc(-.39,.8,.39,0,Math.PI);g.lineWidth=.18;g.strokeStyle=white;g.stroke();
-    g.fillRect(-.87,.16,.18,.65);g.beginPath();g.moveTo(-.78,-.55);g.lineTo(-1.11,.26);g.lineTo(-.45,.26);g.fill();
-  }
-  g.restore();
+  stamps.set(turn,parts);
+  return parts;
 }
-export function paintLanes(g,segments,u,v,scale){
+function flatArrow(g,turn){
+  for(const part of arrowParts(turn)){
+    g.beginPath();g.moveTo(part[0],part[1]);
+    for(let j=2;j<part.length;j+=2)g.lineTo(part[j],part[j+1]);
+    g.fill();
+  }
+}
+export function paintLanes(g,segments,u,v,scale,vectors){
   if(scale<1.48)return;
   const close=scale>=3.9;
+  const span=vectors?(g.canvas?.width??Infinity)/scale:0;
   const visible=new Set();
   for(const l of segments)if(l.road.kind==="street")visible.add(l.road);
   g.save();g.scale(scale,scale);g.translate(-u,-v);g.lineCap="butt";g.lineJoin="round";
@@ -177,50 +328,75 @@ export function paintLanes(g,segments,u,v,scale){
     const {width,count,forward,laneWidth,center}=plan;
     laneGeometry(r);
     const half=width/2;
-    function stripe(run,x,w,color){
+    // Reuse the arrow batch on the signed approaches. The city-wide
+    // network and distant tiles retain the baked markings.
+    const sharp=vectors&&close&&!r.bridge&&!r.tunnel&&!plan.layer&&
+      (r.dasaApproach||r.dasaSouth||plan.brokenSouthOfGate||plan.geometry.arrows.some(a=>
+        a.x>=u-10&&a.x<=u+span+10&&a.z>=v-10&&a.z<=v+span+10));
+    function stripe(run,x,w,color,dash=false){
+      if(sharp&&(color===gold||color===white)){
+        vectors.add({run,offset:x,width:w,gold:color===gold,dash});
+        return;
+      }
       g.lineWidth=w;g.strokeStyle=color;g.beginPath();
       for(const p of run)g.lineTo(p.x+p.nx*x,p.z+p.nz*x);
       g.stroke();
     }
     for(const run of plan.geometry.runs){
       guidance(g,r,plan,run,stripe,close);
+      const broken=plan.brokenSouthOfGate&&run.at(-1).z< -2000;
+      if(broken)g.setLineDash([3,5]);
       if(close){
         const avenue=r.name==="달구벌대로"&&plan.oneway&&count>=3;
-        const edge=plan.highway==="busway"?"#2787cb":avenue?gold:white;
-        stripe(run,.23-half,.16,edge);
-        stripe(run,half-.23,.16,edge);
+        const edge=plan.highway==="busway"?"#2787cb":avenue||r.dasaApproach||r.dasaSouth||plan.yellowEdge||broken?gold:white;
+        stripe(run,.23-half,.16,edge,broken);
+        stripe(run,half-.23,.16,edge,broken);
         if(avenue)stripe(run,half-.46,.105,gold);
       }
       for(let i=1;i<count;i++){
         if(i===forward){
           if(count>2&&close){
             for(const s of [-1,1])stripe(run,center+s*.153,.167,gold);
-          }else stripe(run,center,count>2?.293:.174,gold);
+          }else stripe(run,center,count>2?.293:.174,gold,broken);
         }else{
           g.setLineDash([3,5]);g.lineDashOffset=run[0].d;
-          stripe(run,half-i*laneWidth,close?.158:.186,white);g.setLineDash([]);
+          stripe(run,half-i*laneWidth,close?.158:.186,white,true);g.setLineDash([]);
         }
       }
+      if(broken)g.setLineDash([]);
     }
-    if(!close)continue;
-    for(const {p,sign,arrow:draw} of plan.geometry.stops){
+    if(close)for(const run of plan.geometry.runs)if(run.solid){
+      for(const {sign,path,incoming} of run.solid){
+        for(let j=1;j<incoming;j++)stripe(path,sign*(half-j*laneWidth),.17,white);
+      }
+    }
+    if(close)for(const {p,sign,crosswalk} of plan.geometry.stops){
+      function box(x,z,w,h){
+        if(sharp)vectors.add({x:p.x,z:p.z,dx:p.dx*sign,dz:p.dz*sign,size:1,
+          rect:[x,z,x+w,z,x+w,z+h,x,z+h]});
+        else g.fillRect(x,z,w,h);
+      }
       g.save();
       g.transform(-p.dz*sign,p.dx*sign,p.dx*sign,p.dz*sign,p.x,p.z);
       g.fillStyle=white;
-      const n=Math.floor((width-.35)/.91),space=(width-.35)/n;
-      for(let j=0;j<n;j++)g.fillRect((j-n/2+.25)*space,-1.48,space*.5,2.96);
+      if(crosswalk){
+        const n=Math.max(1,Math.floor((width-.35)/.91)),space=(width-.35)/n;
+        for(let j=0;j<n;j++)box((j-n/2+.25)*space,-1.48,space*.5,2.96);
+      }
       const incoming=sign>0?forward:count-forward;
       if(incoming){
         const left=half-incoming*laneWidth;
-        g.fillRect(left+.17,-3.06,half-left-.39,.39);
-        if(draw){
-          const turns=(sign>0?plan.turn:plan.backTurn)?.split("|");
-          g.translate(0,-8.1);
-          for(let i=0;i<incoming;i++){
-            if(turns?.[i]||i===Math.floor((incoming-1)*.5)||r.name==="달구벌대로")arrow(g,left+laneWidth*(i+.5),turns?.[i]);
-          }
-        }
+        box(left+.17,-3.06,half-left-.39,.39);
       }
+      g.restore();
+    }
+    for(const mark of plan.geometry.arrows){
+      if(vectors){vectors.add(mark);continue;}
+      const {x,z,dx,dz,size,direction}=mark;
+      g.save();
+      g.transform(-dz,dx,dx,dz,x,z);
+      g.scale(size,size);g.fillStyle=white;
+      flatArrow(g,direction);
       g.restore();
     }
   }

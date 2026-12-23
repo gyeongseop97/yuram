@@ -110,7 +110,7 @@ const sections=[
 const reviewed=[
   [[13542,13826],"달구벌대로",gangchangLanes,gangchangLanes,gangchangWidth,true],
   [[14560,14567],"대실역남로",dasaLanes,dasaLanes,dasaWidth],
-  [[14568],"",dasaLanes,dasaLanes,dasaWidth],
+  [[14568],"",3,3,9.6],
   [[14588],"성서로36길",4,2,11.8,true],
   [[424],"대봉교",3,3,8.9,true],
   [[7854],"명덕로",3,3,8.9,true],

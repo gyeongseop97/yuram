@@ -14,11 +14,22 @@ export const inRange=(tile,x,z)=>Math.max(0,Math.abs(tile.x-x)-SIZE/2)**2+Math.m
 
 // Exactly the same triangle split used by the near terrain. No difference
 // between standing on a street, standing on a hillside, or dismounting.
-export function surfaceAt(x,z){
+export function surfaceAt(x,z,hintY){
   if(x<-11000){
     const h=bridgeLevel(x,z);
-    if(h!==undefined)return h;
+    if(h!==undefined){
+      if(Number.isFinite(hintY)&&hintY<h-2&&z<1770){
+        const below=groundAt(x,z);
+        if(Math.abs(hintY-below)<Math.abs(hintY-h))return below;
+      }
+      return h;
+    }
   }
+  return groundAt(x,z);
+}
+// Excludes the bridge deck. A vehicle following either riverside road
+// must stay on the same triangles as the painted terrain under the span.
+export function groundAt(x,z){
   if(bankArea(x,z)&&bankTile(Math.floor(x/SIZE)*SIZE,Math.floor(z/SIZE)*SIZE)){
     const u=Math.floor(x),v=Math.floor(z),s=x-u,t=z-v;
     const sample=fn=>s>t?fn(u,v)*(1-s)+fn(u+1,v)*(s-t)+fn(u+1,v+1)*t:

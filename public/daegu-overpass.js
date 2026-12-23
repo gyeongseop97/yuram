@@ -3,7 +3,7 @@
 // sequences refer to the ordered OSM polylines in the shipped city extract.
 import {roads} from "./daegu-layout.js";
 import {lanePlan} from "./daegu-lanes.js";
-import {surfaceAt} from "./daegu-art-grid.js";
+import {surfaceAt,groundAt} from "./daegu-art-grid.js";
 
 const sections=[],hidden=new Set(),elevated=new Set(),cells=new Map();
 const bin=x=>Math.floor(x/32),key=(u,v)=>u*4096+v;
@@ -59,7 +59,8 @@ export function underDeck({road,a,b}){
 export function roadHeight(x,z,hintY,road){
   if(!sections.length)build();
   const nearby=cells.get(key(bin(x),bin(z)));
-  const h=surfaceAt(x,z);
+  const lower=road===roads[13832]||road===roads[14715];
+  const h=lower?groundAt(x,z):surfaceAt(x,z,road?.deck?undefined:hintY);
   if(!nearby||(!road&&!Number.isFinite(hintY)))return h;
   let best=Infinity,y=h;
   for(const s of nearby){
@@ -82,7 +83,9 @@ export function roadHeight(x,z,hintY,road){
 function alignment(ids){
   const points=[],start={},end={};
   let d=0;
-  for(const id of ids){
+  // Keep both Seongseo approaches continuous through their lane changes.
+  // Each sample still uses the width and elevation of its own section.
+  for(const id of ids.flatMap(i=>roads[i].laneSections??[i])){
     const road=roads[id];
     start[id]=d;
     for(const p of road.points){
@@ -222,7 +225,13 @@ function build(){
   }
   for(const [id,main,reverse] of [[14652,14556,false],[14653,14561,true],[14564,14445,true],[14565,14543,false]]){
     const r=alignment([id]),p=r.at(reverse?r.d:0),height=roadHeight(p.x,p.z,null,roads[main]);
-    if(height-ground(p)>.1)lay(r,reverse?[[0,null],[r.d,height]]:[[0,height],[r.d,null]],"link");
+    if(height-ground(p)<=.1)continue;
+    // Land the two Dasa slip roads before their paint and tyre paths
+    // start to overlap. A second deck here would hide the ground merge.
+    const pins=reverse?[[0,null],[r.d,height]]:[[0,height],[r.d,null]];
+    if(id===14652)pins.splice(1,0,[r.d-29,null]);
+    if(id===14653)pins.splice(1,0,[36,null]);
+    lay(r,pins,"link");
   }
   fly(77,[508],503,-6.65);
   fly(80,[505],502,-6.65);

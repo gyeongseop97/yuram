@@ -3,7 +3,7 @@ import {roadHeight} from "./daegu-overpass.js";
 import {carFits,drivingHeight,onOverpass} from "./daegu-car-motion.js";
 import {obstacleBox} from "./daegu-obstacles.js";
 import {rollDuration} from "./daegu-roll.js";
-import {lanePlan} from "./daegu-lanes.js";
+import {lanePlan,laneTurns} from "./daegu-lanes.js";
 import {signalAhead} from "./daegu-signals.js";
 import {slideQueue} from "./daegu-pileup.js";
 import {unjam,freeSpace,reverseSpeed} from "./daegu-avoid.js";
@@ -29,14 +29,38 @@ const separation=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 const sameLevel=(a,b)=>a.h==null||b.h==null||Math.abs(a.h-b.h)<=2.6;
 let network;
 
-function buildNetwork(){
+// Right-hand traffic. The simulation indexes lanes from the kerb inwards
+// whereas turn:lanes is ordered from the driver's left to the right.
+function turnRank(e,q,dot,outgoing){
+  const cross=e.ux*q.uz-e.uz*q.ux;
+  if(dot>.83&&e.turn.includes("through"))return 0;
+  if(cross>.36&&e.turn.includes("right"))return 0;
+  if(cross<-.36&&(e.turn.includes("left")||e.turn.includes("reverse")||e.turn.includes("uturn")))return 0;
+  // At a divided junction the left turn may not open until the far
+  // carriageway. Stay on its short connector, never take a through
+  // boulevard from a turn-only lane. Direct turns have priority.
+  if(dot>.8){
+    const next=lanePlan(q.road);
+    if(e.road===q.road||e.turn===q.turn||next.turn&&next.turn===lanePlan(e.road).turn)return -3;
+    if(q.len<38&&next.highway?.endsWith("_link")){
+      for(const turn of outgoing.get(node(q.b))??[]){
+        const side=e.ux*turn.uz-e.uz*turn.ux;
+        if(side>.36&&e.turn.includes("right")||side<-.36&&e.turn.includes("left"))return -3;
+      }
+    }
+  }
+  return -Infinity;
+}
+export function trafficNetwork(){
+  if(network)return network;
   const outgoing=new Map(),edges=[],tiles=new Map();
-  function add(a,b,road,lane,offset,layer){
+  function add(a,b,road,lane,offset,layer,turn){
     const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
     if(len<.15)return;
     const k=node(a);
     if(!outgoing.has(k))outgoing.set(k,[]);
     const edge={a,b,road,lane,offset,layer,ux:dx/len,uz:dz/len,len};
+    if(turn&&turn!=="none")edge.turn=turn;
     outgoing.get(k).push(edge);edges.push(edge);
   }
   for(const road of roads){
@@ -44,26 +68,55 @@ function buildNetwork(){
     if(!plan||plan.highway==="busway"||plan.laneWidth<2.13)continue;
     for(const dir of [1,-1]){
       const n=dir>0?plan.forward:plan.count-plan.forward;
-      // A through lane plus, on wide boulevards, a parallel passing lane.
-      for(let lane=0;lane<Math.min(2,n);lane++){
+      const field=dir>0?"turn":"backTurn";
+      const signed=plan[field]||plan.junctions?.some(c=>c[field]);
+      // Two ambient lanes are sufficient on ordinary boulevards. Keep
+      // separately signed inner turns too, e.g. the Dasa left turn.
+      const v=road.points;
+      for(let lane=0;lane<(signed?n:Math.min(2,n));lane++){
         const offset=plan.width*.5-plan.laneWidth*(lane+.5);
-        const v=road.points;
-        for(let i=1;i<v.length;i++)add(v[dir>0?i-1:i],v[dir>0?i:i-1],road,lane,offset,plan.layer);
+        const token=s=>s?.split("|")[n-1-lane];
+        if(lane>=2&&![plan,...plan.junctions??[]].some(c=>/left|right|reverse|uturn/.test(token(c[field]))))continue;
+        for(let i=1;i<v.length;i++){
+          const b=v[dir>0?i:i-1];
+          const turns=signed&&laneTurns(road,b,dir);
+          // An explicitly blank row suppresses repeat paint in a median;
+          // it does not cancel the movement on the rest of the connector.
+          const turn=signed&&token(turns===""?plan[field]:turns);
+          add(v[dir>0?i-1:i],b,road,lane,offset,plan.layer,turn);
+        }
       }
     }
   }
-  // Join connected OSM endpoints. Through traffic gets first choice, then a
-  // branch into the closest legal turn. No U-turn onto the opposite lane.
+  // The innermost pocket can cross the first carriageway and turn only
+  // at the second one (Seongseo-gongdanseo-ro to Gangchang Bridge).
+  // Continue that extra lane across the short median, without populating
+  // the whole network with additional passing lanes.
+  const baseCount=edges.length;
+  for(let i=0;i<baseCount;i++){
+    const e=edges[i];
+    if(e.lane<2||!e.turn?.includes("left")||!e.road.name)continue;
+    const choices=outgoing.get(node(e.b));
+    if(!choices)continue;
+    const q=choices.find(q=>q.lane===0&&q.road!==e.road&&q.road.name===e.road.name&&
+      q.road.points.length===2&&q.len<38&&e.ux*q.ux+e.uz*q.uz>.93&&q.layer===e.layer);
+    if(!q||choices.some(p=>p.road===q.road&&p.lane===e.lane))continue;
+    const p=lanePlan(q.road),n=q.a===q.road.points[0]?p.forward:p.count-p.forward;
+    if(n>e.lane)add(q.a,q.b,q.road,e.lane,q.offset-e.lane*p.laneWidth,q.layer,e.turn);
+  }
+  // Join connected OSM endpoints. Prefer through traffic only among
+  // permitted movements. No U-turn directly onto an opposing lane.
   for(const e of edges){
     const choices=outgoing.get(node(e.b));
     if(!choices)continue;
     let best=-Infinity;
     for(const q of choices){
       const dot=e.ux*q.ux+e.uz*q.uz;
-      if(dot<-.43||q.lane!==e.lane)continue;
+      if(dot<(e.turn?-.8:-.43)||!e.turn&&q.lane!==e.lane)continue;
       if(q.road!==e.road&&(q.layer!==e.layer||e.road.bridge||q.road.bridge)&&
         Math.abs(roadHeight(e.b.x,e.b.z,null,e.road)-roadHeight(q.a.x,q.a.z,null,q.road))>1)continue;
-      const score=dot+(e.road===q.road ? .28 : e.road.name&&e.road.name===q.road.name ? .19 : 0)
+      const rank=e.turn?turnRank(e,q,dot,outgoing)-.28*Math.abs(q.lane-e.lane):0;
+      const score=rank+dot+(e.road===q.road ? .28 : e.road.name&&e.road.name===q.road.name ? .19 : 0)
         -(q.layer===e.layer?0:.08);
       if(score>best){best=score;e.next=q;}
     }
@@ -92,14 +145,14 @@ function buildNetwork(){
       }
     }
     const major=/^(trunk|motorway|primary)/.test(lanePlan(start.road).highway);
-    route.speed=(major?13.6:10.7)+start.lane*1.6+(serial*43%11)*.14;
+    route.speed=(major?13.6:10.7)+Math.min(1,start.lane)*1.6+(serial*43%11)*.14;
     route.spacing=(major?60:81)+(serial*23%21)+start.lane*17;
     route.phase=(serial*173.14)%route.spacing;
     // Short disconnected service ends are unsuitable for through traffic.
     route.usable=route.length>34&&(!!end.next||route.length>145);
     if(!end.next)route.stop=end.b;
   }
-  return tiles;
+  return network=tiles;
 }
 
 // Sample an offset lane using a bounded miter at each corner. For a changed
@@ -203,7 +256,7 @@ function avoid(v,p,player){
 function plan(v,active,drivers,time){
   v.target=v.edge.route.speed;v.room=Infinity;
   v.waitingForLight=v.signal<Infinity;
-  if(v.wait>1.35||v.pass||time<v.yieldUntil)unjam(v,active,drivers,time);
+  if(v.wait>1.35||v.pass||v.yieldTo||time<v.yieldUntil)unjam(v,active,drivers,time);
   if(v.waitingForLight){
     // Follow a 3.7 m/s² braking curve, allowing for travel during a
     // substep. Use a hard stop only for a last-second red or new spawn.
@@ -358,7 +411,7 @@ function finishSlide(v,time,dt){
 // objects and result array stay allocated while in range. Simulation state
 // and the road graph never enter the network snapshot.
 export function createTraffic(){
-  network??=buildNetwork();
+  trafficNetwork();
   const active=[],ids=new Set(),visible=[];
   let last=-Infinity,next=0,px=0,pz=0;
   return (time,observer,dt,drivers=[])=>{

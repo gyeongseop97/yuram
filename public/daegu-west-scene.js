@@ -9,11 +9,11 @@ import {riverCafe} from "./daegu-river-cafe.js";
 import {riverHire} from "./daegu-river.js";
 import {serviceStations} from "./daegu-west-service.js";
 import {spans,gangchangSections,gangchangSetback} from "./daegu-west-bridges.js";
-import {gangchangWidth,gangchangLanes} from "./daegu-carriageways.js";
 import {registerRail} from "./daegu-obstacles.js";
 import {roads} from "./daegu-layout.js";
 import {avenueStops} from "./daegu-dalgu-scene.js";
 import {dasaObjects,flyover} from "./daegu-dasa-scene.js";
+import {approachLights} from "./daegu-dasa-approach.js";
 const steel=0x84989c,ivory=0xe2e7e6,teal=0x608485;
 function lamps(f,u,s){
   f.mass(u,4.97,0,.17,10.1,.17,steel);
@@ -25,6 +25,7 @@ function lamps(f,u,s){
 }
 function bridge(k){
   flyover(k);
+  approachLights(k,roads);
   gangchangFurniture(k);
 }
 export function gangchangFurniture(k){
@@ -58,15 +59,6 @@ export function gangchangFurniture(k){
         for(let j=0;j<9;j++)f.shape(m,u-1+j*.25,1.124+Math.sin(j*5)*.067,v-.34*side,.17,.16,.184,[0xe46593,0xfdc0b9,0xc43355][j%3]);
       }
       if(i===10||i===30)speedPlate(k,f,0,v,side);
-      const guard=gangchangWidth/2+.23,L=a.at(guard,0),R=b.at(guard,0);
-      registerRail(L[0],L[2],L[1],R[0],R[2],R[1],.076,.91);
-      for(const height of [.45,.84])f.mass(0,height,side*guard,Math.hypot(L[0]-R[0],L[2]-R[2])+.03,.13,.142,0x9ca9af);
-      for(const u of [-len/4,len/4])f.box(u,.42,side*guard,.113,.88,.101,0x7e8e96);
-      if(i===8||i===34)for(let lane=0;lane<gangchangLanes;lane++){
-        const y=((lane+.5)/gangchangLanes-.5)*gangchangWidth;
-        f.box(-.58*side,.062,y,3.42,.016,.18,ivory);
-        for(const t of [-1,1])f.box(side*1.25,.064,y+t*.252,1.56,.018,.173,ivory,t*side*.345);
-      }
     }
   }
 }

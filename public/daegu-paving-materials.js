@@ -71,15 +71,30 @@ function stone(data,field,rand,curb){
     const row=y>>5,u=curb?x:(x+(row&1)*32)&511;
     const slab=row*8+(u>>6),du=curb?u:u&63,dv=y&31;
     const near=curb?du:Math.min(du,dv),far=curb?511-du:Math.min(63-du,31-dv);
-    const border=Math.min(near,far),joint=curb?2:1,bevel=curb?4:2;
+    const border=Math.min(near,far),joint=curb?4:1,bevel=curb?6:2;
     const mineral=rand(),i=y*size+x,p=i*4;
-    let gray=(curb?168:195+shade[slab])+field[i]+(rand()-rand())*(curb?29:12);
-    if(border<joint)gray-=(curb?60:49)+rand()*12;
-    else if(border<joint+bevel)gray+=(near<far?15:-10)*(1-(border-joint)/bevel);
+    let gray=(curb?180:195+shade[slab])+field[i]+(rand()-rand())*(curb?29:12);
+    if(border<joint)gray-=(curb?107:49)+rand()*12;
+    else if(border<joint+bevel)gray+=(near<far?23:-16)*(1-(border-joint)/bevel);
     else if(mineral<.04)gray-=curb?36:12;
     else if(mineral>.953)gray+=curb?31:9;
     const warmth=curb?-2:heat[slab]+7;
     data[p]=gray+warmth*.72;data[p+1]=gray;data[p+2]=gray-warmth*1.31;data[p+3]=255;
+  }
+}
+
+// The top of the kerb atlas is a slotted cast-iron gutter inlet. Share
+// the granite material for these details so they add no draw calls.
+function grate(data){
+  for(let y=4;y<164;y++)for(let x=4;x<508;x++){
+    const i=(y*size+x)*4,noise=(data[i+1]-180)*.24;
+    const inset=Math.min(y-8,159-y,x-8,503-x),bar=(x-16)%30;
+    let gray=88+noise;
+    if(inset<3)gray=35;
+    else if(inset<7)gray=144;
+    else if(inset>=16&&Math.abs(y-83)>6&&bar>=5&&bar<23)gray=26+noise;
+    else if(bar<4||Math.abs(y-83)<3)gray=130+noise;
+    data[i]=gray-4;data[i+1]=gray;data[i+2]=gray+3;
   }
 }
 
@@ -90,6 +105,7 @@ export function pavingCanvas(kind){
   const field=new Float32Array(size*size),rand=random(11743);
   if(kind==="street")asphalt(image.data,field,rand);
   else stone(image.data,field,rand,kind==="curb");
+  if(kind==="curb")grate(image.data);
   g.putImageData(image,0,0);samples.set(kind,canvas);
   return canvas;
 }

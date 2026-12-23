@@ -12,7 +12,7 @@ const rental=place=>carRentals.find(r=>r.place===place);
 // for a full ten seconds even if the exact braking frame shifts.
 {
   const tick=createTraffic(),observer=rental("banwoldang");
-  const corner={x:-186,z:392.9},start=epoch+39000;
+  const corner={x:-186,z:392.9},start=epoch+42000;
   let pair,lockedAt;
   for(let i=0;i<=300;i++){
     const cars=tick(start+i*100,observer,.1);

@@ -9,6 +9,8 @@ export const spans=[];
 // Each end of BOTH carriageways is a junction, not a bridge parapet.
 // Clear the outside lane and the turning arc of a car from the side road.
 export const gangchangSetback=gangchangWidth/2+6.5;
+export const gangchangKerb=gangchangWidth/2+.13,gangchangStep=.15;
+export const gangchangRamp=(d,total)=>Math.max(0,Math.min(1,(Math.min(d,total-d)-gangchangSetback)/2.2));
 // Shared mitres keep both the continuous parapet and the individual
 // safety fence panels on the outside edge, even in the bend at Dasa.
 export function gangchangSections({runs,total,level},spacing){
@@ -77,4 +79,22 @@ export function bridgeLevel(x,z){
     best=d;h=deck.level(t+start);
   }
   return h??lookoutLevel(x,z);
+}
+
+// The collision grade of a vehicle stays at deck height. Raise the feet
+// and tyres independently, over the same short ramps as the paving mesh.
+export function gangchangRise(x,z){
+  const nearby=segments.get(cell(x,z));
+  if(!nearby)return 0;
+  let best=Infinity,h=0;
+  for(const {a,dx,dz,len,start,deck} of nearby){
+    if(deck.path)continue;
+    const u=x-a.x,v=z-a.z,t=Math.min(len,Math.max(0,dx*u+dz*v));
+    const d=(u-t*dx)**2+(v-t*dz)**2;
+    if(d>deck.half**2||d>=best)continue;
+    best=d;
+    const lip=Math.max(0,Math.min(1,(Math.sqrt(d)-gangchangKerb+.04)/.09));
+    h=gangchangStep*gangchangRamp(t+start,deck.total)*lip;
+  }
+  return h;
 }

@@ -10,6 +10,7 @@ import {grade} from "./daegu-grade.js";
 import {clearWest} from "./daegu-water.js";
 import {underDeck} from "./daegu-overpass.js";
 import {addWalkways} from "./daegu-sidewalk-scene.js";
+import {paintDasaMerge} from "./daegu-dasa-merge.js";
 import {riverPaving} from "./daegu-levee-scene.js";
 import {cafePaving} from "./daegu-river-cafe-scene.js";
 import {stopPaving} from "./daegu-dalgu-scene.js";
@@ -21,6 +22,7 @@ import {SIZE} from "./daegu-art-grid.js";
 import {roads as cityRoads} from "./daegu-layout.js";
 import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
 import {lanePlan,paintLanes,seongseoSidewalk} from "./daegu-lanes.js";
+import {addLaneMarkings} from "./daegu-lane-markings.js";
 import {distantCrown} from "./lowpoly-trees.js";
 import {randomSeed} from "./gyeongju-mesh.js";
 import {openGround} from "./daegu-duryu.js";
@@ -183,7 +185,20 @@ function pavement(tile,px,samples){
     }
     if(plan)line(l,plan.width,asphalt);
   }
-  paintLanes(g,roads,u,v,scale);
+  // Red high-friction surface inside the west bridge junction. Follow the
+  // oblique crossing and leave the three approaches and zebra unobstructed.
+  if(tile.x< -11240&&tile.x> -11450&&tile.z>1530&&tile.z<1750){
+    g.save();g.scale(scale,scale);g.translate(-u,-v);
+    g.fillStyle="rgba(155,53,66,.68)";
+    g.beginPath();
+    for(const [x,z] of [[-11347,1617],[-11327,1626],[-11326,1650],
+      [-11329,1663],[-11348,1655],[-11353,1643]])g.lineTo(x,z);
+    g.closePath();g.fill();
+    g.restore();
+  }
+  const marks=scale>=6?new Set():null;
+  paintLanes(g,roads,u,v,scale,marks);
+  if(tile.x< -11270&&tile.x> -11460&&tile.z>1750&&tile.z<1940)paintDasaMerge(g,u,v,scale,asphalt);
   // A motorway segment can have one end on the ground many metres
   // outside the tunnel. Its paint must not run across the road below it.
   const tunnels=roads.filter(l=>l.road.tunnel||l.road.tunnelApproach);
@@ -195,7 +210,7 @@ function pavement(tile,px,samples){
         for(const side of [-1,1])line(l,.10,"#f0eee4",side*(l.width/2-.16));
       }
     }
-    paintLanes(g,tunnels,u,v,scale);
+    paintLanes(g,tunnels,u,v,scale,marks);
   }
   // The shared footway across the station bus islands is on a bridge,
   // where automatic junction crossings are deliberately suppressed.
@@ -243,7 +258,7 @@ function pavement(tile,px,samples){
   }
   const map=new T.CanvasTexture(cv);
   map.anisotropy=close?8:2;map.colorSpace=T.SRGBColorSpace;
-  return {water,map,hasAggregate};
+  return {water,map,hasAggregate,marks};
 }
 
 export function terrain(tile,step){
@@ -368,12 +383,13 @@ export function terrainTiles(parent,kit){
   function release(tile){
     const m=active.get(tile.key);if(!m)return;
     m.userData.releaseWalks?.();
+    m.userData.lanePaint?.dispose();
     m.removeFromParent();m.userData.grove?.dispose();m.geometry.dispose();m.material.map.dispose();m.material.dispose();
     active.delete(tile.key);
   }
   function publish(tile,level,mode){
     const px=scales[mode][level];
-    const {map,water,hasAggregate}=pavement(tile,px,samples);
+    const {map,water,hasAggregate,marks}=pavement(tile,px,samples);
     const g=terrain(tile,[3,6,12,24][level]);
     const mat=new T.MeshStandardMaterial({map,roughness:.94,alphaTest:.5,side:T.DoubleSide});
     if(level===0&&downtown(tile))mat.onBeforeCompile=pavingJoints;
@@ -391,6 +407,7 @@ export function terrainTiles(parent,kit){
     }
     release(tile);
     if(level===0)addWalkways(tile,m);
+    if(marks?.size)addLaneMarkings(tile,m,marks);
     active.set(tile.key,m);parent.add(m);
   }
   function plan(tiles,mode){

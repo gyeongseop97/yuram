@@ -42,24 +42,30 @@ console.log("Daegu lane data",counts);
 
 // Exercise the actual paint paths without a GPU. A seam in the tile index
 // must not change which lanes are marked, or turn a one-way divider yellow.
-let color,dash=false,yellow=0,dividers=0,crossings=0;
+let color,dash=false,yellow=0,dividers=0,crossings=0,brokenGold=0;
 const g=new Proxy({
   set strokeStyle(v){color=v;},
   setLineDash(v){dash=v.length>0;},
-  stroke(){if(color==="#ffbe33")yellow++;if(dash){assert.equal(color,"#f0eee1");dividers++;}},
+  stroke(){
+    if(color==="#ffbe33"){yellow++;if(dash)brokenGold++;}
+    else if(dash){assert.equal(color,"#f0eee1");dividers++;}
+  },
   fillRect(...args){assert(args.every(Number.isFinite));crossings++;}
 },{get(target,k){return target[k]??((...args)=>assert(args.every(Number.isFinite)));}});
 for(const road of roads){
   const plan=lanePlan(road);
   if(road.kind!=="street"){assert.equal(plan,null);continue;}
   assert(plan.laneWidth>0&&plan.forward<=plan.count);
-  const before=yellow,previousDividers=dividers;
+  const before=yellow,previousDividers=dividers,previousGold=brokenGold;
   paintLanes(g,[{road}],0,0,8);
+  // Only the two-way bend by the campus has three surveyed yellow dashes.
+  assert.equal(brokenGold-previousGold,road===roads[6169]?3:0);
   // A divided boulevard has gold curb markings on the outer edges.
   // These must never take the place of white dividers between lanes.
   if(plan.oneway){
     const avenue=road.name==="달구벌대로"&&plan.count>=3;
-    assert.equal(yellow-before,avenue?3*plan.geometry.runs.length:0);
+    const goldEdges=avenue?3:road.dasaApproach||road.dasaSouth?2:0;
+    assert.equal(yellow-before,goldEdges*plan.geometry.runs.length);
     assert.equal(dividers-previousDividers,(plan.count-1)*plan.geometry.runs.length);
   }
   for(const run of plan.geometry.runs)assert(run.at(-1).d>run[0].d);
@@ -92,7 +98,8 @@ for(const x of [-11205,-10125,-8210,-7000,-5960,-3950,-2140,-1150,525]){
 // by painting, traffic and navigation, including both ends of the added bore.
 // The link IDs and unresolved discrepancies are documented in daegu-lanes.md.
 for(const [indices,count,forward,width] of [
-  [[13542,13826],5,5,15],[[14560,14567,14568],2,2,6],[[14588,14049,14587],4,2,11.8],
+  [[13542,13826],5,5,15],[[14560,14567],2,2,6],[[14568],3,3,9.6],
+  [[14570,14632],2,2,6.6],[[14588,14049,14587],4,2,11.8],
   [[424,7852,7854],3,3,8.9],[[436,7873],5,5,14.8],
   [[418,5620],4,4,11],[[5166],6,3,17.7],
   [[11503,11504,13375],3,3,9.6],[[387,808,13259,5459,197,9462,9464],4,2,11.8]
@@ -107,4 +114,7 @@ const tunnel=dasaTunnel[0],t=lanePlan(tunnel);
 assert.deepEqual([t.count,t.forward,t.oneway,t.width,t.layer],[2,2,1,6,-1]);
 assert.deepEqual(tunnel.points[0],roads[14560].points.at(-1));
 assert.deepEqual(tunnel.points.at(-1),roads[14567].points[0]);
-assert.deepEqual(roads[14567].points.at(-1),roads[14568].points[0]);
+const mouth=roads.find(r=>r.dasaApproach&&r.points[0]===roads[14567].points.at(-1));
+assert.deepEqual(mouth.points.at(-1),roads[14568].points[0]);
+assert.equal(lanePlan(mouth).turn,"left|through;left|right");
+assert.equal(lanePlan(roads[13826]).turn,"through|through|through|through;right|right");

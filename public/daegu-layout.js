@@ -11,6 +11,8 @@ import {lookoutLevel,weirBarrier} from "./daegu-weir.js";
 import {laneData} from "./daegu-lane-data.js";
 import {applyCarriageways} from "./daegu-carriageways.js";
 import {connectDasa,connectWest} from "./daegu-underpass.js";
+import {applyLaneSurvey} from "./daegu-lane-survey.js";
+import {applyJunctions} from "./daegu-junctions.js";
 import {forestLanding as dureau,duryuParks,duryuBlocked} from "./daegu-duryu.js";
 import {musicSegments,musicPoint} from "./daegu-music.js";
 import {bankBarrier,wallStart,wallEnd,wallOffset,stageStart,stageEnd,stageBack} from "./daegu-embankment.js";
@@ -21,6 +23,7 @@ import {musicFootprints} from "./daegu-bangcheon.js";
 import {lakeFootprints} from "./daegu-lake-footprints.js";
 import {northFootprints} from "./daegu-north.js";
 import {additionalLots,fullPerimeters,rooflines} from "./daegu-rooflines.js";
+import {roadsideLots} from "./daegu-roadside-lots.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {places,bounds,nearestPlace,coffee,spot,mast,stage,plaza,stagePillars} from "./daegu-sites.js";
 import {insideParcel,inDongseong,parcelRings} from "./daegu-parcels.js";
@@ -78,9 +81,11 @@ for(const id of [11147,8117,8119,8957,8958]){
 connectDasa(roads);
 connectWest(roads);
 export const roadProfile=i=>roads[i]?.lanes??laneData(i);
+applyLaneSurvey(roads,roadProfile);
+applyJunctions(roads,roadProfile);
 export const footprints=rooflines(coreLots.concat(westLots));
 export const districtLots=rooflines(northFootprints.concat(infillFootprints,centreFootprints,
-  lakeFootprints,quarterFootprints,musicFootprints),footprints.length).concat(additionalLots);
+  lakeFootprints,quarterFootprints,musicFootprints),footprints.length).concat(additionalLots,roadsideLots);
 export const buildings=[],benches=[],parks=[river,lake,...westAreas];
 const park=(name,kind,p,w,d)=>parks.push({name,kind,x:p.x,z:p.z,w,d});
 function house(name,kind,front,p,w,d,h,district="동성로",yaw=0){
@@ -290,7 +295,7 @@ const marketLots=[...buildings,...kiosks].filter(b=>bangcheon(b)&&b.kind!=="mura
 // Promote only perimeters verified clear of the full paved road and footways.
 // Keep the same reserved areas around gameplay entrances and hangout spots.
 function peripheralLot(source,index){
-  const added=index>=footprints.length+districtLots.length-additionalLots.length;
+  const added=index>=footprints.length+districtLots.length-additionalLots.length-roadsideLots.length;
   let exact=added||fullPerimeters.has(index);
   if(exact){
     const heights=source.points.map(p=>surfaceAt(p.x,p.z));

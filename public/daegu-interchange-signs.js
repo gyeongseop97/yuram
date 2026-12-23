@@ -1,6 +1,6 @@
 import * as T from "three";
 import {roads,daeguWalkable} from "./daegu-layout.js";
-import {lanePlan,rampColor} from "./daegu-lanes.js";
+import {lanePlan,rampColor,forkSection} from "./daegu-lanes.js";
 import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
 import {nearStationFurniture} from "./daegu-dalgu-stops.js";
 import {surfaceAt} from "./daegu-art-grid.js";
@@ -29,7 +29,8 @@ function approach(road,fork,d){
 }
 export function interchangeSites(){
   const clear=createDaeguRoadClearance(roads),result=[];
-  for(const [id,fork,advance,thru,en,exit,roman,link,extra=0] of sites){
+  for(const [source,fork,advance,thru,en,exit,roman,link,extra=0] of sites){
+    const id=forkSection(source,fork);
     const road=roads[id],half=lanePlan(road).width/2;
     search:for(const delta of [0,-5,5,-10,10,-15,15]){
       const p=approach(road,fork,advance+delta);
@@ -67,13 +68,24 @@ function legend(q){
     g.lineTo(11,58);g.lineTo(11,-16);g.lineTo(41,-6);g.closePath();
     g.fillStyle=ink;g.fill();g.restore();
   }
-  arrow(78,144,0);arrow(938,139,Math.PI/4);
-  label(306,110,q.thru,69,353);
-  label(306,183,q.en,31,366);
-  label(704,89,q.exit,66,336);
-  label(704,151,q.roman,31,343);
-  g.fillStyle=rampColor(roads[q.link]);g.fillRect(551,214,133,14);
-  label(792,219,q.distance+" m",40,175);
+  if(q.street){
+    arrow(78,79,-Math.PI/2);arrow(938,79,Math.PI/2);
+    label(308,75,q.thru,61,370);label(711,75,q.exit,61,336);
+    g.fillStyle="#1c58ac";g.fillRect(12,141,1000,135);
+    label(512,189,q.street,66,590);
+    label(512,247,q.en,31,590);
+    label(102,207,"〈",74,100);label(922,207,"〉",74,100);
+  }else{
+    arrow(78,144,q.split?-Math.PI/4:0);arrow(938,139,Math.PI/4);
+    label(306,110,q.thru,69,353);
+    label(306,183,q.en,31,366);
+    label(704,q.split?110:89,q.exit,66,336);
+    label(704,q.split?183:151,q.roman,31,343);
+    if(!q.split){
+      g.fillStyle=rampColor(roads[q.link]);g.fillRect(551,214,133,14);
+      label(792,219,q.distance+" m",40,175);
+    }
+  }
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   return new T.MeshBasicMaterial({map,toneMapped:false});
@@ -81,10 +93,10 @@ function legend(q){
 
 function sign(parent,q){
   const group=new T.Group();
-  group.name=q.exit+" "+q.distance+" m";
+  group.name=q.street??(q.split?q.exit:q.exit+" "+q.distance+" m");
   group.position.set(q.x,q.y,q.z);group.rotation.y=q.yaw;
-  const w=Math.min(9.72,q.u*1.59),h=w*288/1024;
-  const mid=-Math.max(q.u,w*.5+.51),y=5.86+h*.5;
+  const w=q.split?5.36:q.street?5.98:Math.min(9.72,q.u*1.59),h=w*288/1024;
+  const mid=q.split?0:-Math.max(q.u,w*.5+.51),y=(q.split?3.76:5.86)+h*.5;
   const hardware=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),36);
   const matrix=new T.Object3D(),tint=new T.Color();
   hardware.count=0;
@@ -101,10 +113,10 @@ function sign(parent,q){
   box(0,(bottom+y+1)/2,0,.33,y+1-bottom,.33,silver);
   box(0,bottom+.63,0,.48,1.26,.48,steel);
   box(0,bottom+1.27,0,.53,.1,.53,silver);
-  const length=-mid+w*.5-.26;
-  for(const side of [-1,1])box(-length/2,y+side*.46,0,length,.14,.13,silver);
+  const length=q.split?w-.16:-mid+w*.5-.26;
+  for(const side of [-1,1])box(q.split?0:-length/2,y+side*.46,0,length,.14,.13,silver);
   const n=Math.ceil(length/1.32),step=length/n;
-  for(let i=0;i<n;i++)box(-(i+.5)*step,y,0,Math.hypot(step,.92),.088,.093,
+  for(let i=0;i<n;i++)box((q.split?length/2:0)-(i+.5)*step,y,0,Math.hypot(step,.92),.088,.093,
     steel,Math.atan2(i%2?.92:-.92,step));
   box(mid,y,.178,w+.045,h+.046,.172,steel);
   for(const dx of [-.36,-.12,.12,.36]){
@@ -120,6 +132,13 @@ function sign(parent,q){
 }
 export function createInterchangeSigns(parent,kit){
   const list=interchangeSites();
+  for(const q of [
+    {x:-11336.98,z:1707.1,yaw:-.126,u:3.82,thru:"성주  대실역",exit:"성서",street:"달구벌대로",en:"Dalgubeol-daero"},
+    {x:-11403.2,z:1862.8,yaw:Math.PI-.183,u:0,split:true,thru:"다사IC",en:"Dasa IC",exit:"강정고령보",roman:"Gangjeonggoryeongbo"}
+  ]){
+    const base=surfaceAt(q.x,q.z);
+    list.push({...q,y:base,base});
+  }
   return (camera,quality,night=0)=>{
     const {x,z}=camera.position,r=quality==="low"?245:380;
     for(const q of list){

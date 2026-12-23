@@ -52,8 +52,16 @@ function pass(v,other,active,drivers,gap,time){
 // the other clears it. Stopped queues at lights are never overtaken.
 export function unjam(v,active,drivers,time){
   if(v.rolling||v.drift||v.car.impactUntil>time||v.car.kickX!=null){
-    v.reverseUntil=v.yieldUntil=0;v.pass=null;
+    v.reverseUntil=v.yieldUntil=0;v.yieldTo=v.pass=null;
     return;
+  }
+  if(v.yieldTo&&time>=v.reverseUntil){
+    // The crossing vehicle can already be clear after our reverse. Do
+    // not wait through the open gap and get locked by its follower.
+    const q=v.yieldTo;
+    if(time>=v.yieldUntil||Math.hypot(q.x-v.x,q.z-v.z)>7){
+      v.yieldUntil=time;v.yieldTo=null;
+    }
   }
   if(v.wait<1.35||v.waitingForLight||time<v.retryAt||time<v.yieldUntil)return;
   if(v.pass){
@@ -81,7 +89,7 @@ export function unjam(v,active,drivers,time){
     const distance=Math.min(1.85,v.at,Math.max(1,4.2-best));
     if(freeSpace(v,v.x-v.ux*distance,v.z-v.uz*distance,active,drivers,true)){
       v.reverseUntil=time+distance/reverseSpeed*1000;v.yieldUntil=v.reverseUntil+1800;
-      v.retryAt=v.yieldUntil+600;v.pass=null;
+      v.retryAt=v.yieldUntil+600;v.pass=null;v.yieldTo=other;
       return;
     }
   }

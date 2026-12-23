@@ -104,13 +104,15 @@ function direct(x,z){
   return h;
 }
 // Heights in the renderer and for gameplay are sampled at identical centres.
-import {underpassGrade} from "./daegu-underpass.js";
+import {underpassGrade,gangchangGrade,bankApproach} from "./daegu-underpass.js";
 export const lowerGrade=direct;
 export function grade(x,z){
   const base=boulevardGrade(x,z,direct(x,z));
   // A few coarse DEM cells include riverbed estimates below the water
   // datum. Keep even those unpainted patches above the shared water plane.
   if(x<-9400){
+    if(x> -11105&&x< -10950&&z>1697&&z<2158)return gangchangGrade(x,z,base);
+    if(x> -11320&&x< -11232&&z>1530&&z<1614&&!wetWest(x,z))return bankApproach(x,z,base);
     if(x< -11235&&x> -11810&&z>=1480&&z<2920&&!wetWest(x,z)){
       const h=underpassGrade(x,z,dasaGrade(x,z,base));
       return Math.max(-33,atLevee(x,z)?leveeGrade(x,z,h):h);

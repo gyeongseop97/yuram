@@ -22,7 +22,7 @@ const clampSlope=a=>Math.max(-.32,Math.min(.32,a));
 
 // Sample the same terrain triangles as the wheels. Cache these samples for
 // stationary cars, including the displays at the hire points.
-function align(car,x,z,heading,ride,night,dt,time,hatch){
+function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   const {group}=car,angle=heading*Math.PI/180;
   const sx=Math.sin(angle),cz=Math.cos(angle);
   const dx=x-group.position.x,dz=z-group.position.z;
@@ -31,9 +31,9 @@ function align(car,x,z,heading,ride,night,dt,time,hatch){
   // possible displacement, including a margin for network corrections.
   const reach=4+(ride?car.spec.kph/3.6*dt:0);
   const fresh=car.heading==null||dx*dx+dz*dz>reach*reach;
-  if(fresh||dx||dz||heading!==car.heading||car.hint!==ride?.h||car.pavement!==pavementRevision){
+  if(fresh||dx||dz||heading!==car.heading||car.hint!==hint||car.pavement!==pavementRevision){
     const wheelbase=car.spec.axle,track=car.spec.width-.286;
-    car.hint=ride?.h;
+    car.hint=hint;
     car.pavement=pavementRevision;
     car.ground=roadHeight(x,z,car.hint)+.008;
     const front=roadHeight(x+sx*wheelbase/2,z-cz*wheelbase/2,car.ground);
@@ -104,7 +104,7 @@ export function drawCars(parent,walkers){
         parent.add(car.group);
       }
       car.group.visible=true;
-      align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch);
+      align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
       car.meter?.(ride&&eye.distanceToSquared(car.group.position)<7?
         Math.hypot(person.vx||0,person.vy||0):null);
       fx.show(car,ride,state.clock,night,person===state.me||person?.id===state.me.daeguRide?.driver);
@@ -128,7 +128,7 @@ export function drawCars(parent,walkers){
       if(person===state.me)claimed.add(id);
       const q=localDaegu(pos);
       if(!near(q.x,q.z))continue;
-      const h=drivingHeight(q.x,q.z,ride?.h)+.008;
+      const h=drivingHeight(q.x,q.z,ride?.h??pos.h)+.008;
       if(!ride&&occupied.some(p=>(q.x-p.x)**2+(q.z-p.z)**2<1.72**2&&Math.abs(p.h-h)<2.25))continue;
       const body={...q,h,heading:pos.heading??0,
         driver:ride?person.id:null,start:ride?.start,vx:pos.vx??0,vz:pos.vy??0,

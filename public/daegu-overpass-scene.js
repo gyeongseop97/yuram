@@ -6,6 +6,7 @@ import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
 import {registerRail,registerTrunk} from "./daegu-obstacles.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {bore,westernTunnels} from "./daegu-underpass.js";
+import {buildDasaEdges} from "./daegu-dasa-approach.js";
 
 const concrete=0xb9bcb6,rail=0xc7dadb,steel=0x61777e,white=0xf0eee1;
 const colors=new Map();
@@ -99,6 +100,17 @@ function roadSection(mesh,s,clearance){
       strip(edge,top,edge,1.83,0x7c9b91);
       strip(edge,1.83,edge,2.47,0xd5d9ca);
       strip(edge,2.47,edge,peak,0x96b7ac);
+    }else if(id===14561&&sign===1&&a.z>1690&&a.z<2070){
+      // The western sound screen bends inward at its crown.
+      const profile=[[0,.91],[0,2.35],[-.11,3.48],[-.47,4.51],[-1,5.3]];
+      for(let i=1;i<profile.length;i++){
+        const [p,h]=profile[i-1],[q,k]=profile[i];
+        strip(edge+p,h,edge+q,k,i===1?0x9fa7a4:0x97baca);
+        strip(edge+p+.04,h,edge+p+.04,h+.059,steel);
+        const pieces=Math.ceil(s.len/3);
+        for(let j=0;j<pieces;j++)strip(edge+p+.073,h,edge+q+.073,k,
+          0x515970,j/pieces,Math.min(1,j/pieces+.13/s.len));
+      }
     }else if(link)strip(edge,.83,edge,.92,0x518476);
     strip(edge,peak-.12,edge,peak,rail);
     strip(edge,top,edge,peak,steel,0,Math.min(1,.12/s.len));
@@ -189,6 +201,7 @@ export function createOverpasses(parent){
       return byCell.get(key);
     };
     for(const s of sections)tile(s.a).roads.push(s);
+    tile({x:-11368,z:1814}).dasa=true;
     for(const r of [{points:bore,width:6},...westernTunnels]){
       const owner=tile(r.points[0]);
       (owner.tunnels??=[]).push(r);
@@ -199,6 +212,7 @@ export function createOverpasses(parent){
   }
   function buildTile(t){
     const mesh=batch();
+    if(t.dasa)buildDasaEdges(mesh,roads);
     for(const r of t.tunnels??[])passage(mesh,r.points,r.width);
     for(const s of t.roads)roadSection(mesh,s,clearance);
     for(const {s,r,cap} of t.posts){

@@ -3,13 +3,14 @@ import {buildings,footprints,districtLots,places} from "../public/daegu-layout.j
 import {footprints as core} from "../public/daegu-geography.js";
 import {westLots} from "../public/daegu-west-geometry.js";
 import {fullPerimeters,additionalLots} from "../public/daegu-rooflines.js";
+import {roadsideLots} from "../public/daegu-roadside-lots.js";
 import {surfaceAt} from "../public/daegu-art-grid.js";
 import {streetFronts} from "../public/daegu-fronts.js";
 import {lake} from "../public/daegu-water.js";
 import {lakeFootprints} from "../public/daegu-lake-footprints.js";
 
 const original=core.concat(westLots);
-const extras=footprints.length+districtLots.length-additionalLots.length;
+const extras=footprints.length+districtLots.length-additionalLots.length-roadsideLots.length;
 const promoted=buildings.filter(b=>fullPerimeters.has(b.footprint));
 const added=buildings.filter(b=>b.footprint>=extras);
 const baseHeights=new Map(lakeFootprints.map(f=>[f.id,f.h]));
