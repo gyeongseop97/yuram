@@ -1,6 +1,8 @@
 import {roads,daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {roadHeight} from "./daegu-overpass.js";
+import {pavementRise} from "./daegu-sidewalk.js";
+import {obstacleBox,obstacleAt} from "./daegu-obstacles.js";
 import {seongdang} from "./daegu-duryu.js";
 import {parkCoords} from "./daegu-pools.js";
 import {river} from "./daegu-water.js";
@@ -74,18 +76,33 @@ function drivableSlope(x,z,c,s,w,d){
   return Math.abs(front-back)<d*.8&&Math.abs(left-right)<w*.7&&
     Math.abs(front+back-left-right)<1.05;
 }
+// The kerb is part of the ground, never a second traffic level. Decks
+// above that ground retain their own asphalt and guardrail heights.
+export function drivingHeight(x,z,hintY,road){
+  const y=roadHeight(x,z,hintY,road),rise=pavementRise(x,z);
+  return rise>0?Math.max(y,surfaceAt(x,z)+rise):y;
+}
 // An elevated road can pass over a river, a building footprint or another
 // road. Only test objects on the vehicle's own level. At the outside edge
 // of a deck the next sample would drop to ground level in a single step.
 export function onOverpass(x,z,h){
-  return Number.isFinite(h)&&h>surfaceAt(x,z)+.12;
+  if(!Number.isFinite(h))return false;
+  const rise=h-surfaceAt(x,z);
+  return rise>.12&&rise>pavementRise(x,z)+.02;
 }
 function deckFits(x,z,h){
   return Math.abs(roadHeight(x,z,h)-h)<1;
 }
-export function carFits({x,z,heading,model,h},blocked,level=Number.isFinite(h)?roadHeight(x,z,h):null){
+export function carFits({x,z,heading,model,h,spec=carSpec(model)},blocked,level=Number.isFinite(h)?drivingHeight(x,z,h):null){
   const c=Math.cos(heading*rad),s=Math.sin(heading*rad);
-  const spec=carSpec(model),w=spec.width*.5,d=spec.length*.5-.04;
+  const w=spec.width*.5,d=spec.length*.5-.04;
+  // Test the entire bumper and both sides against thin rails and trunks.
+  // The terrain probes below are too widely spaced to catch a narrow post.
+  const obstacle=obstacleBox(x,z,heading,w,spec.length*.5,level??surfaceAt(x,z));
+  if(obstacle){
+    if(blocked)Object.assign(blocked,obstacle);
+    return false;
+  }
   // Steering and sideswipe probes carry the previous position's height.
   // Descending a slope is not evidence of a deck at the new position.
   const elevated=onOverpass(x,z,level),unsealed=!elevated&&roughness(x,z)>0;
@@ -107,7 +124,11 @@ export function carExit({x,z,heading,h},seat=0){
   const side=seat%2?1:-1,zSeat=seat>1?-1.12:.14;
   for(const [u,v] of [[side*1.58,zSeat],[-side*1.58,zSeat],[side*1.52,-1.45],[-side*1.52,-1.45],[0,-2.65],[0,2.65]]){
     const p={x:x+c*u+s*v,z:z+s*u-c*v};
-    if(outdoor(p)&&outdoor({x:(x+p.x)*.5,z:(z+p.z)*.5}))return p;
+    const mid={x:(x+p.x)*.5,z:(z+p.z)*.5};
+    if(!outdoor(p)||!outdoor(mid)||obstacleAt(p.x,p.z,.3,drivingHeight(p.x,p.z)))continue;
+    // A thin rail can lie between the door and a clear landing spot.
+    const angle=heading+Math.atan2(u,v)/rad;
+    if(!obstacleBox(mid.x,mid.z,angle,.22,Math.hypot(u,v)*.5,drivingHeight(mid.x,mid.z)))return p;
   }
   return null;
 }
@@ -207,10 +228,10 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
 
 function wallContact(car,hit,time){
   const v=velocity(car);
-  let nx=0,nz=0;
+  let nx=hit.nx??0,nz=hit.nz??0;
   // Estimate the wall normal at the blocked bumper sample. If the driver
   // clips a corner, keep the component parallel to the wall.
-  if(hit.x!=null)for(let i=0;i<12;i++){
+  if(!nx&&!nz&&hit.x!=null)for(let i=0;i<12;i++){
     const c=Math.cos(i*Math.PI/6),s=Math.sin(i*Math.PI/6);
     const x=hit.x+.31*c,z=hit.z+.31*s;
     if(hit.deck!=null?!deckFits(x,z,hit.deck):!safePatch(x,z,true)){nx+=c;nz+=s;}
@@ -231,8 +252,8 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
   const a=car.heading*rad,dx=Math.sin(a)*spec.axle*.5,dz=-Math.cos(a)*spec.axle*.5;
   // The same two contact heights as the renderer. Limit extreme gradients
   // from survey noise and the edges of bridge decks.
-  car.h=roadHeight(car.x,car.z,car.h)+.008;
-  const slope=(roadHeight(car.x+dx,car.z+dz,car.h)-roadHeight(car.x-dx,car.z-dz,car.h))/spec.axle;
+  car.h=drivingHeight(car.x,car.z,car.h)+.008;
+  const slope=(drivingHeight(car.x+dx,car.z+dz,car.h)-drivingHeight(car.x-dx,car.z-dz,car.h))/spec.axle;
   const grade=9.81*clamp(slope,-.18,.18);
   // On a loose verge road tyres lose more grip than all-terrain tyres.
   const rough=Math.min(1,roughness(car.x,car.z)*(spec.roughFactor??1));
@@ -264,7 +285,7 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
       const next={x:car.x+s*travel+c*slide,z:car.z-c*travel+s*slide,heading:(car.heading+yaw/rad+360)%360,model:car.model};
       if(others.length&&contact(car,next,spec,others,time)){endDrift(car);return;}
       const hit={};
-      const level=roadHeight(next.x,next.z,car.h);
+      const level=drivingHeight(next.x,next.z,car.h);
       next.h=level+.008;
       if(car.h-next.h>=1&&onOverpass(car.x,car.z,car.h)){
         hit.x=next.x;hit.z=next.z;hit.deck=car.h;
@@ -272,6 +293,13 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
       if(hit.deck!=null||!carFits(next,hit,level)){
         endDrift(car);wallContact(car,hit,time);
         return;
+      }
+      // A sharp kerb scrubs a little speed. Charge the change in step
+      // height only, so there is no persistent drag on level paving.
+      if(Math.abs(next.h-car.h)>.004&&!onOverpass(next.x,next.z,next.h)){
+        const step=pavementRise(next.x,next.z)-pavementRise(car.x,car.z);
+        const damp=1-Math.min(.055,Math.abs(step)*(step>0?.34:.13));
+        car.speed*=damp;car.slide*=damp;
       }
       car.x=next.x;car.z=next.z;car.h=next.h;car.heading=next.heading;car.hit=false;
     }

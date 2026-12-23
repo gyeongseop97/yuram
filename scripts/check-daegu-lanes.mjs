@@ -81,9 +81,30 @@ for(const x of [-11205,-10125,-8210,-7000,-5960,-3950,-2140,-1150,525]){
   assert.equal(ways.length,2,"paired carriageways near "+x);
   for(const way of ways){
     const p=lanePlan(way);
-    assert.equal(p.count,x===-11205?4:5,"through lanes at "+x);
+    assert.equal(p.count,5,"through lanes at "+x);
     assert.equal(p.forward,p.count);
     assert.equal(p.width,way.width);
     assert.ok(p.laneWidth>=2.7&&p.laneWidth<=3.5);
   }
 }
+
+// The OSM extract and its digest stay untouched. Check the final profile used
+// by painting, traffic and navigation, including both ends of the added bore.
+// The link IDs and unresolved discrepancies are documented in daegu-lanes.md.
+for(const [indices,count,forward,width] of [
+  [[13542,13826],5,5,15],[[14560,14567,14568],2,2,6],[[14588,14049,14587],4,2,11.8],
+  [[424,7852,7854],3,3,8.9],[[436,7873],5,5,14.8],
+  [[418,5620],4,4,11],[[5166],6,3,17.7],
+  [[11503,11504,13375],3,3,9.6],[[387,808,13259,5459,197,9462,9464],4,2,11.8]
+])for(const i of indices){
+  const p=lanePlan(roads[i]);
+  assert.deepEqual([p.count,p.forward,p.oneway,p.width],[count,forward,Number(count===forward),width],
+    "Reviewed Daegu profile "+i);
+}
+const dasaTunnel=roads.filter(r=>r.tunnel&&r.name==="대실역남로");
+assert.equal(dasaTunnel.length,1);
+const tunnel=dasaTunnel[0],t=lanePlan(tunnel);
+assert.deepEqual([t.count,t.forward,t.oneway,t.width,t.layer],[2,2,1,6,-1]);
+assert.deepEqual(tunnel.points[0],roads[14560].points.at(-1));
+assert.deepEqual(tunnel.points.at(-1),roads[14567].points[0]);
+assert.deepEqual(roads[14567].points.at(-1),roads[14568].points[0]);

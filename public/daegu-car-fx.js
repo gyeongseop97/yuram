@@ -1,7 +1,6 @@
 import * as T from "three";
 import {buildHumps} from "./daegu-car-road.js";
-import {roadHeight} from "./daegu-overpass.js";
-import {onOverpass} from "./daegu-car-motion.js";
+import {drivingHeight,onOverpass} from "./daegu-car-motion.js";
 import {daeguWalkable} from "./daegu-layout.js";
 
 // A single ground-following headlight footprint. Avoid adding a spot light
@@ -31,7 +30,7 @@ function makeBeam(parent){
     mat.opacity=.13+night*.46;
     let range=34,height=car.ground;
     for(let r=2;r<range;r+=1.5){
-      const x=origin.x+r*s,z=origin.z-r*c,h=roadHeight(x,z,height);
+      const x=origin.x+r*s,z=origin.z-r*c,h=drivingHeight(x,z,height);
       if(Math.abs(h-height)>=1){range=Math.max(1.98,r-1.5);break;}
       if(!onOverpass(x,z,h)&&!daeguWalkable({x,z})){range=r;break;}
       height=h;
@@ -42,13 +41,13 @@ function makeBeam(parent){
     for(let i=0;i<=rows;i++){
       const d=1.98+(range-1.98)*i/rows,step=(1.1+d*.175)*2/columns;
       const x=origin.x+s*d,z=origin.z-c*d,mid=i*(columns+1)+columns/2;
-      height=roadHeight(x,z,height);
+      height=drivingHeight(x,z,height);
       p.setXYZ(mid,x,height+.105,z);
       for(const sign of [-1,1]){
         let u=0,h=height,clipped=false;
         for(let j=1;j<=columns/2;j++){
           if(!clipped){
-            const v=j*sign*step,y=roadHeight(x+c*v,z+s*v,height);
+            const v=j*sign*step,y=drivingHeight(x+c*v,z+s*v,height);
             if(Math.abs(y-height)>=1)clipped=true;
             else{u=v;h=y;}
           }

@@ -1,0 +1,138 @@
+import * as T from "three";
+
+// A repeat is measured in metres. Keep the stone courses aligned to the
+// path, and the asphalt stationary in the same coordinates as the terrain.
+export const pavingMeters={walk:4.8,curb:1.2,street:12};
+const size=512,samples=new Map();
+function random(seed){
+  return ()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+}
+
+// Interpolate a periodic lattice. Opposite edges meet at every octave,
+// including the slow weathering that spans several stone blocks.
+function layer(field,step,amount,rand){
+  const cells=size/step,stride=cells+1,grid=new Float32Array(stride*stride);
+  for(let j=0;j<cells;j++){
+    for(let i=0;i<cells;i++)grid[j*stride+i]=(rand()-.5)*amount;
+    grid[j*stride+cells]=grid[j*stride];
+  }
+  grid.copyWithin(cells*stride,0,stride);
+  const frac=new Float32Array(step);
+  for(let i=0;i<step;i++){
+    const t=(i+.5)/step;frac[i]=t*t*(3-2*t);
+  }
+  for(let y=0;y<size;y++){
+    const row=Math.floor(y/step)*stride,t=frac[y%step];
+    for(let i=0;i<cells;i++){
+      const j=row+i,k=j+stride;
+      const l=grid[j]+t*(grid[k]-grid[j]),r=grid[j+1]+t*(grid[k+1]-grid[j+1]);
+      const start=y*size+i*step;
+      for(let u=0;u<step;u++)field[start+u]+=l+(r-l)*frac[u];
+    }
+  }
+}
+
+function asphalt(data,field,rand){
+  layer(field,128,11,rand);
+  layer(field,32,7,rand);
+  layer(field,8,6,rand);
+  // Short tar repairs, rough at the aggregate scale. Wrap the ends and
+  // soften the edges so the lines disappear cleanly in smaller mip levels.
+  for(const [x,z,angle,length] of [[53,170,-.83,51],[410,302,2.35,39],[495,429,.4,66]]){
+    let u=x,v=z,turn=angle;
+    for(let i=0;i<length;i++){
+      turn+=.22*(angle-turn)+.59*(rand()-.5);
+      u+=Math.cos(turn)+rand()-.5;v+=Math.sin(turn)+rand()-.5;
+      const strength=9+rand()*12;
+      for(let j=Math.floor(v);j<=v+1;j++)for(let k=Math.floor(u);k<=u+1;k++){
+        const index=((j+size)%size)*size+(k+size)%size;
+        field[index]-=strength*(1-Math.abs(j-v))*(1-Math.abs(k-u));
+      }
+    }
+  }
+  for(let i=0;i<field.length;i++){
+    const chip=rand(),fleck=chip<.05?-15:chip>.938?19:0;
+    const gray=94+field[i]+(rand()-rand())*22+fleck;
+    const tint=(rand()-.5)*5,p=i*4;
+    data[p]=gray-6+tint;data[p+1]=gray;data[p+2]=gray+5-tint;data[p+3]=255;
+  }
+}
+
+function stone(data,field,rand,curb){
+  layer(field,64,9,rand);layer(field,16,6,rand);
+  if(curb)layer(field,2,23,rand);
+  const shade=new Float32Array(128),heat=new Float32Array(128);
+  for(let i=0;i<128;i++){
+    shade[i]=(rand()-.5)*21;heat[i]=(rand()-.5)*9;
+  }
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    // 600 x 300 mm, half-bonded. The granite kerb has only a vertical
+    // joint, so wrapping a narrow strip over its nose leaves it continuous.
+    const row=y>>5,u=curb?x:(x+(row&1)*32)&511;
+    const slab=row*8+(u>>6),du=curb?u:u&63,dv=y&31;
+    const near=curb?du:Math.min(du,dv),far=curb?511-du:Math.min(63-du,31-dv);
+    const border=Math.min(near,far),joint=curb?2:1,bevel=curb?4:2;
+    const mineral=rand(),i=y*size+x,p=i*4;
+    let gray=(curb?168:195+shade[slab])+field[i]+(rand()-rand())*(curb?29:12);
+    if(border<joint)gray-=(curb?60:49)+rand()*12;
+    else if(border<joint+bevel)gray+=(near<far?15:-10)*(1-(border-joint)/bevel);
+    else if(mineral<.04)gray-=curb?36:12;
+    else if(mineral>.953)gray+=curb?31:9;
+    const warmth=curb?-2:heat[slab]+7;
+    data[p]=gray+warmth*.72;data[p+1]=gray;data[p+2]=gray-warmth*1.31;data[p+3]=255;
+  }
+}
+
+export function pavingCanvas(kind){
+  if(samples.has(kind))return samples.get(kind);
+  const canvas=document.createElement("canvas");canvas.width=canvas.height=size;
+  const g=canvas.getContext("2d"),image=g.createImageData(size,size);
+  const field=new Float32Array(size*size),rand=random(11743);
+  if(kind==="street")asphalt(image.data,field,rand);
+  else stone(image.data,field,rand,kind==="curb");
+  g.putImageData(image,0,0);samples.set(kind,canvas);
+  return canvas;
+}
+
+// The coarse map still carries road colour and markings at every quality.
+// Use integral repeats of each prefiltered sample per 144 m terrain tile.
+export function pavingSwatch(kind){
+  const canvas=document.createElement("canvas");
+  canvas.width=canvas.height=kind==="street"?96:48;
+  const g=canvas.getContext("2d");
+  g.imageSmoothingQuality="high";
+  g.drawImage(pavingCanvas(kind),0,0,canvas.width,canvas.height);
+  return canvas;
+}
+
+let aggregate;
+export function asphaltMap(){
+  if(!aggregate){
+    aggregate=new T.CanvasTexture(pavingCanvas("street"));
+    aggregate.colorSpace=T.SRGBColorSpace;
+    aggregate.wrapS=aggregate.wrapT=T.RepeatWrapping;
+    aggregate.anisotropy=4;
+  }
+  return aggregate;
+}
+export function roadGrain(material,tileSize){
+  asphaltMap();
+  const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
+  const repeats=(tileSize/pavingMeters.street).toFixed(5);
+  // Downtown has a separate joint shader. Keep its program cache key
+  // distinct, and let subsequent markings cover our pavement tag.
+  material.customProgramCacheKey=()=>key+"-daegu-asphalt-"+repeats;
+  material.onBeforeCompile=function(shader,renderer){
+    previous.call(this,shader,renderer);
+    shader.uniforms.dgAggregate={value:aggregate};
+    shader.fragmentShader="uniform sampler2D dgAggregate;\n"+shader.fragmentShader.replace(
+      "#include <map_fragment>",`#include <map_fragment>
+      vec2 roadUV=vMapUv*${repeats};
+      vec2 footprint=fwidth(roadUV);
+      float isAsphalt=1.-smoothstep(.015,.090,abs(diffuseColor.a-.75));
+      float grain=isAsphalt*(1.-smoothstep(.004,.017,max(footprint.x,footprint.y)));
+      vec3 aggregateColour=texture2D(dgAggregate,roadUV).rgb;
+      diffuseColor.rgb=mix(diffuseColor.rgb,aggregateColour,grain*.8);
+    `);
+  };
+}

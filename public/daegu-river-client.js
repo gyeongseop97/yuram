@@ -4,11 +4,21 @@ import {chooseRiver} from "./daegu-river-choice.js";
 import {daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {cafeInside} from "./daegu-river-cafe.js";
+import {obstacleAt,obstacleBox} from "./daegu-obstacles.js";
 
 const rad=Math.PI/180;
 const gap=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 const ground=p=>surfaceAt(p.x,p.z)+hill(p.x,p.z);
 const inside=p=>riverZone(p)&&!cafeInside(p)&&daeguWalkable(p);
+// Do not step through a guardrail when entering or leaving a parked ride.
+function stepClear(p,q){
+  const n=Math.max(1,Math.ceil(gap(p,q)/.25));
+  for(let i=1;i<=n;i++){
+    const x=p.x+(q.x-p.x)*i/n,z=p.z+(q.z-p.z)*i/n;
+    if(obstacleAt(x,z,.28,ground({x,z})))return false;
+  }
+  return true;
+}
 const clamp=v=>Math.max(-1,Math.min(1,v));
 export function alignRiver(p,actor,live){
   const r=p.daeguRide;
@@ -55,13 +65,13 @@ export function createRiver(hooks,action,direction){
         const h=(me.heading+a)*rad,d=Math.abs(a)===90?1.65:2.15;
         const lane=Math.abs(a)===90&&kind==="cart"?.48*rear:0;
         const q={x:p.x+Math.sin(h)*d+Math.sin(me.heading*rad)*lane,z:p.z-Math.cos(h)*d-Math.cos(me.heading*rad)*lane};
-        if(inside(q)&&Math.abs(ground(q)-base)<1.22){Object.assign(me,daeguPoint(q));break;}
+        if(inside(q)&&Math.abs(ground(q)-base)<1.22&&stepClear(p,q)){Object.assign(me,daeguPoint(q));break;}
       }
     }
     clear();reset();
   }
   const freeToBoard=()=>available&&!kind&&me.x<=38700&&!me.groundSit&&!cafeInside(here())&&ready?.();
-  const byRental=()=>me.parkedRiver&&gap(here(),localDaegu(me.parkedRiver))<3.5;
+  const byRental=()=>me.parkedRiver&&gap(here(),localDaegu(me.parkedRiver))<3.5&&stepClear(here(),localDaegu(me.parkedRiver));
   const byHire=()=>gap(here(),riverHire)<6;
   function nearby(){
     if(!freeToBoard())return;
@@ -72,7 +82,7 @@ export function createRiver(hooks,action,direction){
       const r=person.avatar.daeguRide;
       if(!isRiverRide(r)||r.driver||Math.hypot(person.avatar.vx??0,person.avatar.vy??0)>1)continue;
       const d=gap(p,localDaegu(person.position));
-      if(d>nearest)continue;
+      if(d>nearest||!stepClear(p,localDaegu(person.position)))continue;
       const used=new Set([0]);
       for(const q of people.values()){
         const seat=q.avatar.daeguRide;
@@ -90,7 +100,7 @@ export function createRiver(hooks,action,direction){
       // Let a group take separate vehicles without stacking them at the door.
       for(const dx of [0,-3.6,3.6,-7.2,7.2]){
         const p={x:riverHire.x+dx,z:riverHire.z-2};
-        if(!inside(p))continue;
+        if(!inside(p)||obstacleBox(p.x,p.z,254,riverFleet[model].halfWidth,1.23,ground(p)))continue;
         let taken=false;
         for(const q of people.values()){
           if(isRiverRide(q.avatar.daeguRide)&&gap(localDaegu(q.position),p)<3.4||
@@ -172,7 +182,7 @@ export function createRiver(hooks,action,direction){
       const d=direction(keys,thumb,viewYaw()),v=3+2*hooks.runBlend();
       const fits=(x,z)=>((x-arc.x)/10)**2+((z-arc.z)/19)**2<1&&
         (Math.abs(z-arc.z)>7.1||x<arc.x-1.5||x>arc.x+8)&&
-        (Math.abs(x-arc.x-3)>2||Math.abs(z-arc.z)>14);
+        (Math.abs(x-arc.x-3)>2||Math.abs(z-arc.z)>14)&&!obstacleAt(x,z,.28,r.h);
       me.vx=fits(p.x+d.x*v*dt,p.z)?d.x*v:0;
       me.vy=fits(p.x+me.vx*dt,p.z+d.y*v*dt)?d.y*v:0;
       me.x+=me.vx*dt;me.y+=me.vy*dt;
@@ -233,7 +243,8 @@ export function createRiver(hooks,action,direction){
       const x=q.x+u,z=q.z+v;
       const y=ground(q);
       if(!inside(q)||!inside({x:x-v*width,z:z+u*width})||!inside({x:x+v*width,z:z-u*width})||
-        Math.abs(y-r.h)>.18+Math.abs(d)*.55||Math.abs(ground({x,z})-y)>.75){
+        Math.abs(y-r.h)>.18+Math.abs(d)*.55||Math.abs(ground({x,z})-y)>.75||
+        obstacleBox(q.x,q.z,me.heading+delta+yaw,width,1.23,y)){
         speed=slope=0;break;
       }
       delta+=yaw;

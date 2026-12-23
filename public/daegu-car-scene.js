@@ -9,7 +9,8 @@ import {suspension} from "./daegu-car-road.js";
 import {paints,validStyle} from "./drive-garage.js";
 import {buildDuty} from "./drive-duty-scene.js";
 import {carRentals,carSpec} from "./daegu-car.js";
-import {surfaceAt} from "./daegu-art-grid.js";
+import {drivingHeight} from "./daegu-car-motion.js";
+import {pavementRevision} from "./daegu-sidewalk.js";
 import {roadHeight} from "./daegu-overpass.js";
 import {localDaegu} from "./region-coordinates.js";
 
@@ -30,9 +31,10 @@ function align(car,x,z,heading,ride,night,dt,time,hatch){
   // possible displacement, including a margin for network corrections.
   const reach=4+(ride?car.spec.kph/3.6*dt:0);
   const fresh=car.heading==null||dx*dx+dz*dz>reach*reach;
-  if(fresh||dx||dz||heading!==car.heading||car.hint!==ride?.h){
+  if(fresh||dx||dz||heading!==car.heading||car.hint!==ride?.h||car.pavement!==pavementRevision){
     const wheelbase=car.spec.axle,track=car.spec.width-.286;
     car.hint=ride?.h;
+    car.pavement=pavementRevision;
     car.ground=roadHeight(x,z,car.hint)+.008;
     const front=roadHeight(x+sx*wheelbase/2,z-cz*wheelbase/2,car.ground);
     const rear=roadHeight(x-sx*wheelbase/2,z+cz*wheelbase/2,car.ground);
@@ -40,6 +42,7 @@ function align(car,x,z,heading,ride,night,dt,time,hatch){
     const right=roadHeight(x+cz*track/2,z+sx*track/2,car.ground);
     car.pitch=clampSlope(-Math.atan2(front-rear,wheelbase));
     car.bank=clampSlope(Math.atan2(left-right,track));
+    car.contacts=suspension(x,z,heading,car.spec,car.ground);
     car.heading=heading;
   }
   const blend=fresh?1:1-Math.exp(-dt*14);
@@ -50,17 +53,17 @@ function align(car,x,z,heading,ride,night,dt,time,hatch){
   const roll=rollAngle(ride,time);
   const age=time-ride?.impactAt;
   const kick=age>=0&&age<500?Math.sin(age*.037)*Math.exp(-.009*age)*Math.min(1,ride.impact||0):0;
-  const axle=ride&&!roll?suspension(x,z,heading,car.spec,car.ground):null;
+  const axle=roll?null:car.contacts;
   // Semi-implicit sprung body follows both axles. Tyres stay on the ridge.
-  if(fresh||!axle){car.lift=axle?.heave??0;car.spring=0;}
+  if(fresh||!axle){car.lift=axle?.lift??0;car.spring=0;}
   else for(let left=dt;left>0;left-=1/90){
     const h=Math.min(left,1/90);
-    car.spring+=((axle.heave-car.lift)*593-car.spring*26)*h;
+    car.spring+=((axle.lift-car.lift)*593-car.spring*26)*h;
     car.lift+=car.spring*h;
   }
-  const rise=(axle?.heave??0)*.43+car.lift*.57;
+  const rise=(axle?.lift??0)*.43+car.lift*.57;
   const flex=(axle?.pitch??0)*.7;
-  group.rotation.set(pitch+flex+.07*kick,Math.PI-angle,bank+roll+.036*kick,"YXZ");
+  group.rotation.set(pitch+flex+.07*kick,Math.PI-angle,bank+(axle?.bank??0)+roll+.036*kick,"YXZ");
   // Use the interpolated world position, even between remote snapshots.
   group.position.set(x,car.ground+rollLift(roll,car.spec.width)+rise,z);
   // The model faces local +Z. Clockwise road steering and world yaw thus
@@ -125,7 +128,7 @@ export function drawCars(parent,walkers){
       if(person===state.me)claimed.add(id);
       const q=localDaegu(pos);
       if(!near(q.x,q.z))continue;
-      const h=roadHeight(q.x,q.z,ride?.h)+.008;
+      const h=drivingHeight(q.x,q.z,ride?.h)+.008;
       if(!ride&&occupied.some(p=>(q.x-p.x)**2+(q.z-p.z)**2<1.72**2&&Math.abs(p.h-h)<2.25))continue;
       const body={...q,h,heading:pos.heading??0,
         driver:ride?person.id:null,start:ride?.start,vx:pos.vx??0,vz:pos.vy??0,
@@ -136,7 +139,7 @@ export function drawCars(parent,walkers){
     }
     for(const lot of carRentals){
       if(claimed.has(lot.id)||!near(lot.x,lot.z))continue;
-      const h=surfaceAt(lot.x,lot.z);
+      const h=drivingHeight(lot.x,lot.z);
       if(occupied.some(p=>(lot.x-p.x)**2+(lot.z-p.z)**2<3.9**2&&Math.abs(p.h-h)<2.25))continue;
       const body={...lot,h,speed:0,spec:carSpec("suv")};
       roadUsers.push(body);occupied.push(body);

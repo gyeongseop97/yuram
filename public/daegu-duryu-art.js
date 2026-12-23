@@ -1,5 +1,6 @@
 import {tennis,duryu,hall,freedom,playgrounds,seongdang,islandRings,boardwalks} from "./daegu-duryu.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
+import {registerRail} from "./daegu-obstacles.js";
 
 const pi=Math.PI,iron=0x25404a,wood=0x91583a,bone=0xf4edd6,teal=0x196663,gold=0xd79a41;
 const near=(tile,x,z,r)=>Math.abs(tile.x-x)<=SIZE/2+r&&Math.abs(tile.z-z)<=SIZE/2+r;
@@ -250,8 +251,10 @@ function bridges(k,tile){
   for(const path of boardwalks.slice(1))for(let i=1;i<path.length;i++){
     const [x,z]=path[i-1],[u,v]=path[i],cx=(x+u)/2,cz=(z+v)/2;
     if(!owns(tile,cx,cz))continue;
-    const len=Math.hypot(u-x,v-z),f=k.frame(cx,cz,Math.atan2(u-x,v-z));
+    const len=Math.hypot(u-x,v-z),y=surfaceAt(cx,cz),f=k.frame(cx,cz,Math.atan2(u-x,v-z),y);
     for(const side of [-1,1]){
+      const dx=side*1.57*(v-z)/len,dz=-side*1.57*(u-x)/len;
+      registerRail(x+dx,z+dz,y,u+dx,v+dz,y,.07,1.09);
       f.mass(side*1.57,1,0,.123,.112,len,wood);
       for(const h of [.36,.68])f.box(side*1.57,h,0,.057,.06,len,wood);
       const n=Math.ceil(len/2.51);

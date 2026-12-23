@@ -104,6 +104,7 @@ function direct(x,z){
   return h;
 }
 // Heights in the renderer and for gameplay are sampled at identical centres.
+import {underpassGrade} from "./daegu-underpass.js";
 export const lowerGrade=direct;
 export function grade(x,z){
   const base=boulevardGrade(x,z,direct(x,z));
@@ -111,7 +112,7 @@ export function grade(x,z){
   // datum. Keep even those unpainted patches above the shared water plane.
   if(x<-9400){
     if(x< -11235&&x> -11810&&z>=1480&&z<2920&&!wetWest(x,z)){
-      const h=dasaGrade(x,z,base);
+      const h=underpassGrade(x,z,dasaGrade(x,z,base));
       return Math.max(-33,atLevee(x,z)?leveeGrade(x,z,h):h);
     }
     // Gangjeongbon-gil 81 forecourt and the narrow lane on its north.

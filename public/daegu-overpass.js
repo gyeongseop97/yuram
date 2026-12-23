@@ -157,6 +157,25 @@ function build(){
   fly(13665,[13596],14284,-7.35,185,190,"screen");
   fly(14289,[13653],13650,-7.35,190,185,"screen");
   fly(13680,[13652],13651,-7.35,185,110,"screen");
+  // The upper roads span the two missing portals at Yongsan. Grade
+  // separations are fitted to the terrain, not surveyed elevations.
+  fly(14285,[14288],14289,10.85,173,175,"screen");
+  fly(13651,[14287],14286,10.85,173,175,"screen");
+  for(const id of [13604,14284]){
+    const r=alignment([id]);
+    const p=r.points.findIndex((q,i)=>i&&((q.z>1121)!==(r.points[i-1].z>1121)));
+    const a=r.points[p-1],b=r.points[p],d=mix(a.d,b.d,(1121-a.z)/(b.z-a.z));
+    lay(r,[[d-186,null],[d-29,10.85],[d+29,10.85],[d+186,null]],"screen");
+  }
+  for(const [id,reverse] of [[14224,false],[14738,false],[14721,true],[14722,false]]){
+    const r=alignment([id]),run=Math.min(r.d,158);
+    lay(r,reverse?[[r.d-run,null],[r.d-18,10.85],[r.d,10.85]]:
+      [[0,10.85],[24,10.85],[run,null]],"bridge");
+  }
+  for(const [id,main,reverse] of [[14723,14224,false],[14724,14738,true]]){
+    const r=alignment([id]),p=r.at(reverse?r.d:0),h=roadHeight(p.x,p.z,null,roads[main]);
+    lay(r,reverse?[[0,null],[r.d,h]]:[[0,h],[r.d,null]],"link");
+  }
   fly(13657,[13659],13662,-7.35,185,125,"link");
   fly(13644,[13658],13655,-10.35,155,172,"link");
   const east=alignment([13649,13660,13648,13664,13663]);
@@ -169,10 +188,28 @@ function build(){
   const split=loop.points[0];
   lay(loop,[[0,roadHeight(split.x,split.z,null,roads[13650])],[140,null],[234,null],
     [loop.start[13646],-11.35],[loop.end[13646],-11.35],[loop.end[13646]+166,null]],"link");
-  fly(13599,[13669,13671,13667],13672,-15.4);
-  fly(13597,[13666,13670,13668],13665,-15.4);
-  fly(13650,[13675,13677,13674],13678,-15.4);
-  fly(13638,[13676,13679,13673],13680,-15.4);
+  // The expressways continue above Bonriseo-gil. Hold the deck through
+  // the fork, then lower both branches to their respective junctions.
+  for(const [ids,reverse,forked] of [
+    [[13599,13669,13671,13667,13672],false,false],
+    [[13597,13666,13670,13668,13665],true,false],
+    [[13650,13675,13677,13674,13678],false,true],
+    [[13638,13676,13679,13673,13680],true,true]
+  ]){
+    const route=alignment(ids);
+    const left=route.start[ids[1]],right=route.end[ids[3]];
+    const start=reverse?(forked?0:left-205):left;
+    const end=reverse?right:(forked?route.d:right+195);
+    const pins=[[start,-15.4],[end,-15.4]];
+    if(start>0)pins.unshift([Math.max(0,start-165),null]);
+    if(end<route.d)pins.push([Math.min(route.d,end+165),null]);
+    lay(route,pins,"bridge");
+  }
+  for(const id of [13611,14702,13530,13616]){
+    const r=alignment([id]),n=Math.min(185,r.d);
+    lay(r,id===13611||id===14702?
+      [[0,-15.4],[36,-15.4],[n,null]]:[[r.d-n,null],[r.d-18,-15.4],[r.d,-15.4]],"link");
+  }
   // Dasa arch and Geumho river viaduct form one continuous alignment,
   // including the two long connectors over the floodplain.
   for(const north of [true,false]){

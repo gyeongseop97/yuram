@@ -4,6 +4,7 @@ import {surfaceAt} from "./daegu-art-grid.js";
 import {roads} from "./daegu-layout.js";
 import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
 import {deckAbove} from "./daegu-overpass.js";
+import {registerTrunk} from "./daegu-obstacles.js";
 import {districtMeshes,localFrame,registerDistrictLod,updateDistrictBatches,randomSeed} from "./gyeongju-mesh.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 
@@ -193,17 +194,23 @@ export function artKit(root,kit){
     // streamed street rows. Keep low crowns narrow at a kerb while taller
     // trees can shade the road above the vehicles.
     if(!lanes.plantingFits(x,z))return;
+    if(x< -6000&&!lanes.isClear(x,z,3.5,{accept:r=>r.tunnel}))return;
     const edge=lanes.nearest(x,z,0,{range:spread});
     if(edge){
       // A tall canopy can still meet a rising ramp. The limits below
       // include the branch lengths and crown lobes in lowpoly-trees.
       const deck=edge.road.bridge||deckAbove(x,z,spread);
+      // Keep successive crown tiers connected at narrow sites. Squeezing
+      // the cone horizontally alone leaves the top clusters suspended.
+      if(edge.clearance<h*.44&&style!=="column"&&style!=="ball")style="column";
       const reach=style==="column"?.44:style==="cone"?.8:
         style==="branchy"?(deck||h<8?.98:.52):deck||h<6.7?.78:.36;
       spread=Math.min(spread,edge.clearance/reach);
+      if(style==="column")h=Math.min(h,spread*2.1);
     }
     ground=surfaceAt(x,z)-.039;
     rand=randomSeed(1+Math.abs(Math.round(x*113+z*711)));
+    registerTrunk(x,z,ground,h*(style==="column"?.028:style==="cone"?.035:.04),h*.55);
     treeKit.grow(x,z,{height:h,style,palette,spread});
   };
   function frame(x,z,yaw=0,base=surfaceAt(x,z)){

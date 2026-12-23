@@ -1,5 +1,6 @@
 import * as T from "three";
 import {atWeir,tower,weirY} from "./daegu-weir.js";
+import {registerRail} from "./daegu-obstacles.js";
 
 // Nakdong fixed crest, projected OSM way 610069872 © OpenStreetMap
 // contributors (ODbL). Piers 610069883, 610069879 and 610069885 lie
@@ -51,6 +52,7 @@ function batch(){
     wall(l,r,y,y+h,side);wall(s,t,end,end+h,side);
   }
   function fence(a,b,y,h=y,post=true){
+    registerRail(a[0],a[1],weirY+y,b[0],b[1],weirY+h,.06,1.135);
     const dx=b[0]-a[0],dz=b[1]-a[1],size=Math.hypot(dx,dz),k=.047/(size||1);
     for(const [v,s] of [[.32,.044],[.62,.042],[1.04,.095]])
       quad(world(a,y+v),world(b,h+v),world(b,h+v+s),world(a,y+v+s),v===1.04?rail:steel);

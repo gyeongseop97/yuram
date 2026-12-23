@@ -4,8 +4,7 @@ import {rollDuration} from "./daegu-roll.js";
 import {chooseCar} from "./daegu-car-choice.js";
 import {makeCarTools} from "./daegu-car-tools.js";
 export {createCarTouch} from "./daegu-car-touch.js";
-import {carFits,carExit,driveCar,endDrift,onOverpass} from "./daegu-car-motion.js";
-import {surfaceAt} from "./daegu-art-grid.js";
+import {carFits,carExit,driveCar,drivingHeight,endDrift,onOverpass} from "./daegu-car-motion.js";
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
 import {venueFloor} from "./daegu-venue.js";
 
@@ -163,7 +162,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     const tail=q.model==="box"?2.27:2.05;
     const seat={x:q.x-tail*Math.sin(a),z:q.z+tail*Math.cos(a)};
     Object.assign(me,daeguPoint(seat),{heading:(q.heading+180)%360,wave:0,kick:0});
-    me.daeguRide={kind:"camp",start:Math.floor(gameTime()),h:surfaceAt(seat.x,seat.z)+.008,sleep:false};
+    me.daeguRide={kind:"camp",start:Math.floor(gameTime()),h:drivingHeight(seat.x,seat.z)+.008,sleep:false};
     look((q.heading+23)%360,5);sync();
   }
   function use(){
@@ -193,7 +192,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     if(!carFits(pose)){rescue();return;}
     const resuming=lastParked===me.parkedCar;
     cancelTravel();halt();delete me.parkedCar;
-    car={...pose,h:surfaceAt(pose.x,pose.z)+.008,speed:0,steer:0,hit:false,origin:rentalById.get(id)};
+    car={...pose,h:drivingHeight(pose.x,pose.z)+.008,speed:0,steer:0,hit:false,origin:rentalById.get(id)};
     if(distance(pose,car.origin)>.1)car.origin=null;
     me.daeguRide={kind:"car",model:car.model,id,start:Math.floor(gameTime()),steer:0,braking:false,h:car.h};
     Object.assign(me,daeguPoint(car),{heading:car.heading,wave:0,kick:0});

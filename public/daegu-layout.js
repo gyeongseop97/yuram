@@ -10,6 +10,7 @@ import "./daegu-west-bridges.js";
 import {lookoutLevel,weirBarrier} from "./daegu-weir.js";
 import {laneData} from "./daegu-lane-data.js";
 import {applyCarriageways} from "./daegu-carriageways.js";
+import {connectDasa,connectWest} from "./daegu-underpass.js";
 import {forestLanding as dureau,duryuParks,duryuBlocked} from "./daegu-duryu.js";
 import {musicSegments,musicPoint} from "./daegu-music.js";
 import {bankBarrier,wallStart,wallEnd,wallOffset,stageStart,stageEnd,stageBack} from "./daegu-embankment.js";
@@ -74,6 +75,8 @@ for(const id of [11147,8117,8119,8957,8958]){
   const points=r.points.map(p=>platformNodes.get(p.x+","+p.z)??p);
   roads[id]={...r,points,taxiBay:r.kind==="alley"};
 }
+connectDasa(roads);
+connectWest(roads);
 export const roadProfile=i=>roads[i]?.lanes??laneData(i);
 export const footprints=rooflines(coreLots.concat(westLots));
 export const districtLots=rooflines(northFootprints.concat(infillFootprints,centreFootprints,

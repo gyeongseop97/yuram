@@ -1,5 +1,6 @@
 import {carRentals} from "./daegu-car.js";
 import {surfaceAt} from "./daegu-art-grid.js";
+import {pavementRise} from "./daegu-sidewalk.js";
 
 // Game traffic calming at the exits of the off-street rental bays.
 // Position the painted ridge and tyre contact samples in one metre frame.
@@ -19,18 +20,25 @@ export function tyreRise(x,z){
   }
   return 0;
 }
+function tyreContact(x,z){
+  return tyreRise(x,z)+pavementRise(x,z);
+}
 export function suspension(x,z,heading,spec,hintY){
+  // Neither raised footways nor humps belong to the deck overhead.
+  if(Number.isFinite(hintY)&&hintY>surfaceAt(x,z)+.18)return flat;
   const angle=heading*Math.PI/180,s=Math.sin(angle),c=Math.cos(angle);
   const sx=s*spec.axle/2,sz=c*spec.axle/2,tx=c*(spec.width/2-.143),tz=s*(spec.width/2-.143);
-  // Humps belong to the rental forecourt, never to a deck above it.
-  const tyre=(x,z)=>{
-    const rise=tyreRise(x,z);
-    return rise&&hintY>surfaceAt(x,z)+1?0:rise;
-  };
-  const lift=(x,z)=>(tyre(x+tx,z+tz)+tyre(x-tx,z-tz))*.5;
-  const front=lift(x+sx,z-sz),rear=lift(x-sx,z+sz);
-  return {front,rear,heave:(front+rear)*.5,pitch:(rear-front)/spec.axle};
+  // At an oblique kerb one tyre rises first. The body rides on the mean
+  // of the four contacts; each wheel retains its own vertical travel.
+  const fl=tyreContact(x+sx-tx,z-sz-tz),fr=tyreContact(x+sx+tx,z-sz+tz);
+  const rl=tyreContact(x-sx-tx,z+sz-tz),rr=tyreContact(x-sx+tx,z+sz+tz);
+  const centre=pavementRise(x,z);
+  if(!(fl||fr||rl||rr||centre))return flat;
+  const front=(fl+fr)/2,rear=(rl+rr)/2,lift=(front+rear)*.5;
+  return {fl,fr,rl,rr,front,rear,lift,heave:lift-centre,pitch:(rear-front)/spec.axle,
+    bank:(fl+rl-fr-rr)*.5/(spec.width-.286)};
 }
+const flat={fl:0,fr:0,rl:0,rr:0,front:0,rear:0,lift:0,heave:0,pitch:0,bank:0};
 export function buildHumps(T,parent){
   const meshes=[];
   for(const h of humps){
@@ -41,7 +49,7 @@ export function buildHumps(T,parent){
         const u=(i+k-5)*.392,v=(j-5)*.196;
         const dx=h.c*u+h.s*v,dz=h.s*u-h.c*v;
         const n=xyz.length/3;
-        xyz.push(dx,surfaceAt(h.x+dx,h.z+dz)+.037+height(u,v),dz);
+        xyz.push(dx,surfaceAt(h.x+dx,h.z+dz)+pavementRise(h.x+dx,h.z+dz)+.037+height(u,v),dz);
         rgb.push(color.r,color.g,color.b);
         if(j&&k)indices.push(n-3,n-2,n-1,n-1,n-2,n);
       }

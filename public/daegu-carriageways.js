@@ -5,6 +5,11 @@
 // total lanes on this way, forward lanes, fitted paved width in decimetres.
 // Widths are modelled to leave sidewalks and a gap between opposing ways.
 // Preserve bridge surveys, ramps, unpaired streets and ambiguous matches.
+// Gangchang Bridge has two confirmed five-lane decks. Both 1570914701
+// and 1560488501 are bridge records, consistent with the widening report.
+// https://www.imaeil.com/page/view/2009092509394826167
+export const gangchangWidth=15,gangchangLanes=5;
+export const dasaWidth=6,dasaLanes=2;
 const sections=[
   [1,5,5,150],[4,8,4,236],[10,4,4,130],[11,4,2,118],[12,3,3,89],[13,6,3,177],[14,3,3,89],
   [19,6,6,177],[23,6,3,177],[24,3,3,89],[38,6,3,177],[39,6,3,177],[40,8,4,236],[41,5,3,148],
@@ -100,11 +105,39 @@ const sections=[
   [14705,4,2,118],[14738,6,3,177],[14785,5,5,150],[14786,4,4,118],[14787,5,5,150],[14788,5,5,150],[14818,6,3,177],
   [14820,6,3,177],[14821,6,3,177],[14823,6,3,177],[14989,4,2,118],
 ];
+// Separately reviewed bridges, split ways and approaches. See the source
+// crosswalk in scripts/check-daegu-lanes.mjs. Width is in metres here.
+const reviewed=[
+  [[13542,13826],"달구벌대로",gangchangLanes,gangchangLanes,gangchangWidth,true],
+  [[14560,14567],"대실역남로",dasaLanes,dasaLanes,dasaWidth],
+  [[14568],"",dasaLanes,dasaLanes,dasaWidth],
+  [[14588],"성서로36길",4,2,11.8,true],
+  [[424],"대봉교",3,3,8.9,true],
+  [[7854],"명덕로",3,3,8.9,true],
+  [[7852],"대봉교",3,3,8.9],
+  [[436],"수성교",5,5,14.8,true],
+  [[7873],"",5,5,14.8,true],
+  [[418],"상동교",4,4,11,true],
+  [[5620],"",4,4,11,true],
+  [[5166],"희망로",6,3,17.7,true],
+  [[11503,11504,13375],"동북로",3,3,9.6],
+  [[387],"평리로",4,2,11.8],
+  [[808,13259],"신천동로",4,2,11.8],
+  [[5459],"달서천로",4,2,11.8],
+  [[197,9462,9464],"서재로",4,2,11.8]
+];
 export function applyCarriageways(roads,baseProfile){
   for(const [index,count,forward,dm] of sections){
     const r=roads[index],original=r.lanes??baseProfile(index);
     if(r.kind!=="street"||r.bridge||!original)throw new Error("Daegu road index changed: "+index);
     roads[index]={...r,width:dm/10,lanes:{...original,count,forward}};
+  }
+  for(const [ids,name,count,forward,width,bridge=false] of reviewed)for(const index of ids){
+    const r=roads[index],profile=r?.lanes??baseProfile(index);
+    if(r?.kind!=="street"||!!r.bridge!==bridge||r.name!==name||!profile||
+      (profile.oneway??0)!==Number(count===forward))
+      throw Error("Daegu reviewed road index changed: "+index);
+    roads[index]={...r,width,lanes:{...profile,count,forward}};
   }
   return roads;
 }

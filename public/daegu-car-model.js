@@ -690,7 +690,8 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
     // positive local Z rotation, opposite the sign of that yaw.
     hand.rotation.z=-steerRadians*handwheel.ratio;
     for(const {m,side,front} of tyres){
-      m.position.y=v.tyre+(axle?(front?axle.front:axle.rear)-rise+flex*m.position.z:0);
+      const contact=axle&&(front?(side>0?axle.fl:axle.fr):(side>0?axle.rl:axle.rr));
+      m.position.y=v.tyre+(axle?contact-rise+flex*m.position.z-axle.bank*m.position.x:0);
       m.rotation.x=side*spin;
       m.rotation.y=(side===1?0:pi)+(front?steerRadians:0);
     }

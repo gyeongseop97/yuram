@@ -2,6 +2,7 @@ import * as T from "three";
 import {profile} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
 import {addUnderbody} from "./daegu-car-model.js";
+import {suspension} from "./daegu-car-road.js";
 
 // The traffic stream has its own compact, local-space meshes. Positive Z
 // points forward like the rental models. The taxi reuses the saloon shell.
@@ -144,21 +145,25 @@ export function buildTraffic(group){
       }
       const spec=styles[p.type],shape=models[p.type];
       const theta=heading*Math.PI/180;
+      // Keep the contact samples local to nearby cars. Distant traffic
+      // already follows the surface at its centre point.
+      const axle=!rolling&&(x-eye.x)**2+(z-eye.z)**2<58**2?suspension(x,z,heading,spec,h):null;
+      const base=h+(axle?.heave??0);
       // Infer grade from actual travelled height, including bridges, without
       // an extra set of four terrain probes per vehicle per frame.
       const s=Math.sin(theta),c=Math.cos(theta),step=(x-p.x)*s-(z-p.z)*c;
       if(Math.abs(step)>.001){
-        const slope=Math.max(-.19,Math.min(.19,-Math.atan((h-p.h)/step)));
+        const slope=Math.max(-.19,Math.min(.19,-Math.atan((base-p.h)/step)));
         p.pitch+=Math.min(1,Math.abs(step)*.69)*(slope-p.pitch);
         p.spin=(p.spin+step/tyre)%(2*Math.PI);
       }
-      p.x=x;p.z=z;p.h=h;p.frame=frame;
+      p.x=x;p.z=z;p.h=base;p.frame=frame;
       // Keep the centre of the cabin over its collision footprint when the
       // shell rolls onto a side. Wheels, sign, lights and trim share this pose.
       const angle=rolling?rollAngle(vehicle,time):0;
       const offset=angle?Math.sin(angle)*spec.top*.5:0;
-      car.position.set(x-offset*c,h+.012+rollLift(angle,spec.width),z-offset*s);
-      car.rotation.set(p.pitch,Math.PI-theta,angle,"YXZ");
+      car.position.set(x-offset*c,base+.012+rollLift(angle,spec.width),z-offset*s);
+      car.rotation.set(p.pitch,Math.PI-theta,angle+(axle?.bank??0),"YXZ");
       car.updateMatrix();
       shape.paint(car.matrix,p.paint);
       shape.details(car.matrix);

@@ -1,4 +1,7 @@
-import {daeguWalkable,roads} from "./daegu-layout.js";
+import {daeguWalkable as terrainWalkable,roads} from "./daegu-layout.js";
+import {walkClear} from "./daegu-footing.js";
+import {obstacleCount} from "./daegu-obstacles.js";
+const daeguWalkable=p=>terrainWalkable(p)&&walkClear(p);
 import {venueFloor,venueX,levels} from "./daegu-venue.js";
 import {localDaegu,daeguPoint} from "./region-coordinates.js";
 
@@ -189,7 +192,14 @@ function buildRoadGraph(){
     if(state[edge]===1)state[edge]=safeLine(a,b)?2:-1;
     return state[edge]===2;
   }
-  return {nodes,around,neighbors,confirm,arrival:new Int32Array(nodes.length),cost:new Float64Array(nodes.length),prev:new Int32Array(nodes.length)};
+  let version=obstacleCount();
+  function refresh(){
+    if(version!==obstacleCount()){
+      version=obstacleCount();
+      state.fill(0);
+    }
+  }
+  return {nodes,around,neighbors,confirm,refresh,arrival:new Int32Array(nodes.length),cost:new Float64Array(nodes.length),prev:new Int32Array(nodes.length)};
 }
 
 function access(graph,p){
@@ -249,6 +259,7 @@ function followRoad(path){
 
 function byRoad(a,b){
   const graph=network??=buildRoadGraph();
+  graph.refresh();
   const from=access(graph,a),to=access(graph,b);
   if(!from.size||!to.size)return null;
   for(let attempt=0;attempt<4;attempt++){

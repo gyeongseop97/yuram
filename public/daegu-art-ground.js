@@ -7,7 +7,8 @@ import {daeguOrigin,localDaegu} from "./region-coordinates.js";
 import {buildBikeDocks} from "./sejong-bike-model.js";
 import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
 import {roads} from "./daegu-layout.js";
-import {seongseoSidewalk} from "./daegu-lanes.js";
+import {seongseoSidewalk,laneGeometry,lanePlan} from "./daegu-lanes.js";
+import {registerTrunk} from "./daegu-obstacles.js";
 import {createDaeguRoadClearance,expressRoad,roadHalfWidth} from "./daegu-road-clearance.js";
 import {nearStationFurniture} from "./daegu-dalgu-stops.js";
 import {subwayEntrances} from "./daegu-dalgu-scene.js";
@@ -68,6 +69,7 @@ function bikeRacks(k,tile){
 
 function streetLight(k,x,z,yaw){
   const f=k.frame(x,z,yaw);
+  registerTrunk(x,z,f.base,.102,3.9);
   f.pole(0,.32,0,.124,.61,dark);
   f.pole(0,1.984,0,.069,3.918,dark);
   f.beam([0,3.82,0],[.73,4.07,0],.054,dark);
@@ -81,12 +83,28 @@ function streetLight(k,x,z,yaw){
 export function streetPlanting(k,tile){
   const rng=randomSeed(Math.abs(tile.key)+3911);
   const lanes=createDaeguRoadClearance(roads),occupied=[];
+  // Reserve the full zebra landing, including the pavement just beyond
+  // each end. A neighbouring road can also try to put a tree in this gap.
+  const landings=[];
+  for(const road of new Set(tile.roads.map(l=>l.road))){
+    const plan=lanePlan(road);
+    if(!plan||road.bridge)continue;
+    for(const {p} of laneGeometry(road).stops){
+      const radius=SIZE/2+plan.width*.5+6;
+      if(Math.abs(p.x-tile.x)<radius&&Math.abs(p.z-tile.z)<radius)
+        landings.push({p,limit:plan.width*.5+3.7});
+    }
+  }
   const signals=tile.roads.some(l=>seongseoSidewalk(l.road,l.a,l.width)>3)
     ?nearbySignals(tile.x,tile.z,SIZE*.71+5,[]):[];
   const stops=transitStops.filter(q=>Math.abs(q.x-tile.x)<SIZE/2+5&&Math.abs(q.z-tile.z)<SIZE/2+5);
   const inTile=p=>Math.abs(p.x-tile.x)<SIZE/2&&Math.abs(p.z-tile.z)<SIZE/2;
   function blocked(p,opts){
     if(!inTile(p)||!lanes.plantingFits(p.x,p.z,opts))return true;
+    for(const {p:c,limit} of landings){
+      const x=p.x-c.x,z=p.z-c.z;
+      if(Math.abs(x*c.dx+z*c.dz)<(limit>9?4.35:2.43)&&Math.abs(x*c.dz-z*c.dx)<limit)return true;
+    }
     if(nearStationFurniture(p.x,p.z))return true;
     if(clearWest(p.x,p.z))return true;
     if(signals.some(h=>(h.x-p.x)**2+(h.z-p.z)**2<25))return true;

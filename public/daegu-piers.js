@@ -32,8 +32,8 @@ function leg(p,u,r){
 // Prefer an existing island under the guideway. If it is too narrow, try
 // the next bay along the track, then a pair of columns outside the lanes.
 // When a junction fills the entire cross section, span it without a post.
-function bent(frames,r,half){
-  for(const paired of [false,true])for(const p of frames){
+function bent(frames,r,half,extended=false){
+  for(const paired of extended?[false]:[false,true])for(const p of frames){
     const legs=[];
     if(paired){
       for(const side of [-1,1]){
@@ -42,7 +42,8 @@ function bent(frames,r,half){
           if(q){legs.push(q);break;}
         }
       }
-    }else for(let i=0;i<=5;i+=.5){
+    }else for(let n=extended?51:0;n<=(extended?60:50);n+=extended?1:5){
+      const i=n/10;
       const q=leg(p,i,r)||(i>0&&leg(p,-i,r));
       if(q){legs.push(q);break;}
     }
@@ -64,7 +65,11 @@ export function guidewayPiers(){
       const p=railTrack(d,-1),yaw=-p.heading*Math.PI/180,c=Math.cos(yaw),s=Math.sin(yaw);
       frames.push({x:p.x+2.19*c,z:p.z-2.19*s,c,s,yaw,d,top:p.h-1.7});
     }
-    const pier=bent(frames,1.18,3.15);
+    let pier=bent(frames,1.18,3.15);
+    // A missed bay at Daebong Bridge leaves only a narrow strip between
+    // the widened third lane and the water. Try a longer single cap in
+    // 10 cm steps only when the normal and portal supports both failed.
+    if(!pier&&piers.length&&target-piers.at(-1).d>44) pier=bent(frames,1.18,3.15,true);
     if(pier)piers.push(pier);
   }
   return piers;

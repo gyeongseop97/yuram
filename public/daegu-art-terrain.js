@@ -9,12 +9,14 @@ import {paintStreets} from "./daegu-districts.js";
 import {grade} from "./daegu-grade.js";
 import {clearWest} from "./daegu-water.js";
 import {underDeck} from "./daegu-overpass.js";
+import {addWalkways} from "./daegu-sidewalk-scene.js";
 import {riverPaving} from "./daegu-levee-scene.js";
 import {cafePaving} from "./daegu-river-cafe-scene.js";
 import {stopPaving} from "./daegu-dalgu-scene.js";
 import {dasaPaving} from "./daegu-dasa.js";
 import {bankTile,splitBank} from "./daegu-embankment.js";
 import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
+import {pavingSwatch,roadGrain} from "./daegu-paving-materials.js";
 import {SIZE} from "./daegu-art-grid.js";
 import {roads as cityRoads} from "./daegu-layout.js";
 import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
@@ -52,12 +54,12 @@ function swatch(color,kind){
 }
 
 function tileset(){
-  return {grass:swatch(0xa4b678,"grass"),forest:swatch(0x678956,"grass"),walk:swatch(0xc9bcae,"pavers"),street:swatch(0x62686e,"road"),
+  return {grass:swatch(0xa4b678,"grass"),forest:swatch(0x678956,"grass"),walk:pavingSwatch("walk"),street:pavingSwatch("street"),
     trail:swatch(0xc39b72,"timber"),park:swatch(0x86ae65,"grass"),plaza:swatch(0xc9bba8,"pavers")};
 }
 
-// Roads, curbs, zebra crossings and lane markings are rasterised onto the
-// ground itself. There is no second planar mesh to sink, flicker or float.
+// Ground colours remain visible at distance. Raised granite kerbs and
+// pavers follow the near mesh and share its streaming lifetime.
 function pavement(tile,px,samples){
   const cv=canvas(px),g=cv.getContext("2d"),scale=px/SIZE,close=scale>=4;
   const u=tile.x-SIZE/2,v=tile.z-SIZE/2;
@@ -93,12 +95,21 @@ function pavement(tile,px,samples){
     g.globalCompositeOperation="destination-out";
     g.fillStyle="#000";g.fill();g.globalCompositeOperation="source-over";
   }
+  let hasAggregate=false;
   function line(l,width,color,offset=0,start=0,end=l.len){
     const {a,dx,dz,len}=l;
     const x=(a.x-u+offset*dz/len)*scale,z=(a.z-v-offset*dx/len)*scale;
     const step=scale/len;
     g.beginPath();g.moveTo(x+dx*step*start,z+dz*step*start);g.lineTo(x+dx*step*end,z+dz*step*end);
     g.lineWidth=width*scale;g.strokeStyle=color;g.stroke();
+    // The terrain is opaque above its .5 cutout threshold. Tag exposed
+    // asphalt with .75 alpha; paint on top of it restores opaque pixels.
+    if(scale>=6&&color===asphalt){
+      hasAggregate=true;
+      g.globalCompositeOperation="destination-out";
+      g.strokeStyle="rgba(0,0,0,.25)";g.stroke();
+      g.globalCompositeOperation="source-over";
+    }
   }
   const roads=tile.roads.filter(l=>!l.road.deck&&!underDeck(l));
   // Continuous paving across the elevated forecourt, taxi access and
@@ -128,7 +139,8 @@ function pavement(tile,px,samples){
   }
   for(const l of roads){
     const type=l.road.kind;
-    if(type==="street")line(l,l.width+2*seongseoSidewalk(l.road,l.a,l.width),paving);
+    if(l.road.tunnel)line(l,l.width+2.2,"#878b8a");
+    else if(type==="street")line(l,l.width+2*seongseoSidewalk(l.road,l.a,l.width),paving);
     else if(type!=="walk")line(l,l.width,type==="trail"?wood:"#b3afa4");
   }
   for(const l of roads){
@@ -172,6 +184,19 @@ function pavement(tile,px,samples){
     if(plan)line(l,plan.width,asphalt);
   }
   paintLanes(g,roads,u,v,scale);
+  // A motorway segment can have one end on the ground many metres
+  // outside the tunnel. Its paint must not run across the road below it.
+  const tunnels=roads.filter(l=>l.road.tunnel||l.road.tunnelApproach);
+  if(tunnels.length){
+    for(const l of tunnels){
+      line(l,l.width,asphalt);
+      if(l.road.kind==="alley"){
+        line(l,.105,"#e5b64d");
+        for(const side of [-1,1])line(l,.10,"#f0eee4",side*(l.width/2-.16));
+      }
+    }
+    paintLanes(g,tunnels,u,v,scale);
+  }
   // The shared footway across the station bus islands is on a bridge,
   // where automatic junction crossings are deliberately suppressed.
   if(Math.abs(tile.x-2840)<114&&Math.abs(tile.z+1123)<84){
@@ -218,7 +243,7 @@ function pavement(tile,px,samples){
   }
   const map=new T.CanvasTexture(cv);
   map.anisotropy=close?8:2;map.colorSpace=T.SRGBColorSpace;
-  return {water,map};
+  return {water,map,hasAggregate};
 }
 
 export function terrain(tile,step){
@@ -342,15 +367,17 @@ export function terrainTiles(parent,kit){
   }
   function release(tile){
     const m=active.get(tile.key);if(!m)return;
+    m.userData.releaseWalks?.();
     m.removeFromParent();m.userData.grove?.dispose();m.geometry.dispose();m.material.map.dispose();m.material.dispose();
     active.delete(tile.key);
   }
   function publish(tile,level,mode){
     const px=scales[mode][level];
-    const {map,water}=pavement(tile,px,samples);
+    const {map,water,hasAggregate}=pavement(tile,px,samples);
     const g=terrain(tile,[3,6,12,24][level]);
     const mat=new T.MeshStandardMaterial({map,roughness:.94,alphaTest:.5,side:T.DoubleSide});
     if(level===0&&downtown(tile))mat.onBeforeCompile=pavingJoints;
+    if(hasAggregate)roadGrain(mat,SIZE);
     const m=new T.Mesh(g,mat);m.matrixAutoUpdate=false;m.receiveShadow=true;
     m.userData.terrainDetail=px;
     if(level>=2)grove(tile,m);
@@ -363,6 +390,7 @@ export function terrainTiles(parent,kit){
       m.add(lake);
     }
     release(tile);
+    if(level===0)addWalkways(tile,m);
     active.set(tile.key,m);parent.add(m);
   }
   function plan(tiles,mode){

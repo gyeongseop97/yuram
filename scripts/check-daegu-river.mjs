@@ -8,6 +8,8 @@ import {daeguWalkable} from "../public/daegu-layout.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
 import {arc,arcDoor,plaza,boulevard,riverHire,riverPosition,riverFleet} from "../public/daegu-river.js";
 import {createRiver,alignRiver} from "../public/daegu-river-client.js";
+import {registerRail} from "../public/daegu-obstacles.js";
+import {surfaceAt} from "../public/daegu-art-grid.js";
 
 for(const p of [...plaza,...boulevard])assert.ok(daeguWalkable(p),p.name);
 assert.equal(daeguWalkable(arc),false);
@@ -181,3 +183,20 @@ try{
   }
   console.log("All four driver and passenger snapshots, motion frames, seat and speed limits passed");
 }finally{client.close();}
+
+// Thin rail in front of the launch bays. Every model must stop before
+// its nose passes the fence and still be able to reverse out.
+const fence=riverHire.x-6,z=riverHire.z;
+registerRail(fence,z-6,surfaceAt(fence,z-6),fence,z+6,surfaceAt(fence,z+6));
+for(const kind of Object.keys(riverFleet)){
+  players.clear();
+  const pilot=make("rail");
+  pilot.choose(false,kind);
+  for(let i=0;i<12;i++)pilot.drive(["w"],null,.25);
+  const stopped=localDaegu(pilot.me);
+  assert(stopped.x>fence+1&&stopped.x<fence+2,`${kind} stopped ${stopped.x-fence}m from fence`);
+  assert.equal(Math.hypot(pilot.me.vx,pilot.me.vy),0);
+  for(let i=0;i<3;i++)pilot.drive(["s"],null,.25);
+  assert(localDaegu(pilot.me).x>stopped.x+.5,`${kind} could not reverse`);
+}
+console.log("All four river rentals stop at guardrails and can back away");

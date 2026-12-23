@@ -8,7 +8,9 @@ import {cafeBuilding} from "./daegu-river-cafe-scene.js";
 import {riverCafe} from "./daegu-river-cafe.js";
 import {riverHire} from "./daegu-river.js";
 import {serviceStations} from "./daegu-west-service.js";
-import {westRoads} from "./daegu-west-geometry.js";
+import {spans,gangchangSections,gangchangSetback} from "./daegu-west-bridges.js";
+import {gangchangWidth,gangchangLanes} from "./daegu-carriageways.js";
+import {registerRail} from "./daegu-obstacles.js";
 import {roads} from "./daegu-layout.js";
 import {avenueStops} from "./daegu-dalgu-scene.js";
 import {dasaObjects,flyover} from "./daegu-dasa-scene.js";
@@ -23,35 +25,45 @@ function lamps(f,u,s){
 }
 function bridge(k){
   flyover(k);
+  gangchangFurniture(k);
+}
+export function gangchangFurniture(k){
   const m=k.profile("bridgeFlower",()=>new T.IcosahedronGeometry(1,0));
-  for(const side of [-1,1]){
-    const route=westRoads.find(r=>r.name==="달구벌대로"&&r.bridge&&(r.points[0].x>-11200)===(side===-1));
-    const line=side===1?[...route.points].reverse():route.points;
-    for(let i=0;i<42;i++){
-      let d=(i+.5)*7.92,j=0,span;
-      for(;j<line.length-2;j++){
-        span=Math.hypot(line[j+1].x-line[j].x,line[j+1].z-line[j].z);
-        if(span>=d)break;
-        d-=span;
+  for(const deck of spans){
+    if(deck.path)continue;
+    const side=deck.points[0].x>deck.points.at(-1).x?-1:1;
+    const line=gangchangSections(deck,8).filter(p=>p.d>=gangchangSetback&&p.d<=deck.total-gangchangSetback);
+    if(side===1)line.reverse();
+    for(let i=0;i<line.length-1;i++){
+      const edge=deck.half-.12,v=side*edge;
+      const a=line[i],b=line[i+1],A=a.at(edge,0),B=b.at(edge,0);
+      const along=Math.atan2(A[2]-B[2],A[0]-B[0]),len=Math.hypot(A[0]-B[0],A[2]-B[2]);
+      const x=(A[0]+B[0])/2+v*Math.sin(along),z=(A[2]+B[2])/2-v*Math.cos(along);
+      const f=k.frame(x,z,-along,(A[1]+B[1])/2);
+      registerRail(A[0],A[2],A[1],B[0],B[2],B[1],.085,2.65);
+      f.mass(0,1.02,v,len+.03,.08,.14,teal);f.mass(0,2.38,v,len+.03,.064,.13,teal);
+      const n=Math.ceil(len/2);
+      for(let j=0;j<n;j++){
+        const u=(j/n-.5)*len;
+        f.mass(u,1.18,v,.067,2.45,.09,teal);
+        for(let h=.25;h<len/n;h+=.25)f.box(u+h,1.55,v,.023,1.63,.028,0x47796f);
+        f.beam([u,2.39,v],[u+.23,2.63,v-.35*side],.041,teal);
       }
-      const A=line[j],B=line[j+1],along=Math.atan2(A.z-B.z,A.x-B.x);
-      const x=A.x-d*Math.cos(along),z=A.z-d*Math.sin(along);
-      const f=k.frame(x,z,-along),v=side*7.824;
-      f.mass(0,1.02,v,7.98,.08,.14,teal);f.mass(0,2.38,v,7.98,.064,.13,teal);
-      for(let j=-4;j<4;j+=2){
-        f.mass(j,1.18,v,.067,2.45,.09,teal);
-        for(let h=.25;h<2;h+=.25)f.box(j+h,1.55,v,.023,1.63,.028,0x47796f);
-        f.beam([j,2.39,v],[j+.23,2.63,v-.35*side],.041,teal);
-      }
-      f.box(0,2.63,v-.35*side,7.95,.052,.052,teal);
+      f.box(0,2.63,v-.35*side,len+.03,.052,.052,teal);
       if(i%4===2){const p=f.at(0,v);lamps(k.frame(p.x,p.z,-along,f.base),0,-side);}
-      f.mass(-2,.75,v-.32*side,2.16,.44,.48,0x69534c);
-      f.mass(-2,1,v-.32*side,2.2,.21,.53,0x528447);
-      for(let j=0;j<9;j++)f.shape(m,-3+j*.25,1.124+Math.sin(j*5)*.067,v-.34*side,.17,.16,.184,[0xe46593,0xfdc0b9,0xc43355][j%3]);
+      if(len>3){
+        const u=-Math.min(2,len/2-1.2);
+        f.mass(u,.75,v-.32*side,2.16,.44,.48,0x69534c);
+        f.mass(u,1,v-.32*side,2.2,.21,.53,0x528447);
+        for(let j=0;j<9;j++)f.shape(m,u-1+j*.25,1.124+Math.sin(j*5)*.067,v-.34*side,.17,.16,.184,[0xe46593,0xfdc0b9,0xc43355][j%3]);
+      }
       if(i===10||i===30)speedPlate(k,f,0,v,side);
-      for(const height of [.45,.84])f.mass(0,height,v-side*1.27,7.94,.13,.142,0x9ca9af);
-      for(const u of [-2,2])f.box(u,.42,v-side*1.27,.113,.88,.101,0x7e8e96);
-      if(i===8||i===34)for(const y of [-4.8,-1.6,1.6,4.8]){
+      const guard=gangchangWidth/2+.23,L=a.at(guard,0),R=b.at(guard,0);
+      registerRail(L[0],L[2],L[1],R[0],R[2],R[1],.076,.91);
+      for(const height of [.45,.84])f.mass(0,height,side*guard,Math.hypot(L[0]-R[0],L[2]-R[2])+.03,.13,.142,0x9ca9af);
+      for(const u of [-len/4,len/4])f.box(u,.42,side*guard,.113,.88,.101,0x7e8e96);
+      if(i===8||i===34)for(let lane=0;lane<gangchangLanes;lane++){
+        const y=((lane+.5)/gangchangLanes-.5)*gangchangWidth;
         f.box(-.58*side,.062,y,3.42,.016,.18,ivory);
         for(const t of [-1,1])f.box(side*1.25,.064,y+t*.252,1.56,.018,.173,ivory,t*side*.345);
       }
@@ -118,10 +130,15 @@ function median(k,segments){
   for(const [x,z,a,i,gap] of segments){
     const f=k.frame(x,z,a);
     const span=9.24/Math.cos(a),bed=Math.min(8.9,gap-.8);
+    const barrier=(v,r)=>{
+      const p=f.at(-span*.5+r,v),q=f.at(span*.5-r,v);
+      registerRail(p.x,p.z,f.base,q.x,q.z,f.base,r,.92);
+    };
     // Low divided approach and crash barrier, keeping the sightline open
     // at the ramps and beneath Seongseo's stacked carriageways.
     if(x> -6830&&x< -6090){
       const width=Math.min(2.86,bed);
+      barrier(0,width*.5);
       f.mass(0,.014,0,span,.45,width,0xb5b4aa);
       if(x< -6540){
         f.mass(0,.395,0,span,.52,width-.16,0x66834a);
@@ -134,6 +151,7 @@ function median(k,segments){
       continue;
     }
     f.mass(0,.022,0,span,.44,bed,0xa9a69b);
+    for(const side of [-1,1])barrier(side*(bed*.5-.68),.52);
     f.mass(0,.257,0,span,.15,bed-.38,0x597e3c);
     for(const s of [-1,1]){
       f.mass(0,.53,s*(bed*.5-.68),span,.52,1.04,i%3?0x476f35:0x527840);

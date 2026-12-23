@@ -4,7 +4,7 @@ import {poseBusker,buildBandstand} from "./daegu-busking-scene.js";
 import {createWest} from "./daegu-west-scene.js";
 import {createOverpasses} from "./daegu-overpass-scene.js";
 import {createInterchangeSigns} from "./daegu-interchange-signs.js";
-import {roadHeight} from "./daegu-overpass.js";
+import {drivingHeight} from "./daegu-car-motion.js";
 import {drawRiverRides,riverSeat} from "./daegu-river-rides.js";
 import {hill,arcWall} from "./daegu-river.js";
 import {riverCafe,cafeInside,cafeWall,riverCafeBenches} from "./daegu-river-cafe.js";
@@ -47,7 +47,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
     surface(p){
       if(p.daeguRide?.kind==="car"){
         const {x,z}=localDaegu(p);
-        const h=roadHeight(x,z,p.daeguRide.h);
+        const h=drivingHeight(x,z,p.daeguRide.h);
         return h+.003+suspension(x,z,p.heading,carSpec(p.daeguRide.model),h).heave;
       }
       if(p.daeguRide)return p.daeguRide.h;

@@ -59,7 +59,7 @@ function transfer(a,b,nx,nz,free,time){
 
 function clear(m,dt,drivers){
   const p=m.p,x=p.x+m.vx*dt,z=p.z+m.vz*dt;
-  const probe={x,z,h:p.h,heading:p.heading,model:"sedan"};
+  const probe={x,z,h:p.h,heading:p.heading,model:"sedan",spec:p.spec};
   for(const q of drivers){
     const dist=(q.x-x)**2+(q.z-z)**2;
     if(dist>25||Math.abs(q.h-p.h)>=2.4)continue;

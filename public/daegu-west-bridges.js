@@ -1,10 +1,36 @@
 import {westRoads} from "./daegu-west-geometry.js";
 import {weirHalf,weirY,lookoutLevel} from "./daegu-weir.js";
+import {gangchangWidth} from "./daegu-carriageways.js";
 
-// Surveyed bridge polylines. Two independent four-lane carriageways
+// Surveyed bridge polylines. Two independent five-lane carriageways
 // across the Geumho and the curved shared path above the Nakdong weir.
 // Deck levels are a graded fit between the surveyed banks, not bathymetry.
 export const spans=[];
+// Each end of BOTH carriageways is a junction, not a bridge parapet.
+// Clear the outside lane and the turning arc of a car from the side road.
+export const gangchangSetback=gangchangWidth/2+6.5;
+// Shared mitres keep both the continuous parapet and the individual
+// safety fence panels on the outside edge, even in the bend at Dasa.
+export function gangchangSections({runs,total,level},spacing){
+  const sections=[];
+  for(let i=0;i<runs.length;i++){
+    const r=runs[i],prev=runs[i-1]??r,next=runs[i+1]??r;
+    const cuts=[r.start,r.start+r.len];
+    for(const d of [gangchangSetback,total-gangchangSetback])if(d>r.start&&d<r.start+r.len)cuts.splice(1,0,d);
+    cuts.sort((a,b)=>a-b);
+    for(let k=1;k<cuts.length;k++){
+      const start=cuts[k-1],end=cuts[k],n=Math.ceil((end-start)/spacing);
+      for(let j=sections.length?1:0;j<=n;j++){
+        const d=j===n?end:start+(end-start)*j/n,y=level(d);
+        const a=j===0?prev:r,b=d===r.start+r.len?next:r,t=1+a.dx*b.dx+a.dz*b.dz;
+        const nx=-(a.dz+b.dz)/t,nz=(a.dx+b.dx)/t;
+        const px=r.a.x+r.dx*(d-r.start),pz=r.a.z+r.dz*(d-r.start);
+        sections.push({d,at:(x,h)=>[px+nx*x,y+h,pz+nz*x]});
+      }
+    }
+  }
+  return sections;
+}
 const cell=(x,z)=>Math.floor(x/32)*1024+Math.floor(z/32);
 const segments=new Map();
 // OSM splits Ureukgyo where it leaves the water, well before the
@@ -12,7 +38,7 @@ const segments=new Map();
 const exit=westRoads.find(r=>r.bridge&&r.points[0].x===-12333.9&&r.points[0].z===3428.8);
 for(const road of westRoads){
   if(!road.bridge||!(road.name==="강정보"||road.name==="달구벌대로"&&road.points[0].x<-11000))continue;
-  const path=road.name==="강정보",half=path?weirHalf:road.width/2+1.55;
+  const path=road.name==="강정보",half=path?weirHalf:gangchangWidth/2+1.55;
   const points=path&&exit?road.points.concat(exit.points.slice(1)):road.points;
   const deck={path,half,points,runs:[]};
   road.deck={half};
@@ -36,7 +62,8 @@ for(const road of westRoads){
   const east=points[0].x>points.at(-1).x;
   deck.level=d=>{
     if(path)return weirY;
-    const t=east?d/total:1-d/total;
+    // Across both junctions the transverse roads run level on the bank.
+    const t=Math.max(0,Math.min(1,((east?d:total-d)-gangchangSetback)/(total-2*gangchangSetback)));
     return -15.5-2*t+.65*Math.sin(t*Math.PI);
   };
 }

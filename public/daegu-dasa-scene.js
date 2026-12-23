@@ -3,6 +3,7 @@ import {westRoads} from "./daegu-west-geometry.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {grade} from "./daegu-grade.js";
 import {ringPiers} from "./daegu-piers.js";
+import {registerRail} from "./daegu-obstacles.js";
 import {wood,daesilPark} from "./daegu-dasa.js";
 
 const ivory=0xe8e9df,concrete=0xa5aaa9,metal=0x667784,blue=0x246896;
@@ -11,6 +12,11 @@ const ivory=0xe8e9df,concrete=0xa5aaa9,metal=0x667784,blue=0x246896;
 // elevated lanes southwards. Leave the entire boulevard free of supports.
 export function flyover(k){
   const f=k.frame(-11352.3,1623,-.133,-7.45);
+  function guard(x,r,h){
+    const a=f.at(x,-48.5),b=f.at(x,48.5);
+    registerRail(a.x,a.z,f.base,b.x,b.z,f.base,r,h);
+  }
+  guard(0,.34,.922);
   f.mass(0,-.41,0,22.97,.82,97,concrete);
   f.mass(0,.013,0,22.04,.052,97,0x555d62);
   f.mass(0,.457,0,.68,.93,97,ivory);
@@ -25,6 +31,7 @@ export function flyover(k){
   for(const s of [-1,1]){
     f.shape(arch,10.89*s,0,0,1,1,1,ivory);
     f.mass(11.09*s,.61,0,.54,1.29,97,ivory);
+    guard(11.09*s,.27,1.255);
     f.mass(11.54*s,-.54,0,.18,.39,97.4,0x486d87);
     for(const x of [2.1,5.56,9.04])f.mass(x*s,-1.361,0,.66,1.17,97,0x687b87);
     for(let z=-42;z<=42;z+=6){
@@ -100,6 +107,7 @@ function barriers(k){
       const edge=k.frame(x,z,yaw).at(3.55,0);
       const f=k.frame(edge.x,edge.z,yaw);
       const end=f.at(0,3.2),rise=surfaceAt(end.x,end.z)-f.base;
+      registerRail(edge.x,edge.z,f.base,end.x,end.z,f.base+rise,.073,.827);
       f.mass(0,.372,0,.142,.91,.128,metal);
       k.far.piece((edge.x+end.x)/2,f.base+.618+rise/2,(edge.z+end.z)/2,.124,.264,3.24,0xa8aca9,yaw,-Math.atan(rise/3.2));
       f.box(-.071,.65,0,.031,.102,.115,i%3===1?0xe79a21:ivory);

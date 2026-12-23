@@ -162,8 +162,12 @@ sideImpact(1,true);
 // pushed far onto the shoulder must clear the wall before accelerating.
 function shoulderRecovery(ms,x,z,hz=20){
   const shoulder=createTraffic(),bendTime=epoch+ms;
-  const shifted=shoulder(bendTime,observer,0).find(q=>distance(q,{x,z})<2);
-  assert(shifted,"southbound traffic at the Dongdaegu bend");
+  // The bend can fall outside the nearest 26 cars selected on a fresh
+  // join. Follow the same southbound approach to each impact point.
+  const shifted=shoulder(epoch+2500,observer,0).find(q=>q.vz>0&&distance(q,{x:2793,z:-944})<2);
+  assert(shifted,"southbound traffic at the Dongdaegu approach");
+  for(let t=2550;t<=ms;t+=50)assert(shoulder(epoch+t,observer,.05).includes(shifted));
+  assert(shifted.vz>0&&distance(shifted,{x,z})<2,"southbound traffic at the Dongdaegu bend");
   const before={...shifted},a=shifted.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
   Object.assign(shifted,{kickX:shifted.vx+23*c,kickZ:shifted.vz+23*s,
     rollAt:bendTime,rollSide:1,impactUntil:bendTime+rollDuration});

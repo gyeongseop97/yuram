@@ -1,5 +1,6 @@
 import * as T from "three";
 import {bridgeRails,dividerSections} from "./daegu-dividers.js";
+import {registerRail} from "./daegu-obstacles.js";
 import {westBridges} from "./daegu-west-bridge-scene.js";
 import {jetWater,jetTube,tickWater} from "./water-shader.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
@@ -18,6 +19,7 @@ function rail(k,a,b,lakeside=false){
       if(lakeside)k.close.column(x,y+.98,z,.123,.083,.123,verdigris);
     }
     if(prev){
+      registerRail(prev.x,prev.z,prev.y,x,z,y,.063,.995);
       const bars=lakeside?[[.116,.026,verdigris],[.384,.022,verdigris],[.65,.022,verdigris],[.92,.034,verdigris]]:
         [[.043,.066,slate],[.43,.019,black],[.93,.058,black]];
       for(const [h,r,c] of bars){
@@ -32,6 +34,12 @@ function islandSection(k,{a,b,x,z,width,kind}){
   const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
   const f=k.frame(x,z,Math.atan2(dx,dz));
   f.mass(0,.016,0,width,.34,len+.035,0xb5b6af);
+  // Solid median segments share the exact ends of the visible divider.
+  // A bus platform is an accessible surface, including the crossing.
+  if(kind==="bridge"||kind==="garden"){
+    const radius=kind==="bridge"?width*.37:Math.max(.05,width*.5-.12);
+    registerRail(a.x,a.z,f.base,b.x,b.z,f.base,radius,kind==="bridge"?.767:.60);
+  }
   if(kind==="bridge"){
     f.mass(0,.427,0,width*.65,.493,len+.037,0x999f9f);
     f.box(0,.719,0,width*.74,.095,len+.039,slate);

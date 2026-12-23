@@ -3,6 +3,7 @@ import {SIZE} from "./daegu-art-grid.js";
 import {places} from "./daegu-sites.js";
 import {railStations as stops,hallPlan} from "./daegu-railway.js";
 import {stationPiers} from "./daegu-piers.js";
+import {registerRail} from "./daegu-obstacles.js";
 import {liftShafts} from "./daegu-lift-scene.js";
 import {transitText} from "./transport-signs.js";
 
@@ -241,6 +242,8 @@ function forecourt(k){
     const x=-49+i*2.77,z=22.39;
     f.pole(x,.457,z,.057,.965,steel);
     if(i===12||i===5)continue;
+    const a=f.at(x,z),b=f.at(x+2.77,z);
+    registerRail(a.x,a.z,f.base,b.x,b.z,f.base,.058,.97);
     for(const h of [.54,.78]){
       f.beam([x,h,z],[x+1.385,h+.18,z],.036,steel);
       f.beam([x+1.385,h+.18,z],[x+2.77,h,z],.036,steel);
@@ -447,6 +450,8 @@ function hallGlazing(f,x,z,w,turn,trim,main,floor){
   if(w<=.001)return;
   const c=Math.cos(turn),s=Math.sin(turn),n=Math.max(1,Math.round(w/2.7));
   if(!main){
+    const a=f.at(x-c*w/2,z+s*w/2),b=f.at(x+c*w/2,z-s*w/2);
+    registerRail(a.x,a.z,f.base+floor,b.x,b.z,f.base+floor,.089,1.212);
     f.mass(x,floor+.394,z,w,.906,.115,0x849fa3,turn);
     f.mass(x,floor-.09,z,w,.523,.149,trim,turn);
     f.mass(x,floor+1.166,z,w,.091,.118,silver,turn);

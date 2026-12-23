@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
+import {Group} from "three";
+import {localFrame} from "../public/gyeongju-mesh.js";
+import {gangchangFurniture} from "../public/daegu-west-scene.js";
+import {westBridges} from "../public/daegu-west-bridge-scene.js";
+import {obstacleAt,obstacleBox,obstacleCount,obstaclesSince} from "../public/daegu-obstacles.js";
+import {gangchangLanes,gangchangWidth} from "../public/daegu-carriageways.js";
 import {westRoads,westLots} from "../public/daegu-west-geometry.js";
 import {spans,bridgeLevel} from "../public/daegu-west-bridges.js";
 import {surfaceAt} from "../public/daegu-art-grid.js";
 import {clearWest,wetWest,westAreas} from "../public/daegu-water.js";
-import {daeguWalkable} from "../public/daegu-layout.js";
+import {daeguWalkable,roads} from "../public/daegu-layout.js";
 import {drivingRoute} from "../public/daegu-navigation.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
 import {carFits} from "../public/daegu-car-motion.js";
@@ -13,6 +19,34 @@ import {serviceStations,westParking} from "../public/daegu-west-service.js";
 
 assert.ok(westRoads.length>1500&&westLots.length>4000);
 assert.equal(spans.length,3);
+// Include the streamed barriers, including the tall green fence and the
+// second row of metal rails. Checking the road network alone misses these.
+const noop=()=>{},kit={profile:noop,frame(x,z,yaw,base){
+  return {at:localFrame(x,z,yaw),base,mass:noop,shape:noop,box:noop,beam:noop,lamp:noop};
+}};
+const draw=westBridges(new Group());
+draw(boulevard.at(-1));gangchangFurniture(kit);
+const rails=obstaclesSince(0);
+assert(rails.length>0);
+for(let i=0;i<rails.length;i+=8){
+  const [x,z,y,X,Z,Y]=rails.subarray(i,i+6);
+  assert(obstacleAt((x+X)/2,(z+Z)/2,.04,(y+Y)/2));
+  assert(!obstacleAt((x+X)/2,(z+Z)/2,.04,(y+Y)/2+30));
+}
+gangchangFurniture(kit);
+assert.equal(obstacleCount()*8,rails.length);
+// Test both transverse roads and the approach to each junction.
+for(const id of [14568,14146,13580,13607,14697,14608,13829]){
+  const r=roads[id],count=r.lanes.count??(r.width>=8?2:1);
+  for(let i=1;i<r.points.length;i++){
+    const a=r.points[i-1],b=r.points[i],len=Math.hypot(b.x-a.x,b.z-a.z);
+    const u=(b.x-a.x)/len,v=(b.z-a.z)/len,heading=Math.atan2(u,-v)*180/Math.PI;
+    for(let j=0;j<count;j++)for(let d=0;d<=len;d+=.25){
+      const w=((j+.5)/count-.5)*r.width,x=a.x+d*u-w*v,z=a.z+d*v+w*u;
+      assert(!obstacleBox(x,z,heading,1.02,2.55,surfaceAt(x,z)),`blocked approach ${id} at ${x}, ${z}`);
+    }
+  }
+}
 let samples=0;
 for(const {path,level,runs} of spans){
   let wet=0;
@@ -22,7 +56,8 @@ for(const {path,level,runs} of spans){
     assert.ok(Math.abs(surfaceAt(x,z)-y)<.001,`bridge surface ${x},${z}`);
     assert.ok(daeguWalkable({x,z}),`deck blocked ${x},${z}`);
     if(!path){
-      for(const offset of [-4.8,-1.6,1.6,4.8]){
+      for(let j=0;j<gangchangLanes;j++){
+        const offset=((j+.5)/gangchangLanes-.5)*gangchangWidth;
         const lane={x:x-dz*offset,z:z+dx*offset,heading,model:"sedan"};
         assert.ok(carFits(lane),`bridge lane blocked ${lane.x},${lane.z}`);
       }

@@ -10,6 +10,7 @@ import {overlooks} from "./daegu-art-overlooks.js";
 import {streetside} from "./daegu-art-streets.js";
 import {landmark} from "./daegu-art-landmarks.js";
 import {cityGrid,surfaceAt} from "./daegu-art-grid.js";
+import {pavementRise} from "./daegu-sidewalk.js";
 import {grade} from "./daegu-grade.js";
 import {terrainTiles} from "./daegu-art-terrain.js";
 
@@ -184,11 +185,11 @@ export function createDaeguScene(outdoors,origin,kit={}){
         const b=wall.b;
         if(b.kind==="pavilion"&&inside(x,z,wall,.11))return surfaceAt(b.x,b.z)+.323;
       }
-      return surfaceAt(x,z)+.005;
+      return surfaceAt(x,z)+pavementRise(x,z)+.005;
     },
     cameraBlocked(world,y){
       const x=world.x-origin.x,z=world.y-origin.y;
-      if(y<surfaceAt(x,z)+.06)return true;
+      if(y<surfaceAt(x,z)+pavementRise(x,z)+.06)return true;
       for(const wall of grid.at(x,z).walls){
         const b=wall.b;
         if(b.kind==="venue"||!inside(x,z,wall,.34))continue;

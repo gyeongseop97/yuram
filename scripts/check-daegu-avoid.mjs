@@ -7,21 +7,28 @@ const epoch=1795724489000;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const rental=place=>carRentals.find(r=>r.place===place);
 
-// Just west of Banwoldang a car enters Dalgubeol-daero at an angle to
-// through traffic. Both used to stop indefinitely, blocking the queue.
+// A northbound Jungang-daero car meets eastbound Dalgubeol-daero traffic
+// at Banwoldang. Wait for the actual crossing lock, then follow both cars
+// for a full ten seconds even if the exact braking frame shifts.
 {
   const tick=createTraffic(),observer=rental("banwoldang");
-  const corner={x:-244.15,z:350.2};
-  let pair,reverse=0;
-  for(let i=0;i<=450;i++){
-    const cars=tick(epoch+i*100,observer,.1);
-    if(i===350){
-      pair=cars.filter(c=>distance(c,corner)<2);
-      assert.equal(pair.length,2,"reproduce the crossing conflict");
-      assert(Math.abs((pair[0].heading-pair[1].heading+540)%360-180)>30,"crossing, not a parallel queue");
-      assert(pair.every(c=>c.speed<.3));
-    }
-    if(!pair)continue;
+  const corner={x:-186,z:392.9},start=epoch+39000;
+  let pair,lockedAt;
+  for(let i=0;i<=300;i++){
+    const cars=tick(start+i*100,observer,.1);
+    const close=cars.filter(c=>distance(c,corner)<2);
+    if(close.length!==2||!close.every(c=>c.speed<.3))continue;
+    // A parallel queue can also form here before the crossing traffic.
+    const angle=Math.abs((close[0].heading-close[1].heading+540)%360-180);
+    if(angle<60||angle>120)continue;
+    pair=close;lockedAt=start+i*100;
+    break;
+  }
+  assert(pair,"reproduce the crossing conflict with two stopped cars");
+  assert(distance(...pair)>2.5);
+  let reverse=0;
+  for(let i=1;i<=100;i++){
+    const cars=tick(lockedAt+i*100,observer,.1);
     assert(pair.every(c=>cars.includes(c)),"clear the jam without deleting either car");
     assert(distance(...pair)>2.5);
     for(const c of pair){

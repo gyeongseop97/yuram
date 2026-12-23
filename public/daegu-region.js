@@ -1,6 +1,8 @@
 import {addLandmarks,addZone} from "./layout.js";
 import {daeguPoint,inDaeguSpace,localDaegu} from "./region-coordinates.js";
 import {buildings,daeguWalkable,nearestPlace,parks,places,roads} from "./daegu-layout.js";
+import {walkClear} from "./daegu-footing.js";
+import {obstacleCount,obstaclesSince} from "./daegu-obstacles.js";
 import {venueFloor,levels} from "./daegu-venue.js";
 import {shops} from "./shopping-street.js";
 import {route} from "./daegu-path.js";
@@ -142,7 +144,8 @@ export function nearbyGuide(p){
 }
 export function coastWalkable(x,y,passage){
   const p=localDaegu({x,y});
-  return (!passage?.from||insideChurch(p)===insideChurch(localDaegu(passage.from)))&&daeguWalkable(p);
+  const from=passage?.from&&localDaegu(passage.from);
+  return (!from||insideChurch(p)===insideChurch(from))&&daeguWalkable(p)&&walkClear(p,from);
 }
 export const coastDrySpot=coastWalkable;
 export const spaceWalkRoute=route;
@@ -150,7 +153,7 @@ export function registerDaegu(){
   addZone({contains:(x,y)=>inDaeguSpace({x,y}),walkable:coastWalkable});
   addLandmarks(destinations);
 }
-let worker,serial=0,failed=false;
+let worker,serial=0,failed=false,sent=0;
 const pending=new Map();
 export function requestCoastWalkingRoute(a,b){
   if(!worker&&!failed){
@@ -163,7 +166,12 @@ export function requestCoastWalkingRoute(a,b){
   const start={x:a.x,y:a.y},end={x:b.x,y:b.y};
   if(!worker)return Promise.resolve(route(start,end));
   const id=++serial;
-  return new Promise(resolve=>{pending.set(id,steps=>resolve(steps??route(start,end)));worker.postMessage({start,end,id});});
+  const obstacles=obstaclesSince(sent);
+  sent=obstacleCount();
+  return new Promise(resolve=>{
+    pending.set(id,steps=>resolve(steps??route(start,end)));
+    worker.postMessage({start,end,id,obstacles},[obstacles.buffer]);
+  });
 }
 export const mapGround="#dfd9c4",cityMapBox="37000 37000 19000 12000";
 const panes=[],width=256,cells=new Map();

@@ -3,6 +3,9 @@ import {roads} from "./daegu-layout.js";
 import {lanePlan,rampColor} from "./daegu-lanes.js";
 import {deckSections,roadHeight} from "./daegu-overpass.js";
 import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
+import {registerRail,registerTrunk} from "./daegu-obstacles.js";
+import {surfaceAt} from "./daegu-art-grid.js";
+import {bore,westernTunnels} from "./daegu-underpass.js";
 
 const concrete=0xb9bcb6,rail=0xc7dadb,steel=0x61777e,white=0xf0eee1;
 const colors=new Map();
@@ -48,6 +51,10 @@ function batch(){
 }
 
 const arch=id=>id===14557||id===14559;
+function guard(a,b,v,r,h){
+  const p=corner(a,v,0),q=corner(b,v,0);
+  registerRail(p[0],p[2],p[1],q[0],q[2],q[1],r,h);
+}
 function roadSection(mesh,s,clearance){
   const {a,b,id,style,half,road}=s;
   if(arch(id))return; // The modelled arch includes its own pavement.
@@ -76,13 +83,18 @@ function roadSection(mesh,s,clearance){
     // Leave room to turn where a slip road meets the carriageway.
     if(rise<.35)continue;
     const x=(a.x+b.x+(a.nx+b.nx)*edge)*.5,z=(a.z+b.z+(a.nz+b.nz)*edge)*.5;
-    if(!clearance.isClear(x,z,.32,{ignore:r=>r===road||Math.abs(roadHeight(x,z,null,r)-(a.y+b.y)/2)>2.6}))continue;
+    const clear=(u,v,y)=>clearance.isClear(u,v,.46,{
+      ignore:r=>r===road||Math.abs(roadHeight(u,v,null,r)-y)>2.6
+    });
+    if(!clear(x,z,(a.y+b.y)/2)||!clear(a.x+a.nx*edge,a.z+a.nz*edge,a.y)||
+       !clear(b.x+b.nx*edge,b.z+b.nz*edge,b.y))continue;
     const inside=edge-sign*.32;
     const top=link?.59:.91;
     strip(inside,0,inside,top,concrete);strip(inside,top,edge,top,0xdadbd2);
     strip(edge,top,edge,0,0xb7c4c2);
     const wall=style==="screen"&&rise>1.8;
     const peak=wall?3.44:link?1.26:1.12;
+    guard(a,b,(edge+inside)*.5,.16,peak);
     if(wall){
       strip(edge,top,edge,1.83,0x7c9b91);
       strip(edge,1.83,edge,2.47,0xd5d9ca);
@@ -115,6 +127,57 @@ export function supportSites(sections,clearance){
   return sites;
 }
 
+// One continuous box culvert underneath the two decks. Use the tunnel
+// survey points and the same grade as the tyres, including at the portals.
+function passage({ribbon,quad},nodes,width){
+  const half=width/2+.78,top=4.56,outer=half+.46;
+  const tangent=(a,b)=>Math.atan2(b.z-a.z,b.x-a.x);
+  const path=nodes.map((p,i)=>{
+    const a=i?tangent(nodes[i-1],p):tangent(p,nodes[i+1]);
+    const b=i===nodes.length-1?a:tangent(p,nodes[i+1]);
+    const yaw=(a+b)/2,scale=1/Math.cos((b-a)/2);
+    return {...p,nx:-Math.sin(yaw)*scale,nz:Math.cos(yaw)*scale,y:surfaceAt(p.x,p.z)};
+  });
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i];
+    const strip=(...args)=>ribbon(a,b,...args);
+    strip(-outer,top+.43,outer,top+.43,concrete);
+    strip(-half,top,half,top,0x687078);
+    const count=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/4.8);
+    for(const side of [-1,1]){
+      const w=side*half,edge=side*outer;
+      guard(a,b,(w+edge)*.5,.23,top);
+      const lip=side*(half-.41);
+      strip(lip,-.18,lip,.17,0x5f6669);
+      strip(lip,.17,w,.17,0xb2b3ac);
+      strip(edge,-.65,edge,top+.43,0x929892);
+      strip(w,-.25,w,.57,0x5d6669);
+      strip(w,.57,w,.7,0xf5b136);
+      strip(w,.7,w,1.1,0x87969b);
+      strip(w,1.1,w,top,0xc6d0cd);
+      strip(w,top-.38,w-side*.38,top,0x93a1a2);
+      for(let j=0;j<count;j++){
+        const t=j/count;
+        strip(w-side*.012,.12,w-side*.012,top-.38,0x6e7979,t,t+.018/count);
+        strip(w-side*.72,top-.04,w-side*.94,top-.04,0xfff7da,t,t+.61/count);
+        strip(w-side*.026,.83,w-side*.026,.99,0xffedb6,t,t+.08/count);
+      }
+    }
+  }
+  for(const p of [path[0],path.at(-1)]){
+    function cap(u,v,y,h,c){
+      quad(corner(p,u,y),corner(p,u,h),corner(p,v,h),corner(p,v,y),c);
+    }
+    cap(-outer,outer,top,top+.43,0xd6d7cf);
+    for(const side of [-1,1]){
+      const u=side*half,v=side*outer;
+      cap(u,v,1.8,top,concrete);
+      cap(u,v,-.32,0,0x687078);
+      for(let j=0;j<6;j++)cap(u,v,.3*j,.3*(j+1),j%2?0x434340:0xffbe3d);
+    }
+  }
+}
+
 export function createOverpasses(parent){
   let tiles,material,clearance;
   function prepare(){
@@ -126,15 +189,21 @@ export function createOverpasses(parent){
       return byCell.get(key);
     };
     for(const s of sections)tile(s.a).roads.push(s);
+    for(const r of [{points:bore,width:6},...westernTunnels]){
+      const owner=tile(r.points[0]);
+      (owner.tunnels??=[]).push(r);
+    }
     for(const p of supportSites(sections,clearance))tile(p.s.a).posts.push(p);
     tiles=[...byCell.values()];
     material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   }
   function buildTile(t){
     const mesh=batch();
+    for(const r of t.tunnels??[])passage(mesh,r.points,r.width);
     for(const s of t.roads)roadSection(mesh,s,clearance);
     for(const {s,r,cap} of t.posts){
       const {a}=s;
+      registerTrunk(a.x,a.z,a.g-1.4,r*1.12,a.y-a.g+.1);
       mesh.pier(a.x,a.z,a.g-1.4,s,r,r,a.y-a.g+.1,0xb0b3ac);
       mesh.pier(a.x,a.z,a.y-1.52,s,r+.32,cap,.79,concrete);
     }

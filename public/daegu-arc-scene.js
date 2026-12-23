@@ -1,5 +1,6 @@
 import * as T from "three";
 import {arc,hill} from "./daegu-river.js";
+import {registerRail} from "./daegu-obstacles.js";
 
 // Local offsets from OSM way 609715811. Resample by arc length, so the
 // membrane panels are almost the same width on straight and rounded sides.
@@ -57,6 +58,8 @@ export function arcScene(parent,k){
   for(let i=0;i<96;i++){
     const pair=[i,i+1].map(j=>{const p=path.getPointAt(j/96);return [p.x*.753,arc.roof+1.12,p.z*.753];});
     f.beam(...pair,.038,0x627b86);const [x,y,z]=pair[0];f.pole(x,y-.59,z,.03,1.18,0x60818c);
+    const floor=arc.grade+arc.roof;
+    registerRail(arc.x+x,arc.z+z,floor,arc.x+pair[1][0],arc.z+pair[1][2],floor,.04,1.16);
   }
   for(let j=-2;j<=2;j++){
     f.box(-11.5,5.85,j*1.29, .25,3.7,1.27,0x335568);
