@@ -64,7 +64,18 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   }
   const rise=(axle?.lift??0)*.43+car.lift*.57;
   const flex=(axle?.pitch??0)*.7;
-  group.rotation.set(pitch+flex+.07*kick,Math.PI-angle,bank+(axle?.bank??0)+roll+.036*kick,"YXZ");
+  // Filter signed axle speed before pitch transfer to suppress snapshot jitter.
+  const speed=!fresh&&ride&&dt>.001?(dx*sx-dz*cz)/dt:0;
+  const smooth=1-Math.exp(-dt*8);
+  const previous=car.rollingSpeed??speed;
+  car.rollingSpeed=fresh||roll||!ride?0:previous+(speed-previous)*smooth;
+  const accel=(car.rollingSpeed-previous)/Math.max(.01,dt);
+  const softness=car.spec.width>1.95?.85:1;
+  const lean=Math.max(-.054,Math.min(.054,(ride?.steer||0)*car.rollingSpeed**2*.0012));
+  const dive=Math.max(-.039,Math.min(.054,-accel*.0034))*softness;
+  car.dive=fresh||roll?0:(car.dive||0)+(dive-(car.dive||0))*smooth;
+  car.lean=fresh||roll?0:(car.lean||0)+(lean-(car.lean||0))*smooth;
+  group.rotation.set(pitch+flex+car.dive+.07*kick,Math.PI-angle,bank+(axle?.bank??0)+roll+car.lean+.036*kick,"YXZ");
   // Use the interpolated world position, even between remote snapshots.
   group.position.set(x,car.ground+rollLift(roll,car.spec.width)+rise,z);
   // The model faces local +Z. Clockwise road steering and world yaw thus

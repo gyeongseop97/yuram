@@ -9,7 +9,7 @@ import {aboveCity} from "./daegu-apsan.js";
 import {overlooks} from "./daegu-art-overlooks.js";
 import {streetside} from "./daegu-art-streets.js";
 import {landmark} from "./daegu-art-landmarks.js";
-import {cityGrid,surfaceAt,groundAt} from "./daegu-art-grid.js";
+import {cityGrid,surfaceAt,groundAt,inRange} from "./daegu-art-grid.js";
 import {walkerFloor,trackWalker} from "./daegu-footing.js";
 import {pavementRise} from "./daegu-sidewalk.js";
 import {grade} from "./daegu-grade.js";
@@ -139,14 +139,20 @@ export function createDaeguScene(outdoors,origin,kit={}){
 
   // Evict streets behind the player. The memory budget depends on the view
   // radius, not on how many kilometres were already visited in this session.
-  function select(p,quality){
+  function select(p,quality,traveller){
     const {near,terrain:range}=qualityLevels[quality];
     eye.copy(p);mode=quality;
     const tiles=grid.around(p,range);
+    // Prioritise the next road segment within the same bounded resident set.
+    const vx=traveller?.vx||0,vz=traveller?.vy||0,lead=Math.min(1.45,82/Math.max(1,Math.hypot(vx,vz)));
     const keep=new Set(tiles);
+    for(const tile of tiles){
+      const ahead=inRange(tile,p.x+vx*lead,p.z+vz*lead);
+      tile.prefetch=Math.min(tile.distance,ahead+28**2);
+    }
     for(const tile of active){
       if(!keep.has(tile))silhouette(tile,false);
-      if(!keep.has(tile)||tile.distance>(near+44)**2){
+      if(!keep.has(tile)||tile.prefetch>(near+44)**2){
         if(detailed.has(tile)){k.release(detailed.get(tile));detailed.delete(tile);}
       }
     }
@@ -155,8 +161,9 @@ export function createDaeguScene(outdoors,origin,kit={}){
     waiting.length=0;
     for(const tile of tiles){
       if(detailed.has(tile))continue;
-      if(tile.distance<=near**2)waiting.push(tile);
+      if(tile.prefetch<=near**2)waiting.push(tile);
     }
+    waiting.sort((a,b)=>a.prefetch-b.prefetch);
   }
 
   function populate(){
@@ -230,7 +237,7 @@ export function createDaeguScene(outdoors,origin,kit={}){
       const level=qualityLevels[quality]?quality:"high";
       const seconds=((state.clock??Date.now())/1000)%14400;
       const p=camera.position;
-      if(mode!==level||(eye.x-p.x)**2+(eye.z-p.z)**2>17**2)select(p,level);
+      if(mode!==level||(eye.x-p.x)**2+(eye.z-p.z)**2>17**2)select(p,level,state.me);
       terrain.update(seconds,night,state,p,level);silhouette.update(night);populate();
       // Do not expose any skyline before the hillside beneath it is drawn.
       for(const tile of active)if(!detailed.has(tile)&&terrain.ready(tile))silhouette(tile,true);

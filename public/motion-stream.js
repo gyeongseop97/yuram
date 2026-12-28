@@ -72,12 +72,16 @@ export function createMotionStream(request){
             previous?.glide&&frame.glide?Math.max(7,gap*maxGlideSpeed/1000+1):7;
           if(previous&&(previous.river!==frame.river||previous.start!==frame.start||
             gap<=0||gap>1400||Math.hypot(frame.x-previous.x,frame.y-previous.y)>maxTravel)){
-            live.frames.length=0;live.playAt=null;live.delay=null;live.interval=null;
+            live.frames.length=0;live.playAt=null;live.delay=null;live.interval=null;live.jitter=0;live.age=null;
           }
           const spacing=live.frames.length?Math.min(550,gap):220;
           live.interval=live.interval==null?spacing:live.interval+(spacing-live.interval)*.25;
           // Account for the age on arrival as well as the sender's update rate.
-          const delay=Math.max(70,Math.min(430,receivedAt-frame.at+live.interval*.65));
+          const age=receivedAt-frame.at;
+          const deviation=live.age==null?0:Math.min(170,Math.abs(age-live.age));
+          live.age=age;
+          live.jitter=(live.jitter??0)*.8+deviation*.2;
+          const delay=Math.max(70,Math.min(430,age+live.interval*.65+Math.min(65,live.jitter*1.4)));
           live.delay=live.delay==null?delay:live.delay+(delay-live.delay)*.3;
           live.seq=frame.seq;live.frames.push(frame);
           if(live.frames.length>8)live.frames.shift();

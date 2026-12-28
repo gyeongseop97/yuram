@@ -11,6 +11,17 @@ export function replyToWave(resident,pose,players,clock){
   if((p.coast?.mode==="deck"||pose.coast?.mode==="deck")&&
      (p.coast?.mode!==pose.coast?.mode||Math.abs((p.coast.floor??0)-(pose.coast.floor??0))>1))continue;
   latest=resident.greeting={at,x:p.x,y:p.y};
+  if(p.id)resident.friend={id:p.id,after:clock+60000,away:false};
+ }
+ const friend=resident.friend;
+ if(friend&&clock>=friend.after){
+  const known=players.find(p=>p.id===friend.id);
+  const gap=known?Math.hypot(known.x-pose.x,known.y-pose.y):Infinity;
+  if(gap>14)friend.away=true;
+  if(friend.away&&gap<5&&interiorAt(known.x,known.y)===interiorAt(pose.x,pose.y)&&(!pose.coast||pose.coast.mode==="walk")&&(!known.coast||known.coast.mode==="walk")){
+   latest=resident.greeting={at:clock,x:known.x,y:known.y};
+   friend.away=false;friend.after=clock+90000;
+  }
  }
  if(!latest)return;
  const elapsed=clock-latest.at-360;

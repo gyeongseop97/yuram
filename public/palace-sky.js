@@ -104,6 +104,14 @@ function cityBackdrop(T,parent,sky,{origin,exclusions}={}){
     for(let y=7;y<94;y+=12)for(let x=5;x<93;x+=20)ctx.fillRect(x,y,7,3);
   });
   const glass=new T.MeshBasicMaterial({map:facade,fog:false,toneMapped:false}),roofs=new T.MeshBasicMaterial({fog:false,toneMapped:false});
+  const evening=gradientTexture(T,96,ctx=>{
+    ctx.fillStyle="#101e33";ctx.fillRect(0,0,96,96);
+    for(let y=7;y<94;y+=6)for(let x=5;x<93;x+=10){
+      const f=Math.sin(x*813+y*7);
+      ctx.fillStyle=f>.61?"#ffcd84":f>.22?"#9dbfda":"#233753";ctx.fillRect(x,y,7,3);
+    }
+  });
+  glass.userData.windows=[facade,evening];
   const unit=new T.BoxGeometry(1,1,1),pose=new T.Object3D();
   // Bake face contrast once, keeping all distant offices in the original batch.
   const tint=[],n=unit.attributes.normal;
@@ -148,6 +156,9 @@ export function addPalaceSky(T,scene,{sunDirection,landscape,cityOrigin,cityExcl
       city[i].color.copy(cityDay[i]).lerp(cityNight[i],night);
       if(haze)city[i].color.lerp(haze,fog*.85+cloud*.13);
     }
+    const lit=night+twilight*.32>.44;
+    city[0].map=city[0].userData.windows[Number(lit)];
+    if(lit)city[0].color.lerp(cloudDay,.57);
     const light=Math.max(0,1-night*1.35);
     if(direction){
       sun.position.copy(direction).multiplyScalar(598);

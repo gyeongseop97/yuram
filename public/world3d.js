@@ -23,7 +23,7 @@ import {addCityVisitors} from "./city-visitors.js";
 import { addPalaceBirds } from "./palace-birds.js";
 import { addPalaceSky } from "./palace-sky.js";
 import { resolveSeoulEnvironment } from "./seoul-environment.js";
-import { addSeoulPrecipitation, makeSeasonFoliage } from "./seoul-weather-scene.js";
+import { leafDrift, addSeoulPrecipitation, makeSeasonFoliage } from "./seoul-weather-scene.js";
 import { addStands, addRegionalStands, makeItemProps, regionalStations, registerRegionalStands, underDoldamAwning } from "./street-stands.js";
 import { BUNGEO_STALL,COOKING_STALLS,cookingStallById } from "./bungeo-data.js";
 import { addBungeoStall, registerBungeoStall } from "./bungeo-world.js";
@@ -278,6 +278,31 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   registerCheonggyeNavigation();
   registerSonghyeonNavigation(benches);
   if(!regional)buildJeongdongExtension(T,deoksRoot,makeKit(deoksRoot));
+  const lampPoints=corridorRoot.userData.lampPoints??[];
+  let halos;
+  function nightLamps(strength){
+    if(!lampPoints.length)return;
+    if(strength<=.015){if(halos)halos.visible=false;return}
+    if(!halos){
+      const sheet=document.createElement("canvas");sheet.width=sheet.height=96;
+      const brush=sheet.getContext("2d"),fall=brush.createRadialGradient(48,48,0,48,48,48);
+      for(const [pos,a] of [[0,1],[.12,.83],[.32,.49],[.62,.15],[1,0]])fall.addColorStop(pos,"rgba(255,255,255,"+a+")");
+      brush.fillStyle=fall;brush.fillRect(0,0,96,96);
+      const base={map:new T.CanvasTexture(sheet),transparent:true,depthWrite:false,blending:T.AdditiveBlending};
+      const floor=new T.InstancedMesh(new T.PlaneGeometry(14,16),new T.MeshBasicMaterial({...base,color:0xffce88,
+        polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),lampPoints.length);
+      const geo=new T.BufferGeometry(),spots=[],pose=new T.Object3D();
+      lampPoints.forEach(([x,z],i)=>{
+        const h=outsideGroundOffset({x:x+300,y:z+225});
+        pose.position.set(x,h+.048,z);pose.rotation.x=-Math.PI/2;pose.updateMatrix();floor.setMatrixAt(i,pose.matrix);
+        spots.push(x,h+5.96,z);
+      });
+      geo.setAttribute("position",new T.Float32BufferAttribute(spots,3));
+      const bulbs=new T.Points(geo,new T.PointsMaterial({...base,color:0xffebbd,size:2.8}));
+      halos=new T.Group();halos.add(floor,bulbs);outdoors.add(halos);
+    }
+    halos.visible=true;halos.children[0].material.opacity=.17*strength;halos.children[1].material.opacity=.89*strength;
+  }
   const corridorGround=corridorRoot.children.slice();
   const deoksExtras=new T.Group();
   registerBikeDocks();
@@ -343,6 +368,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const drawFromEyes=makeEyeMask(T);
   let firstPersonView,firstPersonUmbrella;
   // Gyeongju has three local lights of its own. The Seoul lights are outside their range there.
+  const driftLeaves=leafDrift(T,outdoors,trees);
   const spotLights=(historicCity||daeguCity?[]:[gate,middle,stoneHall]).map((point,i)=>{
     const light=new T.PointLight(0xffc47f,0,i===2?55:30,2);
     light.position.set(wx(point.x)+(i===0?7:0),(i===2?4.5:2.6)+outsideGroundOffset(point),wz(point.y)+(i===0?2:i===2?22:9));
@@ -1550,9 +1576,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     const castSunShadow=quality.shadows&&!indoors&&sun.intensity>.24;
     if(sun.castShadow!==castSunShadow){sun.castShadow=castSunShadow;shadowDirty=true;}
-    lampMaterial.emissiveIntensity=.03+night*2.15;
+    nightLamps(!indoors&&corridorRoot.parent===outdoors?Math.min(1,night+twilight*.55):0);
+    lampMaterial.emissiveIntensity=.03+night*2.75+twilight*.65;
     spotLights.forEach((light,i)=>{
-      light.intensity=lightDay[i]*(1-night)+night*lightPower[i];
+      const dusk=Math.min(1,night+twilight*(.34+i*.08));
+      light.intensity=lightDay[i]*(1-dusk)+dusk*lightPower[i]*1.18;
       light.visible=!indoors&&light.intensity>0;
     });
     buses?.update(clock,indoors?null:anchor);
@@ -1571,7 +1599,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     else iceMarks?.([],clock);
     const passengers=seaside?.passengers(clock,anchor,roster,residentRoom,quality.sparse?2:4)??[];
     const guests=historicCity?.visitors(clock,anchor,quality.sparse?5:10,state.amusementSessions)??[];
-    const locals=passengers.concat(guests,residents.visible(clock,anchor,insideId,roster,(quality.sparse?7:14)-passengers.length-guests.length,interiorAt,coast?.residentActivity));
+    const locals=passengers.concat(guests,residents.visible(clock,anchor,insideId,roster,(quality.sparse?7:14)-passengers.length-guests.length,interiorAt,coast?.residentActivity,atmosphere));
     if(city==="daegu")for(let i=locals.length-1;i>=0;i--){
       const npc=locals[i];
       if((npc.x-me.x)**2+(npc.y-me.y)**2<.94**2)locals.splice(i,1);
@@ -1648,11 +1676,18 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       const onRide=parkRiders.has(player.id);
       const reach=index<roster.length?135:profiles[quality.mode].actors;
       const distanceSq=(player.x-anchor.x)**2+(player.y-anchor.y)**2;
-      const visible=sameStation(interiorAt(player.x,player.y),insideId)&&(distanceSq<reach*reach||onRide&&historicCity);
+      const visible=(distanceSq<reach*reach||onRide&&historicCity)&&sameStation(interiorAt(player.x,player.y),insideId);
       if(!visible){if(model){if(model.motionBlend)model.motionBlend.key=null;model.group.visible=false;model.group.removeFromParent();walkerModels.clearChat(model);seaside?.hideBoard(player.id);}drawRipples(player.id,now);
         updateTableTray(player,null,clock);return;}
       if(!model){model=walkerModels.create(player.coat??0xab5947,player.nickname,labelSprite,player.nickname??player.id);models.set(player.id,model);}
       else if(!model.group.parent)scene.add(model.group);
+      // Skip expensive floor, seating and water queries as well as posing distant walkers.
+      // Active rides, chats, still photography and returning models must refresh immediately.
+      if(index>=roster.length&&!onRide&&!player.bus&&!player.sport&&!player.coast&&!player.daeguRide&&!player.chat&&
+        model.group.visible&&model.lastResidentFrame!=null&&!state.photoCapture&&!model.ridePose){
+        const gap=distanceSq>55*55?125:distanceSq>25*25?65:0;
+        if(now-model.lastResidentFrame<gap)return;
+      }
       model.headJoint.visible=true;
       for(const skin of model.skinParts)skin.visible=true;
       if(model.ridePose){if(model.label)model.label.visible=true;model.group.rotation.set(0,0,0);model.ridePose=false;}
@@ -1668,10 +1703,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       updateTableTray(player,tableSeat,clock);
       let animationDelta=delta;
       if(index>=roster.length){
-        const interval=distanceSq>55*55?125:distanceSq>25*25?65:0;
         if(model.lastResidentFrame!=null){
           const elapsed=now-model.lastResidentFrame;
-          if(elapsed<interval&&!state.photoCapture)return;
           animationDelta=Math.max(delta,Math.min(.18,elapsed/1000));
         }
         model.lastResidentFrame=now;
@@ -2038,9 +2071,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       cameraDistance=0;
     }else if(state.photoCamera){
       const photo=state.photoCamera,yaw=photo.pan*Math.PI/180,tilt=photo.tilt*Math.PI/180;
-      camera.position.set(wx(photo.x),floorHeight(photo)+photo.height,wz(photo.y));
+      const outing=state.excursion;
+      const eye=outing?.sea?photo.height+(outing.kind==="dive"?0:seaside.waterline(wx(photo.x),wz(photo.y)))+Math.sin(outing.elapsed*3)*.08+Math.sin(Math.PI*outing.jump/.9)*2:floorHeight(photo)+photo.height;
+      camera.position.set(wx(photo.x),eye,wz(photo.y));
       gaze.set(Math.sin(yaw)*Math.cos(tilt),-Math.sin(tilt),-Math.cos(yaw)*Math.cos(tilt));
       camera.lookAt(gaze.add(camera.position));
+      outing?.draw(T,scene,camera,wx,wz,seaside?.waterline);
       if(camera.fov!==photo.fov){camera.fov=photo.fov;camera.updateProjectionMatrix();}
       cameraDistance=camera.position.distanceTo(anchorPoint);
       guideMarker.visible=false;showMarker.visible=false;
@@ -2139,6 +2175,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       walkerX:wx(shelter?.x??anchor.x),walkerZ:wz(shelter?.y??anchor.y),walkerFloor,clock,atmosphere,
       sheltered:Boolean(shelter||anchor.umbrella),sharedShelter:Boolean(shelter),inside:indoors||Boolean(bus&&firstPerson&&!firstPersonRaft),
       sparse:quality.sparse,pixelRatio:quality.pinned?quality.max:quality.ratio,night});
+    driftLeaves(clock,camera.position,season,atmosphere,!indoors&&quality.mode==="high"&&!quality.sparse&&!reducedMotion.matches);
     drawFootWeather(anchor,anchorModel,indoors,clock,atmosphere,quality.sparse||quality.mode==="low"||reducedMotion.matches);
     const effects=quality.sparse?"low":quality.mode;
     daeguCity?.update(state,night,camera,effects,models,sunDirection,sun.intensity);

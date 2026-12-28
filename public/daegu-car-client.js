@@ -276,10 +276,11 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       wakeSync();
     }
   }
-  function tick(time,dt,keys,thumb,paused=false,pad=null){
-    if(passenger()){follow();return false;}
-    if(!driving()||!car||!session())return false;
+  function tick(time,dt,keys,thumb,paused=false,pad=null,rain=0,first=false){
+    if(passenger()){tools?.hideInstruments?.();follow();return false;}
+    if(!driving()||!car||!session()){tools?.hideInstruments?.();return false;}
     if(paused){
+      tools?.hideInstruments?.();
       syncPressure(time,false);
       const changed=!!car.speed||!!car.slide||!car.braking||!!car.drift;
       endDrift(car);driftInputs.clear();me.daeguRide.drift=0;
@@ -318,6 +319,8 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     // to drag the car away while its wheels are off the ground.
     if(onSide){car.steer=0;endDrift(car);}
     const oldX=car.x,oldZ=car.z;
+    car.wet=Math.max(0,Math.min(1,rain));
+    tools?.instruments?.(time,first,car.wet);
     driveCar(car,Math.min(dt,maxDriveStep),onSide?0:pedal*(tools?.power??1),onSide?0:turn,onSide||tools?.busy||braking,roadUsers,time,
       !onSide&&(driftInputs.size>0||!!pad?.drift)&&!car.origin);
     tools?.tick(time,Math.hypot(car.x-oldX,car.z-oldZ),pedal,bump!==car.bumpAt?car.force:0);

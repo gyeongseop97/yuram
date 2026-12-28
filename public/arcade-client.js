@@ -46,6 +46,8 @@ export function bindArcade({root,getAvatar,getAim,getClock,getBowling,getPlayerI
   const pads=[...moves.querySelectorAll("[data-arcade-move]")];
   const keys=new Set(),pointers=new Map();
   let kind=null,charge=null,pumpDrawAt=-Infinity;
+  let lastBowlingScore=-1,bestBowling=0;
+  try{bestBowling=Number(localStorage.getItem("yuram-outing:bowling"))||0}catch{}
   let hockey=null,seat=-1,rivalId=null,remoteServe=0,hostFrame=null,opponentName="";
   const hockeyState=()=>({...((seat===1&&hostFrame)||classics.state()),hockey,farSide:seat===1});
   function hockeySeats(now){
@@ -309,7 +311,14 @@ export function bindArcade({root,getAvatar,getAim,getClock,getBowling,getPlayerI
       act.hidden=false;act.disabled=pending||!ready&&!canJoin;
       text(act,pending?"확인 중":finished?"다시 하기":canJoin?"참가하기":
         !ready?"차례 기다리는 중":charge?"가운데에서 놓기":"꾹 눌러 굴리기");
-      text(status,pending?"볼링 레인에 연결 중…":finished?`게임 종료 · ${bowlingScore(self.frames).total}점`:
+      if(finished&&lastBowlingScore<0){
+        lastBowlingScore=bowlingScore(self.frames).total;
+        if(lastBowlingScore>bestBowling){
+          bestBowling=lastBowlingScore;
+          try{localStorage.setItem("yuram-outing:bowling",String(bestBowling))}catch{}
+        }
+      }else if(!finished)lastBowlingScore=-1;
+      text(status,pending?"볼링 레인에 연결 중…":finished?`종료 · ${lastBowlingScore}점 · 최고 ${bestBowling}점`:
         !self?"참가 대기":
         ready?`${turn.frame}프레임 · ${turn.attempt}구 · 내 차례`:
         match.roll?`${match.players.find(player=>player.id===match.rollPlayer)?.nickname??"참가자"} 님이 굴렸어요`:

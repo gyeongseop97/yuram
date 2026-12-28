@@ -2,7 +2,8 @@ import {serviceStations} from "./daegu-west-service.js";
 import {carRentals} from "./daegu-car.js";
 import {stationTitles,makeRadio,playHorn} from "./daegu-car-audio.js";
 
-const shortcuts={KeyZ:"left",KeyX:"hazard",KeyC:"right",KeyH:"horn",KeyL:"beam",KeyJ:"radio",KeyK:"menu"};
+import {instruments} from "./drive-instruments.js";
+const shortcuts={KeyV:"wiper",KeyZ:"left",KeyX:"hazard",KeyC:"right",KeyH:"horn",KeyL:"beam",KeyJ:"radio",KeyK:"menu"};
 const indicators={left:1,right:2,hazard:3};
 const fresh=()=>({fuel:100,dust:0,condition:100});
 export function vehiclePower(stats){
@@ -43,14 +44,15 @@ function panel(){
   root.innerHTML=`<div class="cc-head"><strong>차량 제어</strong><small> K </small><button type="button" data-act="menu" aria-label="닫기">×</button></div>
   <div class="cc-row">${layout.map(([act,label,key,path])=>`<button type="button" data-act="${act}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg><span>${label}</span>${key?`<small>${key}</small>`:""}</button>`).join("")}</div>
   <div id="cc-track"><button type="button" data-act="radioPrev" aria-label="이전 곡">‹</button><span></span><button type="button" data-act="radioNext" aria-label="다음 곡">›</button></div>
-  <div id="cc-levels"></div>
+  <button type="button" data-act="wiper">와이퍼 자동 · V</button><button type="button" data-act="tune">조향 · 기본</button><div id="cc-levels"></div>
   <div class="cc-service">${Object.entries(service).map(([key,[label]])=>`<button type="button" data-act="${key}">${label}</button>`).join("")}</div>
   <div id="cc-help"></div><div id="car-extras"></div>`;
   document.querySelector(".scene-wrap").append(root);
   return root;
 }
 export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,canUse}){
-  const ui=panel(),radio=makeRadio(sound);
+  const ui=panel(),radio=makeRadio(sound),gauge=instruments(ui.parentElement);
+  let wiper=0;
   const action=name=>ui.querySelector('[data-act="'+name+'"]');
   const levels=ui.querySelector("#cc-levels"),help=ui.querySelector("#cc-help");
   const track=ui.querySelector("#cc-track span");
@@ -67,7 +69,7 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
     pilot=car;turning=false;sync();
   }
   function stop(){
-    ui.hidden=true;radio.stop();song=0;pilot=null;
+    gauge.hide();ui.hidden=true;radio.stop();song=0;pilot=null;
     work=null;mode&=24;
   }
   function update(){
@@ -86,6 +88,8 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
     track.textContent=song?"♪  "+stationTitles[song-1]:"라디오 꺼짐";
     action("fuel").textContent=serviceLabel("fuel");
     levels.textContent=(pilot.model==="gt"?"배터리 ":"연료 ")+Math.ceil(stats.fuel)+"%   ·   차체 "+Math.ceil(stats.condition)+"%   ·   청결 "+Math.ceil(100-stats.dust)+"%";
+    action("tune").disabled=!!work||!place||speed>.3;
+    action("tune").textContent="조향 · "+["기본","스포츠","편안함"][pilot.tuning??0];
     for(const key of Object.keys(service))action(key).disabled=!!work||!place||speed>.3;
     help.textContent=work?serviceLabel(work.kind)+" 중  ·  "+Math.max(0,Math.ceil((work.end-gameTime())/1000))+"초":
       place?place.name+(speed>.3?" · 정차 후 이용":" · 무료 서비스"):"주유소 또는 대여소에 정차하면 이용할 수 있어요.";
@@ -94,6 +98,16 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
     if(!pilot||!canUse())return;
     const ride=me.daeguRide,time=gameTime();
     if(name==="menu"){ui.hidden=!ui.hidden;update();focusGame();return;}
+    if(name==="tune"){
+      if(!work&&serviceNear(pilot)&&Math.hypot(pilot.speed,pilot.slide||0)<=.3){
+        pilot.tuning=((pilot.tuning||0)+1)%3;update();toast(action("tune").textContent);
+      }
+      return;
+    }
+    if(name==="wiper"){
+      wiper=(wiper+1)%3;const label="와이퍼 "+["자동","끄기","빠르게"][wiper];
+      action("wiper").textContent=label+" · V";toast(label);focusGame();return;
+    }
     if(name in indicators){
       const base=mode&3;mode=(mode&~3)|(base===indicators[name]?0:indicators[name]);turning=false;
     }else if(name==="horn"){
@@ -163,6 +177,6 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
     }
     if(!ui.hidden&&time>lastUi+170){update();lastUi=time;}
   }
-  return {begin,stop,tick,listen,menu:()=>use("menu"),
+  return {begin,stop,tick,listen,hideInstruments:gauge.hide,instruments:(time,first,rain)=>pilot&&gauge.draw(pilot,time,first,rain,wiper),menu:()=>use("menu"),
     get power(){return work?0:vehiclePower(stats);},get busy(){return !!work;}};
 }

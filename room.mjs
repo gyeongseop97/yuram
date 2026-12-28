@@ -335,7 +335,7 @@ async function enterRoom(db,body){
   await ensureSocialTables(db);
   const entryYields=yieldEntries((await selectYields(db,target.id,now).all()).results);
   return json({room:target.id,code:target.code,mode:action==="open"?"open":"private",profile:results[0],busYields:entryYields,
-    serverTime:now,weather:await getRoomWeather(db,now)});
+    serverTime:now,weather:await getRoomWeather(db,now,fetch,body.weatherCity)});
 }
 
 function avatarUpdate(db,room,id,key,avatar,view,now,active,pendingFeed="",bikeAction,pendingPicnic,pendingBungeo,busAction){
@@ -767,7 +767,7 @@ export async function api(request,env){
   if(tandem)await ensureBikeOffers(db);
   if(diningVenue)await ensureDiningService(db);
   const now=Date.now(),active=now-walkerLifetime,online=now-9000,bikeCutoff=now-bikeParkDuration;
-  const weather=await getRoomWeather(db,now),wet=umbrellaWeather(weather);
+  const weather=await getRoomWeather(db,now,fetch,body.weatherCity),wet=umbrellaWeather(weather);
   const currentFeed=feed&&feed.at>=now-FEED_MS&&feed.at<=now+1500;
   const operations=[];
   if(avatar!==undefined){

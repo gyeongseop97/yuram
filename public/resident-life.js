@@ -27,6 +27,11 @@ const distance=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
 // start and end points agree without replaying earlier days.
 function outing(nodes,person,epoch,isPortal){
  const random=generator(person.seed^Math.imul(epoch+1,2654435761));
+ // Stable in Korea time even if another visitor joins mid-outing.
+ const hour=((epoch*period-person.offset+9*3600)/3600%24+24)%24;
+ const commute=hour>=7&&hour<10||hour>=17&&hour<19;
+ const lunch=hour>=11.5&&hour<14, evening=hour>=18&&hour<23;
+ const shift=person.serial%4;
  const legs=[],trail=[],seen=new Set();
  let at=person.home,time=0,back=0,lastDrink=-Infinity,glasses=0,lastMeal=-Infinity;
  let goalSteps=[],heading=person.seed%360;
@@ -97,6 +102,11 @@ function outing(nodes,person,epoch,isPortal){
     const kind=nodes[next][3],food=kind==="snack"||kind==="table";
     let score=random()*4+(seen.has(next)?-4:0)+depth[i]*.16;
     if(kind===person.taste)score+=1.7;
+    if(commute&&(kind==="station"||kind==="bus"))score+=shift===3?1:3.3;
+    if(lunch&&food)score+=3.6;
+    if(evening&&(kind==="table"||kind==="drink"))score+=2.6;
+    if(hour<6&&kind==="rest")score+=2;
+    if(hour>=10&&hour<17&&kind==="photo"&&shift===3)score+=2;
     if(food)score+=time-lastMeal>150?1.4:-2;
     if(kind==="drink"||kind==="table")score+=time-lastDrink>120?.7:-2.5;
     if(score>best){best=score;goal=next;}
@@ -197,7 +207,7 @@ export function createResidentLife(graph,room,city){
   }
   return pose;
  }
- function visible(clock,anchor,inside,players,limit,roomAt,decorate){
+ function visible(clock,anchor,inside,players,limit,roomAt,decorate,weather){
   if(limit<=0)return [];
   const buyer=customerPose(clock,anchor,inside,roomAt);
   if(clock<updated||clock-updated>=400||inside!==lastRoom||limit!==lastLimit||Math.hypot(anchor.x-lastAnchor.x,anchor.y-lastAnchor.y)>6){
@@ -246,10 +256,23 @@ export function createResidentLife(graph,room,city){
     const progress=age/(leg.end-leg.start);pose.coast={mode:"walk",track:a[4]+(b[4]-a[4])*progress};
    }
    decorate?.(pose,person,clock,a,b);
+   const walkingOutside=!inside&&!pose.bus&&!pose.bike&&!pose.item&&!pose.gesture&&!pose.deckSeat&&
+     (!pose.coast||pose.coast.mode==="walk")&&a[3]!=="water"&&b[3]!=="water";
+   if(walkingOutside){
+     if((weather?.rain>.12||weather?.snow>.18)&&(x-anchor.x)**2+(y-anchor.y)**2<49**2)pose.umbrella=true;
+     for(const p of players){
+       const impact=p.daeguRide?.impactAt;
+       if(impact&&clock>=impact&&clock-impact<1800&&(p.x-x)**2+(p.y-y)**2<14**2){
+         pose.greetingLook=Math.max(-1,Math.min(1,Math.sin((pose.heading||0)*Math.PI/180-Math.atan2(p.x-x,y-p.y))));
+         if(!stepping)pose.heading=Math.atan2(p.x-x,y-p.y)*180/Math.PI;
+         break;
+       }
+     }
+   }
    replyToWave(person,pose,players,clock);
    // Residents take their own food along while strolling. Keep other
    // activities, greetings, swimming and in-flight deliveries unobstructed.
-   if(economy&&person.profile&&!pose.item&&!pose.coast&&!pose.gesture&&!pose.bike&&!pose.bus&&
+   if(economy&&person.profile&&!pose.umbrella&&!pose.item&&!pose.coast&&!pose.gesture&&!pose.bike&&!pose.bus&&
      (action==="wait"||action==="rest"||action==="walk")&&a[3]!=="water"&&b[3]!=="water"){
     const snack=residentSnack(economy,city,person.profile,clock);
     if(snack)pose.item={kind:snack.kind,remaining:1,started:clock-(clock-snack.at)%6000};

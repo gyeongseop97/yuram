@@ -1345,7 +1345,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     else if(model.movingFast&&!walking)model.brake=1;
     model.movingFast=walking&&!position.blocked&&sprint>.64&&stride>.54;
     const brake=model.brake??0;
-    model.brake=brake*Math.exp(-delta*7.3);
+    model.brake=brake*Math.exp(-delta*6.6);
     const catchStep=4*brake*(1-brake);
     model.grade=mix(model.grade??0,groundedRig?slope:0,1-Math.exp(-delta*19));
     model.lean=mix(model.lean??0,acceleration*(.007+sprint*.018),1-Math.exp(-delta*14));
@@ -1401,7 +1401,15 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       if(seat?.chair&&seat.driver){
         body.position.z=.04;chest.rotation.x+=.205;headJoint.rotation.x-=.19;
       }
-      chest.rotation.x+=landing*1.34+model.lean;
+      chest.rotation.x+=landing*1.48+model.lean+.22*catchStep;
+      headJoint.rotation.x-=catchStep*.105;
+      // Lag the carried load, without accumulating offsets when the pose switches.
+      if(model.travelBag?.visible){
+        const pack=model.travelBag;
+        const weight=walking||landing||catchStep?1:0;
+        pack.rotation.z=mix(pack.rotation.z,weight*(model.bank*.32+lateral*.61),1-Math.exp(-delta*9));
+        pack.rotation.x=mix(pack.rotation.x,weight*(landing*.52+catchStep*.09+model.lean*.5),1-Math.exp(-delta*12));
+      }
       headJoint.rotation.x-=model.lean*.56;
       headJoint.rotation.y+=model.bank*.55;
       chest.rotation.z-=model.bank;
@@ -1530,7 +1538,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const roll=(footPhase<stance?toe-heel:
         (.245+.175*sprint)*(1-smooth(swing))-.138*smooth(swing)+
         Math.sin(Math.PI*swing)*(.20+.31*sprint+.24*Math.cos(swing*Math.PI)))*sway;
-      const pivotLift=ankleHeight(roll)-SOLE;
+      let groundRoll=0;
       const lift = (.076+sprint*.184)*Math.sin(Math.PI*swing)*(.94+.32*Math.cos(swing*Math.PI))*stride;
       const dance=acting?.kind==="dance"&&!walking?acting.weight*(1-seated):0;
       const danceStep=dance?Math.sin(acting.time*TAU*1.36+side*Math.PI*.5):0;
@@ -1539,11 +1547,16 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       if(paving&&!airborne&&lift===0){
         const sn=Math.sin(group.rotation.y),cs=Math.cos(group.rotation.y),x=side*model.stance*BODY;
         const ax=px+x*cs+step*BODY*sn,az=pz-x*sn+step*BODY*cs;
-        stepUp=(Math.max(paving.height(ax+.104*sn,az+.104*cs,floor),
-          paving.height(ax-.056*sn,az-.056*cs,floor),paving.height(ax,az,floor))-contactPlane)/BODY;
+        const toeTop=paving.height(ax+.104*sn,az+.104*cs,floor);
+        const heelTop=paving.height(ax-.056*sn,az-.056*cs,floor);
+        // Don't pitch a planted foot across a vertical step edge.
+        const incline=Math.abs(toeTop-heelTop)<.075?Math.atan2(heelTop-toeTop,.16):0;
+        groundRoll=incline*(1-Math.sin(Math.PI*swing))*(1-seated);
+        stepUp=(Math.max(toeTop,heelTop,paving.height(ax,az,floor))-contactPlane)/BODY;
       }
-      // Toe clearance rises before the next tread. A loaded foot continues
-      // to use its own heel and toe samples on uneven paving.
+      leg.bankPitch=mix(leg.bankPitch??0,groundRoll,1-Math.exp(-delta*27));
+      const solePitch=roll+(airborne||seat?0:leg.bankPitch);
+      const pivotLift=ankleHeight(solePitch)-SOLE;
       const tread=model.grade*step;
       const clearance=Math.abs(model.grade)*Math.sin(Math.PI*swing)*stride*.22;
       const ankleY = Math.max(-.075,stepUp+tread)+clearance+SOLE+pivotLift+lift*(1-seated)+seated*(seat?.footBath?-.174:.10)+Math.max(0,paddle)*.085
@@ -1568,7 +1581,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         pole.set(side*.73,.05,1);
       }
       solve(leg,leg.target,pole);
-      pitch.setFromAxisAngle(xAxis,roll+seated*.06-Math.max(0,paddle)*.35+kneel*2.56);
+      pitch.setFromAxisAngle(xAxis,solePitch+seated*.06-Math.max(0,paddle)*.35+kneel*2.56);
       leg.end.quaternion.copy(globalLower).invert().multiply(pitch);
       leg.end.rotateY(side*(.102*(1-stride)*(1-seated)-folded*1.25));
     }

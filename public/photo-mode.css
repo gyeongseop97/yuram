@@ -3,7 +3,7 @@
   border-radius:13px;box-shadow:0 6px 23px #0a160eb3;padding:8px;
 }
 .photo-controls{top:9px;right:9px;width:min(335px,calc(100% - 18px))}
-.photo-toolbar{display:grid;grid-template-columns:auto 1fr auto;gap:7px;align-items:center;text-align:center}
+.photo-toolbar{display:grid;grid-template-columns:auto 1fr auto auto;gap:7px;align-items:center;text-align:center}
 .photo-controls p{margin:6px 1px;color:var(--ivory-3);font-size:11px;line-height:1.4}
 .photo-buttons{display:grid;grid-template-columns:44px 44px minmax(0,1fr) minmax(0,1fr);gap:5px}
 .photo-controls button,.tutorial-card button{min-height:44px;padding:4px 7px;font-size:12px}

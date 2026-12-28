@@ -452,12 +452,12 @@ export function terrainTiles(parent,kit){
     for(const key of active.keys())if(!keep.has(key))release({key});
     todo.length=0;
     for(const tile of tiles){
-      const d=tile.distance;
+      const d=tile.prefetch??tile.distance;
       const level=d<42**2?0:d<181**2?1:d<432**2?2:3;
       const m=active.get(tile.key),px=scales[mode][level];
       if(m?.userData.terrainDetail!==px)todo.push({tile,level,mode,priority:!m&&d<195**2?0:1});
     }
-    todo.sort((a,b)=>a.priority-b.priority||a.tile.distance-b.tile.distance);
+    todo.sort((a,b)=>a.priority-b.priority||(a.tile.prefetch??a.tile.distance)-(b.tile.prefetch??b.tile.distance));
   }
   function update(time,night,state,eye,quality){
     updateWake(state,eye,quality);

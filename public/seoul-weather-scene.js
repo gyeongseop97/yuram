@@ -106,6 +106,45 @@ export function addSeoulPrecipitation(T, parent) {
   };
 }
 
+// Follow actual tree locations, never the camera. Only one batch for nearby crowns.
+export function leafDrift(T,parent,trees){
+  let leaves,near=[],next=0,lastSeason="";
+  const pose=new T.Object3D(),tint=new T.Color();
+  return (clock,camera,season,weather,enabled)=>{
+    if(!enabled||!trees.length||!["spring","autumn"].includes(season)){
+      if(leaves)leaves.visible=false;return;
+    }
+    if(clock>=next||clock<next-700){
+      next=clock+640;near=[];
+      for(const tree of trees){
+        if((tree.x-camera.x)**2+(tree.z-camera.z)**2<26*26)near.push(tree);
+      }
+      near.sort((a,b)=>(a.x-camera.x)**2+(a.z-camera.z)**2-(b.x-camera.x)**2-(b.z-camera.z)**2);
+      near.length=Math.min(14,near.length);
+    }
+    if(!near.length){if(leaves)leaves.visible=false;return}
+    if(!leaves){
+      const plane=new T.CircleGeometry(1,5);
+      leaves=new T.InstancedMesh(plane,new T.MeshLambertMaterial({side:T.DoubleSide}),84);
+      leaves.frustumCulled=false;parent.add(leaves);
+    }
+    if(season!==lastSeason){
+      const colors=season==="spring"?[0xffd5e1,0xffefec,0xffb3cc]:[0xd97127,0xeab448,0xb74524];
+      for(let i=0;i<84;i++)leaves.setColorAt(i,tint.setHex(colors[i%3]));
+      leaves.instanceColor.needsUpdate=true;lastSeason=season;
+    }
+    leaves.visible=true;leaves.count=near.length*6;
+    for(let i=0;i<leaves.count;i++){
+      const tree=near[Math.floor(i/6)],seed=tree.x+tree.z*3+(i%6)*4.31;
+      const t=(clock%60000)/1000,u=(t*(8+(i%3))/60+Math.abs(seed))%1,a=t*2.2+seed;
+      pose.position.set(tree.x+Math.sin(seed)*1.15+Math.sin(a)*.45+weather.windX*u*.33,
+        .12+tree.height*.78*(1-u),tree.z+Math.cos(seed)+Math.cos(a*.82)*.4+weather.windZ*u*.33);
+      const s=(season==="spring"?.039:.072)*Math.min(1,u*12,(1-u)*10);
+      pose.rotation.set(a,.7*Math.sin(a),seed+t);pose.scale.set(s,s*.58,s);pose.updateMatrix();leaves.setMatrixAt(i,pose.matrix);
+    }
+    leaves.instanceMatrix.needsUpdate=true;
+  };
+}
 export function makeSeasonFoliage(T) {
   const breeze={value:new T.Vector3()};
   const frost = new T.Color(0xd7e5ed);
@@ -134,7 +173,8 @@ export function makeSeasonFoliage(T) {
             #endif
             crown=modelMatrix*crown;
             float phase=dot(crown.xz,vec2(.36,.22))+breeze.z;
-            float gust=sin(phase)*.73+sin(phase*2.3+crown.y*.58)*.27;
+            float gust=sin(phase)*.66+sin(phase*2.3+crown.y*.58)*.26;
+            gust+=sin(phase*3.7+crown.x*2.4+crown.z)*.08;
             vec2 bend=breeze.xy*gust*smoothstep(.35,5.,crown.y);
             mvPosition.xyz+=mat3(viewMatrix)*vec3(bend.x,0.,bend.y);
             gl_Position=projectionMatrix*mvPosition;

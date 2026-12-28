@@ -38,10 +38,16 @@ export function makeCarMirrors(T){
     mesh.frustumCulled=false;overlay.add(mesh);
     return {side,mesh};
   });
-  let updated=-Infinity,previous;
+  let updated=-Infinity,previous,lastHeading=0,lastX=0,lastZ=0,lastMode,stillSince;
   function refresh(renderer,scene,now,mode,slow,x,y,z,heading,start){
-    const delay=(mode==="high"?86:mode==="medium"?125:190)*(slow?1.65:1);
-    if(start===previous&&now>=updated&&now-updated<delay)return;
+    // Refresh sooner when turning. Still show moving traffic at a standstill.
+    const degrees=Math.abs(((heading-lastHeading)%360+540)%360-180);
+    const movement=(x-lastX)**2+(z-lastZ)**2;
+    if(start!==previous||now<updated||degrees>=.2||movement>=.003)stillSince=now;
+    const scale=degrees>5&&!slow ? .65 : now-stillSince>500 ? 1.45 : 1;
+    const delay=(mode==="high"?86:mode==="medium"?125:190)*(slow?1.65:1)*scale;
+    if(start===previous&&lastMode===mode&&now>=updated&&now-updated<delay)return;
+    lastHeading=heading;lastMode=mode;lastX=x;lastZ=z;
     previous=start;updated=now;
     const w=mode==="high"?896:mode==="medium"?640:448;
     target.setSize(w,w/4);

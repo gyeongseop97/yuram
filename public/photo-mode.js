@@ -9,6 +9,10 @@ export function bindPhotoMode(panel,{getAvatar,getView,getClock,getRoster,canMov
     "photo-countdown"].map(id=>[id,byId(id)]));
   let camera=null,shot=null,waiting=false,mode="solo";
 
+  const four=byId("photo-four");
+  four?.addEventListener?.("click",()=>{
+    if(camera&&!shot&&!waiting)shot={shootAt:getClock()+1600,mode:"four",frames:[]};
+  });
   function status(text=""){
     if(controls["photo-countdown"].textContent!==text)controls["photo-countdown"].textContent=text;
   }
@@ -86,6 +90,7 @@ export function bindPhotoMode(panel,{getAvatar,getView,getClock,getRoster,canMov
   }
   function update(clock){
     const busy=Boolean(shot||waiting);
+    if(four)four.disabled=busy;
     for(const id of ["photo-group","photo-shoot","photo-raise","photo-lower"]){
       if(controls[id].disabled!==busy)controls[id].disabled=busy;
     }
@@ -94,9 +99,11 @@ export function bindPhotoMode(panel,{getAvatar,getView,getClock,getRoster,canMov
     const framing=mode==="group"?"개인 구도":"단체 구도";
     if(controls["photo-group"].textContent!==framing)controls["photo-group"].textContent=framing;
     if(!shot)return;
-    if(clock<shot.shootAt){status(Math.max(1,Math.ceil((shot.shootAt-clock)/1000))+"초 뒤 촬영");return;}
+    if(clock<shot.shootAt){status((shot.frames?(shot.frames.length+1)+"/4 · ":"")+Math.max(1,Math.ceil((shot.shootAt-clock)/1000))+"초 뒤 촬영");return;}
     const capture=shot;shot=null;
-    if(clock-capture.shootAt<1600){status("앨범에 사진을 저장하는 중이에요.");onCapture(capture);}
+    if(clock-capture.shootAt<1600){status("앨범에 사진을 저장하는 중이에요.");onCapture(capture);
+      if(capture.frames&&capture.frames.length>0&&capture.frames.length<4)shot={...capture,shootAt:clock+1600};
+    }
     else status("촬영 시각이 지났어요.");
   }
   controls["photo-exit"].addEventListener("click",close);

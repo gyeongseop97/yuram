@@ -170,6 +170,7 @@ export function buildSejongCorridor(T,scene,kit){
   function lamp(x,y,side){
     pole(x,y);
     block(0x565f5c,x+side*.48,y,1.00,.095,.085,5.99);
+    (scene.userData.lampPoints??=[]).push([wx(x+side*.96),wz(y)]);
     const glass=block(0xffffff,x+side*.96,y,.39,.24,.075,5.94);glass.material=lampGlow;
   }
   for(let y=-226;y<303;y+=24){

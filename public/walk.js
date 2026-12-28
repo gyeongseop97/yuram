@@ -634,8 +634,8 @@ function updateEnvironment(time){
   currentEnvironment=resolveSeoulEnvironment(environment,time);
   ownView.night=currentEnvironment.night>.55;
   if($("environment-dialog").open){
-    const source=currentEnvironment.source==="live"?"서울 날씨":"임시 날씨";
-    setText($("environment-status"),`서울 ${seoulTime.format(time)} · ${weatherNames[currentEnvironment.weather]} · ${source}`);
+    const source=currentEnvironment.source==="live"?"현지 날씨":"임시 날씨";
+    setText($("environment-status"),`${({seoul:"서울",pohang:"포항",gyeongju:"경주",daegu:"대구"})[activeCity]} ${seoulTime.format(time)} · ${weatherNames[currentEnvironment.weather]} · ${source}`);
   }
   const wet=["rain","snow"].includes(currentEnvironment.weather)&&!interiorAt(me.x,me.y);
   if(!wet)umbrellaFolded=false;
@@ -1459,7 +1459,7 @@ function pairedPose(link,leader,follower,now){
 
 function request(url,body){
   const contentType=isGitHubPages()?"text/plain;charset=UTF-8":"application/json";
-  return fetch(gameApiUrl(url),{method:"POST",credentials:"same-origin",headers:{"Content-Type":contentType},body:JSON.stringify(body),signal:AbortSignal.timeout(4500)});
+  return fetch(gameApiUrl(url),{method:"POST",credentials:"same-origin",headers:{"Content-Type":contentType},body:JSON.stringify(url.startsWith("/api/room")?{...body,weatherCity:activeCity}:body),signal:AbortSignal.timeout(4500)});
 }
 function gameTime(now=performance.now()){
   return clockOffset==null?Date.now():Math.round(now+clockOffset);
@@ -2841,7 +2841,19 @@ const wishDrawing=makeWishDrawing(art=>{
   me.wishArt=art?.some(Boolean)?art:null;
   dirty=true;toast("소원등을 띄웠어요.");
 });
-let lastScene=null;
+let lastScene=null,journey;
+$("outings-open").addEventListener("click",async()=>{
+  mobileSettings.open=false;
+  if(!world||!session||riding||photoMode.camera||studioMonitor?.active)return;
+  try{
+    const {outings}=await import("./travel-outings.js");
+    journey??=outings({city:activeCity,me,host:sceneWrap,toast,ready:()=>Boolean(session&&world&&!riding&&!leavingByKtx),
+      playable:()=>!me.bus&&!me.daeguRide&&!isCycling(me)&&!interiorAt(me.x,me.y)&&!me.fishing&&!me.sport&&me.seat==null&&!me.jump&&!me.groundSit&&!myLink()?.active&&!queuedBus&&!queuedBike&&(!onCoast||me.coast?.mode==="walk")&&!amusement.active&&!arcade.kind&&!minigames.active(),
+      reset:resetInput,photo:()=>{photoMode.open();$("photo-controls").hidden=false},
+      clock:()=>currentEnvironment,cycling:()=>isCycling(me)});
+    journey.open();
+  }catch(e){console.warn(e);toast("체험을 열지 못했어요. 다시 시도해 주세요.")}
+});
 const photoWrites=new Set();
 function canMovePhoto(point){
   const inside=interiorAt(me.x,me.y);
@@ -2891,7 +2903,35 @@ async function writePhoto(picture,{date=gameTime(),place=shownPlace(me),mode="so
 function takePhoto(shot){
   if(!world||!session||!lastScene||!photoMode.camera)return;
   const picture=world.capturePhoto({...lastScene,clock:shot.shootAt,photoCamera:photoMode.camera});
+  if(shot.mode==="four"){
+    shot.frames.push(picture);
+    if(shot.frames.length===4){
+      const place=shownPlace(me);
+      void makeStrip(shot.frames,place).then(pic=>savePhoto(pic,{date:shot.shootAt,place,mode:"solo"}))
+        .catch(()=>toast("네 컷을 합치지 못했어요."));
+    }
+    return;
+  }
   void savePhoto(picture,{date:shot.shootAt,place:shownPlace(shot.camera??me),mode:shot.mode});
+}
+async function makeStrip(frames,place){
+  const canvas=document.createElement("canvas");
+  const ctx=canvas.getContext("2d");
+  let w,h;
+  for(const [i,src] of frames.entries()){
+    const image=new Image();image.src=src;await image.decode();
+    if(!i){
+      const ratio=Math.min(1,850/Math.max(image.width,image.height));
+      w=Math.round(image.width*ratio);h=Math.round(image.height*ratio);
+      canvas.width=w*2+48;canvas.height=h*2+108;
+      ctx.fillStyle="#f1faff";ctx.fillRect(0,0,canvas.width,canvas.height);
+    }
+    const scale=Math.max(w/image.width,h/image.height),sw=w/scale,sh=h/scale;
+    ctx.drawImage(image,(image.width-sw)/2,(image.height-sh)/2,sw,sh,16+(i%2)*(w+16),16+(i>>1)*(h+16),w,h);
+  }
+  ctx.fillStyle="#0a6dce";ctx.font="bold 28px system-ui";
+  ctx.fillText("유람   /   "+place,20,canvas.height-29,canvas.width-40);
+  return canvas.toDataURL("image/jpeg",.92);
 }
 function openWish(){
   if(!nearWishFountain())return;
@@ -4822,7 +4862,7 @@ function frame(now){
   const carStep=carPaused||!carModule?0:carModule.driveElapsed(Math.min(frameMs,now-driveResumedAt));
   const pad=carTouch?.sample((riverMotor||driving&&!daeguCar.tipped(time))&&!me.daeguRide.driver&&!carPaused&&!riding&&session&&world,
     carStep,driving||riverMotor?Math.hypot(me.vx,me.vy):0,!riverMotor);
-  const traveling=me.daeguRide?.kind==="camp"?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad):
+  const traveling=me.daeguRide?.kind==="camp"?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad,currentEnvironment.rain??0,perspective.first&&!photoMode.camera):
     roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,riverMotor?carStep:stepTime,keys,thumb,pad):daeguTravel?.tick(time,stepTime,keys,thumb);
   if(streetMusic&&session&&world&&!document.hidden)streetMusic.listen(time);
   if(traveling)dirty=true;
@@ -4934,6 +4974,7 @@ function frame(now){
     bungeoStall:bungeoWatchedStall,
     minigameFree:minigameKiteCuts.concat(minigames.freeStates()),arcade:arcade.state(now),bowling:bowlingMatch,
     minigameAimPreview:minigames.aimPreview()};
+  journey?.update(now,lastScene);
   if(studioMonitor?.active)studioMonitor.render(lastScene,now);
   else{
     const drawn=world?.render(lastScene,now);

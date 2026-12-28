@@ -42,7 +42,7 @@ export function createSeaFishing(hud,{game,now,publish,splash,cue,finish,putAway
       if(phase==="caught"){
         const fish=line.fish,r=recordBook[fish.name];
         recordBook[fish.name]={size:Math.max(fish.size,r?.size??0),count:(r?.count??0)+1};
-        try{localStorage.setItem(storageKey,JSON.stringify(recordBook));}catch{}
+        try{localStorage.setItem("yuram-outing:fish",fish.name);localStorage.setItem(storageKey,JSON.stringify(recordBook));}catch{}
         records();
       }
       hud.dataset.phase=phase;action.querySelector("span").textContent=labels[phase]??"";

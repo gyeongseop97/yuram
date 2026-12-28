@@ -153,7 +153,8 @@ function steerCar(car,spec,dt,input,speed,grip){
   const radius=Math.hypot(spec.axle/.695,v2/((1.62+.46*city)*spec.brake));
   const lock=Math.atan2(spec.axle,radius);
   const target=turn*(normal+assist*(lock-normal));
-  const response=!turn?27:turn*car.steer<0?32:16+7*city+3*assist;
+  const sensitivity=car.tuning===1?1.34:car.tuning===2?.73:1;
+  const response=(!turn?27:turn*car.steer<0?32:16+7*city+3*assist)*sensitivity;
   car.steer+=(target-car.steer)*(1-Math.exp(-dt*response));
 }
 // Body yaw and travel direction separate when the rear tyres lose grip.
@@ -196,7 +197,7 @@ function driftArc(car,spec,turn,angle,rough,distance,dt,arc){
   if(car.braking||turn*angle<=0||car.steer*turn<=0||distance<=0)return arc;
   const speed=distance/dt;
   const lock=clamp((Math.abs(turn)-.12)/.88,0,1);
-  const grip=1-.25*rough;
+  const grip=(1-.25*rough)*(1-.16*(car.wet||0));
   const rate=(2.86+3.1*(spec.driftAngle-.427))*grip/Math.hypot(1,Math.max(0,speed-15)/20);
   const pivot=Math.min(distance/(spec.axle*1.28),rate*dt);
   const bite=lock*Math.min(1,Math.abs(angle)/(.9*spec.driftAngle));
@@ -218,7 +219,7 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const urgency=clamp((speed-3)/4,0,1);
   const ramp=brake?.075-.04*urgency:.16-.09*urgency;
   car.pressure=pressure?approach(car.pressure||0,pressure,dt/ramp):0;
-  const grip=1-.4*rough,dir=Math.sign(v)||Math.sign(pedal);
+  const grip=(1-.4*rough)*(1-.19*(car.wet||0)),dir=Math.sign(v)||Math.sign(pedal);
   steerCar(car,spec,dt,turn,speed,grip);
   const load=Math.min(.94,Math.abs(Math.tan(car.steer))*speed*speed/(spec.axle*spec.brake*grip));
   const available=grip*Math.sqrt(1-load*load);
