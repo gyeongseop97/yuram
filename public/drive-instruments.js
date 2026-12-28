@@ -1,4 +1,5 @@
 // Local instruments. Keep the windscreen separate from scene captures and remote poses.
+import {isElectric} from "./daegu-car.js";
 export function instruments(host){
   let screen,dial,last=-Infinity,pass=0,wet=false;
   const drops=Array.from({length:210},()=>({x:Math.random(),y:Math.random()*.68,r:.55+Math.random()*1.6,at:0}));
@@ -14,7 +15,7 @@ export function instruments(host){
     if(time>=last&&time-last<33)return;
     if(!screen)prepare();
     last=time;dial.hidden=false;
-    const speed=Math.abs(car.speed)*3.6,ev=car.model==="gt",sport=["sport","coupe"].includes(car.model);
+    const speed=Math.abs(car.speed)*3.6,ev=isElectric(car.model),sport=["sport","coupe"].includes(car.model);
     const ratio=sport?1.17:1,gear=Math.min(7,1+Math.floor(speed*ratio/39));
     const rpm=ev?speed*65:Math.min(7800,Math.max(830,speed*ratio*121/(1+(gear-1)*.62)+Math.abs(car.throttle||0)*510));
     const c=dial.getContext("2d"),accent=ev?"#51ecd8":sport?"#ffbb68":"#73d5ff";

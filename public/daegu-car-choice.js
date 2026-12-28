@@ -15,6 +15,10 @@ const outlines={
     "M25 23Q37 16 46 15L49 23ZM49 15Q60 13 75 23H52Z"],
   mini:["#38bed1","M11 24L17 9Q18 6 25 6H60Q66 6 70 11L79 22Q100 22 100 32V38H10Z",
     "M20 11H39V22H16ZM42 11H60L72 22H42Z",[26,82]],
+  evy:["#eaece4","M4 23Q8 19 19 17Q48 -4 76 18L87 22Q104 23 106 32V38H4Z","M14 21Q50 -3 78 20L48 22Z",[21,86],'<path fill="none" stroke="#101f31" stroke-width="2" d="M21 16Q49 -3 76 17M46 8L48 21"/><path stroke="#eb544f" stroke-width="3" d="M4 23H16"/><path stroke="#fff" stroke-width="3" d="M94 24L104 27"/>'],
+  peak:["#254560","M3 22L12 9Q16 6 29 6H54Q64 6 81 20L98 21Q107 22 107 32V39H3Z","M10 20L18 9H57Q62 9 76 20Z",[21,87]],
+  wagon:["#288b80","M4 22L9 10H58L79 22L102 24L106 29V38H4Z","M9 21L13 12H57L73 22Z",[19,86],'<path stroke="#cdd7e0" stroke-width="2" d="M13 7H52M28 11V21M47 11V21"/><path stroke="#fa5745" stroke-width="4" d="M8 14L5 27H15"/><path stroke="white" stroke-width="3" d="M93 26H104"/>'],
+  retro:["#e47733","M3 24L19 20L35 12H52L70 22L105 24V38H3Z","M23 21L37 14H51L64 21Z",[19,86],'<path stroke="#fdf5e2" stroke-width="3" d="M3 29H105M42 14V21"/><path stroke="#b62516" stroke-width="4" d="M3 25H12"/>'],
   gt:["#a9cde0","M2 24Q2 22 8 22C21 21 32 12 48 12C62 11 68 17 80 22Q98 22 106 31Q109 33 107 38L94 40H15L2 36Z",
     "M21 22Q36 15 47 15L49 23ZM50 15Q61 14 74 23H52Z",[22,86],
     `<path fill="#fff" opacity=".22" d="M28 21L40 16L34 22ZM55 15L62 17L57 22H52Z"/>

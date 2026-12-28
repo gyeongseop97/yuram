@@ -36,14 +36,19 @@ export const carSpecs={
   coupe:{name:"스포츠 쿠페",width:1.86,length:4.52,seatX:.377,seatY:.419,frontZ:-.134,rearZ:null,capacity:2,kph:215,mass:1440,acceleration:9.3,power:259,drag:.00023,brake:11.8,axle:2.46,driftAngle:.554,roughFactor:1.18},
   mini:{name:"미니 해치백",width:1.76,length:3.94,seatX:.344,seatY:.508,frontZ:.083,rearZ:-.727,capacity:4,kph:150,mass:1190,acceleration:5.7,power:95,drag:.00031,brake:10.75,axle:2.56,driftAngle:.504},
   gt:{name:"전기 GT",width:1.96,length:4.96,seatX:.39,seatY:.408,frontZ:.015,rearZ:-.925,capacity:4,kph:235,mass:2230,acceleration:10.6,power:309,drag:.000205,brake:11.7,axle:2.9,driftAngle:.522,roughFactor:1.13,throttleTime:.055,regen:.95},
-  cross:{name:"크로스오버",width:1.84,length:4.44,seatX:.37,seatY:.571,frontZ:.11,rearZ:-.795,capacity:4,kph:190,mass:1685,acceleration:5.98,power:127,drag:.00035,brake:11,axle:2.69,driftAngle:.481,roughFactor:.77}
+  cross:{name:"크로스오버",width:1.84,length:4.44,seatX:.37,seatY:.571,frontZ:.11,rearZ:-.795,capacity:4,kph:190,mass:1685,acceleration:5.98,power:127,drag:.00035,brake:11,axle:2.69,driftAngle:.481,roughFactor:.77},
+  evy:{name:"에어 Y",width:1.92,length:4.79,seatX:.389,seatY:.535,frontZ:.097,rearZ:-.86,capacity:4,kph:205,mass:2005,acceleration:8.15,power:224,drag:.000235,brake:11.45,axle:2.89,driftAngle:.49,roughFactor:.87,throttleTime:.066,regen:.85},
+  peak:{name:"피크 터보",width:1.96,length:4.93,seatX:.4,seatY:.582,frontZ:.134,rearZ:-.855,capacity:4,kph:228,mass:2170,acceleration:8.9,power:266,drag:.00029,brake:11.85,axle:2.89,driftAngle:.512,roughFactor:.72},
+  wagon:{name:"투어링 왜건",width:1.86,length:4.77,seatX:.373,seatY:.477,frontZ:.067,rearZ:-.863,capacity:4,kph:181,mass:1620,acceleration:6.12,power:146,drag:.00028,brake:11,axle:2.81,driftAngle:.505},
+  retro:{name:"클래식 GT",width:1.78,length:4.33,seatX:.36,seatY:.435,frontZ:-.113,rearZ:null,capacity:2,kph:176,mass:1290,acceleration:6.75,power:139,drag:.00033,brake:10.9,axle:2.5,driftAngle:.552}
 };
 export const validCarModel=model=>typeof model==="string"&&Object.hasOwn(carSpecs,model);
 export const carSpec=model=>validCarModel(model)?carSpecs[model]:carSpecs.suv;
 // The visible rim and the driver's arm targets share one steering column.
 export const handwheel={height:.418,depth:.395,tilt:.24,radius:.153,ratio:2.21};
 export const maxCarSpeed=Math.max(...Object.values(carSpecs).map(s=>s.kph))/3.6;
-export const canCamp=model=>model==="suv"||model==="box"||model==="cross";
+export const canCamp=model=>model==="suv"||model==="box"||model==="cross"||model==="evy"||model==="peak"||model==="wagon";
+export const isElectric=model=>model==="gt"||model==="evy";
 export const carBoardDistance=3.65;
 export const carBoardSpeed=.45;
 export function cabinSeat(ride){

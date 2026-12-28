@@ -20,7 +20,7 @@ import {localDaegu} from "./region-coordinates.js";
 
 const paint=[0x2984c9,0x1b827d,0xe77537,0xe3b342,0xbe4252,0x6377bf];
 const defaults={sport:0xe74435,sedan:0x608eb4,box:0x415560,coupe:0xffc23e,mini:0x38bed1,
-  gt:0xa9cde0,cross:0x81996c};
+  gt:0xa9cde0,cross:0x81996c,evy:0xeaece4,peak:0x254560,wagon:0x288b80,retro:0xe47733};
 const colours=new Map(carRentals.map(({id},i)=>[id,paint[i%paint.length]]));
 const clampSlope=a=>Math.max(-.32,Math.min(.32,a));
 
@@ -165,7 +165,7 @@ export function drawCars(parent,walkers,refreshShadows){
     if(covered)traffic.suspend();
     const vehicles=trafficLink.combine(simulated,state.clock,state.me,dt,styles,residents);
     residents?.reserveDrivers?.(vehicles);
-    draw(vehicles,camera,state.clock,quality,night);
+    draw(vehicles,camera,state.clock,quality,night,state.firstPerson&&state.me.daeguRide?.kind==="car");
     shadows.finish();
     for(const q of vehicles){
       roadUsers.push(q);

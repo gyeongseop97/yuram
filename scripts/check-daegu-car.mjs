@@ -47,6 +47,22 @@ function driver(lot,model="suv",people=new Map(),id){
   };
   return {me,ctrl,buttons,step,press,enter};
 }
+// Renting from the curb edge must still leave the same F action in reach.
+// Another player's stationary car may be beside the same stand.
+{
+  const lot=carRentals.find(p=>p.place==="dureau"),peers=new Map();
+  const d=driver(lot,"evy",peers);
+  d.me.x+=d.me.x-daeguPoint(lot).x;
+  d.me.y+=d.me.y-daeguPoint(lot).y;
+  d.press();
+  peers.set("other",{id:"other",position:{...d.me},avatar:{daeguRide:{kind:"car",model:"peak",start:1}}});
+  d.ctrl.update(true);
+  assert.equal(d.buttons["daegu-car"].dataset.label,"타기");
+  assert.equal(d.buttons["daegu-car-join"].dataset.label,"동승하기");
+  d.press();assert(d.ctrl.driving());assert(!d.me.daeguRide.driver);
+  d.press();assert(d.me.parkedCar);
+  d.press();d.step(12,["w"]);assert(Math.hypot(d.me.vx,d.me.vy)>0);
+}
 // Include the automatic turn out of the Dongseong-ro 2·28 Park rental bay.
 // A full gas pedal and W must produce the same launch through the entire turn.
 const parkLot=carRentals.find(l=>l.place==="park");

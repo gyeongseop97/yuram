@@ -75,7 +75,8 @@ for(const p of [parkPoint(0,0),parkPoint(50,28),{x:-3100,z:2788},{x:1230,z:760}]
 const start={x:-5298.1,z:-2854.7,heading:252.522188,speed:0,steer:0};
 // 0–100 time (s), then full emergency pedal 100–0 distance (m).
 const expected={suv:[8.85,17.69],sedan:[7.4,16.67],sport:[2.9,15.70],
-  box:[4.83,17.49],coupe:[3.18,15.38],mini:[5.97,16.82],gt:[2.7,15.52],cross:[5.17,16.44]};
+  box:[4.83,17.49],coupe:[3.18,15.38],mini:[5.97,16.82],gt:[2.7,15.52],cross:[5.17,16.44],
+  evy:[3.53,15.84],peak:[3.32,15.31],wagon:[4.9,16.46],retro:[4.6,16.59]};
 for(const rate of [20,60,120])for(const [model,spec] of Object.entries(carSpecs)){
   const car={...start,model},stop={...start,model,speed:100/3.6};
   let hundred,top;

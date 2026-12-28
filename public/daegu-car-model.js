@@ -17,6 +17,10 @@ const ink=0x18222a,rubber=0x1b1e22,trim=0x293540,grain=0x455763,alloy=0xcdd5dc,
 // The axle centres and occupant hard points come from physics. The crease,
 // window and roof lines are independent coachwork for each silhouette.
 const bodyDesigns={
+  evy:{line:"evy",suv:true,belt:.946,tyre:.354,front:1.254,rear:-2.118,roofY:1.68,roofFront:.204,roofRear:-.774,hide:0xe8e4dc,lip:.192,up:.706},
+  peak:{line:"peak",suv:true,belt:1.025,tyre:.376,front:1.129,rear:-2.143,roofY:1.79,roofFront:.418,roofRear:-1.372,hide:0xad553b,lip:.21,up:.727},
+  wagon:{line:"wagon",suv:true,belt:.902,tyre:.332,front:1.096,rear:-2.104,roofY:1.58,roofFront:.345,roofRear:-1.798,hide:0x986348,lip:.161,up:.713},
+  retro:{line:"retro",belt:.849,tyre:.313,front:.765,rear:-1.549,roofY:1.48,roofFront:.161,roofRear:-.925,hide:0x773a24,lip:.164,up:.657},
   gt:{touring:true,gt:true,belt:.891,tyre:.353,front:1.052,rear:-1.99,roofY:1.491,
     roofFront:.266,roofRear:-.925,hide:0x8a3e36,lip:.127},
   cross:{touring:true,suv:true,belt:1.043,tyre:.359,front:1.035,rear:-1.974,roofY:1.706,
@@ -110,9 +114,9 @@ function bodyShell(k,v){
     const half=W*(v.box?.95-.053*tip:v.coupe?.933+.067*bulge-.207*tip:
       v.mini?.964+.034*bulge-.143*tip:.973+.021*bulge-(suv?.172:.234)*tip);
     const nose=Math.max(0,(z-front)/(end-front)),tail=Math.max(0,(rear-z)/(rear+end));
-    const top=belt-(v.box?.041:v.coupe?.204:v.mini?.129:suv?.079:sport?.145:.107)*nose**2+
+    const top=belt-(v.line==="evy"?.18:v.line==="peak"?.146:v.box?.041:v.coupe?.204:v.mini?.129:suv?.079:sport?.145:.107)*nose**2+
       (sport?.083:.03)*tail-(suv?.085:.069)*tail**3;
-    const y=top+bulge*(v.coupe?.133:sport?.089:.024)-tip*.039;
+    const y=top+bulge*(v.line==="peak"?.082:v.coupe?.133:sport?.089:.024)-tip*.039;
     const r=half-.036;
     const shoulder=v.coupe?top+bulge*.109:top;
     const wall=[
@@ -176,7 +180,7 @@ function glazing(k,v){
   function glassPoint(a,t,back){
     const low=back?rear:front,high=back?roofRear:roofFront;
     const z=low+(high-low)*t+(back?-1:1)*(.054-.017*t)*(1-a*a);
-    const bow=v.coupe?(back?.132:.069):v.mini?.038:0;
+    const bow=v.line==="evy"?(back?.102:.064):v.line==="peak"?.048:v.coupe?(back?.132:.069):v.mini?.038:0;
     const y=y0+t*(y1-y0)+.027*(1-a*a)+bow*4*t*(1-t);
     return [a*(w+(up-w)*t+.012*Math.sin(t*pi)),y,z];
   }
@@ -217,7 +221,7 @@ function glazing(k,v){
       k.detail.add(strip([[seal[1],glassPoint(s,0,false)],[ [s*(W*.91),belt+.107,.466],glassPoint(s,.39,false)] ]),0x5d7880);
     }else{
       const top=[[s*up,y1,roofFront],[s*(up+.013),y1,.193],[s*(up+.013),y1,-.695],[s*up,y1,roofRear]];
-      if(v.coupe){
+      if(v.coupe||v.line==="evy"||v.line==="peak"){
         const sideWindow=[0,.33,.66,1].map(t=>{
           const from=glassPoint(s,t,false),to=glassPoint(s,t,true);
           return [from,[s*W*(.92-.165*t),y0+t*(y1-y0),.333-.189*t],
@@ -232,7 +236,7 @@ function glazing(k,v){
         const [x,y,z]=glassPoint(s,t,true);
         return [[x,y,z],[x+s*.027,y-(v.coupe?.087:0),z+(v.coupe?.393:.237)-.105*t]];
       })));
-      if(suv&&!v.box){
+      if(suv&&!v.box&&v.line!=="evy"&&v.line!=="peak"){
         k.tube(steel,.029,[[s*.569,roofY+.019,-1.13],[s*.568,roofY+.109,-.981],
           [s*.568,roofY+.119,-.401],[s*.568,roofY+.11,.153],[s*.568,roofY+.02,.334]],14);
       }
@@ -265,9 +269,14 @@ function glazing(k,v){
     k.paint.add(strip(cross),white);
     for(const s of sides)k.paint.tube(white,.041,cross.map(row=>row[s<0?0:10]),16);
   }else{
-    const contrast=v.mini||suv&&!v.box;
+    const contrast=v.mini||suv&&!v.box&&!v.line;
     (contrast?k.detail:k.paint).add(roof,contrast?ivory:white,0,roofY,mid);
-    k.soft(0x253942,0,roofY+.053,mid,(up-.15)*2,.045,(half-.19)*2);
+    if(v.line==="evy"||v.line==="peak"){
+      const rows=Array.from({length:9},(_,i)=>[-1,-.92,-.65,0,.65,.92,1].map(a=>
+        [a*(up-.048),roofY+.09-.023*a**4-.02*((i-4)/4)**4,mid+(i-4)*(half-.06)/4]));
+      k.detail.add(strip(rows),0x142432);
+    }else if(v.line==="retro")k.skin(0,roofY+.055,mid,up*1.77,.052,half*1.71);
+    else k.soft(0x253942,0,roofY+.053,mid,(up-.15)*2,.045,(half-.19)*2);
     k.soft(ink,0,roofY-.067,roofRear-.042,1.264,.084,.149);
     k.lens(k.rear,0,roofY-.071,roofRear-.122,.512,.034,.021);
   }
@@ -410,7 +419,73 @@ function customFascia(k,v){
   rim.dispose();pupil.dispose();if(bucket)bucket.dispose();
 }
 
+// Lamp signatures and body trim share the same batches as the other
+// rentals. The traffic builder samples these same surfaces at both LODs.
+function roadSeries(k,v){
+  const {W,L,lip,line,belt}=v,n=L-.043;
+  const ev=line==="evy",turbo=line==="peak",classic=line==="retro",estate=line==="wagon";
+  const tail=belt-.154;
+  k.soft(classic?chrome:ink,0,lip+.044,n-.047,W*1.7,.113,.156);
+  k.soft(classic?chrome:ink,0,lip+.05,-n+.046,W*1.7,.127,.166);
+  if(ev){
+    k.soft(ink,0,.689,n-.007,1.59,.063,.072);
+    k.lens(k.front,0,.697,n+.033,1.514,.022,.012);
+    k.soft(trim,0,.349,n-.009,1.345,.126,.097);
+    k.soft(ink,0,tail,-n-.004,1.62,.129,.079);
+    k.lens(k.rear,0,tail+.042,-n-.046,1.512,.028,.021);
+  }else if(turbo){
+    k.soft(ink,0,.473,n-.006,.953,.349,.102);
+    for(let j=0;j<4;j++)k.soft(grain,0,.338+j*.081,n+.052,.932,.021,.023);
+    k.soft(ink,0,tail,-n-.012,1.67,.124,.085);
+    k.lens(k.rear,0,tail+.014,-n-.061,1.565,.023,.022);
+    k.soft(trim,0,.352,-n+.015,1.545,.177,.098);
+  }else{
+    k.soft(classic?chrome:alloy,0,.607,n-.01,.936,.236,.084);
+    k.soft(ink,0,.607,n+.028,.884,.192,.036);
+    for(let j=-4;j<=4;j++)k.box(steel,j*.093,.608,n+.052,.019,.175,.017);
+    if(estate)k.soft(ink,0,.326,n+.004,1.454,.118,.062);
+  }
+  // Carry the paint over the meeting line of the hood and front valance.
+  k.skin(0,belt-(ev?.197:turbo?.161:estate?.096:.125),n-.027,W*1.415,.062,.086);
+  const cup=(turbo||classic)&&profile(T,[[-.114,.14],[-.025,.153],[.011,.142],[.019,.125]],{axis:"z",sides:24});
+  for(const s of sides){
+    if(turbo||classic){
+      const x=s*(turbo?.64:.585),y=turbo?.85:.602,z=turbo?n+.004:n+.036;
+      const rx=turbo?-.46:0,ry=turbo?s*.176:0;
+      k.detail.add(cup,classic?chrome:ink,x,y,z,1,turbo?1.205:1,1,rx,ry);
+      if(turbo){
+        for(const i of sides)for(const j of sides)
+          k.lens(k.front,x+i*.058,y+j*.065,z+.042-j*.032-s*i*.011,.073,.033,.022,rx,ry);
+        k.soft(ink,s*.691,.463,n-.038,.333,.307,.116,0,s*.23);
+        for(const i of sides)k.soft(steel,s*.691,.464+i*.056,n+.028,.316,.025,.027,0,s*.23);
+        for(const i of sides)k.soft(chrome,s*.602+i*.075,.301,-n-.044,.122,.086,.104);
+      }else{
+        k.front.add(cup,white,x,y,z+.024,.757,.757,.41);
+        k.box(ivory,s*(W-.019),.738,0,.031,.032,3.73);
+      }
+    }else if(ev){
+      k.soft(ink,s*.691,.529,n-.011,.239,.124,.082,0,s*.25);
+      k.lens(k.front,s*.69,.549,n+.033,.175,.032,.026,0,s*.25);
+    }else{
+      k.soft(ink,s*.617,.667,n+.004,.382,.149,.081,0,s*.152);
+      k.lens(k.front,s*.617,.686,n+.052,.342,.031,.019,0,s*.152);
+      k.lens(k.front,s*.536,.65,n+.068,.032,.102,.023);
+      k.soft(ink,s*.747,.956,-n+.194,.124,.419,.128,.453);
+      k.lens(k.rear,s*.747,.952,-n+.133,.075,.41,.051,.453);
+    }
+    if(classic||estate)k.soft(trim,s*.587,tail,-n+.009,.333,.148,.115);
+    k.lens(k.rear,s*.587,tail,-n-.046,.301,ev||turbo?.044:.093,.028);
+    k.soft(classic?chrome:trim,s*(W-.054),lip+.053,0,.104,.101,v.axle-2*v.tyre-.064);
+
+    const height=turbo?.481:.46;
+    k.soft(ink,0,height,s*(n+.065),.456,.127,.026);
+    k.box(ivory,0,height,s*(n+.081),.42,.102,.011);
+    k.box(0x218698,-.18*s,height,s*(n+.089),.04,.102,.008);
+    for(let j=-3;j<=3;j++)k.box(ink,j*.042+.019*s,height,s*(n+.09),j%2?.027:.014,.046,.005);
+  }
+}
 function fascia(k,v){
+  if(v.line)return roadSeries(k,v);
   if(v.head)return customFascia(k,v);
   const {W,L,sport,suv,belt}=v;
   const nose=L-.043,frontY=sport?.505:suv?.777:.626,rearY=sport?.632:suv?.793:.707;
@@ -671,8 +746,8 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   const paint=sheen(standard(.225,.29,{color}),{strength:1.08,front:.115,coat:true});
   mesh(geom.paint,weatherFinish(paint));
   mesh(geom.details,palette);
-  const glass=standard(.139,.085,{color:v.touring?0x48778b:0x94c3d2,transparent:true,
-    opacity:v.touring?.39:.207,depthWrite:false});
+  const glass=standard(.139,.085,{color:v.line?0x36556c:v.touring?0x48778b:0x94c3d2,transparent:true,
+    opacity:v.line?.41:v.touring?.39:.207,depthWrite:false});
   glass.forceSinglePass=true;glassFinish(glass,{strength:1.07,front:.104,coat:true});
   mesh(geom.glass,glass,false);
   const tail=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true,side:T.DoubleSide});

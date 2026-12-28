@@ -480,6 +480,25 @@ graphicsOptions.addEventListener("change",event=>{
   localStorage.setItem("palace-graphics-quality",graphicsMode);
   world?.setQuality(graphicsMode);
 });
+const fpsToggle=$("fps-toggle"),fpsLabel=document.createElement("span");
+fpsLabel.style.cssText="position:absolute;top:calc(env(safe-area-inset-top,0px) + 58px);left:50%;transform:translateX(-50%);z-index:12;pointer-events:none;background:#0d243bc7;color:white;padding:4px 9px;border-radius:10px;font:600 12px/1.25 system-ui;font-variant-numeric:tabular-nums";
+gameShell.append(fpsLabel);fpsLabel.hidden=true;
+fpsToggle.checked=localStorage.getItem("yuram-fps")==="1";
+let fpsStart=0,fpsCount=0;
+function resetFPS(){
+  fpsLabel.hidden=true;fpsStart=fpsCount=0;
+}
+fpsToggle.addEventListener("change",()=>{
+  localStorage.setItem("yuram-fps",fpsToggle.checked?"1":"0");resetFPS();
+});
+document.addEventListener("visibilitychange",resetFPS);
+function countFrame(now){
+  if(!fpsStart){fpsStart=now;return;}
+  fpsCount++;
+  if(now-fpsStart<1000)return;
+  fpsLabel.textContent=(1000*fpsCount/(now-fpsStart)).toFixed(1)+" FPS";
+  fpsLabel.hidden=false;fpsStart=now;fpsCount=0;
+}
 let fullscreenFallback=false;
 function placeViewControls(){
   const mapKey=$("map-key");
@@ -1785,7 +1804,7 @@ function returnToLobby(message=""){
   const old=session;
   rememberWalkPosition();
   if(sports.active)sports.stop();
-  leaveBeacon();session=null;clearSyncTimer();resetInput();
+  resetFPS();leaveBeacon();session=null;clearSyncTimer();resetInput();
   streetMusic?.cancel();recreation?.cancel();driveClub?.reset();daeguCar?.cancel();daeguTravel?.cancel();
   nearbyControls.reset();peerControls.reset();paperBoats.reset();
   queuedHand=queuedFeed=queuedChat=null;people.clear();changeLinks([]);resetLocationGuides();
@@ -4823,6 +4842,7 @@ function preferredPeerAction(time){
 function frame(now){
   const frameMs=Math.max(0,now-lastFrame),elapsed=Math.min(56,frameMs)/1000;lastFrame=now;
   requestAnimationFrame(frame);
+  if(fpsStart&&(!session||leavingByKtx||homeVisit.active||studioMonitor?.active||photoMode.camera||document.hidden))resetFPS();
   if(!session||leavingByKtx){sound.parkRide(null);sound.car(null);liftRide=null;if(amusement.active)amusement.reset();return;}
   const time=gameTime(now);
   if(homeVisit.active){homeVisit.frame(now,time,elapsed);return;}
@@ -4864,7 +4884,7 @@ function frame(now){
   const carStep=carPaused||!carModule?0:carModule.driveElapsed(Math.min(frameMs,now-driveResumedAt));
   const pad=carTouch?.sample((riverMotor||driving&&!daeguCar.tipped(time))&&!me.daeguRide.driver&&!carPaused&&!riding&&session&&world,
     carStep,driving||riverMotor?Math.hypot(me.vx,me.vy):0,!riverMotor);
-  const traveling=me.daeguRide?.kind==="camp"?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad,currentEnvironment.rain??0,perspective.first&&!photoMode.camera):
+  const traveling=me.daeguRide?.kind==="camp"?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad,currentEnvironment.rain??0,currentPerspective().first&&!photoMode.camera):
     roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,riverMotor?carStep:stepTime,keys,thumb,pad):daeguTravel?.tick(time,stepTime,keys,thumb);
   if(streetMusic&&session&&world&&!document.hidden)streetMusic.listen(time);
   if(traveling)dirty=true;
@@ -4986,6 +5006,7 @@ function frame(now){
   if(studioMonitor?.active)studioMonitor.render(lastScene,now);
   else{
     const drawn=world?.render(lastScene,now);
+    if(fpsToggle.checked&&drawn&&!photoMode.camera&&!document.hidden)countFrame(now);
     if(awaitingMapFrame&&(worldFailed||drawn&&(now>=waitForShipUntil||coastPlay?.harborReady))){
       awaitingMapFrame=false;
       storeArrivedTicket();

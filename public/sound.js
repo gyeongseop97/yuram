@@ -248,6 +248,10 @@ export function makeSound(){
     box:{rpm:5400,gears:[43,76,111,141,175],harmonics:[0,.66,1,.33,.6,.13,.31,.09,.16]},
     coupe:{rpm:7600,loadAt:6,gears:[55,91,124,154,187,226],harmonics:[0,.31,.4,1,.17,.33,.46,.07,.21,.23,.1,.05,.08]},
     mini:{rpm:6500,gears:[39,68,97,126,162],harmonics:[0,.47,1,.1,.27,.22,.39,.11,.16]},
+    evy:{electric:true,kph:205,loadAt:5.8,harmonics:[0,1,.23,.12,.07]},
+    peak:{turbo:true,rpm:6800,loadAt:6,gears:[54,88,126,163,198,236],harmonics:[0,.54,1,.22,.63,.15,.39,.12,.22]},
+    wagon:{rpm:6300,loadAt:5,gears:[42,73,105,132,161,187],harmonics:[0,.44,1,.25,.47,.1,.23]},
+    retro:{rpm:7200,loadAt:5,gears:[49,84,116,151,184],harmonics:[0,.65,1,.38,.71,.26,.52,.16,.26]},
     gt:{electric:true,kph:235,loadAt:6,harmonics:[0,1,.32,.08,.12]},
     cross:{turbo:true,rpm:6700,loadAt:5,gears:[46,77,108,139,168,202],harmonics:[0,.38,1,.14,.68,.12,.27,.05,.14]}
   };

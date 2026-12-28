@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {Group} from "three";
+import {Group,PerspectiveCamera} from "three";
 import {createResidentLife} from "../public/resident-life.js";
 import {residentStreets} from "../public/daegu-resident-streets.js";
 import {arcBay} from "../public/daegu-parking.js";
@@ -26,6 +26,16 @@ for(const quality of ["low","medium","high","low"]){
     assert(full<=({low:2,medium:3,high:5})[quality]);
   }
 }
+const cam=new PerspectiveCamera(58,1.7,.1,500);
+cam.position.set(eye.x,initial[0].h+1,eye.z);
+const pair=[-1,1].map((side,i)=>({...fleet[i],x:eye.x,z:eye.z+side*25,h:initial[0].h,walk:null}));
+draw(pair,cam,time);
+assert.equal(count("windows"),1);
+cam.rotation.y=Math.PI;
+draw(pair,cam,time+100);
+assert.equal(count("windows"),1);
+draw(pair,cam,time+200,"high",0,true);
+assert.equal(count("windows"),2,"rear view retains the car behind");
 sim.suspend();
 for(const v of fleet)assert(!city.motorist(v.motorist.serial).drivingCar);
 for(const p of [eye,arcBay(1,6)]){

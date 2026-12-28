@@ -1,5 +1,5 @@
 import {serviceStations} from "./daegu-west-service.js";
-import {carRentals} from "./daegu-car.js";
+import {carRentals,isElectric} from "./daegu-car.js";
 import {stationTitles,makeRadio,playHorn} from "./daegu-car-audio.js";
 
 import {instruments} from "./drive-instruments.js";
@@ -59,7 +59,7 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
   const seen=new Map();
   let stats=fresh(),song=0,lastSong=1,work=null,pilot=null,turning=false;
   let mode=0,lastUi=0,nextListen=0;
-  const serviceLabel=key=>key==="fuel"&&pilot?.model==="gt"?"충전":service[key][0];
+  const serviceLabel=key=>key==="fuel"&&isElectric(pilot?.model)?"충전":service[key][0];
   function sync(){
     me.daeguRide.controls=mode|(stats.dust>=35?32:0);
     wakeSync();
@@ -87,7 +87,7 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
     }
     track.textContent=song?"♪  "+stationTitles[song-1]:"라디오 꺼짐";
     action("fuel").textContent=serviceLabel("fuel");
-    levels.textContent=(pilot.model==="gt"?"배터리 ":"연료 ")+Math.ceil(stats.fuel)+"%   ·   차체 "+Math.ceil(stats.condition)+"%   ·   청결 "+Math.ceil(100-stats.dust)+"%";
+    levels.textContent=(isElectric(pilot.model)?"배터리 ":"연료 ")+Math.ceil(stats.fuel)+"%   ·   차체 "+Math.ceil(stats.condition)+"%   ·   청결 "+Math.ceil(100-stats.dust)+"%";
     action("tune").disabled=!!work||!place||speed>.3;
     action("tune").textContent="조향 · "+["기본","스포츠","편안함"][pilot.tuning??0];
     for(const key of Object.keys(service))action(key).disabled=!!work||!place||speed>.3;
@@ -166,7 +166,7 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
       work=null;sync();
     }
     const clean=stats.dust<35,hasFuel=stats.fuel>0;
-    const electric=pilot.model==="gt";
+    const electric=isElectric(pilot.model);
     accumulateWear(stats,metres,pedal,impact,electric&&pilot.speed>3&&!pilot.braking);
     if(hasFuel&&!stats.fuel)toast(electric?"배터리가 부족합니다. 주유소나 대여소에서 충전하세요.":"예비 연료로 주행 중입니다. 주유소나 대여소에 들러 주세요.");
     if(clean&&stats.dust>=35)sync();

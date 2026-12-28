@@ -1,5 +1,6 @@
 import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
+import {waterLight} from "./water-shader.js";
 import {driverLod} from "./daegu-driver-lod.js";
 import {footBathSeatBase,walkerSeed} from "./walker-model.js";
 import {handwheel} from "./daegu-car.js";
@@ -138,7 +139,7 @@ export function buildTraffic(group,shadows,walkers){
       actors.set(v.id,actor);group.add(model.group);
       model.group.visible=true;model.seatBlend=v.walk?0:1;
     }
-    const m=actor.model;
+    const m=actor.model;m.group.visible=true;
     if(actor.person!==data.id){
       actor.person=data.id;actor.stamp=-Infinity;
       m.offset=walkerSeed(data.id);m.baseDye=data.coat;
@@ -167,7 +168,15 @@ export function buildTraffic(group,shadows,walkers){
       m.group.position.lerp(mount.position,walk.progress);m.group.quaternion.slerp(mount.quaternion,walk.progress);
     }
   }
-  return (vehicles,camera,time,quality="high",night=0)=>{
+  // Instanced meshes share one bounding sphere. Filter their members before
+  // filling the GPU buffers, never the shared simulation or collision list.
+  const frustum=new T.Frustum(),vp=new T.Matrix4(),bounds=new T.Sphere(new T.Vector3(),4);
+  return (vehicles,camera,time,quality="high",night=0,mirrors=false)=>{
+    const cull=camera.isPerspectiveCamera&&!mirrors,mirror=waterLight(T).mirrorPlane.value;
+    if(cull){
+      camera.updateWorldMatrix(true,false);
+      frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
     frame++;
     nightLight.value=night;
     for(const batch of sets)batch.clear();
@@ -200,6 +209,24 @@ export function buildTraffic(group,shadows,walkers){
         tracked.set(id,p);
       }
       p.distant=!rolling&&d2>10**2&&(!detailed.has(vehicle)||d2>(range+(p.distant===false?3:0))**2);
+      const angle=rolling?rollAngle(vehicle,time):0;
+      p.frame=frame;
+      if(cull&&!vehicle.walk&&!rolling){
+        bounds.center.set(x,h+.9,z);
+        // A car just outside the image can still cast a long shadow into it.
+        // Include the reflected bounding sphere for the city's lake mirrors.
+        const visible=frustum.intersectsSphere(bounds);
+        if(!visible){
+          bounds.center.y=2*mirror.x-h-.9;
+          if(!mirror.y||!frustum.intersectsSphere(bounds)){
+            const actor=actors.get(id);
+            if(actor)actor.model.group.visible=false;
+            shadows?.add(p,x,z,heading,h,spec,angle);
+            p.x=x;p.z=z;p.h=h;
+            continue;
+          }
+        }
+      }
       const shape=coachwork(p.model,p.distant);
       const theta=heading*Math.PI/180;
       // Keep the contact samples local to nearby cars. Distant traffic
@@ -214,10 +241,9 @@ export function buildTraffic(group,shadows,walkers){
         p.pitch+=Math.min(1,Math.abs(step)*.69)*(slope-p.pitch);
         p.spin=(p.spin+step/shape.v.tyre)%(2*Math.PI);
       }
-      p.x=x;p.z=z;p.h=base;p.frame=frame;
+      p.x=x;p.z=z;p.h=base;
       // Keep the centre of the cabin over its collision footprint when the
       // shell rolls onto a side. Wheels, sign, lights and trim share this pose.
-      const angle=rolling?rollAngle(vehicle,time):0;
       shadows?.add(p,x,z,heading,h,spec,angle);
       const offset=angle?Math.sin(angle)*spec.top*.5:0;
       car.position.set(x-offset*c,base+.012+rollLift(angle,spec.width),z-offset*s);

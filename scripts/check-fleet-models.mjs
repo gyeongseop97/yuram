@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import {Group} from "three";
 import {createResidentLife} from "../public/resident-life.js";
 import {residentStreets} from "../public/daegu-resident-streets.js";
-import {carSpecs,carRentals} from "../public/daegu-car.js";
+import {carSpecs,carRentals,isElectric} from "../public/daegu-car.js";
+import {thumbnail} from "../public/daegu-car-choice.js";
+import {listPrice} from "../public/drive-garage.js";
 import {createTraffic,styles} from "../public/daegu-traffic.js";
 import {trafficGeometry} from "../public/daegu-traffic-geometry.js";
 import {createTrafficLink} from "../public/traffic-link.js";
@@ -29,7 +31,10 @@ for(const eye of carRentals){
   }
 }
 assert.deepEqual(seen,new Set(Object.keys(carSpecs)));
+assert.deepEqual(Object.keys(carSpecs).filter(isElectric),["gt","evy"]);
 for(const name of seen){
+  assert(listPrice[name]>0);
+  assert.match(thumbnail(name),/^<svg/);
   const a=trafficGeometry(name,false),b=trafficGeometry(name,true);
   assert.equal(a.v.seatX,carSpecs[name].seatX);
   assert.equal(a.v.L*2,carSpecs[name].length);
@@ -52,4 +57,4 @@ assert.equal(marks.geometry.drawRange.count,12);
 for(let i=1;i<200;i++)draw(121+i*20,-51-i*.45);
 assert.equal(marks.geometry.drawRange.count,128*6);
 draw(10000,-142);assert(!marks.visible);
-console.log("Eight rental body styles and NPC identities replicated. Skid ribbons capped, disconnected and faded.");
+console.log(seen.size,"rental body styles and NPC identities replicated. Skid ribbons capped, disconnected and faded.");

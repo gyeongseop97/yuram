@@ -65,7 +65,10 @@ function tileset(){
 // Ground colours remain visible at distance. Raised granite kerbs and
 // pavers follow the near mesh and share its streaming lifetime.
 function pavement(tile,px,samples){
-  const cv=canvas(px),g=cv.getContext("2d"),scale=px/SIZE,close=scale>=4;
+  const cv=canvas(px),scale=px/SIZE,close=scale>=4;
+  // Keep a readable backing store for shoreline tiles. Their alpha is
+  // also sampled by lane paint, footstep and shoreline masks.
+  const g=cv.getContext("2d",{willReadFrequently:close&&tile.parks.some(wet)});
   const u=tile.x-SIZE/2,v=tile.z-SIZE/2;
   const paint=(name,fallback)=>close?g.createPattern(samples[name],"repeat"):fallback;
   const paving=paint("walk","#c9bcae"),wood=paint("trail","#c39b72");
@@ -368,7 +371,17 @@ function riverWater(){
       }`
   });
 }
+// Both lakes have level banks. Give each a shoreline of its own so even
+// a missing ground texture cannot expose a water sheet under a street.
+export function lakeGeometry(pool){
+  const shape=new T.Shape(pool.points.map(({x,z})=>new T.Vector2(x,-z)));
+  const geometry=new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 export function terrainTiles(parent,kit){
+  const lakes=new Map();
   const samples=tileset(),wetMaterial=pondWater(T,true),river=riverWater(),waterMats=[wetMaterial,river];
   const riverTile=new T.PlaneGeometry(SIZE,SIZE).rotateX(-Math.PI/2);
   const updateWake=lakeWake(T,wetMaterial);
@@ -423,19 +436,24 @@ export function terrainTiles(parent,kit){
     const px=scales[mode][level];
     const {map,water,hasAggregate,marks,exposed}=pavement(tile,px,samples);
     const g=terrain(tile,[3,6,12,24][level]);
-    const mat=new T.MeshStandardMaterial({map,roughness:.94,alphaTest:.5,side:T.DoubleSide});
+    // Dry tiles use alpha for paint classification only. Avoid discarding
+    // their fragments so early depth rejection works behind buildings.
+    const mat=new T.MeshStandardMaterial({map,roughness:.94,alphaTest:water?.5:0,side:T.DoubleSide});
     if(level===0&&downtown(tile))mat.onBeforeCompile=pavingJoints;
     if(hasAggregate)roadGrain(mat,SIZE);
     // 가까운 타일의 풀밭에는 모든 도시가 함께 쓰는 풀 결을 입힌다. 타일 그림에서 풀빛인 자리만 고른다.
     if(level<=1)dressGround(mat,"meadow",{mask:"smoothstep(.03,.085,diffuseColor.g-max(diffuseColor.r,diffuseColor.b))"});
     const m=new T.Mesh(g,mat);m.matrixAutoUpdate=false;m.receiveShadow=true;
     m.userData.terrainDetail=px;
+    // Shade the large multisampled terrain after solid facades and vehicles,
+    // before the sky. Transparent objects still get the full ground depth.
+    if(!water)m.renderOrder=1;
     if(level>=2)grove(tile,m);
     if(water&&tile.x<-9400){
       const waterPlane=new T.Mesh(riverTile,river);
       waterPlane.position.set(tile.x,-33.14,tile.z);
       m.add(waterPlane);
-    }else if(water){
+    }else if(water&&tile.parks.some(p=>p.kind==="river")){
       const lake=new T.Mesh(g,wetMaterial);lake.position.y=-.13;
       // The sheet follows the ground; the mirror needs the one level the water itself lies at.
       const pool=tile.parks.find(wet),rim=pool.points?.length?pool.points:[pool];
@@ -448,6 +466,18 @@ export function terrainTiles(parent,kit){
     active.set(tile.key,m);parent.add(m);
   }
   function plan(tiles,mode){
+    for(const sheet of lakes.values())sheet.visible=false;
+    for(const tile of tiles)for(const pool of tile.parks){
+      if(pool.kind!=="lake")continue;
+      let sheet=lakes.get(pool);
+      if(!sheet){
+        sheet=new T.Mesh(lakeGeometry(pool),wetMaterial);
+        sheet.position.y=grade(pool.x,pool.z)-.13;
+        sheet.name=pool.name;
+        lakes.set(pool,sheet);parent.add(sheet);
+      }
+      sheet.visible=true;
+    }
     const keep=new Set(tiles.map(t=>t.key));
     for(const key of active.keys())if(!keep.has(key))release({key});
     todo.length=0;
