@@ -151,7 +151,7 @@ for(const side of [-1,1]){
       assert(Math.abs(matrix.elements[1]-tilt)<1e-5,"roll every instanced part");
       parts++;
     }
-    assert.equal(parts,6,"shell, trim, taxi sign, both axles and lamps");
+    assert.equal(parts,11,"shell, trim, glass, four driver parts, taxi sign, both axles and lamps");
     group.children[0].getMatrixAt(0,matrix);
     assert(Math.abs(matrix.elements[13]-car.h-.012-Math.abs(tilt)*car.spec.width/2)<1e-4);
   }

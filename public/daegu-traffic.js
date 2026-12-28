@@ -187,7 +187,7 @@ function pose(v){
   v.ux=n>.01?dx/n:e.ux;v.uz=n>.01?dz/n:e.uz;
   v.heading=(360+Math.atan2(v.ux,-v.uz)/rad)%360;
 }
-function addNearby(active,ids,time,observer,drivers,initial){
+function addNearby(active,ids,time,observer,drivers,initial,residents){
   const candidates=[],seen=new Set(),stalled=new Set();
   // Keep a stationary queue from consuming the entire vehicle budget. A
   // dead-end route entering the visible area would have no safe exit.
@@ -226,7 +226,11 @@ function addNearby(active,ids,time,observer,drivers,initial){
     if(obstacleBox(v.x,v.z,v.heading,spec.width*.5,spec.length*.5,v.h))continue;
     v.car={id:v.id,ambient:true,type,cab,paintIndex:key>>>10,spec};
     v.key=key;
-    v.driver=substituteDriver(v.id,key);
+    // In the game, a trip can only begin once a resident takes the wheel.
+    // The standalone lane simulator has no resident graph.
+    v.roster=residents;
+    v.driver=residents?residents.driver(v.id,key,time,observer):substituteDriver(v.id,key);
+    if(!v.driver)continue;
     active.push(v);ids.add(v.id);
   }
 }
@@ -500,10 +504,17 @@ function finishSlide(v,time,dt){
 export function createTraffic(){
   trafficNetwork();
   const active=[],ids=new Set(),visible=[],parking=parkingFleet(styles),reserved=new Set();
-  let last=-Infinity,next=0,px=0,pz=0;
-  return (time,observer,dt,drivers=[],residents)=>{
-    const reset=time<last||time-last>3200||(observer.x-px)**2+(observer.z-pz)**2>120**2;
-    if(reset){active.length=0;ids.clear();next=time;}
+  let last=-Infinity,next=0,px=0,pz=0,roster;
+  function suspend(){
+    if(!roster&&!active.length)return;
+    active.length=0;ids.clear();roster?.finishTrips(ids);roster=null;last=-Infinity;
+  }
+  function tick(time,observer,dt,drivers=[],residents){
+    const reset=roster!==residents||time<last||time-last>3200||(observer.x-px)**2+(observer.z-pz)**2>120**2;
+    if(reset){
+      active.length=0;ids.clear();next=time;
+      roster?.finishTrips(ids);roster=residents;
+    }
     const seconds=reset?0:Math.max(0,Math.min(.35,dt??(time-last)*.001));
     last=time;px=observer.x;pz=observer.z;
     for(let i=active.length-1;i>=0;i--){
@@ -518,7 +529,7 @@ export function createTraffic(){
       }
     }
     if(time>=next){
-      if(active.length<limit)addNearby(active,ids,time,observer,drivers,reset);
+      if(active.length<limit)addNearby(active,ids,time,observer,drivers,reset,residents);
       next=time+420;
     }
     const lots=parking(time,observer,seconds,drivers,residents,reserved,reset);
@@ -526,9 +537,7 @@ export function createTraffic(){
     residents?.finishTrips(reserved);reserved.clear();
     const obstacles=lots.length?drivers.concat(lots.map(v=>v.car)):drivers;
     for(const v of active){
-      if(v.roster!==residents||!v.tempo){
-        v.roster=residents;
-        v.driver=residents?.driver(v.id,v.key,time,observer)??v.driver;
+      if(!v.tempo){
         const seed=v.driver.seed??v.key;
         v.tempo=residents ? .92+(seed%9)*.01:1;v.gap=residents?((seed>>>5)%7)*.085:0;
         v.car.motorist={id:v.driver.id,serial:v.driver.serial,variant:v.driver.variant,look:v.driver.look,character:v.driver.character,coat:v.driver.coat};
@@ -568,5 +577,7 @@ export function createTraffic(){
       for(const v of active)if(v.drift)finishSlide(v,time,seconds);
     }
     return visible;
-  };
+  }
+  tick.suspend=suspend;
+  return tick;
 }

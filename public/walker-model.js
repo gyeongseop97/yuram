@@ -383,6 +383,15 @@ const HAIR_COLORS = {black:0x2a2326, dark:0x46312e, brown:0x6a4733, chestnut:0x8
   auburn:0x7d3d2b, blonde:0xd8b473, ash:0x8f8b88, pink:0xd88c9c};
 const HAIR_SHADES = ["black","dark","brown","chestnut","plum","honey","dark"];
 
+export function walkerSeed(name){
+  let offset=0;
+  for(const letter of String(name??""))offset=(offset*31+letter.charCodeAt(0))>>>0;
+  return offset;
+}
+export function walkerHairTint(seed){
+  return HAIR_COLORS[HAIR_SHADES[seed%HAIR_SHADES.length]];
+}
+
 function combineParts(T, parts) {
   const geometry = new T.BufferGeometry();
   const positions = [], colors = [], normals = [], indices = [];
@@ -906,8 +915,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     headwear.scale.set(1.14,1.14,1.06);
     const faceMesh = part(face,head,faceMaterial("round",false,0),0,0,0,...FACE_SCALE);
     const ears = part(face,earGeometry,earMaterials[0],0,0,0,1,1,1);
-    let offset = 0;
-    for (const letter of String(seedName ?? nickname ?? "")) offset = (offset * 31 + letter.charCodeAt(0)) >>> 0;
+    const offset = walkerSeed(seedName??nickname);
     const hairMesh = part(face,hairGeometry("short"),hairMaterial(HAIR_SHADES[offset % HAIR_SHADES.length]),0,0,0,1,1,1);
     const pin = part(face,pinShape,details,-.337,.098,.243,.75,.82,1);
     pin.rotation.set(-.20,-.94,-.30);

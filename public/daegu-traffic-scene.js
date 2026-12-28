@@ -1,6 +1,7 @@
 import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
-import {footBathSeatBase} from "./walker-model.js";
+import {driverLod} from "./daegu-driver-lod.js";
+import {footBathSeatBase,walkerSeed} from "./walker-model.js";
 import {handwheel} from "./daegu-car.js";
 import {daeguPoint} from "./region-coordinates.js";
 import {profile} from "./model-profiles.js";
@@ -19,7 +20,7 @@ const tyre=.303;
 const box=new T.BoxGeometry();
 const sides=[-1,1];
 
-function shell({width,length,axle,top,rear,back,nose},open=true){
+function shell({width,length,axle,top,rear,back,nose}){
   const body=parts(T),trim=parts(T),windows=parts(T),end=length*.5,base=.897;
   const loft=(kit,lines,color)=>kit.add(profile(T,lines,{sides:16,power:.245}),color);
   loft(body,[[.216,.786,end-.106],[.355,.856,end],[.627,.876,end-.015],
@@ -29,7 +30,7 @@ function shell({width,length,axle,top,rear,back,nose},open=true){
   addUnderbody(trim,width*.5,axle*.5,.174);
   const cap=.402,h=top-base-.07;
   const row=(y,w,a,b)=>[y,w,(b-a)*.5,0,(a+b)*.5];
-  loft(open?windows:trim,[row(base-.024,.813,rear,nose),row(base+.058,.804,rear+.026,nose-.04),
+  loft(windows,[row(base-.024,.813,rear,nose),row(base+.058,.804,rear+.026,nose-.04),
     row(top-.058,.673,back,cap)],0x354d5b);
   loft(body,[row(top-.078,.689,back-.033,cap+.033),row(top-.015,.657,back,cap),
     row(top,.557,back+.107,cap-.118)],white);
@@ -51,14 +52,18 @@ function shell({width,length,axle,top,rear,back,nose},open=true){
     }
     trim.add(box,0xe1e8e1,0,.456,s*(end+.012),.426,.112,.029);
   }
-  if(!open)return [body.finish(),trim.finish()];
+  // A rear bench and parcel shelf prevent the road showing through the cabin.
+  const bench=Math.max(rear+.33,back+.07);
+  trim.add(box,0x24323c,0,.904,bench,1.265,.35,.124,-.13);
+  trim.add(box,0x344550,0,.891,(bench+rear)*.5,1.33,.052,bench-rear);
+  for(const sign of sides)trim.add(box,0x344550,sign*.38,1.108,bench-.045,.257,.125,.092);
   // Low backs leave the windscreen clear for the driver.
   for(const sign of sides){
     trim.add(box,0x283744,sign*.355,base+.045,-.21,.48,.39,.127,-.12);
     trim.add(box,0x435464,sign*.355,base+.26,-.238,.28,.148,.114);
   }
   trim.add(box,dark,0,.898,.697,1.43,.09,.24);
-  trim.add(new T.TorusGeometry(.15,.022,6,18),dark,.355,top>1.6?1.061:.923,.453,1,1,1,-.22);
+  trim.add(new T.TorusGeometry(.15,.022,5,14),dark,.355,top>1.6?1.061:.923,.453,1,1,1,-.22);
   return [body.finish(),trim.finish(),windows.finish()];
 }
 
@@ -102,7 +107,7 @@ export function buildTraffic(group,shadows,walkers){
   const sets=[];
   // Batches grow only when a denser street comes into view. No arbitrary
   // truncation, and no replacement mesh allocation in steady traffic.
-  function batch(geometry,material,coloured=false){
+  function batch(geometry,material,coloured=false,role){
     let mesh,size=0;
     function reserve(n){
       if(size>=n)return;
@@ -110,6 +115,7 @@ export function buildTraffic(group,shadows,walkers){
       const next=new T.InstancedMesh(geometry,material,size);
       next.instanceMatrix.setUsage(T.DynamicDrawUsage);
       next.name="대구 도로 교통";
+      if(role)next.userData.trafficPart=role;
       next.frustumCulled=false;
       // Instances move every frame. Use their current contact shadows
       // instead of baking obsolete silhouettes into the city sun map.
@@ -143,9 +149,10 @@ export function buildTraffic(group,shadows,walkers){
   const color=new T.Color(),car=new T.Object3D(),part=new T.Matrix4();
   const glass=new T.MeshPhongMaterial({vertexColors:true,transparent:true,opacity:.26,depthWrite:false,shininess:60});
   const models=styles.map(style=>{
-    const [body,trim,windows]=shell(style),[unused,closed]=shell(style,false);unused.dispose();
-    return {paint:batch(body,lacquer,true),details:batch(trim,fittings),glass:batch(windows,glass),dark:batch(closed,fittings)};
+    const [body,trim,windows]=shell(style);
+    return {paint:batch(body,lacquer,true),details:batch(trim,fittings),glass:batch(windows,glass,false,"windows")};
   });
+  const compact=driverLod(batch,lit);
   const wheels=batch(axle(),lit),taxi=batch(taxiSign(),lit),lights=batch(brakes(),bulbs,true);
   const tracked=new Map();
   let frame=0;
@@ -158,9 +165,13 @@ export function buildTraffic(group,shadows,walkers){
       actor={model,stamp:-Infinity};
       actors.set(v.id,actor);group.add(model.group);
       model.group.visible=true;model.seatBlend=v.walk?0:1;
-      model.group.name="운전자 "+data.id;
     }
     const m=actor.model;
+    if(actor.person!==data.id){
+      actor.person=data.id;actor.stamp=-Infinity;
+      m.offset=walkerSeed(data.id);m.baseDye=data.coat;
+      m.group.name="운전자 "+data.id;
+    }
     const walk=v.walk,chair={x:.355,y:v.type===1?.643:.505,z:.065};
     if(time<actor.stamp||time-actor.stamp>=(walk||dist<10**2?32:105)){
       const delta=Math.min(.16,Math.max(.001,(time-actor.stamp)*.001));
@@ -189,6 +200,8 @@ export function buildTraffic(group,shadows,walkers){
     bulbs.color.setScalar(1+night*3.2);
     for(const batch of sets)batch.clear();
     const eye=camera.position;
+    // Only articulated rigs compete for a slot. Every other driver stays
+    // visible in the same seat, including in low quality and reflections.
     const near=walkers?vehicles.filter(v=>v.motorist&&((v.x-eye.x)**2+(v.z-eye.z)**2<(quality==="low"?14:29)**2||v.walk&&(v.x-eye.x)**2+(v.z-eye.z)**2<48**2)):[];
     const score=v=>(v.x-eye.x)**2+(v.z-eye.z)**2-(actors.has(v.id)?20:0)-(v.walk?2400:0);
     near.sort((a,b)=>score(a)-score(b));
@@ -229,11 +242,10 @@ export function buildTraffic(group,shadows,walkers){
       car.rotation.set(p.pitch,Math.PI-theta,angle+(axle?.bank??0),"YXZ");
       car.updateMatrix();
       shape.paint(car.matrix,p.paint);
-      if(chosen.has(id)){
-        shape.details(car.matrix);
-        shape.glass(car.matrix);
-        driver(vehicle,base,time,(x-eye.x)**2+(z-eye.z)**2);
-      }else shape.dark(car.matrix);
+      shape.details(car.matrix);
+      shape.glass(car.matrix);
+      if(chosen.has(id))driver(vehicle,base,time,(x-eye.x)**2+(z-eye.z)**2);
+      else if(vehicle.motorist)compact(vehicle,car,time);
       if(p.cab)taxi(car.matrix);
       for(const s of sides){
         part.makeRotationX(p.spin).setPosition(0,tyre,s*spec.axle*.5);

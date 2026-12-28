@@ -93,7 +93,6 @@ export function drawCars(parent,walkers,refreshShadows){
   const active=new Map(),spare=new Map(),claimed=new Set(),occupied=[];
   const shadows=carShadows(parent);
   const traffic=createTraffic(),draw=buildTraffic(parent,shadows,walkers),smoke=tyreSmoke(parent);
-  const empty=new Set();
   let previous;
   return (state,camera,night,quality,sun,intensity,residents,pedestrians=[],floor)=>{
     const eye=camera.position;
@@ -172,7 +171,7 @@ export function drawCars(parent,walkers,refreshShadows){
     addWalkers(pedestrians,state,occupied,floor);
     const covered=trafficLink.covered(state.clock,state.me);
     const simulated=covered?[]:traffic(state.clock,eye,dt,occupied,residents);
-    if(covered)residents?.finishTrips(empty);
+    if(covered)traffic.suspend();
     const vehicles=trafficLink.combine(simulated,state.clock,state.me,dt,styles,residents);
     residents?.reserveDrivers?.(vehicles);
     draw(vehicles,camera,state.clock,quality,night);

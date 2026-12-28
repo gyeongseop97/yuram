@@ -22,7 +22,8 @@ for(const p of carRentals.slice(0,4)){let now=1795724489000+i++*100000;for(let k
 const veh=t(now+k*100,p,.1,[],people);assert.equal(new Set(veh.map(v=>v.motorist.id)).size,veh.length);
 for(const v of veh){
 if(v.walk){assert.equal(v.speed,0);assert(v.walk.progress>=0&&v.walk.progress<=1);}
-if(!v.motorist.id.startsWith('resident'))continue;
+assert.equal(people.motorist(v.motorist.serial)?.drivingCar,v.id);
+assert(v.motorist.id.startsWith('resident-daegu-'));
 ids.add(v.motorist.id);cars.add(v.id);
 if(v.walk&&!visits.has(v.id))visits.set(v.id,[p.place,k,v.x,v.z,v.motorist.id]);
 if(visits.has(v.id)&&!v.walk&&v.speed>1)back.add(v.id);

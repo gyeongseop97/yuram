@@ -106,6 +106,7 @@ export function parkingFleet(styles){
       if(!v){
         if(occupied.some(blocked)||[...fleet.values()].some(b=>blocked(b.car)))continue;
         const person=residents?.driver(id,8108+i*89,time,eye);
+        if(residents&&!person)continue;
         const motorist=person?{id:person.id,serial:person.serial,look:person.look,character:person.character,coat:person.coat}:
           substituteDriver(id,i);
         const car={id,ambient:true,parking:true,motorist,type,spec,cab:false,paintIndex:i*13+3,turn:0};
