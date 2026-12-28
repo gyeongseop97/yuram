@@ -1,4 +1,5 @@
 import {gradePalaceMeshes,groundPiece} from "./gyeongbok-terrain.js";
+import {groundMaterial} from "./ground-texture.js";
 
 // Pieces that touch each other form one object: a gate, a lantern on its base, a statue.
 // Lifting each piece by the ground under its own centre shears the object on a slope, so
@@ -79,8 +80,7 @@ export function* gradeJeongdongMeshes(T,root,terrain,{trees=[],catWalls=[]}={}){
   yield* grade(root.children);
   for(const tree of trees)if(tree.top)tree.top.y+=terrain({x:tree.x+300,y:tree.z+225});
   for(const wall of catWalls)wall.groundAt=terrain;
-  const material=new T.MeshStandardMaterial({color:0x777650,roughness:1});
-  material.userData.seasonFoliage="ground";
+  const material=groundMaterial("meadow",0x777650,{season:true});
   const patch=64,edge=485;
   for(let top=-12;top<451;top+=patch){
     for(let left=-47;left<edge;left+=patch){

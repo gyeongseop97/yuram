@@ -1,4 +1,5 @@
 import * as T from "three";
+import {glazing as glassFinish} from "./finish.js";
 import {parts} from "./travel-parts.js";
 import {profile} from "./model-profiles.js";
 import {surfaceAt} from "./daegu-art-grid.js";
@@ -10,8 +11,8 @@ const pi=Math.PI,iron=0x283842,steel=0x62808b,pearl=0xf1efdc,wood=0x955930,
   gold=0xffb844,amber=0xffd793,sides=[-1,1],red=0xc83624,green=0x087964;
 const slab=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,18,12);
 const lit=new T.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:.12});
-const glass=new T.MeshStandardMaterial({color:0x85ccdb,transparent:true,opacity:.106,
-  depthWrite:false,side:T.DoubleSide,roughness:.16});
+const glass=glassFinish(new T.MeshStandardMaterial({color:0x85ccdb,transparent:true,opacity:.106,
+  depthWrite:false,side:T.DoubleSide,roughness:.16}));
 
 function mesh(parent,kit,material=lit){
   const child=new T.Mesh(kit.finish(),material);

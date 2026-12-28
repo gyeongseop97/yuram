@@ -1,3 +1,5 @@
+import {asphaltMaterial} from "./street-kit-mesh.js";
+import {paintMaterial,roadPaint} from "./road-paint.js";
 import {paperBoatFleet} from "./paper-boat-world.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {makeCrosswalkMarkings} from "./crosswalk-markings.js";
@@ -12,6 +14,7 @@ import {fountainImpact} from "./fountain-impact.js";
 import {jetTube,jetWater,waterCells,waterNoise} from "./water-shader.js";
 import {graniteMaterial} from "./granite-material.js";
 import {graniteBox} from "./seoul-granite.js";
+import {dressGround} from "./ground-texture.js";
 
 export function* buildCheonggye(T,root,kit,terrain){
   const {wx,wz,box,cylinder,matte}=kit;
@@ -25,7 +28,7 @@ export function* buildCheonggye(T,root,kit,terrain){
   const terrainSurfaces=[];
   function block(color,x,y,width,length,height,level,angle=0){
     const mesh=color===bridgeStone
-      ?graniteBox(T,root,wx(x),level+height/2,wz(y),width,height,length)
+      ?graniteBox(T,root,wx(x),level+height/2,wz(y),width,height,length,angle)
       :box(color,wx(x),level+height/2,wz(y),width,height,length,root);
     mesh.rotation.y=angle;
     return mesh;
@@ -39,7 +42,7 @@ export function* buildCheonggye(T,root,kit,terrain){
     geometry.setAttribute("position",new T.Float32BufferAttribute(vertices,3));geometry.setIndex(indices);
     if(material.map||material===bridgeStone){
       const uv=[];
-      const metres=material===bridgeStone?1:3.2;
+      const metres=material===bridgeStone?1:material===asphalt?12:3.2;
       for(let i=0;i<vertices.length;i+=3)uv.push(vertices[i]/metres,vertices[i+2]/metres);
       geometry.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
     }
@@ -94,7 +97,7 @@ export function* buildCheonggye(T,root,kit,terrain){
   const paving=new T.MeshStandardMaterial({color:0xdfdfd6,map:slabs,roughness:.96,side:T.DoubleSide});
   const plazaPaving=new T.MeshStandardMaterial({map:stoneTiles(16,16,[186,198,173,206,180,201],0,true),roughness:.93,side:T.DoubleSide});
   const darkPaving=new T.MeshStandardMaterial({color:0xc9cfc5,map:slabs,roughness:.93,side:T.DoubleSide});
-  const asphalt=new T.MeshStandardMaterial({color:0x686d66,roughness:1,side:T.DoubleSide});
+  const asphalt=asphaltMaterial();
   const lower=new T.MeshStandardMaterial({color:0xd8d0bb,map:cobbles,roughness:.97,side:T.DoubleSide});
   // Clear, shallow water: the pebbled bed shows through with moving light on it, the surface
   // ripples downstream and mirrors the sky, and foam gathers at the banks and below the falls.
@@ -254,7 +257,7 @@ export function* buildCheonggye(T,root,kit,terrain){
   const cutDescents=makeStreetSurfaceCut(T,streetOpenings);
   const crossingPaint=makeCrosswalkMarkings(T,streetRoads);
   const clearDeck=makeStreetSurfaceCut(T,bridgeRoads),keepDeck=makeStreetSurfaceCut(T,bridgeRoads,{keepInside:true});
-  const crosswalkWhite=matte(0xdbd9cf);
+  const crosswalkWhite=paintMaterial(roadPaint.white);
   for(const {name,kind,outline,points,width} of streetLayers){
     if(kind==="plaza"||kind==="paving"){
       surface(outline,kind==="plaza"?plazaPaving:paving,.039,makeStreetSurfaceCut(T,[...pavedOutlines,...streetRoads])(outline));
@@ -594,7 +597,7 @@ export function* buildCheonggye(T,root,kit,terrain){
       grassColors.push(grass.r,grass.g,grass.b);
     }
     turf.setAttribute("color",new T.Float32BufferAttribute(grassColors,3));turf.computeVertexNormals();
-    part(turf,new T.MeshStandardMaterial({vertexColors:true,roughness:1}),0).name="스프링 잔디 둔덕";
+    part(turf,dressGround(new T.MeshStandardMaterial({vertexColors:true,roughness:1}),"lawn"),0).name="스프링 잔디 둔덕";
     const blades=[],bladeColors=[];
     let grassSeed=1917;
     const noise=()=>((grassSeed=Math.imul(1664525,grassSeed)+1013904223>>>0)/4294967296);

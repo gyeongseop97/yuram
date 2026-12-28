@@ -8,6 +8,8 @@ function stone(kind){
   const map=new T.CanvasTexture(pavingCanvas(kind));
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.anisotropy=8;map.colorSpace=T.SRGBColorSpace;
+  // 발소리를 고를 때 읽는 바닥 종류.
+  map.userData.feel="stone";
   return new T.MeshStandardMaterial({map,vertexColors:true,roughness:.92,side:T.DoubleSide});
 }
 

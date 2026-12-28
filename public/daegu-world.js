@@ -56,6 +56,13 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       if(cafeInside(local))return cafeY;
       return venueFloor(local)<0?city.surface(p)+hill(local.x,local.z):venueHeight(local);
     },
+    // 발밑 바닥의 종류. 탈것 위와 실내는 false(땅을 딛고 있지 않다).
+    feel(p){
+      if(p.daeguRide)return false;
+      const local=localDaegu(p);
+      if(insideChurch(local)||cafeInside(local)||venueFloor(local)>=0)return false;
+      return city.feel(p);
+    },
     cameraBlocked(p,h,anchor){
       if(anchor?.daeguRide&&anchor.daeguRide.kind!=="car")return false;
       const local=localDaegu(p);

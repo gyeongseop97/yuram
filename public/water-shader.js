@@ -1,4 +1,5 @@
 // Shared pieces for the water around the walk: the stream, the palace ponds and the fountain basins.
+import {cloudShader} from "./travel-sky.js";
 
 // Value noise that stays crisp a few thousand metres from the origin.
 export const waterNoise=`
@@ -31,64 +32,129 @@ const vertexShader=`
     gl_Position=projectionMatrix*mvPosition;
     #include <fog_vertex>
   }`;
-// The sky as the water mirrors it, the share of it the surface returns, and the sun's glints.
-const surface=`
+// The sky and the weather every stretch of water lies under. The world points these at its own
+// values once (linkWaterLight in world3d), so a pond shows the sunset, the clouds and the sun
+// that actually stand over it. Every water material holds these same uniform objects.
+let light;
+export function waterLight(T){
+  return light??={
+    skyLow:{value:new T.Color(0xcce4f0)},skyHigh:{value:new T.Color(0x367ec5)},skyGlow:{value:new T.Color(0xffa978)},
+    // Where the sun stands in the sky, and the direction of the light that casts the shadows.
+    solar:{value:new T.Vector3(-.6,.66,.34)},sunDir:{value:new T.Vector3(-.616,.695,.372)},
+    // Colour and strength of the sparkle: the sun by day, the moon by night, dimmed under cloud.
+    sunTint:{value:new T.Color(1,.95,.8)},
+    // Twilight, how far the clouds have drifted, and how brightly they are lit.
+    skyState:{value:new T.Vector3(0,0,1)},
+    // How far the wind has carried the ripples (metres, x and z), how hard it blows, and the rain.
+    breeze:{value:new T.Vector4(0,0,1,0)},
+    cloudMap:{value:null},
+    // The mirror image still water keeps of its surroundings: see water-mirror.js.
+    mirrorMap:{value:null},mirrorMatrix:{value:new T.Matrix4()},mirrorPlane:{value:new T.Vector3()}
+  };
+}
+// Still water that can hold a mirror image, and a hook that tells the mirror which of it is on screen.
+export const stillWater={materials:new Set(),seen:null};
+
+// The sky as the water mirrors it, the share of it the surface returns, the sun's glints and the
+// rings of the rain. Needs the noise above and the clock uniform of the material that includes it.
+export const waterSurface=`
+  uniform vec3 skyLow,skyHigh,skyGlow,solar,sunDir,sunTint,skyState;
+  uniform vec4 breeze;
+  ${cloudShader}
+  // The sky as the dome overhead paints it, clouds and sunset included.
+  vec3 skyAt(vec3 d){
+    vec3 sky=mix(skyLow,skyHigh,smoothstep(-.06,.54,d.y));
+    float glow=(1.-smoothstep(.03,.46,abs(d.y)))*pow(max(0.,dot(d,solar)),2.5);
+    sky=mix(sky,skyGlow,skyState.x*glow*.74);
+    return cloudscape(sky,d,skyState.y,skyState.z,skyState.x*(.38+.62*glow));
+  }
   vec3 mirrored(vec3 mirror,vec2 p,float banks){
-    float up=clamp(mirror.y,0.,1.);
-    vec3 sky=mix(vec3(.74,.81,.80),vec3(.34,.54,.72),clamp(up*1.5,0.,1.));
-    // Low in the reflection stand the trees and walls around the water.
-    sky=mix(sky,vec3(.13,.19,.12),banks*(1.-smoothstep(.05,.26,up+(noise(p*.8)-.5)*.07)));
-    return mix(sky,mix(vec3(.050,.080,.125),vec3(.028,.045,.085),up),night);
+    vec3 d=normalize(vec3(mirror.x,max(mirror.y,.015),mirror.z));
+    vec3 sky=skyAt(d);
+    // Low in the reflection stand the trees and walls around the water, as dark as the day is dim.
+    vec3 shade=vec3(.17,.24,.14)*dot(skyLow,vec3(.3,.5,.2));
+    return mix(sky,shade,banks*(1.-smoothstep(.05,.26,d.y+(noise(p*.8)-.5)*.07)));
   }
   vec3 glints(vec3 eye,vec3 normal,vec2 p,float speed){
-    vec3 sun=normalize(vec3(-.32,.64,.71));
     vec3 crisp=normalize(normal+vec3(noise(p*23.-clock*speed)-.5,0.,noise(p*23.+41.-clock*speed*.9)-.5)*.16);
-    float glint=pow(max(0.,dot(reflect(-eye,crisp),sun)),170.)*2.4+pow(max(0.,dot(reflect(-eye,normal),sun)),22.)*.22;
-    return mix(vec3(1.,.95,.80),vec3(.30,.36,.46),night)*glint*mix(1.,.35,night);
+    float glint=pow(max(0.,dot(reflect(-eye,crisp),sunDir)),170.)*2.4+pow(max(0.,dot(reflect(-eye,normal),sunDir)),22.)*.22;
+    return sunTint*glint;
+  }
+  // Rings spreading from raindrops: one drop to a cell, each on its own clock. Returns a slope.
+  vec2 rainRings(vec2 p){
+    vec2 sum=vec2(0.);
+    for(int k=0;k<2;k++){
+      vec2 q=p*(k==0?1.7:2.9)+float(k)*17.3;
+      vec2 cell=floor(q),f=fract(q)-.5;
+      vec2 spot=(hash2(cell)-.5)*.5;
+      float t=fract(clock*(.85+.5*hash(cell+7.3))+hash(cell*1.7+3.1));
+      vec2 d=f-spot;
+      float r=length(d),x=r-t*.40;
+      float ring=sin(x*40.)*exp(-x*x*210.)*(1.-t)*(1.-t)*(1.-smoothstep(.36,.5,max(abs(f.x),abs(f.y))));
+      sum+=d/max(r,.002)*ring;
+    }
+    return sum;
   }`;
 const finish=`
   #include <colorspace_fragment>
   #include <fog_fragment>`;
 
 function material(T,uniforms,fragmentShader){
-  return new T.ShaderMaterial({
+  const made=new T.ShaderMaterial({
     uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{clock:{value:0},night:{value:0}},uniforms]),
     fog:true,vertexShader,fragmentShader
   });
+  // Shared by reference, not copied: one update a frame reaches every surface.
+  Object.assign(made.uniforms,waterLight(T));
+  // 정점을 옮기지 않고 빈틈없이 칠하는 면이다. 깊이 가림막(depth-cover.js)이 이 표시를 보고 물 밑의 바닥을 걸러 낸다.
+  made.userData.steadyDepth=true;
+  return made;
 }
 
 // Still water for a pond: green and deep, with weed and silt showing faintly from above,
 // a slow ripple from the wind, and the sky and the trees around it mirrored in the surface.
-export function pondWater(T,wake=false){
+// flow is the speed, in metres a second, at which a river carries its ripples along.
+export function pondWater(T,wake=false,{flow=[0,0]}={}){
   const wakeUniforms=wake?{wakeMap:{value:null},wakeFrame:{value:new T.Vector3()}}:{};
-  return material(T,wakeUniforms,`
+  const pond=material(T,{...wakeUniforms,flow:{value:new T.Vector2(...flow)}},`
     ${wake?"#define BOAT_WAKE":""}
     #ifdef BOAT_WAKE
       uniform sampler2D wakeMap;
       uniform vec3 wakeFrame;
     #endif
     uniform float clock,night;
+    uniform vec2 flow;
+    uniform sampler2D mirrorMap;
+    uniform mat4 mirrorMatrix;
+    uniform vec3 mirrorPlane;
     varying vec3 point;
     #include <fog_pars_fragment>
     ${waterNoise}
-    ${surface}
-    float swell(vec2 p){
-      float t=clock;
-      return fbm(p*.55+vec2(t*.07,t*.05))*.60+fbm(p*1.7+vec2(-t*.13,t*.09)+9.)*.30+noise(p*5.2+vec2(t*.30,-t*.22))*.10;
+    ${waterSurface}
+    // Three sizes of ripple, each carried by the wind at its own pace.
+    float swell(vec2 p,float fine){
+      vec2 d=breeze.xy;
+      return fbm(p*.55-d*.17)*.60+fbm(p*1.7+vec2(d.y,-d.x)*.21+d*.07+9.)*.30
+        +noise(p*5.2-d*.5+vec2(clock*.11,-clock*.08))*.10*fine;
     }
     void main(){
-      vec2 p=point.xz;
-      float e=.09,h=swell(p);
-      vec2 slope=vec2(swell(p+vec2(e,0.))-h,swell(p+vec2(0.,e))-h)/e;
+      vec2 spot=point.xz,p=spot-flow*clock;
+      vec3 toEye=cameraPosition-point;
+      float range=length(toEye);
+      // Ripples finer than a pixel would only glitter: far away they melt into the sheen.
+      float fine=1.-smoothstep(.10,.60,length(fwidth(spot)));
+      float e=.09,h=swell(p,fine);
+      vec2 slope=vec2(swell(p+vec2(e,0.),fine)-h,swell(p+vec2(0.,e),fine)-h)/e;
       // The wind ruffles the pond in drifting bands and leaves glassy water between them.
-      float ruffle=mix(.035,.21,smoothstep(.32,.68,fbm(p*.075+vec2(clock*.011,-clock*.007))));
-      slope*=ruffle;
+      float ruffle=mix(.035,.21,smoothstep(.32,.68,fbm(p*.075-breeze.xy*.03)));
+      slope*=ruffle*breeze.z;
+      if(breeze.w>.01)slope+=rainRings(spot)*breeze.w*.5;
       #ifdef BOAT_WAKE
         // Height gradients act before Fresnel, refraction and specular
         // lighting. Land, docks and boat geometry retain their normal depth.
         vec2 crestFoam=vec2(0.);
         if(wakeFrame.z>0.){
-          vec2 d=(p-wakeFrame.xy)*wakeFrame.z;
+          vec2 d=(spot-wakeFrame.xy)*wakeFrame.z;
           float r=max(abs(d.x),abs(d.y));
           if(r<.49){
             vec4 h=texture2D(wakeMap,d+.5);
@@ -99,19 +165,29 @@ export function pondWater(T,wake=false){
         }
       #endif
       vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
-      vec3 eye=normalize(cameraPosition-point);
+      vec3 eye=toEye/range;
       float facing=clamp(dot(normal,eye),0.,1.);
-      vec2 bed=p-eye.xz/max(eye.y,.35)*.5-normal.xz*1.4;
+      vec2 bed=spot-eye.xz/max(eye.y,.35)*.5-normal.xz*1.4;
       float weed=smoothstep(.35,.80,fbm(bed*.33+3.));
       vec3 ground=mix(vec3(.19,.19,.12),vec3(.07,.14,.06),weed)*(.72+.56*noise(bed*2.3));
       vec3 through=exp(-vec3(2.4,.9,1.6)*(.5/max(.4,facing)));
       vec3 body=ground*mix(.10,.55,1.-night)*through+mix(vec3(.026,.092,.068),vec3(.006,.020,.030),night);
-      float fresnel=.04+.96*pow(1.-facing,4.2);
-      vec3 color=mix(body,mirrored(reflect(-eye,normal),p,1.),fresnel*.9)+glints(eye,normal,p,1.1);
+      float fresnel=.02+.98*pow(1.-facing,5.);
+      vec3 ray=reflect(-eye,normal);
+      // What stands round the water: seen for real where a mirror image is kept of this level,
+      // and guessed as a dark line of trees and walls where none is.
+      float held=mirrorPlane.y*(1.-smoothstep(.6,1.2,abs(point.y-mirrorPlane.x)));
+      vec3 image=mirrored(ray,p,1.-held);
+      // A ripple tilts the ray, so it lands on the scene a little to one side of the calm image.
+      vec4 at=mirrorMatrix*vec4(point+vec3(ray.x,max(ray.y,.02),ray.z)*max(range,6.),1.);
+      vec2 uv=at.xy/max(at.w,.0001),margin=min(uv,1.-uv);
+      vec4 seen=texture2D(mirrorMap,uv);
+      image=mix(image,seen.rgb,seen.a*held*step(0.,at.w)*smoothstep(0.,.05,min(margin.x,margin.y)));
+      vec3 color=mix(body,image,fresnel)+glints(eye,normal,p,1.1);
       #ifdef BOAT_WAKE
         if(crestFoam.x+crestFoam.y>.002){
-          float bubbles=noise(p*14.+vec2(.69,-.84)*clock);
-          float torn=noise(p*3.7+vec2(-.34,.26)*clock);
+          float bubbles=noise(spot*14.+vec2(.69,-.84)*clock);
+          float torn=noise(spot*3.7+vec2(-.34,.26)*clock);
           float streak=crestFoam.y*(.41+torn*.65);
           float foam=smoothstep(.38,.77,streak+bubbles*.47)*smoothstep(0.,.135,streak);
           float rim=crestFoam.x*(.20+.24*torn);
@@ -122,6 +198,10 @@ export function pondWater(T,wake=false){
       gl_FragColor=vec4(color,1.);
       ${finish}
     }`);
+  // The mirror learns from this which still water is in view, and hides it while it looks up.
+  stillWater.materials.add(pond);
+  pond.onBeforeRender=(renderer,scene,camera,geometry,object)=>stillWater.seen?.(object,camera);
+  return pond;
 }
 
 // Clear, shallow water in a basin or a channel: the stone floor shows through with a bright net
@@ -136,7 +216,7 @@ export function basinWater(T,{bed=[0x9da39c,0xc3c6bb],tile=2.2,tint=0x2f8f9a,dep
     #include <fog_pars_fragment>
     ${waterNoise}
     ${waterCells}
-    ${surface}
+    ${waterSurface}
     float swell(vec2 p){
       float t=clock;
       return fbm(p*1.9+vec2(t*.34,-t*.27))*.55+fbm(p*4.6+vec2(-t*.62,t*.48)+9.)*.30+noise(p*11.+vec2(t*1.1,t*.9))*.15;
@@ -145,7 +225,9 @@ export function basinWater(T,{bed=[0x9da39c,0xc3c6bb],tile=2.2,tint=0x2f8f9a,dep
       vec2 p=point.xz;
       float e=.05,h=swell(p);
       vec2 slope=vec2(swell(p+vec2(e,0.))-h,swell(p+vec2(0.,e))-h)/e;
-      vec3 normal=normalize(vec3(-slope.x*.06,1.,-slope.y*.06));
+      slope*=.06;
+      if(breeze.w>.01)slope+=rainRings(p)*breeze.w*.5;
+      vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));
       vec3 eye=normalize(cameraPosition-point);
       float facing=clamp(dot(normal,eye),0.,1.);
       vec2 bed=p-eye.xz/max(eye.y,.35)*depth*.72-normal.xz*depth*2.2;
@@ -159,8 +241,8 @@ export function basinWater(T,{bed=[0x9da39c,0xc3c6bb],tile=2.2,tint=0x2f8f9a,dep
       vec3 lit=ground*(mix(.16,.66,day)+caustic*mix(.10,.95,day));
       vec3 clear=mix(vec3(1.),tint*2.2,clamp(way*1.7,0.,.85));
       vec3 body=lit*clear+tint*mix(.10,.03,night)*clamp(way*2.,0.,1.);
-      float fresnel=.03+.97*pow(1.-facing,4.6);
-      vec3 color=mix(body,mirrored(reflect(-eye,normal),p,0.),fresnel*.8)+glints(eye,normal,p,1.8);
+      float fresnel=.02+.98*pow(1.-facing,5.);
+      vec3 color=mix(body,mirrored(reflect(-eye,normal),p,0.),fresnel)+glints(eye,normal,p,1.8);
       gl_FragColor=vec4(color,1.);
       ${finish}
     }`);
@@ -169,8 +251,9 @@ export function basinWater(T,{bed=[0x9da39c,0xc3c6bb],tile=2.2,tint=0x2f8f9a,dep
 // A jet of water: a clear, bright column with streaks racing along it, breaking up toward its end.
 // The geometry's uv runs around the jet in x and along it, from nozzle to splash, in y.
 export function jetWater(T){
+  const {skyLow,sunTint}=waterLight(T);
   return new T.ShaderMaterial({
-    uniforms:{clock:{value:0},night:{value:0}},transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+    uniforms:{clock:{value:0},night:{value:0},skyLow,sunTint},transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
     vertexShader:`
       varying vec2 along;
       varying float rim;
@@ -189,6 +272,7 @@ export function jetWater(T){
       }`,
     fragmentShader:`
       uniform float clock,night;
+      uniform vec3 skyLow,sunTint;
       varying vec2 along;
       varying float rim;
       ${waterNoise}
@@ -199,9 +283,53 @@ export function jetWater(T){
         float broken=smoothstep(.45,1.,along.y);
         float body=mix(1.,smoothstep(.34,.62,streak),broken);
         float white=clamp(rim*.64+streak*.36+broken*.21,0.,1.);
-        vec3 color=mix(vec3(.39,.64,.72),vec3(1.),white);
+        // Clear water takes its colour from the sky it bends toward the eye.
+        vec3 color=mix(mix(vec3(.39,.64,.72),skyLow,.30),vec3(1.),white);
         color=mix(color,color*vec3(.46,.58,.78),night);
-        gl_FragColor=vec4(color,body*(.22+.52*white)*(1.-smoothstep(.93,1.,along.y)));
+        // Here and there a drop throws the sun straight back.
+        float spark=smoothstep(.80,.97,noise(vec2(along.x*29.,run*5.3)))*(.35+.65*broken);
+        color+=sunTint*spark*.55;
+        gl_FragColor=vec4(color,min(1.,body*(.22+.52*white)+spark*.25)*(1.-smoothstep(.93,1.,along.y)));
+        #include <colorspace_fragment>
+      }`
+  });
+}
+// Drops strung along a jet's flight (an InstancedMesh of stretched spheres). Each is a glassy bead,
+// clear through its middle and bright at the rim where it bends the sky toward the eye, so the
+// string reads as one stream of water rather than a row of painted pellets. Tints with instanceColor.
+export function beadWater(T,color=0xc4ecf4){
+  const {skyLow,sunTint,sunDir}=waterLight(T);
+  return new T.ShaderMaterial({
+    uniforms:{tint:{value:new T.Color(color)},skyLow,sunTint,sunDir},transparent:true,depthWrite:false,
+    vertexShader:`
+      varying vec3 facet,sight,hue;
+      void main(){
+        vec4 p=vec4(position,1.);
+        vec3 n=normal;
+        hue=vec3(1.);
+        #ifdef USE_INSTANCING
+          p=instanceMatrix*p;
+          mat3 basis=mat3(instanceMatrix);
+          n=basis*(normal/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])));
+        #endif
+        #ifdef USE_INSTANCING_COLOR
+          hue=instanceColor;
+        #endif
+        vec4 mvPosition=modelViewMatrix*p;
+        facet=normalize(normalMatrix*n);sight=normalize(-mvPosition.xyz);
+        gl_Position=projectionMatrix*mvPosition;
+      }`,
+    fragmentShader:`
+      uniform vec3 tint,skyLow,sunTint,sunDir;
+      varying vec3 facet,sight,hue;
+      void main(){
+        vec3 n=normalize(facet),v=normalize(sight);
+        float rim=1.-abs(dot(n,v));
+        vec3 color=mix(mix(tint,skyLow,.25),vec3(1.),rim*.8)*hue;
+        // The sun, seen in view space, glints off the side of each bead.
+        float glint=pow(max(0.,dot(reflect(-v,n),normalize((viewMatrix*vec4(sunDir,0.)).xyz))),40.);
+        color+=sunTint*glint*.9;
+        gl_FragColor=vec4(color,min(1.,mix(.26,.86,pow(rim,1.3))+glint*.5));
         #include <colorspace_fragment>
       }`
   });

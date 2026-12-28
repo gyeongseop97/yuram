@@ -43,14 +43,22 @@ console.log("Daegu lane data",counts);
 // Exercise the actual paint paths without a GPU. A seam in the tile index
 // must not change which lanes are marked, or turn a one-way divider yellow.
 let color,dash=false,yellow=0,dividers=0,crossings=0,brokenGold=0;
+// The alpha tags left for the terrain shader are drawn with destination-out.
+// They add no paint, so save/restore and the composite mode are modelled here and those passes skipped.
+let tagging=false;
+const saved=[];
 const g=new Proxy({
   set strokeStyle(v){color=v;},
+  set globalCompositeOperation(v){tagging=v==="destination-out";},
+  save(){saved.push([color,dash,tagging]);},
+  restore(){[color,dash,tagging]=saved.pop();},
   setLineDash(v){dash=v.length>0;},
   stroke(){
+    if(tagging)return;
     if(color==="#ffbe33"){yellow++;if(dash)brokenGold++;}
     else if(dash){assert.equal(color,"#f0eee1");dividers++;}
   },
-  fillRect(...args){assert(args.every(Number.isFinite));crossings++;}
+  fillRect(...args){assert(args.every(Number.isFinite));if(!tagging)crossings++;}
 },{get(target,k){return target[k]??((...args)=>assert(args.every(Number.isFinite)));}});
 for(const road of roads){
   const plan=lanePlan(road);

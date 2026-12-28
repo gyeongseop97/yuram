@@ -1,4 +1,6 @@
 import {signCanvas} from "./scenery-sign.js";
+import {edgingMesh,ringSide} from "./edging.js";
+import {paneFinish} from "./finish.js";
 import {profile} from "./model-profiles.js";
 import {galleryForm} from "./gallery-craft.js";
 import {mountForm} from "./gallery-details.js";
@@ -6,6 +8,7 @@ import {mmcaAt,mmcaFrame,mmcaCourtyards,mmcaLawns,mmcaBuildings,mmcaTrees,mmcaPl
   mmcaSign,mmcaGround,mmcaEducationCore,mmcaEducationColumns} from "./mmca-layout.js";
 import {addObstacle} from "./layout.js";
 import {coverTriangles,exposedSurface} from "./bukchon-surfaces.js";
+import {groundMaterial} from "./ground-texture.js";
 
 export function* buildMmca(T,root,kit,tiledRoof,naturalGround){
   const {wx,wz,box,cylinder,matte}=kit;
@@ -48,11 +51,10 @@ export function* buildMmca(T,root,kit,tiledRoof,naturalGround){
     return new T.MeshStandardMaterial({map,roughness:.87,side:T.DoubleSide});
   }
   const tiles=patterned([198,192,178]),brick=patterned([149,92,76],{stagger:true});
-  const paving=patterned([170,171,161],{stagger:true}),grass=patterned([119,134,81],{joints:false});
-  const plinth=patterned([137,135,125],{stagger:true});
-  grass.userData.seasonFoliage="ground";
-  const roofMat=matte(0x7f817c),glass=new T.MeshStandardMaterial({color:0x566b6f,roughness:.33,metalness:.23,
-    emissive:0x30332a,emissiveIntensity:.18});
+  const paving=groundMaterial("slab",[170,171,161],{side:T.DoubleSide}),grass=groundMaterial("lawn",0x778651,{season:true,side:T.DoubleSide});
+  const plinth=groundMaterial("flag",[137,135,125],{side:T.DoubleSide});
+  const roofMat=matte(0x7f817c),glass=paneFinish(new T.MeshStandardMaterial({color:0x566b6f,roughness:.33,metalness:.23,
+    emissive:0x30332a,emissiveIntensity:.18}),{depth:.7});
   function polygon(outline,material,height,project=(x,z)=>[x*.8,z*.43]){
     const vertices=[],uv=[];
     const points=outline.map(([x,z])=>new T.Vector2(x,z));
@@ -116,6 +118,12 @@ export function* buildMmca(T,root,kit,tiledRoof,naturalGround){
   pavementGeometry.computeVertexNormals();
   mesh(pavementGeometry,paving,campus,false).name="미술관 마당 보도";
   for(const {vertices} of mmcaLawns)polygon(vertices,grass,(x,z)=>ground(x,z)+.017);
+  // 잔디마당 둘레의 경계석. 잔디와 판석이 선 하나로 뚝 끊기지 않게 돌 한 줄을 두른다.
+  for(const {vertices} of mmcaLawns){
+    const ring=vertices.map(([x,z])=>({x,z}));
+    const stones=edgingMesh([{points:ring,side:ringSide(ring),closed:true,lift:.017}],{ground,width:.15,rise:.05});
+    if(stones)campus.add(stones);
+  }
   function facade([ax,az],[bx,bz],low,high,material,uScale,vScale){
     const run=Math.hypot(ax-bx,az-bz),a=ground(ax,az),b=ground(bx,bz);
     const geometry=new T.BufferGeometry(),u=run*uScale,v=(high-low)*vScale;

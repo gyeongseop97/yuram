@@ -1,3 +1,4 @@
+import {groundMaterial} from "./ground-texture.js";
 import {profile,turned} from "./model-profiles.js";
 import {parts,stationSections} from "./travel-parts.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
@@ -10,12 +11,32 @@ import {buildStationApproaches} from "./station-approach-world.js";
 import {stationRise} from "./station-levels.js";
 import {gatePose} from "./station-approach-plan.js";
 import {districtTile} from "./district-material.js";
+import {groundIndex} from "./ground-index.js";
+import {asphaltMaterial,kerbStoneMesh,kerbCells} from "./street-kit-mesh.js";
+import {districtKerbs,districtEdging,roadSlivers,withoutSlivers} from "./seoul-kerbs.js";
+import {paintMaterial,paintFaces,zebraBands,roadPaint} from "./road-paint.js";
+import {edgingMesh,edgingCells} from "./edging.js";
 
-const colors={shared:"#575b5b",stone:"#b6b2a9",path:"#aaa49a",grass:"#83906b",road:"#575b5b",crossing:"#686a68",verge:"#9b9987"};
+const colors={shared:"#575b5b",stone:"#b6b2a9",path:"#aaa49a",grass:"#83906b",road:"#575b5b",verge:"#9b9987"};
+const laid={stone:"flag",path:"slab",grass:"lawn",verge:"earth"};
+// 차도 가장자리의 연석 구간. 세 구역이 나눠 쓰므로 한 번만 계산한다.
+// 차도 한가운데의 실금 같은 포장 조각은 아스팔트로 메운다(seoul-kerbs.js roadSlivers).
+let slivers;
+const stationSlivers=()=>slivers??=roadSlivers(stationSurfaces,groundIndex(stationSurfaces));
+// 연석과 경계석은 그 조각들을 차도로 보고 선다.
+let levelled,lookup;
+const stationLevelled=()=>levelled??=withoutSlivers(stationSurfaces,stationSlivers());
+const stationLookup=()=>lookup??=groundIndex(stationLevelled());
+let kerbs;
+const stationKerbs=()=>kerbs??=districtKerbs(stationLevelled(),stationLookup(),{height:.07});
+let edging;
+const stationEdging=()=>edging??=districtEdging(stationLevelled(),stationLookup(),{green:["grass"]});
 const stationMaterials=new WeakMap();
 function finishes(T){
   if(stationMaterials.has(T))return stationMaterials.get(T);
   const surfaces=Object.fromEntries(Object.entries(colors).map(([kind,color])=>[kind,districtTile(T,color,kind==="stone"?"path":kind)]));
+  // 차도는 모든 도시가 함께 쓰는 아스팔트 질감을 입는다. 횡단보도도 같은 아스팔트이고, 흰 띠는 그 위에 칠한다.
+  surfaces.road=surfaces.shared=surfaces.crossing=asphaltMaterial();
   const facades=["#b5aaa0","#a5ada9","#9e8c80","#b7af9e","#768c93","#ae795d"].map(color=>districtTile(T,color,"windows"));
   const materials={surfaces,facades,brick:districtTile(T,"#a36550","brick")};
   stationMaterials.set(T,materials);return materials;
@@ -30,20 +51,43 @@ export function* buildStationBand(T,root,kit,band){
     const geometry=new T.ShapeGeometry(shape);geometry.rotateX(-Math.PI/2);
     return geometry;
   }
-  const paving=[];
+  const paving=[],zebra=[];
   let count=0;
   for(const s of stationSurfaces){
     // Pieces may straddle a band boundary. Assign each whole piece to one band.
     if(bandOf(s.rings[0][0][1])!==band)continue;
+    // 차도 한가운데의 실금 같은 조각은 판석이 아니라 둘레와 같은 아스팔트로 깐다.
+    const kind=stationSlivers().has(s)?"road":s.kind;
     const geo=footprint(s.rings),{position,uv}=geo.attributes;
-    const a=s.angle??0,c=Math.cos(a),k=Math.sin(a),repeat=s.kind==="crossing"?1.32:2.6;
+    const tarmac=kind==="road"||kind==="shared"||kind==="crossing";
+    const a=tarmac?0:s.angle??0,c=Math.cos(a),k=Math.sin(a),repeat=tarmac?12:2.6;
     for(let i=0;i<position.count;i++){
       const x=position.getX(i),z=position.getZ(i);
       uv.setXY(i,(x*c+z*k)/repeat,(-x*k+z*c)/repeat);
     }
-    const mesh=new T.Mesh(geo,surfaces[s.kind]);mesh.position.y=forecourtSurfaces.includes(s)?.062:.046;mesh.receiveShadow=true;mesh.userData.followTerrain=true;root.add(mesh);paving.push(mesh);
+    // 판석·풀·흙은 모든 도시가 함께 쓰는 질감을, 면마다 제 방향으로 입는다.
+    const material=laid[kind]?groundMaterial(laid[kind],colors[kind],{season:kind==="grass",side:T.DoubleSide,turn:a}):surfaces[kind];
+    const mesh=new T.Mesh(geo,material);mesh.position.y=forecourtSurfaces.includes(s)?.062:.046;mesh.receiveShadow=true;mesh.userData.followTerrain=true;root.add(mesh);paving.push(mesh);
+    // 횡단보도의 흰 띠: 무늬 타일이 아니라 아스팔트 위에 칠한 도료.
+    if(kind==="crossing")for(const points of zebraBands(s.rings[0].map(([x,y])=>({x:wx(x),z:wz(y)})),s.angle??0))
+      zebra.push({points,y:mesh.position.y+.004});
     if(++count%16===0)yield;
   }
+  const stripes=paintFaces(zebra,paintMaterial(roadPaint.white));
+  if(stripes){stripes.name="횡단보도";stripes.userData.followTerrain=true;root.add(stripes);paving.push(stripes);}
+  // 차도와 보도 사이의 화강석 연석과 측구.
+  for(const cell of kerbCells(stationKerbs().filter(({a,b})=>bandOf((a.z+b.z)/2+225)===band),48)){
+    const kerb=kerbStoneMesh(cell.sections,()=>.046);
+    if(!kerb)continue;
+    kerb.userData.followTerrain=true;root.add(kerb);paving.push(kerb);
+  }
+  // 풀밭과 보도 사이의 경계석.
+  for(const cell of edgingCells(stationEdging().filter(({points})=>bandOf(points[0].z+225)===band),64)){
+    const stones=edgingMesh(cell,{ground:()=>.046});
+    if(!stones)continue;
+    stones.userData.followTerrain=true;root.add(stones);paving.push(stones);
+  }
+  yield;
   yield* gradePalaceMeshes(T,paving,southWorldTerrainHeight);
   const bottom=[383,720,1120][band],top=[720,1120,1800][band];
   const support=new T.PlaneGeometry(1000,top-bottom,32,Math.ceil((top-bottom)/22));support.rotateX(-Math.PI/2);

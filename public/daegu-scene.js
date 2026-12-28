@@ -189,6 +189,11 @@ export function createDaeguScene(outdoors,origin,kit={}){
       const h=walkerFloor(x,z,world.daeguRide?.h);
       return h+pavementRise(x,z,h)+.005;
     },
+    // 발밑 바닥의 종류(풀·돌·아스팔트·나무). 물 위는 null.
+    feel(world){
+      const x=world.x-origin.x,z=world.y-origin.y;
+      return terrain.feel(grid.at(x,z),x,z);
+    },
     cameraBlocked(world,y){
       const x=world.x-origin.x,z=world.y-origin.y;
       let floor=surfaceAt(x,z);

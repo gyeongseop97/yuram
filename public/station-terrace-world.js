@@ -1,10 +1,10 @@
+import {groundMaterial} from "./ground-texture.js";
 import {stationSections} from "./travel-parts.js";
 import {stationTerraces} from "./station-terraces.js";
 import {stationGuardBay,stationRise} from "./station-levels.js";
-import {districtTile} from "./district-material.js";
 
 export function buildUpperPlaza(T,kit,root,ground){
-  const {box,wx,wz}=kit,stone=districtTile(T,"#b7b5ac","stone");
+  const {box,wx,wz}=kit,stone=groundMaterial("flag","#b7b5ac",{side:T.DoubleSide});
   const section=stationSections(T);
   const y=ground({x:0,y:1480})+stationRise+.07,edge=0x9a9f9c,metal=0x677979;
   const contour=ring=>ring.map(([x,z])=>new T.Vector2(wx(x),-wz(z)));

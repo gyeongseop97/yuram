@@ -1,4 +1,5 @@
 import * as T from "three";
+import {sheen,glazing as glassFinish} from "./finish.js";
 import {profile,cushion} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
 import {touringBody,touringSpokes,touringConsole,speedDisplay} from "./daegu-touring-model.js";
@@ -638,13 +639,14 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
     m.receiveShadow=shadow;group.add(m);
     return m;
   }
-  const palette=standard(.53,.19);
-  const paint=standard(.273,.245,{color});
+  // 도장과 유리에는 그날의 하늘이 비친다(finish.js).
+  const palette=sheen(standard(.53,.19),{strength:.7,front:.05});
+  const paint=sheen(standard(.273,.245,{color}),{strength:1.05,front:.11});
   mesh(geom.paint,paint);
   mesh(geom.details,palette);
   const glass=standard(.139,.085,{color:v.touring?0x48778b:0x94c3d2,transparent:true,
     opacity:v.touring?.39:.207,depthWrite:false});
-  glass.forceSinglePass=true;
+  glass.forceSinglePass=true;glassFinish(glass,{strength:1,front:.09});
   mesh(geom.glass,glass,false);
   const tail=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true,side:T.DoubleSide});
   const light=tail.clone();

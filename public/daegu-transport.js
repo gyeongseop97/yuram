@@ -1,4 +1,5 @@
 import * as T from "three";
+import {glazing as glassFinish} from "./finish.js";
 import {grade,lakeSurface} from "./daegu-grade.js";
 import {moorings} from "./daegu-water.js";
 import {railPoint,railLength,railTrack,eachTrain,hubs,stops,launch} from "./daegu-travel.js";
@@ -11,8 +12,8 @@ import {transitText} from "./transport-signs.js";
 import {buildCityTransit} from "./daegu-transit-scene.js";
 
 const yellow=0xf7b033,navy=0x243445,teal=0x0e9292,ivory=0xffffff;
-const glass=new T.MeshStandardMaterial({color:0x96ddf4,transparent:true,opacity:.21,
-  roughness:.21,metalness:.16,depthWrite:false,side:T.DoubleSide});
+const glass=glassFinish(new T.MeshStandardMaterial({color:0x96ddf4,transparent:true,opacity:.21,
+  roughness:.21,metalness:.16,depthWrite:false,side:T.DoubleSide}));
 const cube=new T.BoxGeometry(),orb=new T.SphereGeometry(.5,16,10),materials=new Map();
 function paint(color){
   if(!materials.has(color))materials.set(color,new T.MeshStandardMaterial({color,roughness:.57,metalness:.12}));

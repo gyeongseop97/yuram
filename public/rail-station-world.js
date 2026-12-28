@@ -1,4 +1,5 @@
 import {ticketMachine} from "./travel-parts.js";
+import {glazing as glassFinish} from "./finish.js";
 import {cushion} from "./model-profiles.js";
 import {buildKtx} from "./ktx-model.js";
 import {stationHall,railPlatform,railShopPlots,seatRows,seatOffsets,waitingRows,extraWaitingRows,hallColumns,hallBays,hallDoors,ticketOffice,ticketMachines,infoDesk,departureBoard,ktxStairs,ktxBerths} from "./rail-station-layout.js";
@@ -73,7 +74,7 @@ export function* buildRailRoom(T,root,kit,venue){
       if(x1-from>.05)solid.push([from,x1]);return solid;
     };
     const south=openings(z1),north=openings(z0);
-    const glazing=new T.MeshStandardMaterial({color:0x7fa3ab,roughness:.3,transparent:true,opacity:.4,depthWrite:false});
+    const glazing=glassFinish(new T.MeshStandardMaterial({color:0x7fa3ab,roughness:.3,transparent:true,opacity:.4,depthWrite:false}));
     const frame=0x8c9da0,mullion=0x7d8f93;
     // South curtain wall over the platforms.
     box(0x839fa8,midX,(eave+gate)/2,z1-.05,length,eave-gate,.09).material=glazing;

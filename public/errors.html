@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>유람 · 오류 기록</title>
+  <link rel="icon" href="./favicon.ico">
+  <style>
+    :root{color-scheme:dark;--bg:#0d1711;--panel:#16221a;--line:#2b3e31;--soft:#7c8c79;--ink:#eef0e2;--accent:#f5cc81;--bad:#f0a08a}
+    *{box-sizing:border-box}
+    [hidden]{display:none!important}
+    body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI","Malgun Gothic",sans-serif}
+    main{max-width:980px;margin:0 auto;padding:28px max(4vw,16px) 60px}
+    h1{font-size:22px;margin:0 0 4px}
+    p{margin:0}
+    .lead{color:var(--soft);margin-bottom:22px}
+    form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+    label{display:grid;gap:4px;font-size:12px;color:var(--soft)}
+    label.key{flex:1 1 240px}
+    input,select,button{font:inherit;color:inherit;min-height:40px;border-radius:9px;border:1px solid var(--line);background:#0d1711;padding:8px 12px}
+    input{width:100%}
+    button{cursor:pointer;background:var(--accent);border-color:var(--accent);color:#22180a;font-weight:650}
+    button:disabled{opacity:.55;cursor:default}
+    :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    #status{margin:14px 2px 0;color:var(--soft);min-height:1.55em}
+    #status.bad{color:var(--bad)}
+    #summary{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 10px}
+    .tile{flex:1 1 150px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+    .tile b{display:block;font-size:24px;line-height:1.2}
+    .tile span{color:var(--soft);font-size:12px}
+    details{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:8px;overflow:hidden}
+    summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:start;padding:12px 14px;cursor:pointer;list-style:none}
+    summary::-webkit-details-marker{display:none}
+    .count{min-width:44px;text-align:center;padding:2px 8px;border-radius:999px;background:#2b3e31;font-weight:700}
+    .message{font-weight:650;overflow-wrap:anywhere}
+    .when{color:var(--soft);font-size:12px;white-space:nowrap}
+    .chips{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:5px}
+    .chip{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--soft)}
+    .body{padding:0 14px 14px;display:grid;gap:10px}
+    .body h2{font-size:12px;color:var(--soft);margin:0 0 3px;font-weight:600}
+    pre{margin:0;padding:10px 12px;border-radius:9px;background:#0d1711;border:1px solid var(--line);overflow:auto;font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+    .rows{display:grid;gap:2px;font-size:12px;color:var(--soft)}
+    #empty{margin-top:18px;padding:22px;border:1px dashed var(--line);border-radius:12px;color:var(--soft);text-align:center}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>유람 · 오류 기록</h1>
+    <p class="lead">놀이 중 브라우저에서 난 오류를 모아 봅니다. 닉네임·방 코드·주소(IP)는 기록하지 않으며, 30일이 지난 기록은 지워집니다.</p>
+    <form id="form">
+      <label class="key">열쇠 (서버 환경 변수 ERROR_VIEW_KEY)
+        <input id="key" type="password" autocomplete="current-password" required minlength="16" spellcheck="false">
+      </label>
+      <label>기간
+        <select id="days">
+          <option value="1">오늘 하루</option>
+          <option value="7" selected>최근 7일</option>
+          <option value="30">최근 30일</option>
+        </select>
+      </label>
+      <button id="load" type="submit">불러오기</button>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="summary" hidden></section>
+    <section id="groups"></section>
+    <p id="empty" hidden>이 기간에 기록된 오류가 없습니다.</p>
+  </main>
+  <script type="module" src="./error-log.js"></script>
+</body>
+</html>

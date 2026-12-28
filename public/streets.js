@@ -1,3 +1,8 @@
+import {asphaltMaterial} from "./street-kit-mesh.js";
+import {paintMaterial,roadPaint} from "./road-paint.js";
+import {edgingMesh,edgingCells,ringSide} from "./edging.js";
+import {pane as windowPane} from "./finish.js";
+import {groundMaterial} from "./ground-texture.js";
 import {signCanvas} from "./scenery-sign.js";
 import {gardenLamp} from "./outdoor-fixtures.js";
 import {profile,turned,cushion} from "./model-profiles.js";
@@ -92,61 +97,30 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
   }
   const wallMap=grain(["#504c45","#9f9a89","#9b988d","#a5a194","#908b81","#817e74"],{stones:true});
   const brickMap=grain(["#82746a","#a1644d","#aa6b55","#9a5d48","#ac6c51"],{stones:true,red:true});
-  const stoneFloor=grain(["#938d7b","#b5ad9a","#b9b09c","#b1ab9d","#bfb8a8"],{stones:true});
-  const groundMap=grain(["#9b9688"]);
+  // 예전에 여기서 포장 그림을 그리며 난수를 썼다. 뒤따르는 배치가 그대로이도록 같은 만큼 흘려보낸다.
+  for(let i=0;i<512*256;i++)rand();
   let groundSeed=87149;
   function groundNoise(){groundSeed=(Math.imul(groundSeed,1664525)+1013904223)>>>0;return groundSeed/4294967296;}
-  function courtyardStone(){
-    const canvas=document.createElement("canvas");canvas.width=512;canvas.height=256;
-    const ctx=canvas.getContext("2d"),colors=["#a8a598","#bab5a6","#b5b3a6","#afa99a","#c0bbad","#a6a396"];
-    const cols=6,rows=4;
-    const corners=Array.from({length:cols*rows},()=>[groundNoise()*25-12.5,groundNoise()*14-7]);
-    function corner(col,row){
-      const [dx,dy]=corners[(row+rows)%rows*cols+(col+cols)%cols];
-      return [col*canvas.width/cols+dx,row*canvas.height/rows+dy];
-    }
-    ctx.fillStyle="#a18b6a";ctx.fillRect(0,0,canvas.width,canvas.height);
-    for(let row=-1;row<=rows;row++)for(let col=-1;col<=cols;col++){
-      const vertices=[corner(col,row),corner(col+1,row),corner(col+1,row+1),corner(col,row+1)];
-      const cx=vertices.reduce((sum,p)=>sum+p[0],0)/4,cy=vertices.reduce((sum,p)=>sum+p[1],0)/4;
-      ctx.fillStyle=colors[((row+rows)%rows*11+(col+cols)%cols*5)%colors.length];ctx.beginPath();
-      vertices.forEach(([x,y],index)=>{
-        const [px,py]=vertices[(index+3)%4],[nx,ny]=vertices[(index+1)%4];
-        const fx=x+(px-x)*.055,fy=y+(py-y)*.055;
-        ctx[index?"lineTo":"moveTo"](fx+(cx-fx)*.033,fy+(cy-fy)*.045);
-        const tx=x+(nx-x)*.073,ty=y+(ny-y)*.073;
-        ctx.lineTo(tx+(cx-tx)*.033,ty+(cy-ty)*.045);
-      });ctx.fill();
-    }
-    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
-    for(let i=0;i<pixels.data.length;i+=4){
-      const noise=(groundNoise()-.5)*21;
-      for(let channel=0;channel<3;channel++)pixels.data[i+channel]+=noise;
-    }
-    ctx.putImageData(pixels,0,0);
-    const map=new T.CanvasTexture(canvas);map.wrapS=map.wrapT=T.RepeatWrapping;
-    map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-    return new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.055,roughness:.96});
-  }
-  const courtStoneMaterial=courtyardStone();
+  // 궁궐 마당의 박석과 돌길은 모든 도시가 함께 쓰는 질감을 입는다.
+  const courtStoneMaterial=groundMaterial("bakseok",0xb1ad9f);
   const royalWay=makePavingMaterial(T,"samdo"),terraceStone=makePavingMaterial(T,"royal");
-  const gravelMaterial=new T.MeshStandardMaterial({map:grain(["#b8a78e"],{random:groundNoise}),roughness:1});
+  const gravelMaterial=groundMaterial("gravel",0xb8a78e);
   const asphalt=grain(["#747670"]);
   const gardenMaterials={
-    lawn:new T.MeshStandardMaterial({map:grain(["#677849"]),roughness:1}),
-    grove:new T.MeshStandardMaterial({map:grain(["#656e4a"]),roughness:1}),
-    parterre:new T.MeshStandardMaterial({map:grain(["#738254"]),roughness:1})
+    lawn:groundMaterial("lawn",0x677849,{season:true}),
+    grove:groundMaterial("meadow",0x656e4a),
+    parterre:groundMaterial("lawn",0x738254)
   };
   // The painted joints double as a height map, so stones catch the light with a little relief.
   const stoneMaterial=new T.MeshStandardMaterial({map:wallMap,bumpMap:wallMap,bumpScale:1.6,roughness:.93});
-  const pavingMaterial=new T.MeshStandardMaterial({map:stoneFloor,bumpMap:stoneFloor,bumpScale:.9,roughness:.91});
+  const pavingMaterial=groundMaterial("flag",0xb2ab9a,{roughness:.91});
   const roadMaterial=new T.MeshStandardMaterial({map:asphalt,roughness:1});
-  const earthMaterial=new T.MeshStandardMaterial({map:groundMap,roughness:1});
-  gardenMaterials.lawn.userData.seasonFoliage="ground";
+  // 덕수궁 돌담길 차도는 다른 거리와 같은 아스팔트 질감을 입는다.
+  const tarmac=asphaltMaterial();
+  const earthMaterial=groundMaterial("earth",0x9b9688);
   const brickMaterial=new T.MeshStandardMaterial({map:brickMap,bumpMap:brickMap,bumpScale:1.2,roughness:.89});
-  const wallWalkMap=grain(["#817a70","#9e8271","#9a887d","#a08c80","#a48b77","#a09285"],
-    {stones:true,red:true,random:groundNoise});
-  const wallWalkMaterial=new T.MeshStandardMaterial({map:wallWalkMap,bumpMap:wallWalkMap,bumpScale:.46,roughness:.94});
+  // 돌담길 양옆의 벽돌 보도. 모든 도시가 함께 쓰는 벽돌 질감을 입는다.
+  const wallWalkMaterial=groundMaterial("brick",0x9d877a,{roughness:.94});
   function uvScale(mesh,u,v){
     const uv=mesh.geometry.attributes.uv;
     for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*u,uv.getY(i)*v);
@@ -188,6 +162,7 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
       for(const offset of [min,max]){
         coords.push(wx(p.x)+nx*offset,height,wz(p.y)+nz*offset);
         if(material===royalWay)uv.push((offset-min)/(max-min),metres/pavingRepeat("samdo"));
+        else if(material===tarmac)uv.push((wx(p.x)+nx*offset)/12,(wz(p.y)+nz*offset)/12);
         else uv.push(metres/5,(offset-min)/2.5);
       }
       if(i){const j=i*2;indices.push(j-2,j,j-1,j-1,j,j+1);}
@@ -213,8 +188,8 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
     surface.userData.followTerrain=true;
     return surface;
   }
-  const curb=matte(0xc5bcaa),stonewallCurb=matte(0x696a63),gold=matte(0xc5a35a);
-  ribbon(route,-2.85,2.85,roadMaterial,.012);
+  const curb=matte(0xc5bcaa),stonewallCurb=matte(0x696a63),gold=paintMaterial(roadPaint.yellow);
+  ribbon(route,-2.85,2.85,tarmac,.012);
   ribbon(route,-5.30,-2.85,wallWalkMaterial,.044);
   ribbon(route,2.85,5.36,wallWalkMaterial,.045);
   ribbon(route,-2.95,-2.78,stonewallCurb,.060);
@@ -243,9 +218,42 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
   for(const {points,width,surface,edge} of palacePaths.slice().reverse()){
     const half=width/2,height=.039;
     ribbon(points,-half,half,surface==="stone"?pavingMaterial:gravelMaterial,height,palacePathCoverage);
-    if(edge){
-      ribbon(points,-half-.12,-half+.02,curb,height+.022);
-      ribbon(points,half-.02,half+.12,curb,height+.022);
+  }
+  // 잔디·화단과 길 사이의 경계석. 길이 풀밭을 지나는 자리와 잔디밭 둘레에 낮은 화강석을 한 줄 세워,
+  // 풀과 길이 선 하나로 뚝 끊기지 않게 한다. 가장자리를 두른 길(edge)은 처음부터 끝까지 돌을 세운다.
+  {
+    const courtAt=(x,y)=>palaceCourts.some(({outline})=>contains(outline,x,y));
+    const greenAt=(x,y)=>palaceGardens.some(({outline})=>contains(outline,x,y))||contains(stonewallVerge,x,y);
+    const lines=[];
+    for(const path of palacePaths){
+      const {points,width,edge}=path,half=width/2,last=points.length-1;
+      const others=palacePaths.filter(other=>other!==path);
+      const keep=(x,z,nx,nz)=>{
+        const mx=x+300,my=z+225;
+        return !courtAt(mx,my)&&others.every(other=>pathClear(other.points,mx,my,other.width/2+.02))&&
+          (edge||greenAt(mx+nx*.3,my+nz*.3));
+      };
+      for(const sign of [-1,1]){
+        lines.push({side:-sign,lift:.039,keep,points:points.map((p,i)=>{
+          const a=points[Math.max(0,i-1)],b=points[Math.min(last,i+1)];
+          const length=Math.hypot(b.x-a.x,b.y-a.y)||1,nx=(b.y-a.y)/length,nz=-(b.x-a.x)/length;
+          return {x:wx(p.x)+nx*sign*half,z:wz(p.y)+nz*sign*half};
+        })});
+      }
+    }
+    const beside=(x,z)=>{
+      const mx=x+300,my=z+225;
+      return awayFromPaths(mx,my,.02)&&!courtAt(mx,my)&&!solidAt(mx,my);
+    };
+    for(const {outline,kind} of palaceGardens){
+      if(kind==="grove")continue;
+      const ring=outline.map(p=>({x:wx(p.x),z:wz(p.y)}));
+      lines.push({points:ring,side:ringSide(ring),closed:true,lift:.017,keep:beside});
+    }
+    for(const cell of edgingCells(lines,96)){
+      const stones=edgingMesh(cell,{sink:.1});
+      if(!stones)continue;
+      stones.userData.followTerrain=true;target.add(stones);
     }
   }
   const s=placed(spawn),forecourt=placed(ticketForecourt);
@@ -313,9 +321,39 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
       g.addColorStop(1,"rgba(30,39,28,0)");c2.fillStyle=g;c2.fillRect(0,0,48,48);return c;
     })());
     if(!shade.material)shade.material=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false});
-    const shadow=flat(new T.PlaneGeometry(rx*2,rz*2),shade.material,x+rx*.38,.081,z+rz*.34);
-    shadow.rotation.x=-Math.PI/2;
-    shadow.userData.followTerrain=true;
+    shadeQuads.push([target,x+rx*.38,z+rz*.34,rx,rz]);
+  }
+  // 나무 그늘은 모두 같은 그림을 쓰는 얇은 판이다. 나무마다 한 장씩 따로 그리면 그리기 횟수만 늘어나므로
+  // 64 m 칸마다 한 덩이로 묶어 놓는다(시작 지점에서 보이는 것만 90장 가까이 된다).
+  const shadeQuads=[];
+  function layShade(){
+    const cells=new Map();
+    for(const [owner,x,z,rx,rz] of shadeQuads.splice(0)){
+      const key=Math.floor(x/64)+"/"+Math.floor(z/64);
+      if(!cells.has(owner))cells.set(owner,new Map());
+      const cell=cells.get(owner);
+      if(!cell.has(key))cell.set(key,[]);
+      cell.get(key).push([x,z,rx,rz]);
+    }
+    for(const [owner,cell] of cells)for(const quads of cell.values()){
+      const cx=quads.reduce((sum,q)=>sum+q[0],0)/quads.length,cz=quads.reduce((sum,q)=>sum+q[1],0)/quads.length;
+      const position=[],uv=[],normal=[],index=[];
+      for(const [x,z,rx,rz] of quads){
+        const first=position.length/3;
+        for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
+          position.push(x-cx+sx*rx,0,z-cz+sz*rz);normal.push(0,1,0);uv.push((sx+1)/2,(1-sz)/2);
+        }
+        index.push(first,first+2,first+1,first+2,first+3,first+1);
+      }
+      const geometry=new T.BufferGeometry();
+      geometry.setAttribute("position",new T.Float32BufferAttribute(position,3));
+      geometry.setAttribute("normal",new T.Float32BufferAttribute(normal,3));
+      geometry.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+      geometry.setIndex(index);
+      const shadow=new T.Mesh(geometry,shade.material);
+      shadow.position.set(cx,.081,cz);shadow.userData.followTerrain=true;
+      owner.add(shadow);
+    }
   }
   function buildingClear(x,z,radius,base=0){
     return buildingPlots.every(plot=>{
@@ -566,7 +604,7 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
         box(trim,px,y,side*(d/2+.06),1.51,1.93,.13,group);
         box(trim,px,y-.963,side*(d/2+.135),1.67,.122,.312,group).geometry=sill;
         if(spec.brick)box(trim,px,y+.989,side*(d/2+.112),1.66,.124,.245,group).geometry=sill;
-        box((i+floor)%3===0?0x73919c:0x516e7a,px,y,side*(d/2+.14),1.23,1.66,.063,group);
+        box(windowPane((i+floor)%3===0?0x73919c:0x516e7a),px,y,side*(d/2+.14),1.23,1.66,.063,group);
         box(trim,px,y,side*(d/2+.183),.047,1.66,.035,group);
         box(trim,px,y+.15,side*(d/2+.184),1.23,.044,.036,group);
       }
@@ -1038,6 +1076,7 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
       try{step=scope?withObstacleScope(scope,()=>steps.next()):steps.next();}
       finally{target=scene;activeRand=kit.rand;drawBenchesOnly=false;}
       if(step.done){
+        layShade();
         if(deferGyeongbok){
           yield* gradePalaceMeshes(T,root.children);
           for(let i=firstTree;i<trees.length;i++){
@@ -1059,6 +1098,7 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
     let step=steps.next();while(!step.done)step=steps.next();
     subwayStations=step.value;
   }
+  layShade();
   return {subwayStations,buildGyeongbokDistrict,benches,trees,catWalls,fountains:[{x:fp.x,z:fp.z,radius:2.32},{x:sf.x,z:sf.z,radius:4.2,scalloped:true}],
     lampMaterial,classical,middleModel,hallModel,drawPond,pavilionModels};
 }

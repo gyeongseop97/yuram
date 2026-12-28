@@ -1,4 +1,5 @@
 import {ticketMachine} from "./travel-parts.js";
+import {glazing as glassFinish} from "./finish.js";
 import {cushion} from "./model-profiles.js";
 import {martFront} from "./coast-shops.js";
 import * as T from "three";
@@ -29,7 +30,7 @@ function group(parent,x,z,yaw=0,y=0){
 }
 export function buildPohangStation(root,{box,post,rod,sign,street}){
  const center=stationPoint(0,0),st=group(root,center.x,center.z,stationYaw);
- const glass=new T.MeshStandardMaterial({color:0x79a8b6,roughness:.17,metalness:.12,transparent:true,opacity:.28,depthWrite:false});
+ const glass=glassFinish(new T.MeshStandardMaterial({color:0x79a8b6,roughness:.17,metalness:.12,transparent:true,opacity:.28,depthWrite:false}));
  const main=[stationRing[0],stationRing[1],...stationRing.slice(4)],bridge=stationRing.slice(1,5);
  const floor=surface(st,main,hallHeight,1.83,0xd6d1c3);
  floor.material.onBeforeCompile=shader=>{

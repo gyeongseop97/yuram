@@ -15,7 +15,10 @@ export function farGeometry(source){
   if(distant.has(source))return distant.get(source);
   let result=null;
   const p=source.parameters;
-  if(source.userData?.bevel){
+  if(source.userData?.far){
+    // Tree crowns name their own coarser lump, cut from the same shape.
+    result=source.userData.far;
+  }else if(source.userData?.bevel){
     result=new T.BoxGeometry();
   }else if(source.type==="IcosahedronGeometry"&&p.detail>0){
     result=new T.IcosahedronGeometry(p.radius,0);

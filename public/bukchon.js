@@ -1,4 +1,5 @@
 import {signCanvas} from "./scenery-sign.js";
+import {paintMaterial,roadPaint} from "./road-paint.js";
 import {bukchonPaths,bukchonGroundHeight,bukchonSurfaceGrade,bukchonTerrain,bukchonShopPlots,bukchonLawns,bukchonStreetTrees,dongsipjagak,
   dongsipjagakIsland,folkMuseumEastDoor,bukchonStairCheeks} from "./bukchon-layout.js";
 import {gbEastWallX,insideGbWall} from "./gyeongbok-perimeter.js";
@@ -12,6 +13,10 @@ import {diningVenues} from "./dining-data.js";
 import {buildDiningFacade} from "./dining-world.js";
 import {addObstacle} from "./layout.js";
 import {bukchonPavers,coverRibbon,crosswalkPaintBands,exposedSurface} from "./bukchon-surfaces.js";
+import {asphaltMaterial,kerbStoneMesh,kerbCells} from "./street-kit-mesh.js";
+import {ribbonKerbs} from "./seoul-kerbs.js";
+import {groundMaterial} from "./ground-texture.js";
+import {edgingMesh,edgingCells} from "./edging.js";
 
 const stone=0x9a9385, mortar=0x6e6559, charcoal=0x393b3c;
 const timber=0x573c2c, darkWood=0x352c27, brass=0xbc9052, asphalt=0x4b4a4a;
@@ -27,6 +32,8 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 export function* buildBukchon(T,root,kit){
   const {wx,wz,box,shape,cylinder,matte}=kit;
   const paving=bukchonPavers(T),alleyPaving=bukchonPavers(T,{alley:true});
+  // 차도는 모든 도시가 함께 쓰는 아스팔트 질감(한 장이 12 m)을 입는다.
+  const tarmac=asphaltMaterial();
   let seed=60325;
   const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   const colorFrom=colors=>colors[Math.floor(random()*colors.length)];
@@ -41,18 +48,22 @@ export function* buildBukchon(T,root,kit){
     root.add(group);return group;
   }
   const graded=[];
-  function meshFromTriangles(color,triangles,{terrain=true,follow=true,twoSided=false,surface=null}={}){
+  // 풀밭 메시에 풀 결을 입힌다(계절 따라 색이 바뀐다).
+  const turfed=(mesh,kind,color)=>{if(mesh)mesh.material=groundMaterial(kind,color,{season:true});return mesh;};
+  function meshFromTriangles(color,triangles,{terrain=true,follow=true,twoSided=false,surface=null,paint=false}={}){
     if(!triangles.length)return;
     const geometry=new T.BufferGeometry();
     geometry.setAttribute("position",new T.Float32BufferAttribute(triangles,3));
     if(surface){
-      const uv=[];
-      for(let i=0;i<triangles.length;i+=3)uv.push(triangles[i]/2.16,triangles[i+2]/2.40);
+      const uv=[],[across,along]=surface===tarmac?[12,12]:[2.16,2.40];
+      for(let i=0;i<triangles.length;i+=3)uv.push(triangles[i]/across,triangles[i+2]/along);
       geometry.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
     }
     geometry.computeVertexNormals();
     const mesh=material(shape(geometry,color,0,0,0,root),false);
     if(surface)mesh.material=surface;
+    // 차선과 횡단보도는 모든 도시가 함께 쓰는 노면 도료로 칠한다.
+    if(paint)mesh.material=paintMaterial(color);
     mesh.userData.terrainSurface=terrain;
     if(follow){mesh.userData.followTerrain=true;graded.push(mesh);}
     if(twoSided){
@@ -111,7 +122,7 @@ export function* buildBukchon(T,root,kit){
     const vertices=[];
     const contour=ring.map(({x,y})=>new T.Vector2(x,y));
     for(const triangle of T.ShapeUtils.triangulateShape(contour,[]))addSurfacePolygon(vertices,triangle.map(i=>ring[i]),-.016,roadway);
-    meshFromTriangles(asphalt,vertices);
+    meshFromTriangles(asphalt,vertices,{surface:tarmac});
   }
   // Stop the east-side terrain at the shared palace wall. Its floor and this
   // verge meet at the same grade as the sidewalk.
@@ -137,7 +148,7 @@ export function* buildBukchon(T,root,kit){
           }
         }else quad(patch,b,c,d,a,0,false);
       }
-      meshFromTriangles(streetGrass,earth,{follow:false});meshFromTriangles(park,plants,{follow:false});
+      turfed(meshFromTriangles(streetGrass,earth,{follow:false}),"meadow",streetGrass);turfed(meshFromTriangles(park,plants,{follow:false}),"meadow",park);
       if((top+2079)%(patch*4)===patch*3)yield;
     }
   }
@@ -148,8 +159,10 @@ export function* buildBukchon(T,root,kit){
     const bend=[{x:5,y:-16},{x:16,y:-37},{x:38,y:-65},{x:63,y:-106}];
     const edge=(point,offset)=>({...point,x:point.x+offset.x,y:point.y+offset.y});
     band({left:[left,...bend.map(offset=>edge(left,offset))],right:[right,...bend.map(offset=>edge(right,offset))]},
-      color,path.kind==="road"?0:.055,{surface:path.kind==="road"?null:paving});
+      color,path.kind==="road"?0:.055,{surface:path.kind==="road"?tarmac:paving});
   }
+  const along=({left,right})=>Math.atan2(wz(left.at(-1).y)+wz(right.at(-1).y)-wz(left[0].y)-wz(right[0].y),
+    wx(left.at(-1).x)+wx(right.at(-1).x)-wx(left[0].x)-wx(right[0].x));
   const walkingColor={road:asphalt,pavement:pave,alley:0x77726c,lane:0x68686a,crosswalk:asphalt,entrance:0xb4ab94};
   for(let i=1;i<avenue.right.length;i++){
     const joints=[];
@@ -157,13 +170,19 @@ export function* buildBukchon(T,root,kit){
     meshFromTriangles(0x9b9287,joints);
   }
   const coveredRoads=[...stairFootprint],coveredFootways=[...stairFootprint];
+  // 골목 판석과 풀밭 사이의 띠에는 잔돌(사고석)을 깐다.
+  const apronFinish=groundMaterial("sett",0xa59d8f);
+  const apron=mesh=>{if(mesh)mesh.material=apronFinish;return mesh;};
   for(const path of bukchonPaths){
     if(path.kind==="stairs")continue;
     const layer={road:0,pavement:.055,alley:.035,lane:.028,crosswalk:.002,entrance:.082}[path.kind];
-    const pavers=path.kind==="pavement"?paving:path.kind==="alley"?alleyPaving:null;
-    const covered=path.kind==="road"?coveredRoads:path.kind==="crosswalk"?roadway:pavers?coveredFootways:[];
-    band(path,walkingColor[path.kind],layer,{surface:pavers,covered});
-    if(path.kind==="road"||pavers)covered.push(...coverRibbon(path));
+    // 판석 줄이 길을 따라 놓이도록, 길마다 제 방향으로 깐다.
+    const pavers=path.kind==="pavement"||path.kind==="alley"?bukchonPavers(T,{alley:path.kind==="alley",turn:along(path)}):
+      path.kind==="lane"?groundMaterial("asphalt",walkingColor.lane):path.kind==="entrance"?groundMaterial("earth",walkingColor.entrance):null;
+    const paved=path.kind==="pavement"||path.kind==="alley";
+    const covered=path.kind==="road"?coveredRoads:path.kind==="crosswalk"?roadway:paved?coveredFootways:[];
+    band(path,walkingColor[path.kind],layer,{surface:pavers??(path.kind==="road"||path.kind==="crosswalk"?tarmac:null),covered});
+    if(path.kind==="road"||paved)covered.push(...coverRibbon(path));
     const edgeTrim=[];
     if(path.kind==="pavement"){
       for(const side of [path.left,path.right]){
@@ -184,15 +203,15 @@ export function* buildBukchon(T,root,kit){
           const a=side[i-1],b=side[i],start=path.points[i-1],end=path.points[i];
           const outward=(edge,centre)=>({x:edge.x+(edge.x-centre.x)*.83,y:edge.y+(edge.y-centre.y)*.83});
           quad(frontage,a,b,outward(b,end),outward(a,start),-.003);
-          if(frontage.length>140){meshFromTriangles(0x8c8070,frontage);frontage=[];}
+          if(frontage.length>140){apron(meshFromTriangles(0x8c8070,frontage));frontage=[];}
         }
-        meshFromTriangles(0x8c8070,frontage);
+        apron(meshFromTriangles(0x8c8070,frontage));
       }
     }
     if(path.kind==="crosswalk"){
       const markings=[];
       for(const band of crosswalkPaintBands(path.left,path.right))addSurfacePolygon(markings,band,.018,footway);
-      const paint=meshFromTriangles(0xe2ddd1,markings);
+      const paint=meshFromTriangles(roadPaint.white,markings,{paint:true});
       if(paint)paint.name=path.name;
     }
     for(const {a,b} of path.segments){
@@ -203,15 +222,25 @@ export function* buildBukchon(T,root,kit){
           const start=mix(a,b,metre/length),end=mix(a,b,Math.min(1,(metre+3.2)/length));
           addSurfacePolygon(marks,[apart(start,angle,-.065),apart(start,angle,.065),apart(end,angle,.065),apart(end,angle,-.065)],.016,crossings);
         }
-        meshFromTriangles(0xcaa75e,marks);
+        meshFromTriangles(roadPaint.yellow,marks,{paint:true});
       }
-      if(path.kind==="alley"||path.kind==="lane"){
+      if(path.kind==="alley"){
+        // 골목 한쪽의 배수로 덮개: 돌 조각을 이어 놓은 띠.
         const drain=[];
         for(let metre=0;metre<length-1;metre+=1.45){
           const start=mix(a,b,metre/length),end=mix(a,b,Math.min(1,(metre+1.4)/length)),edge=path.width/2-.36;
           quad(drain,apart(start,angle,edge-.11),apart(start,angle,edge+.11),apart(end,angle,edge+.11),apart(end,angle,edge-.11),layer+.016);
         }
-        meshFromTriangles(path.kind==="alley"?0x9b8f80:0xb6a061,drain);
+        meshFromTriangles(0x9b8f80,drain);
+      }
+      if(path.kind==="lane"){
+        // 차가 다니는 좁은 길 가장자리의 노란 실선. 토막 난 블록이 아니라 아스팔트에 이어서 칠한 선이다.
+        const line=[],edge=path.width/2-.36;
+        for(let metre=0;metre<length-.05;metre+=3){
+          const start=mix(a,b,metre/length),end=mix(a,b,Math.min(1,(metre+3)/length));
+          quad(line,apart(start,angle,edge-.065),apart(start,angle,edge+.065),apart(end,angle,edge+.065),apart(end,angle,edge-.065),layer+.014);
+        }
+        meshFromTriangles(roadPaint.yellow,line,{paint:true});
       }
     }
     yield;
@@ -224,7 +253,69 @@ export function* buildBukchon(T,root,kit){
         (outline[b].y-outline[a].y)*(outline[c].x-outline[a].x);
       for(const index of normal<0?[a,b,c]:[a,c,b])vertex(positions,outline[index],.011);
     }
-    meshFromTriangles(0x738953,positions,{follow:false});
+    turfed(meshFromTriangles(0x738953,positions,{follow:false}),"lawn",0x738953);
+  }
+  // 포장과 풀밭이 만나는 자리의 경계석. 풀밭과 길이 선 하나로 뚝 끊기지 않게 돌 한 줄을 세운다.
+  {
+    const spread=path=>path.kind==="alley"?1.83:1;   // 골목은 잔돌 띠까지가 포장이다
+    const middle=(path,i)=>({x:(path.left[i].x+path.right[i].x)/2,y:(path.left[i].y+path.right[i].y)/2});
+    const outer=(path,edge,i)=>{const c=middle(path,i),k=spread(path);return {x:c.x+(edge[i].x-c.x)*k,y:c.y+(edge[i].y-c.y)*k};};
+    // 다른 길이 지나가는 자리: 길마다의 사각형들과 버스 차도.
+    const taken=[];
+    for(const path of bukchonPaths)for(let i=1;i<path.left.length;i++){
+      const quad=[outer(path,path.left,i-1),outer(path,path.right,i-1),outer(path,path.right,i),outer(path,path.left,i)];
+      taken.push({ring:quad,minX:Math.min(...quad.map(p=>p.x)),maxX:Math.max(...quad.map(p=>p.x)),
+        minY:Math.min(...quad.map(p=>p.y)),maxY:Math.max(...quad.map(p=>p.y))});
+    }
+    for(const ring of bukchonBusRoads)taken.push({ring,minX:Math.min(...ring.map(p=>p.x)),maxX:Math.max(...ring.map(p=>p.x)),
+      minY:Math.min(...ring.map(p=>p.y)),maxY:Math.max(...ring.map(p=>p.y))});
+    const within=(ring,x,y)=>{
+      let inside=false;
+      for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+        const a=ring[i],b=ring[j];
+        if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)inside=!inside;
+      }
+      return inside;
+    };
+    const blocked=(x,y)=>taken.some(t=>x>=t.minX&&x<=t.maxX&&y>=t.minY&&y<=t.maxY&&within(t.ring,x,y));
+    // 차도 쪽 가장자리에는 연석이 서므로, 보도는 바깥으로 조금 더 살펴 차도가 가까우면 건너뛴다.
+    const clear=probes=>(X,Z,nx,nz)=>{const x=X-wx(0),y=Z-wz(0);return !probes.some(d=>blocked(x+nx*d,y+nz*d));};
+    const sideOf=(line,centre)=>{
+      const a=line[0],b=line[1];
+      return (b.x-a.x)*(centre.y-a.y)-(b.y-a.y)*(centre.x-a.x)>0?-1:1;
+    };
+    const lines={alley:[],pavement:[]};
+    for(const path of bukchonPaths){
+      if(path.kind!=="alley"&&path.kind!=="pavement"&&path.kind!=="lane")continue;
+      const lift={alley:0,pavement:.055,lane:.028}[path.kind];
+      for(const edge of [path.left,path.right]){
+        const first=path.name==="북촌로5나길"?1:0;
+        const line=edge.slice(first).map((_,i)=>outer(path,edge,i+first));
+        if(line.length<2)continue;
+        lines[path.kind==="pavement"?"pavement":"alley"].push({points:line.map(p=>({x:wx(p.x),z:wz(p.y)})),
+          side:sideOf(line,middle(path,first)),lift});
+      }
+    }
+    // 쉼터 잔디밭은 둘레를 돌로 두른다.
+    for(const {outline} of bukchonLawns){
+      const ring=outline.map(p=>({x:wx(p.x),z:wz(p.y)}));
+      let area=0;
+      for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];area+=a.x*b.z-b.x*a.z;}
+      lines.alley.push({points:ring,side:area>0?-1:1,closed:true,lift:.011});
+    }
+    for(const [kind,probes,sink] of [["alley",[0],.15],["pavement",[0,.6,1.3],.18]]){
+      for(const cell of edgingCells(lines[kind],64)){
+        const stones=edgingMesh(cell,{keep:clear(probes),sink});
+        if(!stones)continue;
+        stones.userData.followTerrain=true;root.add(stones);graded.push(stones);
+      }
+    }
+  }
+  // 차도와 보도 사이의 화강석 연석과 측구. 다른 도시와 같은 돌을 쓰되 보도 높이에 맞춰 낮게 세운다.
+  for(const cell of kerbCells(ribbonKerbs(bukchonPaths,{extraRoads:bukchonBusRoads,verges:["삼청로","청와대로","율곡로"]}),48)){
+    const kerb=kerbStoneMesh(cell.sections,()=>0);
+    if(!kerb)continue;
+    kerb.userData.followTerrain=true;root.add(kerb);graded.push(kerb);
   }
   yield* gradePalaceMeshes(T,graded,bukchonSurfaceGrade);
   for(const [index,{a,b}] of stairs.segments.entries()){
@@ -430,7 +521,7 @@ export function* buildBukchon(T,root,kit){
       }
       if(from&&Math.hypot(to.x-from.x,to.y-from.y)>.8)line(from,to,.34);
     }
-    meshFromTriangles(0xe2ddd1,paint,{follow:false,terrain:false});
+    meshFromTriangles(roadPaint.white,paint,{follow:false,terrain:false,paint:true});
   }
   yield;
   function windows(group,w,h,front,dark=false){

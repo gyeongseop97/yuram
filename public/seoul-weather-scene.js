@@ -1,4 +1,3 @@
-import {leafDetail} from "./foliage-pattern.js";
 const FALL_SHADER = `
   attribute vec4 particle;
   uniform vec2 anchor, wind;
@@ -119,7 +118,11 @@ export function makeSeasonFoliage(T) {
     material.userData.seasonRegistered = true;
     const [tint, blend] = kind === "leaf" ? [leafTint, leafMix] :
       kind === "evergreen" ? [evergreenTint, evergreenMix] : [groundTint, groundMix];
-    material.onBeforeCompile = shader => {
+    // Ground textures and other effects may already be compiled into this material: run them first.
+    const before = Object.hasOwn(material, "onBeforeCompile") ? material.onBeforeCompile : null;
+    const beforeKey = Object.hasOwn(material, "customProgramCacheKey") ? material.customProgramCacheKey : null;
+    material.onBeforeCompile = function (shader, renderer) {
+      before?.call(this, shader, renderer);
       shader.uniforms.breeze=breeze;
       if(kind==="leaf"||kind==="evergreen"){
         shader.vertexShader="uniform vec3 breeze;\n"+shader.vertexShader.replace("#include <project_vertex>",`
@@ -146,11 +149,7 @@ export function makeSeasonFoliage(T) {
           float foliageLight = .58 + dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)) * .86;
           diffuseColor.rgb = mix(diffuseColor.rgb, seasonTint * foliageLight, seasonBlend);`);
     };
-    if(kind==="leaf"||kind==="evergreen"){
-      const seasonal=material.onBeforeCompile;
-      material.onBeforeCompile=shader=>{seasonal(shader);leafDetail(T,shader);};
-    }
-    material.customProgramCacheKey = () => "season-"+kind;
+    material.customProgramCacheKey = () => "season-"+kind+(beforeKey ? "/"+beforeKey.call(material) : "");
   }
   function update(season, snow, clock=0, windX=0, windZ=0, animate=false) {
     breeze.value.set(animate?.046+Math.min(.11,Math.max(-.11,windX*.014)):0,

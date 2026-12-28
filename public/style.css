@@ -59,7 +59,7 @@ button:not(:disabled):hover{filter:brightness(1.13)}
 .sound-setting input{display:block;align-self:start;width:100%;min-width:0;height:25px;margin:0;accent-color:var(--gold);touch-action:none}
 .graphics-setting{grid-column:1/-1;min-width:0;margin:3px 0;padding:0;border:0;font-size:12px}
 .graphics-setting legend{padding:0 0 5px;font-weight:700}
-.quality-options{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:#c1def7;border-radius:11px;padding:3px}
+.quality-options{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;background:#c1def7;border-radius:11px;padding:3px}
 .quality-options label{position:relative;display:block;margin:0;cursor:pointer}
 .quality-options input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .quality-options span{display:grid;place-items:center;min-height:38px;white-space:nowrap;border-radius:8px;color:#21476e;font-size:13px;font-weight:700}

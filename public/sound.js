@@ -1,6 +1,7 @@
 import {PLAZA_SHOW_BEAT_MS,PLAZA_SHOW_BEATS,PLAZA_SHOW_DURATION_MS,PLAZA_SHOW_HEARING_METRES,plazaShowNotes} from "./plaza-show.js";
 
 import {makeRideAudio} from "./gyeongju-world-audio.js";
+import {FOLEY_RATE,busCues,busLoad,busVoice,foleyLevels,foleyStages,foleyTake,foleyTakes,stepTake} from "./sound-foley.js";
 let gameSound;
 const pianoSamples=["A0","Ds1","A1","Ds2","A2","Ds3","A3","Ds4","A4","Ds5","A5","Ds6","A6","Ds7","A7","C8"];
 export function getGameSound(){return gameSound??=makeSound();}
@@ -22,7 +23,7 @@ export function makeSound(){
   globalThis.document?.addEventListener("visibilitychange",syncOutput);
   const fraction=value=>Math.max(0,Math.min(1,Number.isFinite(value)?value:0));
   const recordings=new Map();
-  async function loadRecording(ctx,name,extension="wav"){
+  async function loadRecording(ctx,name,extension="mp3"){
     try{
       const response=await fetch(new URL("./audio/"+name+"."+extension,import.meta.url));
       if(response.ok)recordings.set(name,await ctx.decodeAudioData(await response.arrayBuffer()));
@@ -44,6 +45,57 @@ export function makeSound(){
     voice.connect(volume);const stereo=locate(ctx,volume,pan);
     voice.onended=()=>{voice.disconnect();volume.disconnect();stereo?.disconnect();};
     voice.start(ctx.currentTime+delay);return true;
+  }
+  // Footsteps, the bus and other foley are baked from sound-foley.js the first time each is
+  // wanted, a few milliseconds at a time so that a long bake never holds up a frame.
+  const baking=[],lastTake={},busTrack={};
+  let bakeTimer=null,bakedAt=-Infinity;
+  function bakeSome(){
+    bakeTimer=null;
+    const started=performance.now();
+    while(baking.length){
+      const job=baking[0];
+      let buffer;
+      // A sound that cannot be baked, or a buffer the browser refuses, is left silent
+      // rather than tried again.
+      try{
+        const stage=job.stages.next();
+        if(stage.done){buffer=context.createBuffer(1,stage.value.length,FOLEY_RATE);buffer.getChannelData(0).set(stage.value);}
+      }catch{buffer=null;}
+      if(buffer!==undefined){
+        baking.shift();recordings.set(job.name,buffer);
+        for(const use of job.uses)use();
+      }
+      if(performance.now()-started>5)break;
+    }
+    bakedAt=performance.now();
+    if(baking.length)bakeTimer=setTimeout(bakeSome,0);
+  }
+  // `use` runs once the sound is ready, which is at once when it has been baked before.
+  function bake(name,use){
+    if(recordings.has(name)){use?.();return;}
+    let job=baking.find(found=>found.name===name);
+    if(!job){
+      job={name,stages:foleyStages(name),uses:[]};
+      // A sound wanted now goes ahead of the loops baking in the background, in the order asked.
+      const behind=use?baking.findIndex(found=>!found.uses.length):-1;
+      baking.splice(behind<0?baking.length:behind,0,job);
+    }
+    if(use)job.uses.push(use);
+    if(bakeTimer!==null)return;
+    if(performance.now()-bakedAt<8)bakeTimer=setTimeout(bakeSome,0);
+    else bakeSome();
+  }
+  function foley(name,gain,rate=1,delay=0,pan=null){
+    const ctx=playing();
+    if(!ctx||!(gain>0))return;
+    const asked=ctx.currentTime;
+    // A sound still baking keeps its place in time, and is dropped if it would come a quarter
+    // of a second late or more.
+    bake(name,()=>{
+      const wait=asked+delay-context.currentTime;
+      if(wait>-.25)recorded(name,gain,rate,Math.max(0,wait),pan);
+    });
   }
   function ready(){
     if(!enabled)return null;
@@ -131,22 +183,24 @@ export function makeSound(){
     };
   }
 
+  // The bus: a diesel loop whose pitch follows the revs and a loop of tyre roar that grows
+  // with speed, behind one filter for the distance or the cabin wall in between.
   function startEngine(ctx){
-    const motor=ctx.createOscillator(),rattle=ctx.createOscillator(),tires=ctx.createBufferSource();
-    const rattleLevel=ctx.createGain(),tireLevel=ctx.createGain(),tireBand=ctx.createBiquadFilter();
+    const turning=recordings.get("bus/engine"),rolling=recordings.get("bus/road");
+    if(!turning||!rolling){bake("bus/engine");bake("bus/road");return false;}
+    const motor=ctx.createBufferSource(),tires=ctx.createBufferSource(),motorLevel=ctx.createGain(),tireLevel=ctx.createGain();
     const muffler=ctx.createBiquadFilter(),volume=ctx.createGain();
-    motor.type=rattle.type="triangle";
-    motor.frequency.value=43;rattle.frequency.value=89;rattleLevel.gain.value=.13;
-    tires.buffer=noise;tires.loop=true;
-    tireBand.type="bandpass";tireBand.frequency.value=135;tireBand.Q.value=.78;tireLevel.gain.value=.10;
-    muffler.type="lowpass";muffler.frequency.value=260;muffler.Q.value=.56;volume.gain.value=0;
-    motor.connect(muffler);rattle.connect(rattleLevel);rattleLevel.connect(muffler);
-    tires.connect(tireBand);tireBand.connect(tireLevel);tireLevel.connect(muffler);
+    motor.buffer=turning;tires.buffer=rolling;motor.loop=tires.loop=true;
+    motorLevel.gain.value=.66;tireLevel.gain.value=0;
+    muffler.type="lowpass";muffler.frequency.value=900;muffler.Q.value=-3;volume.gain.value=0;
+    motor.connect(motorLevel);motorLevel.connect(muffler);tires.connect(tireLevel);tireLevel.connect(muffler);
     muffler.connect(volume);const stereo=locate(ctx,volume);
-    const sources=[motor,rattle,tires];
-    for(const source of sources)source.start();
-    engine={motor,rattle,tireLevel,tireBand,muffler,volume,sources,stereo,
-      nodes:[...sources,rattleLevel,tireLevel,tireBand,muffler,volume],at:-Infinity};
+    const sources=[motor,tires];
+    // Each loop starts somewhere else every time, so no two buses begin on the same beat.
+    for(const source of sources)source.start(0,Math.random()*source.buffer.duration);
+    engine={motor,tires,motorLevel,tireLevel,muffler,volume,sources,stereo,
+      nodes:[...sources,motorLevel,tireLevel,muffler,volume],at:-Infinity};
+    return true;
   }
   function stopEngine(){
     clearTimeout(engineStop);engineStop=null;
@@ -161,24 +215,29 @@ export function makeSound(){
     engine.volume.gain.setTargetAtTime(0,context.currentTime,.065);
     engineStop=setTimeout(stopEngine,320);
   }
+  // `source` is {distance, moving, inside, speed (m/s), pan} and, for the brake and door
+  // cues, {id, remaining (ms until it leaves its stop)}.
   function bus(source){
     const ctx=playing(),inside=Boolean(source?.inside),distance=source?.distance;
     const proximity=inside?1:fraction(1-distance/62)**1.75;
     if(!source||!ctx||proximity<.004){fadeEngine();return;}
-    if(!engine)startEngine(ctx);
+    if(!engine&&!startEngine(ctx))return;
     if(engineStop!==null){clearTimeout(engineStop);engineStop=null;engine.at=-Infinity;}
     const now=ctx.currentTime;
     if(now-engine.at<.05)return;
     engine.at=now;
-    engine.stereo?.pan.setTargetAtTime(inside?0:source.pan??0,now,.10);
-    const speed=source.moving?fraction((source.speed??8)/13):0;
-    const motorPitch=43+speed*43;
-    engine.motor.frequency.setTargetAtTime(motorPitch,now,.12);
-    engine.rattle.frequency.setTargetAtTime(motorPitch*2.07,now,.12);
-    engine.tireBand.frequency.setTargetAtTime(135+speed*450,now,.18);
-    engine.tireLevel.gain.setTargetAtTime(.075+speed*.24,now,.16);
-    engine.muffler.frequency.setTargetAtTime(inside?155+speed*115:265+speed*350,now,.19);
-    engine.volume.gain.setTargetAtTime(proximity*(inside?.085:.115)*(.68+speed*.32),now,.11);
+    const pan=inside?0:source.pan??0,moving=Boolean(source.moving),pace=Number(source.speed??8),speed=moving&&pace>0?pace:0;
+    const voice=busVoice({speed,moving,inside,proximity,load:busLoad(busTrack,speed,moving,now)});
+    engine.stereo?.pan.setTargetAtTime(pan,now,.10);
+    engine.motor.playbackRate.setTargetAtTime(voice.rate,now,.14);
+    engine.motorLevel.gain.setTargetAtTime(voice.engine,now,.12);
+    engine.tires.playbackRate.setTargetAtTime(voice.roadRate,now,.2);
+    engine.tireLevel.gain.setTargetAtTime(voice.road,now,.16);
+    engine.muffler.frequency.setTargetAtTime(voice.cutoff,now,.19);
+    engine.volume.gain.setTargetAtTime(voice.volume,now,.11);
+    // The air brake as it halts, and the doors at a stop, come from the changes in what it is doing.
+    for(const cue of busCues(busTrack,{id:source.id,moving,speed,remaining:source.remaining,proximity,inside},now))
+      foley(cue.name,cue.gain,1,cue.delay,pan);
   }
   // Shift speeds are in km/h. loadAt sets full engine sound in m/s².
   // One oscillator and one noise source serve the cabin.
@@ -362,27 +421,38 @@ export function makeSound(){
   function stopRain(){
     clearTimeout(rainStop);rainStop=null;
     if(!rainfall)return;
-    const {source,filter,volume}=rainfall;
-    source.stop();source.disconnect();filter.disconnect();volume.disconnect();rainfall=null;
+    for(const {source,volume} of rainfall.values()){source.stop();source.disconnect();volume.disconnect();}
+    rainfall=null;
   }
+  // One layer of the rain, started silent the first time it is wanted.
+  function rainLayer(ctx,name,gain){
+    let layer=rainfall.get(name);
+    if(!layer){
+      const buffer=recordings.get(name);
+      if(!gain)return;
+      if(!buffer){bake(name);return;}
+      const source=ctx.createBufferSource(),volume=ctx.createGain();
+      source.buffer=buffer;source.loop=true;volume.gain.value=0;
+      source.connect(volume);volume.connect(master);source.start(0,Math.random()*buffer.duration);
+      rainfall.set(name,layer={source,volume});
+    }
+    layer.volume.gain.setTargetAtTime(gain,ctx.currentTime,.16);
+  }
+  // In the open the rain is a bright wash with drops pattering through it; under an umbrella
+  // or an awning it is a dull drumming on the cover. The two cross over as cover comes and goes.
   function rain(strength,covered=false){
     const ctx=playing(),amount=fraction(strength);
     if(!ctx||amount<.02){
       if(rainfall&&rainStop===null){
-        rainfall.volume.gain.setTargetAtTime(0,context.currentTime,.09);
+        for(const {volume} of rainfall.values())volume.gain.setTargetAtTime(0,context.currentTime,.09);
         rainStop=setTimeout(stopRain,440);
       }
       return;
     }
-    if(!rainfall){
-      const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),volume=ctx.createGain();
-      source.buffer=noise;source.loop=true;filter.type="lowpass";filter.Q.value=.32;
-      volume.gain.value=0;source.connect(filter);filter.connect(volume);volume.connect(master);source.start();
-      rainfall={source,filter,volume};
-    }
+    rainfall??=new Map();
     clearTimeout(rainStop);rainStop=null;
-    rainfall.filter.frequency.setTargetAtTime(covered?760:3600,ctx.currentTime,.18);
-    rainfall.volume.gain.setTargetAtTime(amount*(covered?.036:.095),ctx.currentTime,.15);
+    rainLayer(ctx,"rain/open",covered?0:amount*foleyLevels.rain);
+    rainLayer(ctx,"rain/cover",covered?amount*foleyLevels.rainCover:0);
   }
   function stopStream(){
     clearTimeout(brookStop);brookStop=null;
@@ -421,7 +491,7 @@ export function makeSound(){
     brook.babble.gain.setTargetAtTime(flow**1.4*.05+rush*.05,ctx.currentTime,.25);
     brook.roar.gain.setTargetAtTime(rush**1.3*.17+flow*.012,ctx.currentTime,.25);
   }
-  // A short burst of filtered noise: the body of a footstep, a splash or a drum.
+  // A short burst of filtered noise: a clap, a cast line, a ball through the net.
   function burst({type="lowpass",frequency=900,q=1,gain=.2,attack=.004,decay=.09,rate=1,delay=0,pan=null}){
     const ctx=playing();
     if(!ctx)return;
@@ -519,9 +589,9 @@ export function makeSound(){
       else if(kind==="snap")tone(670,160,{gain:.09,attack:.002,decay:.075,type:"triangle"});
       else burst({type:"highpass",frequency:1900+1350*tension,q:1.3,gain:.033+.017*tension,decay:.025});
     },
+    // Water thrown up by a hand, a paddle or a foot.
     splash(){
-      burst({type:"bandpass",frequency:1500+Math.random()*500,q:.8,gain:.085,attack:.006,decay:.15,rate:.9});
-      burst({type:"lowpass",frequency:420,gain:.05,decay:.11,rate:.5});
+      foley("splash/"+foleyTake(lastTake,"splash",foleyTakes.splash),foleyLevels.splash*(.85+.3*Math.random()),.94+.12*Math.random());
     },
     busking(note,proximity,pan=null){
       const gain=.072*fraction(proximity)**1.8;
@@ -570,15 +640,11 @@ export function makeSound(){
         burst({type:"bandpass",frequency:board?710:420,q:.72,gain:.10*gain,decay:.066});
       }
     },
-    step(surface){
-      if(surface==="snow"){
-        burst({type:"bandpass",frequency:890,q:.74,gain:.073,attack:.019,decay:.14,rate:.73});
-        burst({type:"highpass",frequency:2650,gain:.016,decay:.092,delay:.025});
-      }else if(surface==="wet"){
-        burst({frequency:580,gain:.099,decay:.078});
-        burst({type:"bandpass",frequency:2190,q:1.1,gain:.046,decay:.083,delay:.029});
-      }else if(surface==="wood")burst({frequency:380,gain:.17,decay:.07});
-      else burst({type:"bandpass",frequency:1500,q:.9,gain:.075,decay:.05});
+    // One footfall on the ground named. `foot` (0 or 1) leans it a little to its side, a
+    // running step is harder and shorter, and `landing` (0 to 1) is both feet after a jump.
+    step(surface,{running=false,foot=0,landing=0,gain=1}={}){
+      const take=stepTake(lastTake,surface,{running,foot,landing,gain});
+      foley(take.name,take.gain,take.rate,0,take.pan);
     },
     chirp(relativeGain=1,pan=null){
       const gain=.03*fraction(relativeGain);
@@ -587,13 +653,14 @@ export function makeSound(){
       const base=2400+Math.random()*1400,notes=2+Math.floor(Math.random()*3);
       for(let i=0;i<notes;i++)tone(base,base*(1.2+Math.random()*.3),{pan,gain,attack:.008,decay:.07,delay:i*.11});
     },
-    gull(relativeGain=1){
-      const gain=.045*fraction(relativeGain);if(!gain)return;
-      tone(950,1580,{gain,attack:.045,decay:.18,type:"triangle"});
-      tone(1520,780,{gain:gain*.83,attack:.025,decay:.28,delay:.14,type:"triangle"});
-      tone(1340,930,{gain:gain*.46,attack:.028,decay:.20,delay:.52,type:"triangle"});
+    gull(relativeGain=1,pan=null){
+      const gain=foleyLevels.gull*fraction(relativeGain);if(!gain)return;
+      foley("gull/"+foleyTake(lastTake,"gull",foleyTakes.gull),gain,.95+Math.random()*.1,0,pan);
     },
-    cricket(){for(let i=0;i<4;i++)tone(4300,4250,{gain:.016,attack:.004,decay:.03,delay:i*.055,type:"triangle"});},
+    // A cricket somewhere off to one side.
+    cricket(pan=Math.random()*1.4-.7){
+      foley("cricket/"+foleyTake(lastTake,"cricket",foleyTakes.cricket),foleyLevels.cricket*(.7+.6*Math.random()),.96+Math.random()*.08,0,pan);
+    },
     meow(relativeGain=1,pan=null){
       const gain=.07*fraction(relativeGain);
       if(!gain)return;
@@ -603,8 +670,11 @@ export function makeSound(){
     },
     chime(mode){
       const notes=mode==="bus"?[784,988]:[659,523,659,784];
-      notes.forEach((pitch,i)=>tone(pitch,pitch,{gain:.1,decay:.5,delay:i*.26}));
+      notes.forEach((pitch,i)=>foley("bell/"+pitch,foleyLevels.bell,1,i*.26));
     },
-    drum(){burst({frequency:150,gain:.5,decay:.36,rate:.35});}
+    drum(relativeGain=1,pan=null){
+      const gain=foleyLevels.drum*fraction(relativeGain);if(!gain)return;
+      foley("drum/"+foleyTake(lastTake,"drum",foleyTakes.drum),gain,1,0,pan);
+    }
   };
 }

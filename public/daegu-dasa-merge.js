@@ -1,5 +1,5 @@
 import {roads} from "./daegu-layout.js";
-import {lanePlan,rampColor} from "./daegu-lanes.js";
+import {lanePlan,rampColor,tagPaint} from "./daegu-lanes.js";
 
 // The road graph has a single shared node. On the ground the ramp joins
 // the left lane, and the two existing lanes have to fan out to its right.
@@ -65,7 +65,7 @@ export function paintDasaMerge(g,u,v,scale,asphalt){
     function stripe(seq,offset,width,color){
       g.beginPath();
       for(const p of seq)g.lineTo(offset(p),p.z);
-      g.lineWidth=width;g.strokeStyle=color;g.stroke();
+      g.lineWidth=width;g.strokeStyle=color;g.stroke();tagPaint(g);
     }
     const white="#f0eee1",gold="#ffbe33";
     const merge=rows.slice(4,run+5);

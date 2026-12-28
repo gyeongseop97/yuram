@@ -165,6 +165,7 @@ export function pavingJoints(shader){
     float mortar=1.-smoothstep(.008,.021+aa,joint);
     float bevel=1.-smoothstep(.01,.042+aa,min(f.x,f.y));
     float valuePaver=(tintPaver-.5)*(terra?.232:.165)-mortar*.31+bevel*.115;
-    if(terra||grayStone||lane||diffuseColor.r>.23&&diffuseColor.b>.136)diffuseColor.rgb*=1.+finePaving*valuePaver;
+    // 차도와 그 위의 도료(알파로 표시해 둔 자리)에는 보도블록 줄눈을 긋지 않는다. 차선은 칠한 선이지 블록이 아니다.
+    if(diffuseColor.a>.9&&(terra||grayStone||lane||diffuseColor.r>.23&&diffuseColor.b>.136))diffuseColor.rgb*=1.+finePaving*valuePaver;
   `);
 }

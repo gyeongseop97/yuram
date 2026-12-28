@@ -1,4 +1,6 @@
 import {gardenLamp,streetPlanter} from "./outdoor-fixtures.js";
+import {edgingMesh,edgingCells} from "./edging.js";
+import {paneFinish} from "./finish.js";
 import {boardingHeight} from "./park-boarding.js";
 import * as T from "three";
 export {default as residentStreets} from "./gyeongju-resident-streets.js";
@@ -36,6 +38,9 @@ import {makeDiningStaff} from "./dining-staff.js";
 import {parkVisitors} from "./gyeongju-world-visitors.js";
 import {inAmusementPark,parkSolid} from "./gyeongju-world-layout.js";
 import {buildGyeongjuWorld} from "./gyeongju-world-scene.js";
+import {gyeongjuStreets,streetLevels,walkWidth,kerbedKind} from "./gyeongju-streets.js";
+import {ribbon,lineRuns,hairpins,gutter,streetPalette} from "./street-kit.js";
+import {kerbMesh,kerbCells} from "./street-kit-mesh.js";
 
 const stationSide=x=>x < -3000;
 const entryFloors=new WeakMap();
@@ -89,27 +94,131 @@ function hills(k,x,z,r,seed){
   }
  }
 }
-function drawRoad(k,r){
+// 한 교차로의 한가운데에 횡단보도 여럿이 포개진 곳은 가장 긴 것 하나만 칠한다. 띠가 엇갈려 뒤엉켜 보이지 않게 하는 것뿐이고,
+// 걸어서 건널 수 있는 자리(gyeongjuWalkable)는 바뀌지 않는다.
+let unpainted;
+function overlaidCrossings(){
+ if(unpainted)return unpainted;
+ unpainted=new Set();
+ const kept=[],list=roads.filter(r=>r.kind==="crossing"&&r.points.length>1).map(r=>{
+  const a=r.points[0],b=r.points.at(-1);
+  return {r,a,b,length:Math.hypot(b.x-a.x,b.z-a.z),x:(a.x+b.x)/2,z:(a.z+b.z)/2};
+ }).sort((p,q)=>q.length-p.length);
+ for(const c of list){
+  // 이미 칠하기로 한 횡단보도의 띠 안에 한가운데가 들어가는가.
+  const covered=kept.some(({a,b,length,r})=>{
+   const dx=b.x-a.x,dz=b.z-a.z,along=((c.x-a.x)*dx+(c.z-a.z)*dz)/(length*length);
+   return along>0&&along<1&&Math.abs((c.x-a.x)*dz-(c.z-a.z)*dx)/length<Math.min(r.width,4)/2+.6;
+  });
+  if(covered)unpainted.add(c.r);
+  else kept.push(c);
+ }
+ return unpainted;
+}
+function drawRoad(k,r,streets){
  const p=r.points,w=r.width;
- if(r.kind==="interior")return;
+ // Carriageways and lanes are drawn as joined chains, see drawCarriageway.
+ if(r.kind==="interior"||kerbedKind(r.kind))return;
  if(r.kind==="crossing"){
+  if(overlaidCrossings().has(r))return;
   for(let i=1;i<p.length;i++){
    const a=p[i-1],b=p[i],dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz);
    for(let l=.45;l<n-.2;l+=1.13){
-    k.piece(a.x+dx*l/n,.037,a.z+dz*l/n,Math.min(w,4),.018,.47,0xe5dfcb,Math.atan2(dx,dz));
+    const x=a.x+dx*l/n,z=a.z+dz*l/n,edge=streets.net.space(x,z,s=>s.road.kind!=="street");
+    // Paint the carriageway only, not the dropped kerb or the footway beyond it.
+    if(edge>-.35&&edge<2.6)continue;
+    // 횡단보도 띠는 솟은 판이 아니라 바닥에 칠한 도료다.
+    const ux=dx/n*.235,uz=dz/n*.235,half=Math.min(w,4)/2,vx=dz/n*half,vz=-dx/n*half,y=streetLevels.marking+.003;
+    k.face([[x-ux-vx,y,z-uz-vz],[x-ux+vx,y,z-uz+vz],[x+ux-vx,y,z+uz-vz],[x+ux+vx,y,z+uz+vz]],quadFace,streetPalette.crossing,"paint");
    }
   }
   return;
  }
- const surface={street:[0x868783,.011],lane:[0xb6ada0,.017,"pavers"],path:[0xcbb796,.021,"dirt"],footbridge:[0xa99371,.11,"pavers"],
+ // The footway beside an artery is swept from its kerb line.
+ if(r.kind==="sidewalk"&&streets.walked.has(r.name))return;
+ const surface={path:[0xcbb796,streetLevels.path,"dirt"],footbridge:[0xa99371,.11,"pavers"],
   sidewalk:[0xc0b8a9,.026,"pavers"],platform:[0xc4c0b6,.013,"pavers"]}[r.kind];
  if(!surface)return;
  k.strip(p,w,surface[1],surface[0],surface[2]);
- if(r.kind==="street"&&w>=10){
-  for(let i=1;i<p.length;i++){
-   const a=p[i-1],b=p[i],dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz);
-   for(let l=2;l<n-1;l+=10)k.piece(a.x+l*dx/n,.025,a.z+l*dz/n,.12,.012,Math.min(3,n-l),0xdcb878,yaw);
+}
+// 흙길과 따로 난 보행로의 양쪽 가장자리 선. 풀밭과 길이 선 하나로 뚝 끊기지 않게 경계석을 놓을 자리다.
+// 다른 길이 지나가는 자리(갈림목, 차도와 그 보도)는 돌을 비워 길이 이어지게 한다.
+function pathEdges(lines,streets){
+ const size=24,grid=new Map();
+ for(const road of lines){
+  if(road.kind==="interior")continue;
+  const half=road.width/2+(road.kind==="street"?gutter+walkWidth+.1:0);
+  for(let i=1;i<road.points.length;i++){
+   const a=road.points[i-1],b=road.points[i],piece={a,b,half,road};
+   for(let x=Math.floor((Math.min(a.x,b.x)-half)/size);x<=Math.floor((Math.max(a.x,b.x)+half)/size);x++){
+    for(let z=Math.floor((Math.min(a.z,b.z)-half)/size);z<=Math.floor((Math.max(a.z,b.z)+half)/size);z++){
+     const key=x+","+z;let list=grid.get(key);if(!list)grid.set(key,list=[]);list.push(piece);
+    }
+   }
   }
+ }
+ const covered=(x,z,self)=>(grid.get(Math.floor(x/size)+","+Math.floor(z/size))??[]).some(({a,b,half,road})=>{
+  if(road===self)return false;
+  const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+  return Math.hypot(x-a.x-t*dx,z-a.z-t*dz)<half-.02;
+ });
+ const edges=[];
+ for(const road of lines){
+  const footway=road.kind==="sidewalk"&&!streets.walked.has(road.name);
+  if(road.kind!=="path"&&!footway)continue;
+  const p=road.points,keep=(x,z)=>!covered(x,z,road),lift=footway?.026:streetLevels.path;
+  // districtMeshes.strip 과 같은 법선으로 띠의 가장자리를 구한다.
+  const sides=p.map((q,i)=>{
+   const a=p[Math.max(0,i-1)],b=p[Math.min(p.length-1,i+1)];
+   const ax=q.x-a.x,az=q.z-a.z,bx=b.x-q.x,bz=b.z-q.z,la=Math.hypot(ax,az)||1,lb=Math.hypot(bx,bz)||1;
+   const nx=az/la+bz/lb,nz=-ax/la-bx/lb,l=Math.hypot(nx,nz)||1;
+   const mx=nx/l,mz=nz/l,dot=i===p.length-1?1:Math.abs(mx*bz/lb-mz*bx/lb),r=road.width*.5/Math.max(.62,dot);
+   return [{x:q.x+mx*r,z:q.z+mz*r},{x:q.x-mx*r,z:q.z-mz*r}];
+  });
+  edges.push({points:sides.map(s=>s[0]),side:-1,keep,lift},{points:sides.map(s=>s[1]),side:1,keep,lift});
+ }
+ return edges;
+}
+const quadFace=[0,1,2,1,3,2];
+function lay(k,quads,y,color,kind){
+ for(const q of quads)k.face(q.map(([x,z])=>[x,y,z]),quadFace,color,kind);
+}
+function disc(k,p,radius,y,color,kind){
+ k.polygon(Array.from({length:14},(_,i)=>({x:p.x+Math.cos(i/7*Math.PI)*radius,z:p.z+Math.sin(i/7*Math.PI)*radius})),y,color,kind);
+}
+// One surface per joined road: asphalt or lane paving, the flush paving that shows
+// where the kerb drops at a corner, and the lane markings.
+function drawCarriageway(k,chain,streets){
+ const {net,busLane,boarding}=streets,road=chain.points[0].road,L=streetLevels;
+ if(road.kind==="lane"){
+  lay(k,ribbon(chain,h=>[-h,h]),L.lane,0xb6ada0,"pavers");
+  for(const p of hairpins(chain))disc(k,p,p.half,L.lane,0xb6ada0,"pavers");
+  return;
+ }
+ lay(k,ribbon(chain,h=>[-h,h]),L.street,0xffffff,"asphalt");
+ for(const p of hairpins(chain))disc(k,p,p.half,L.street,0xffffff,"asphalt");
+ const back=gutter+walkWidth+.03;
+ for(const side of [-1,1]){
+  const quads=ribbon(chain,h=>side>0?[h-.05,h+back]:[-h-back,-h+.05]).filter((_,i)=>{
+   const f=chain.frames[i];
+   return !boarding(f.q.road,{x:(f.p.x+f.q.x)/2,z:(f.p.z+f.q.z)/2,nx:-side*f.dz,nz:side*f.dx});
+  });
+  lay(k,quads,L.walkBase,0xffffff,"walk");
+ }
+ if(chain.roads.has(busLane))return;
+ const half=road.width/2,start=(chain.trim[0]?.s??0)+.6,end=chain.length-(chain.trim[1]?.s??0)-.6;
+ const crossed=u=>chain.marks.some(m=>Math.abs(u-m.d)<m.half+.5);
+ // The centre line stops inside another carriageway, the edge line also at an alley mouth.
+ const centre={start,end,blocked:(x,z,u)=>crossed(u)||net.space(x,z,s=>s.line===chain||s.road.kind!=="street")<.6};
+ const edge={start,end,blocked:(x,z,u)=>crossed(u)||net.space(x,z,s=>s.line===chain||!kerbedKind(s.road.kind))<.5};
+ const paint=(quads,color)=>lay(k,quads,L.marking,color,"paint");
+ if(half>=6.5){
+  for(const o of [-.13,.13])paint(lineRuns(chain,o,.11,centre),streetPalette.yellow);
+  for(const o of [-.5,.5])paint(lineRuns(chain,h=>o*h,.11,{...centre,dash:3,gap:5}),streetPalette.white);
+  for(const o of [-1,1])paint(lineRuns(chain,h=>o*(h-.28),.11,edge),streetPalette.white);
+ }else if(half>=3.4){
+  paint(lineRuns(chain,0,.11,centre),streetPalette.yellow);
+  for(const o of [-1,1])paint(lineRuns(chain,h=>o*(h-.25),.10,edge),streetPalette.white);
  }
 }
 function grassyMound(k,m,index){
@@ -162,7 +271,7 @@ function waterFeature(root,park,rng){
   matte:color=>new T.MeshStandardMaterial({color,roughness:.86})});
 }
 function* streetFurniture(k,p,nearest,isStation,glowMat){
- const fixtures=new T.Group();
+ const fixtures=new T.Group(),{rise}=gyeongjuStreets();
  const lines=roads.filter(r=>r.kind==="street"&&r.points[0].x>-3000&&
   (r.name==="포석로"||r.name==="태종로"||r.name==="계림로"));
  const points=[];
@@ -197,7 +306,7 @@ function* streetFurniture(k,p,nearest,isStation,glowMat){
   if(!lamp)continue;
   const {x,z}=lamp;
   gardenLamp(T,fixtures,x,z,isStation?5.9:4.1,glowMat);
-  k.staticModel(fixtures);fixtures.clear();
+  k.lifted(rise(x,z),()=>k.staticModel(fixtures));fixtures.clear();
   if(isStation||i%4!==0)continue;
   const q=nearest(x,z),dx=q?x-q.x:1,dz=q?z-q.z:1,n=Math.hypot(dx,dz)||1;
   const planter=freeSpot(x+dx/n*.65,z+dz/n*.65,tx,tz,.44);
@@ -223,16 +332,14 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof
  const tasks=nearbyConstruction(eye,k),add=tasks.add;
  if(isStation)terrain(k,-6530,4150,840,840);else terrain(k,240,150,1950,1800);
  yield* publishEntryFloor(root,k);
- const lines=roads.filter(r=>relevant(r.points[0].x)),rng=randomSeed(2155);
+ const lines=roads.filter(r=>relevant(r.points[0].x)),rng=randomSeed(2155),streets=gyeongjuStreets();
  const nearest=roadIndex(lines);
  yield;
  const nearestPoseok=roadIndex(lines.filter(r=>r.kind==="street"&&r.name==="포석로"));
  if(isStation){
   const at=places.stationExit;
   k.polygon(stationSquare,-.034,0xb8b4a7,"pavers");
-  k.polygon(stationBusBay,.007,0x868783);
-  const kerb=[stationSquare[1],stationSquare[2]];
-  k.strip(kerb,.24,.015,0xbeb9aa);
+  k.polygon(stationBusBay,streetLevels.street,0xffffff,"asphalt");
   busShelter(k,places.stationBus,transferShelterYaw.stationBus,"경주역");
   add(at,()=>stationHall(k,at,stationGlass,glowMat));
   for(const side of [-1,1])for(let i=0;i<6;i++){
@@ -245,7 +352,7 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof
    root.userData.flowers=yield* observatoryGarden(root,places.cheomseongdae,nearest);
   });
   for(const [p,yaw,label] of [[places.townBus,transferShelterYaw.townBus,"천마총후문 · 황리단길"],[places.townReturnBus,transferShelterYaw.townReturnBus,"경주역 방면"]]){
-   add(p,()=>busShelter(k,p,yaw,label));
+   add(p,()=>k.lifted(streets.rise(p.x,p.z),()=>busShelter(k,p,yaw,label)));
   }
   for(const p of parks){
    if(!relevant(p.points[0].x)||p.kind==="water")continue;
@@ -264,10 +371,28 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof
   add(places.woljeong,()=>drawRaftPiers(k));
   for(const {center,yaw,width} of tombGates)add(center,()=>stoneGate(k,center,yaw,width));
  }
- for(const r of lines){
-  // Long streets may cross the player's block far from their first vertex.
-  const p=r.points.reduce((a,b)=>(b.x-eye.x)**2+(b.z-eye.z)**2<(a.x-eye.x)**2+(a.z-eye.z)**2?b:a);
-  add(p,()=>drawRoad(k,r));
+ // Long streets may cross the player's block far from their first vertex.
+ const closest=points=>points.reduce((a,b)=>(b.x-eye.x)**2+(b.z-eye.z)**2<(a.x-eye.x)**2+(a.z-eye.z)**2?b:a);
+ for(const r of lines)add(closest(r.points),()=>drawRoad(k,r,streets));
+ for(const chain of streets.net.chains){
+  if(relevant(chain.points[0].x))add(closest(chain.points),()=>drawCarriageway(k,chain,streets));
+ }
+ // Granite kerbs, gutters and raised footways, one mesh per block.
+ for(const cell of kerbCells(streets.sections.filter(s=>relevant(s.a.x)),90)){
+  add(cell,function*(){
+   const mesh=kerbMesh(cell.sections,()=>streetLevels.street,{flat:true});
+   mesh.userData.viewRange=250;root.add(mesh);mesh.updateMatrixWorld(true);
+   yield mesh;
+  });
+ }
+ // 흙길·보행로와 풀밭 사이의 낮은 경계석, 구획마다 한 덩어리.
+ for(const cell of edgingCells(pathEdges(lines,streets),90)){
+  add(cell[0].points[0],function*(){
+   const mesh=edgingMesh(cell,{flat:true,slim:true,width:.12,rise:.04,sink:.1,step:1.2});
+   if(!mesh)return;
+   mesh.userData.viewRange=170;root.add(mesh);mesh.updateMatrixWorld(true);
+   yield mesh;
+  });
  }
  for(const [i,b] of buildings.entries()){
   if(b.kind==="building"&&relevant(b.points[0].x))add(b.points[0],()=>drawBuilding(k,b,i,nearest,insideBuilding,nearestPoseok));
@@ -290,8 +415,11 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof
   }
   treeBase=0;
   for(const tree of gyeongjuPlantings(parks,roads,places.stationExit,mounds).trees){
-   if(relevant(tree.x)){treeKit.grow(tree.x,tree.z,tree);yield;}
+   if(!relevant(tree.x))continue;
+   treeBase=streets.rise(tree.x,tree.z);
+   treeKit.grow(tree.x,tree.z,tree);yield;
   }
+  treeBase=0;
   yield* streetFurniture(k,places.stationExit,nearest,isStation,glowMat);
  }
  yield* tasks.assemble(landscape());
@@ -301,7 +429,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
  let staff,canyonStaff,updateTemple;
  const lampMaterial=new T.MeshStandardMaterial({color:0xffe1b5,emissive:0xffcc79,emissiveIntensity:0,roughness:.5});
  const reflectedSky=new T.Color(0x7896a3),lobbyGlow=new T.Color(0xd1aa80);
- const stationGlass=new T.MeshStandardMaterial({vertexColors:true,roughness:.36,emissive:reflectedSky,emissiveIntensity:.18});
+ const stationGlass=paneFinish(new T.MeshStandardMaterial({vertexColors:true,roughness:.36,emissive:reflectedSky,emissiveIntensity:.18}),{depth:.85,front:.2});
  const bridgeRoof=illuminatedRoofMaterial();
  const insideSolid=obstacleGrid();
  station.name="경주역 광장";town.name="경주 역사유적지구";temple.name="불국사";
@@ -383,7 +511,8 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
     return boardingHeight(world)??(w?w.level-w.depth:0);
    }
    if(inBulguksa(p))return templeHeight(p);
-   return insideObservatory(p)?tower.landing:raftPierHeight(p)||footbridge.surface(p)||Math.max(gyeongjuMoundHeight(p,world.up),gyeongjuWallTop(p));
+   return insideObservatory(p)?tower.landing:raftPierHeight(p)||footbridge.surface(p)||
+    Math.max(gyeongjuMoundHeight(p,world.up),gyeongjuWallTop(p),gyeongjuStreets().rise(p.x,p.z));
   },cameraBlocked(world,y){
    const local={x:world.x-origin.x,z:world.y-origin.y};
    if(inAmusementPark(local))return parkSolid(local,y);

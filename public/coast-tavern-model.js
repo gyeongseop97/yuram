@@ -1,4 +1,5 @@
 import {cushion,turned} from "./model-profiles.js";
+import {glazing as glassFinish} from "./finish.js";
 import * as T from "three";
 import {coastPoint} from "./region-coordinates.js";
 import {front,tavernName,tavernYaw,tavernAxes,tavernTables,tavernPlateOffset} from "./coast-tavern-layout.js";
@@ -22,7 +23,7 @@ export function buildTavernFront(parent,{box,post,oval,rod,sign}){
  box(g,0xd0c7ad,0,1.9,-8.02,7.44,3.8,.20);
  box(g,0xb6b2a1,0,3.83,-3.92,7.5,.23,8.2);
  for(const u of [-3.69,3.69])box(g,0x917d6b,u,1.83,-3.96,.11,3.66,8.06);
- const glass=new T.MeshStandardMaterial({color:0x90b3b1,roughness:.21,transparent:true,opacity:.31,depthWrite:false});
+ const glass=glassFinish(new T.MeshStandardMaterial({color:0x90b3b1,roughness:.21,transparent:true,opacity:.31,depthWrite:false}));
  for(const side of [-1,1]){
   box(g,wood,side*2.32,.45,-3.76,2.60,.90,.19);
   box(g,glass,side*2.32,1.68,-3.71,2.54,1.52,.08);

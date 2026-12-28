@@ -1,4 +1,5 @@
 import {profile} from "./model-profiles.js";
+import {pane as windowPane} from "./finish.js";
 import {stationSections,parts} from "./travel-parts.js";
 import {boardingIslands,ktxIsland,hallSpan,roofBeds,escalatorSpeed,concourseParts,slabEdges,openAir,outdoorFlight,metroInsidePoint,hallOrigin,liftAt,liftBanks,floorName,partAt,railPoint,storeys} from "./station-levels.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
@@ -104,7 +105,7 @@ export function* buildStationComplex(T,root,kit,venue,walkerModels){
         for(const u of [x0-.3,x1+.3]){
           beam([u,h+4.12,z0],[u,p.back+4.12,z1],.16,metal);
           for(const t of [.02,.34,.66,.98])box(rails,u,h+rise*t+1.96,z0+d*t,.13,4.3,.13);
-          const glass=box(0x9dbac0,u,middle+.52,z,.07,1.04,run);glass.rotation.x=slope;
+          const glass=box(windowPane(0x9dbac0,{depth:.8}),u,middle+.52,z,.07,1.04,run);glass.rotation.x=slope;
         }
         box(0xa9aca5,x,storeys[0]-.17,z,w+.9,.34,d);box(0x9c9a90,x,storeys[0]-.82,z,w+.6,1.0,d);
       }else{

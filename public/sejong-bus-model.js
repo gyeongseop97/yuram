@@ -2,6 +2,7 @@ import {stopFrame} from "./outdoor-fixtures.js";
 import {busBoard} from "./transport-signs.js";
 import {addObstacle} from "./layout.js";
 import {cushion as upholstery,profile} from "./model-profiles.js";
+import {paint,metal,glazing} from "./finish.js";
 import {BUS_COUNT, BUS_FLOOR, BUS_LENGTH, BUS_SEATS, BUS_WIDTH, busAt, busLocalPose, busSeatOffset, busStops} from "./sejong-bus.js";
 
 export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelterHeight=height,route=null){
@@ -19,7 +20,7 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
     return new T.Mesh(new T.PlaneGeometry(width,height),material);
   }
 
-  const shelterGlass=new T.MeshStandardMaterial({color:0x92b4bd,transparent:true,opacity:.27,roughness:.42,depthWrite:false});
+  const shelterGlass=glazing(new T.MeshStandardMaterial({color:0x92b4bd,transparent:true,opacity:.27,roughness:.42,depthWrite:false}));
 
   for(const stop of route?.stops??busStops){
     const shelter=new T.Group();shelter.name=stop.name;
@@ -54,8 +55,20 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
   const tireShape=profile(T,[[-.14,.32],[-.135,.412],[-.112,.451],[-.081,.465],[.081,.465],[.112,.451],[.135,.412],[.14,.32]],{sides:20,axis:"x",key:"bus-tire"});
   const wheelHub=profile(T,[[-.15,.19],[-.148,.255],[-.126,.27],[.126,.27],[.148,.255],[.15,.19]],{sides:16,axis:"x",key:"bus-hub"});
   const hubNut=new T.CylinderGeometry(.111,.111,.319,8).rotateZ(Math.PI/2);
-  const windowGlass=new T.MeshStandardMaterial({color:0x7ba5b4,transparent:true,opacity:.29,roughness:.44,depthWrite:false});
-  const windGlass=new T.MeshStandardMaterial({color:0x648b9d,transparent:true,opacity:.36,roughness:.4,depthWrite:false});
+  const windowGlass=glazing(new T.MeshStandardMaterial({color:0x7ba5b4,transparent:true,opacity:.29,roughness:.44,depthWrite:false}));
+  const windGlass=glazing(new T.MeshStandardMaterial({color:0x648b9d,transparent:true,opacity:.36,roughness:.4,depthWrite:false}));
+  // 지붕은 모서리를 굴린 한 장, 바퀴 위에는 어두운 휠 하우스를 둔다.
+  const roofShell=(()=>{
+    const half=1.26,low=-.095,top=.095,round=.12,outline=new T.Shape();
+    outline.moveTo(-half,low);outline.lineTo(half,low);outline.lineTo(half,top-round);
+    outline.absarc(half-round,top-round,round,0,Math.PI/2);outline.lineTo(-half+round,top);
+    outline.absarc(-half+round,top-round,round,Math.PI/2,Math.PI);outline.lineTo(-half,low);
+    const length=BUS_LENGTH-.06-.2;
+    const shell=new T.ExtrudeGeometry(outline,{depth:length,bevelEnabled:true,bevelThickness:.1,bevelSize:.0,bevelOffset:0,bevelSegments:1,curveSegments:5});
+    return shell.translate(0,0,-length/2);
+  })();
+  const wheelHouse=new T.CylinderGeometry(.585,.585,.012,22,1,false,0,Math.PI).rotateZ(Math.PI/2).rotateX(-Math.PI/2);
+  const archLip=new T.TorusGeometry(.6,.03,6,20,Math.PI).rotateY(Math.PI/2);
   const headlight=new T.MeshStandardMaterial({color:0xf6ead0,emissive:0xf2dca3,emissiveIntensity:.6,roughness:.55});
   const taillight=new T.MeshStandardMaterial({color:0xc9473d,emissive:0xc93b2b,emissiveIntensity:.38,roughness:.6});
   const interiorGlow=new T.MeshStandardMaterial({color:0xecf1d8,emissive:0xe6eac7,emissiveIntensity:.26,roughness:.58});
@@ -142,8 +155,12 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
     const trim=0x9cabb4,seatBlue=0x4d7395,cushion=0x587f9f,aisle=0x696b66;
     const wide=BUS_WIDTH/2,front=BUS_LENGTH/2;
     const parts=new Map();
+    // 차체는 도장, 창틀과 몰딩은 금속 마감: 그날의 하늘이 비친다.
+    const lacquer=new Map([[coat,paint(coat)],[body,paint(body)],[roof,paint(roof,{roughness:.36,metalness:.08})],
+      [frame,paint(frame,{roughness:.4,metalness:.1})],[trim,metal(trim)]]);
+    const finish=color=>lacquer.get(color)??matte(color);
     function piece(color,x,y,z,w,h,d,rx=0,ry=0,rz=0){
-      const material=color?.isMaterial?color:matte(color);
+      const material=color?.isMaterial?color:finish(color);
       if(!parts.has(material))parts.set(material,[]);
       parts.get(material).push({x,y,z,w,h,d,rx,ry,rz});
     }
@@ -155,7 +172,7 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
     // A hollow body and clear window openings keep seated passengers visible from the road.
     piece(body,0,.52,0,2.45,.28,BUS_LENGTH-.22);
     piece(aisle,0,BUS_FLOOR-.055,0,2.28,.109,BUS_LENGTH-.58);
-    piece(roof,0,2.94,0,2.52,.19,BUS_LENGTH-.06);
+    const cap=new T.Mesh(roofShell,finish(roof));cap.position.set(0,2.94,0);cap.castShadow=cap.receiveShadow=true;bus.add(cap);
     piece(0xa6b0b2,0,3.058,-.74,1.47,.085,2.76);
     piece(roof,0,3.128,-.74,1.16,.061,2.32);
     piece(interiorGlow,0,2.818,-.54,.19,.022,7.85);
@@ -214,6 +231,16 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
       piece(0xd9bd64,side*.53,2.562,-.42,.045,.045,6.50);
       for(const z of [-2.54,-.69,1.22])piece(0xaaa27a,side*.53,2.47,z,.032,.19,.031);
     }
+    // 앞뒤 범퍼와 와이퍼, 네 귀퉁이의 둥근 기둥.
+    for(const end of [-1,1]){
+      piece(frame,0,.50,end*(front+.035),2.36,.21,.12);
+      piece(0x8d979c,0,.585,end*(front+.07),2.1,.035,.06);
+    }
+    for(const x of [-.66,.42]){
+      // 와이퍼: 앞유리 아래에 나란히 누워 있다.
+      piece(0x1b2227,x+.12,1.535,front-.012,.66,.028,.03,0,0,.13);
+      piece(0x1b2227,x-.16,1.47,front-.012,.035,.09,.03,0,0,.13);
+    }
     piece(0x5d625a,0,1.213,-4.58,1.41,.236,.17);
     piece(0x687b79,0,.912,front+.007,.89,.22,.047);
     piece(0xf2e9cb,0,.836,-front-.021,.405,.107,.039);
@@ -235,11 +262,11 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
     const doors=[-.28,.28].map(offset=>{
       const panel=new T.Group();panel.position.set(-wide+.057,1.64,3.49+offset);bus.add(panel);
       for(const side of [-1,1]){
-        small(panel,matte(frame),0,0,side*.244,.088,1.99,.047);
-        small(panel,matte(frame),0,side*.965,0,.088,.06,.535);
+        small(panel,finish(frame),0,0,side*.244,.088,1.99,.047);
+        small(panel,finish(frame),0,side*.965,0,.088,.06,.535);
       }
       small(panel,windowGlass,-.047,.189,0,.035,1.33,.453);
-      small(panel,matte(coat),-.047,-.733,0,.034,.43,.484);
+      small(panel,finish(coat),-.047,-.733,0,.034,.43,.484);
       small(panel,matte(0xccb059),-.052,-.066,offset*.33,.039,.347,.064);
       return {panel,offset};
     });
@@ -248,11 +275,14 @@ export function buildSejongBusModels(T,scene,kit,walkerModels,height=()=>0,shelt
     for(const side of [-1,1])for(const z of [-3.15,3.04]){
       const wheel=new T.Group();wheel.position.set(side*(wide-.083),.474,z);bus.add(wheel);
       for(const [geometry,color] of [[tireShape,0x252928],[wheelHub,0x929998],[hubNut,0x5f6667]]){
-        const mesh=new T.Mesh(geometry,matte(color));mesh.castShadow=true;wheel.add(mesh);
+        const mesh=new T.Mesh(geometry,color===0x252928?matte(color):metal(color));mesh.castShadow=true;wheel.add(mesh);
       }
+      // 휠 하우스와 그 테두리. 바퀴와 함께 돌지 않도록 차체에 붙인다.
+      const house=new T.Mesh(wheelHouse,matte(0x14181b));house.position.set(side*(wide+.004),.474,z);house.scale.x=side;bus.add(house);
+      const lip=new T.Mesh(archLip,finish(frame));lip.position.set(side*(wide+.008),.474,z);bus.add(lip);
       for(let i=0;i<6;i++){
         const angle=i*Math.PI/3;
-        small(wheel,matte(0xb2b8b7),side*.154,Math.cos(angle)*.172,Math.sin(angle)*.172,.023,.043,.044);
+        small(wheel,metal(0xb2b8b7),side*.154,Math.cos(angle)*.172,Math.sin(angle)*.172,.023,.043,.044);
       }
       wheels.push(wheel);
     }

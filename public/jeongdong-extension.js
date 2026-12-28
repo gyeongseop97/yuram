@@ -1,3 +1,4 @@
+import {groundMaterial} from "./ground-texture.js";
 import {signCanvas} from "./scenery-sign.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {
@@ -35,7 +36,10 @@ function tileMaterial(T,style){
   const map=new T.DataTexture(pixels,size,size);
   map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
   map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
-  return new T.MeshStandardMaterial({map,roughness:.93});
+  const material=new T.MeshStandardMaterial({map,roughness:.93});
+  // 발소리를 고를 때 읽는 바닥 종류.
+  if(style==="deck")material.userData.feel="wood";
+  return material;
 }
 
 function makeSign(T,lines,width,height){
@@ -50,7 +54,8 @@ export function buildJeongdongExtension(T,root,{wx,wz,box,cylinder,matte}){
   ground.name="돌담길 포장";boundaries.name="정동 돌담과 철제 격자";park.name="정동공원";details.name="돌담길 표지와 조명";
   for(const wrapper of [group,ground,boundaries,park,details])wrapper.userData.gradeChildren=true;
   group.add(ground,boundaries,park,details);
-  const surfaces={stone:tileMaterial(T,"stone"),brick:tileMaterial(T,"brick"),deck:tileMaterial(T,"deck")};
+  // 돌과 벽돌 포장은 모든 도시가 함께 쓰는 질감을 입는다. 데크는 굽은 길을 따라 널을 놓아야 해서 제 그림을 쓴다.
+  const surfaces={stone:groundMaterial("slab",[157,151,138]),brick:groundMaterial("brick",[145,117,99]),deck:tileMaterial(T,"deck")};
 
   function strip(edges,material,height){
     const coords=[],uv=[],indices=[];
@@ -92,7 +97,7 @@ export function buildJeongdongExtension(T,root,{wx,wz,box,cylinder,matte}){
       const borders=edges.map((edge,side)=>extensionEdge(edge,side===0?.17:-.17));
       strip(borders,matte(0x71553f),height-.014);
       // The rail posts sit over the deck edge, with a packed-earth verge beyond.
-      const verge=tileMaterial(T,"verge");
+      const verge=groundMaterial("earth",[143,130,100]);
       for(const [side,border] of borders.entries()){
         const sign=side===0?1:-1;
         const outer=extensionEdge(border,sign*11).map((p,i)=>{
@@ -234,8 +239,8 @@ export function buildJeongdongExtension(T,root,{wx,wz,box,cylinder,matte}){
   }
 
   const bluff=[{x:-31,y:8},{x:6,y:8},{x:9,y:16},{x:5,y:32},{x:10,y:45},{x:-32,y:47}];
-  const lawn=new T.MeshStandardMaterial({color:0x68784c,roughness:1});
-  lawn.userData.seasonFoliage="ground";surface(bluff,lawn,.026,park);
+  const lawn=groundMaterial("lawn",0x68784c,{season:true});
+  surface(bluff,lawn,.026,park);
   const tower=new T.Group();tower.name="서울 구 러시아공사관 탑";tower.position.set(wx(-13),0,wz(23));park.add(tower);
   const stucco=0xddd8cc,trim=0xc2bdad,roof=0x555d5d;
   box(0x868880,0,.32,0,11,.64,10.3,tower);

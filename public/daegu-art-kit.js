@@ -1,4 +1,5 @@
 import * as T from "three";
+import {sheen} from "./finish.js";
 import {drawSymbol,signSymbol} from "./sign-symbols.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {roads} from "./daegu-layout.js";
@@ -74,6 +75,9 @@ function windows(){
   const mat=new T.MeshStandardMaterial({map:texture(day,true),emissiveMap:texture(lights,true),
     emissive:0xffffff,emissiveIntensity:0,vertexColors:true,roughness:.39});
   mat.userData.daeguRange=328;
+  // 창유리(푸른 기가 도는 자리)에는 그날의 하늘이 비친다. 창틀은 그대로 둔다.
+  sheen(mat,{front:.22,ripple:.04,gloss:.14,depth:.86,
+    mask:"sheenMask=smoothstep(.05,.11,sampledDiffuseColor.b-sampledDiffuseColor.r);"});
   return mat;
 }
 

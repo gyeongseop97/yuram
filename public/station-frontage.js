@@ -1,4 +1,5 @@
 import {profile} from "./model-profiles.js";
+import {glazing as glassFinish} from "./finish.js";
 import {transitText} from "./transport-signs.js";
 import {parts} from "./travel-parts.js";
 // Seoul Station as it stands today: the crescent concourse over the tracks, the outlet block
@@ -69,7 +70,7 @@ function finishes(T){
   const set={seam,skylight,panel,outletRoof,
     hall:curtain("#7fb0b8","#3f6f80","#dfe6e4"),outlet:curtain("#31586a","#1b3443","#8fa3aa"),shop:curtain("#6f97a0","#39596a","#c8d2d1"),
     granite:districtTile(T,"#b9b6ad","stone"),stone:districtTile(T,"#a9a69c","stone"),
-    glass:new T.MeshStandardMaterial({color:0x79b3b3,roughness:.18,metalness:.25,transparent:true,opacity:.36,depthWrite:false,side:T.DoubleSide})};
+    glass:glassFinish(new T.MeshStandardMaterial({color:0x79b3b3,roughness:.18,metalness:.25,transparent:true,opacity:.36,depthWrite:false,side:T.DoubleSide}))};
   looks.set(T,set);return set;
 }
 // Vertical wall along a polyline. `top` may vary from point to point.

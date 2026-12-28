@@ -8,6 +8,7 @@ import {suspension} from "./daegu-car-road.js";
 // points forward like the rental models. The taxi reuses the saloon shell.
 import {styles} from "./daegu-traffic.js";
 import {rollAngle,rollDuration,rollLift} from "./daegu-roll.js";
+import {sheen} from "./finish.js";
 const paints=[0xe4e5df,0x45525a,0xbcc2c0,0x39546e,0x973e39,0x33403e,0xbdd6dc,0xf8f5ec,0x716b69,0x282e3a];
 const dark=0x202731,metal=0xa5b5bb,rubber=0x24272c,white=0xffffff;
 const tyre=.303;
@@ -81,6 +82,9 @@ function brakes(){
 
 export function buildTraffic(group,shadows){
   const lit=new T.MeshLambertMaterial({vertexColors:true});
+  // 차체 도장과 유리·몰딩에는 그날의 하늘이 비친다.
+  const lacquer=sheen(new T.MeshStandardMaterial({vertexColors:true,roughness:.3,metalness:.2}),{strength:1,front:.1});
+  const fittings=sheen(new T.MeshStandardMaterial({vertexColors:true,roughness:.4,metalness:.12}),{strength:.85,front:.07});
   const bulbs=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
   const sets=[];
   // Batches grow only when a denser street comes into view. No arbitrary
@@ -96,7 +100,7 @@ export function buildTraffic(group,shadows){
       next.frustumCulled=false;
       // Instances move every frame. Use their current contact shadows
       // instead of baking obsolete silhouettes into the city sun map.
-      next.receiveShadow=material===lit;
+      next.receiveShadow=material!==bulbs;
       if(coloured){
         next.setColorAt(0,color);
         next.instanceColor.setUsage(T.DynamicDrawUsage);
@@ -126,7 +130,7 @@ export function buildTraffic(group,shadows){
   const color=new T.Color(),car=new T.Object3D(),part=new T.Matrix4();
   const models=styles.map(style=>{
     const [body,trim]=shell(style);
-    return {paint:batch(body,lit,true),details:batch(trim,lit)};
+    return {paint:batch(body,lacquer,true),details:batch(trim,fittings)};
   });
   const wheels=batch(axle(),lit),taxi=batch(taxiSign(),lit),lights=batch(brakes(),bulbs,true);
   const tracked=new Map();

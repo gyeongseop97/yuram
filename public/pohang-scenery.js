@@ -1,4 +1,5 @@
 import {signCanvas} from "./scenery-sign.js";
+import {sheen} from "./finish.js";
 import * as T from "three";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {cushion,turned} from "./model-profiles.js";
@@ -20,6 +21,7 @@ import {coastDetail,roundPropDetail} from "./pohang-prop-lod.js";
 
 import {hill,hillFloor,parkRoad} from "./space-walk-layout.js";
 import {makeTreeBuilder,treePalettes} from "./lowpoly-trees.js";
+import {dressGround} from "./ground-texture.js";
 import {geo,shore,promenade,beachStop,boardRack,pier,pavilion,dock,mooring,segmentDistance} from "./pohang-layout.js";
 const boxGeo=new T.BoxGeometry(),ovalGeo=new T.SphereGeometry(1,14,9),tubeGeo=new T.CylinderGeometry(1,1,1,12),coneGeo=new T.ConeGeometry(1,1,12),mats=new Map();
 function mat(color){if(!mats.has(color))mats.set(color,new T.MeshStandardMaterial({color,roughness:.76}));return mats.get(color);}
@@ -79,10 +81,13 @@ function buildRodKiosk(root){
   oval(shop,coral,.87,1.65,p,.047,.067,.047);
  }
 }
-function ribbon(parent,a,b,color){
- const v=[],ix=[];for(let i=0;i<a.length;i++){v.push(...a[i],...b[i]);if(i){const n=2*i;ix.push(n-2,n-1,n,n-1,n+1,n);}}
+// map 을 주면 7 m 마다 되풀이되는 무늬를 입힌다. 땅은 그림자를 받기만 한다.
+function ribbon(parent,a,b,color,map){
+ const v=[],uv=[],ix=[];for(let i=0;i<a.length;i++){v.push(...a[i],...b[i]);uv.push(a[i][0]/7,a[i][2]/7,b[i][0]/7,b[i][2]/7);if(i){const n=2*i;ix.push(n-2,n-1,n,n-1,n+1,n);}}
  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(v,3));g.setIndex(ix);g.computeVertexNormals();
- const m=new T.Mesh(g,new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.9}));parent.add(m);return m;
+ if(map)g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
+ const m=new T.Mesh(g,new T.MeshStandardMaterial({color,map:map??null,side:T.DoubleSide,roughness:map?1:.9}));
+ m.userData.ground=true;m.receiveShadow=true;parent.add(m);return m;
 }
 function street(parent,a,b,w,h,y,color){
  const len=Math.hypot(a.x-b.x,a.z-b.z),m=box(parent,color,(a.x+b.x)/2,y,(a.z+b.z)/2,w,h,len+.06);m.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);return m;
@@ -97,6 +102,14 @@ function consolidate(root,paving,detail){
   [turned(T),lathe],[turned(T,"foot"),lathe],[turned(T,"table"),lathe],[pavilionFinial,new T.SphereGeometry(1,6,4)]]);
  root.traverse(o=>{
   if(!o.isMesh||o.isInstancedMesh)return;
+  // 다른 도시처럼 건물과 시설물이 해 그림자를 드리우고 받는다. 얇은 바닥판과 땅은 받기만 한다.
+  if(o.material.isMeshStandardMaterial&&!o.material.transparent&&!o.userData.ground){
+   const g=o.geometry,m=o.matrixWorld.elements;
+   if(!g.boundingBox)g.computeBoundingBox();
+   const tall=(g.boundingBox.max.y-g.boundingBox.min.y)*Math.hypot(m[4],m[5],m[6]);
+   o.receiveShadow=true;
+   o.castShadow=tall>.3&&(g.index?.count??g.attributes.position.count)<450000;
+  }
   // Record horizontal paving, pier boards and low sills before batching
   // replaces each local transform with an instance matrix.
   if(paving&&(o.geometry===boxGeo||o.geometry.userData.bevel)){
@@ -140,6 +153,8 @@ function facades(root,detail){
   const key=Math.floor(ring[0][0]/250)+","+Math.floor(ring[0][1]/250);
   if(!chunks.has(key))chunks.set(key,[]);chunks.get(key).push(block);}
  const surface=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
+ // 창(푸른 기가 도는 칸)에는 그날의 하늘이 비친다. 벽과 창턱은 그대로 둔다.
+ sheen(surface,{front:.24,ripple:.04,gloss:.14,depth:.82,mask:"sheenMask=smoothstep(1.4,1.62,vColor.b/max(vColor.r,.001));"});
  for(const blocks of chunks.values()){
  const pos=[],colors=[],main=[],trim=[];const palette=[0xd8c6aa,0xecdfd1,0xabb9bc,0xae9e91,0xbbb9a9].map(n=>new T.Color(n)),glass=new T.Color(0x526f79);
  // Keep four independent corners per planar quad for hard edges. Group
@@ -188,17 +203,19 @@ function facades(root,detail){
 export function buildCoast(scene,paving){
  const root=new T.Group();scene.add(root);const zList=[...new Set([...Array.from({length:171},(_,i)=>-3700+i*32),...profileRows,...geo.beach.map(p=>p[1]),...geo.pier.map(p=>p[1])])].sort((a,b)=>a-b);
  const row=(x,y)=>zList.map(z=>[x(z),y,z]);
- ribbon(root,row(()=>-6100,1.85),row(z=>promenade(z)+4,1.85),0x9da88a);
+ // 뭍의 풀밭과 모래밭은 모든 도시가 함께 쓰는 땅 질감을 입는다.
+ const land=ribbon(root,row(()=>-6100,1.85),row(z=>promenade(z)+4,1.85),0xa3ae8f);
+ land.material.roughness=1;dressGround(land.material,"meadow");
+ land.material.userData.seasonFoliage="ground";
  const sand=ribbon(root,zList.map(z=>[promenade(z)+4,sandCrest(z),z]),row(z=>shore(z),-.18),0xc4ab83);
  sand.material.onBeforeCompile=shader=>{
   shader.vertexShader="varying vec3 beachPos;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nbeachPos=position;");
   shader.fragmentShader="varying vec3 beachPos;\n"+shader.fragmentShader.replace("#include <color_fragment>",`#include <color_fragment>
    float wet=1.-smoothstep(-.10,.52,beachPos.y+.052*sin(beachPos.z*.14)+.037*sin(beachPos.z*.51));
-   float grain=fract(sin(dot(floor(beachPos.xz*28.),vec2(32.61,13.27)))*24817.3);
-   float ripples=sin(beachPos.x*3.9+beachPos.z*.93+sin(beachPos.z*.79))*sin(beachPos.x*2.1+beachPos.z*.55);
-   float detail=1.-smoothstep(2.,26.,length(cameraPosition.xz-beachPos.xz));
-   diffuseColor.rgb*=mix(vec3(1.03,.98,.90),vec3(.52,.56,.51),wet)*(.98+detail*((grain-.5)*.13+.035*ripples));`);
+   diffuseColor.rgb*=mix(vec3(1.03,.98,.90),vec3(.52,.56,.51),wet);`);
  };
+ // 모래알과 바람결은 땅 질감이 그린다. 물가의 젖은 빛은 위에서 그대로 곱한다.
+ dressGround(sand.material,"sand");
  // Continuous seabed colour through the wading zone; the water transmits these colours.
  const bedStops=seabedStops;
  const verts=[],tints=[],faces=[];
@@ -244,6 +261,7 @@ export function buildCoast(scene,paving){
   const material=trees.facet(0xffffff,geometry.type==="TreeCrownGeometry"?"evergreen":"");
   const batch=new T.InstancedMesh(geometry,material,matrices.length);
   for(let i=0;i<matrices.length;i++){batch.setMatrixAt(i,matrices[i]);batch.setColorAt(i,colors[i]);}
+  batch.castShadow=batch.receiveShadow=true;
   root.add(batch);
   const far=crownLods.get(geometry);if(far)detail.shape(batch,far,.34);
  }

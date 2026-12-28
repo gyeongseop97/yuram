@@ -92,7 +92,9 @@ for(const stop of g.stops){
 const draws=new Set();
 const canvas=new Proxy({},{get:()=>()=>{}});
 paintLanes(canvas,[{road:way},{road:way}],0,0,8,draws);
-assert.equal(draws.size,g.arrows.length);
+// Near tiles now draw every line of a surface street as sharp paint, so count the arrows alone.
+assert.equal([...draws].filter(m=>m.direction).length,g.arrows.length);
+assert([...draws].some(m=>m.run)&&[...draws].some(m=>m.rect));
 Object.assign(plan,prior);
 if(!prior.junctions)delete plan.junctions;
 

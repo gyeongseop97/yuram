@@ -18,10 +18,11 @@ import {dasaPaving} from "./daegu-dasa.js";
 import {bankTile,splitBank} from "./daegu-embankment.js";
 import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
 import {pavingSwatch,roadGrain} from "./daegu-paving-materials.js";
+import {dressGround} from "./ground-texture.js";
 import {SIZE} from "./daegu-art-grid.js";
 import {roads as cityRoads} from "./daegu-layout.js";
 import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
-import {lanePlan,paintLanes,seongseoSidewalk} from "./daegu-lanes.js";
+import {lanePlan,paintLanes,seongseoSidewalk,tagPaint,paintRect} from "./daegu-lanes.js";
 import {addLaneMarkings} from "./daegu-lane-markings.js";
 import {distantCrown} from "./lowpoly-trees.js";
 import {randomSeed} from "./gyeongju-mesh.js";
@@ -32,6 +33,7 @@ import {lakeWake} from "./daegu-wake.js";
 const wet=p=>p.kind==="lake"||p.kind==="river";
 const rect=p=>[{x:p.x-p.w/2,z:p.z-p.d/2},{x:p.x+p.w/2,z:p.z-p.d/2},
   {x:p.x+p.w/2,z:p.z+p.d/2},{x:p.x-p.w/2,z:p.z+p.d/2}];
+let maskCanvas;
 function canvas(size){
   const cv=document.createElement("canvas");cv.width=cv.height=size;return cv;
 }
@@ -111,7 +113,7 @@ function pavement(tile,px,samples){
       g.globalCompositeOperation="destination-out";
       g.strokeStyle="rgba(0,0,0,.25)";g.stroke();
       g.globalCompositeOperation="source-over";
-    }
+    }else if(width<.25)tagPaint(g);   // 가는 선은 노면 도료다: 줄눈을 긋지 않게 표시해 둔다.
   }
   const roads=tile.roads.filter(l=>!l.road.deck&&!underDeck(l));
   // Continuous paving across the elevated forecourt, taxi access and
@@ -169,7 +171,7 @@ function pavement(tile,px,samples){
     g.save();g.scale(scale,scale);g.translate(-u,-v);g.translate(2863.1,-1104);g.rotate(.091);
     g.fillStyle="#737b7f";g.fillRect(-3,-10,6,14);
     g.strokeStyle="#f3edda";g.lineWidth=.14;
-    g.beginPath();g.moveTo(-1.64,3.1);g.lineTo(-1.64,-3);g.lineTo(1.64,-3);g.lineTo(1.64,3.1);g.stroke();
+    g.beginPath();g.moveTo(-1.64,3.1);g.lineTo(-1.64,-3);g.lineTo(1.64,-3);g.lineTo(1.64,3.1);g.stroke();tagPaint(g);
     g.restore();
   }
   for(const l of roads){
@@ -196,7 +198,8 @@ function pavement(tile,px,samples){
     g.closePath();g.fill();
     g.restore();
   }
-  const marks=scale>=6?new Set():null;
+  // 가장 가까운 타일의 차선은 어느 품질에서든 또렷한 면으로 따로 그린다(낮은 품질의 4 칸/m 그림으로는 선이 뭉개진다).
+  const marks=scale>=3.9?new Set():null;
   paintLanes(g,roads,u,v,scale,marks);
   if(tile.x< -11270&&tile.x> -11460&&tile.z>1750&&tile.z<1940)paintDasaMerge(g,u,v,scale,asphalt);
   // A motorway segment can have one end on the ground many metres
@@ -223,8 +226,8 @@ function pavement(tile,px,samples){
       const half=r.width/2;
       g.save();g.translate(p.x,p.z);g.rotate(.078);
       g.fillStyle="#f4f0e6";
-      for(let x=.45-half;x<half-.27;x+=.84)g.fillRect(x,-1.86,.414,3.72);
-      g.fillRect(.15-half,p.x<2835?-3.3:2.97,2*half-.3,.33);
+      for(let x=.45-half;x<half-.27;x+=.84)paintRect(g,x,-1.86,.414,3.72);
+      paintRect(g,.15-half,p.x<2835?-3.3:2.97,2*half-.3,.33);
       g.restore();
     }
     g.restore();
@@ -256,9 +259,27 @@ function pavement(tile,px,samples){
     }
     g.restore();
   }
+  // 또렷한 면으로 따로 그릴 차선은, 차선을 그린 뒤에 다른 포장이 덮지 않은 자리에만 놓는다.
+  // 그 자리에는 알파를 7% 낮춘 표시가 남아 있다(daegu-lanes.js 의 tagRoute). 그림을 절반 크기로 줄여 알파만 읽는다.
+  //   표시가 남은 자리: 아스팔트 위 178, 그 밖의 포장 위 237 안팎.  덮인 자리: 새로 깐 아스팔트 191, 새 포장 255.
+  let exposed=null;
+  if(marks?.size){
+    const n=px>>1,small=(maskCanvas??=canvas(n));
+    if(small.width!==n)small.width=small.height=n;
+    const m=small.getContext("2d",{willReadFrequently:true});
+    m.globalCompositeOperation="copy";m.drawImage(cv,0,0,n,n);
+    const data=m.getImageData(0,0,n,n).data,alpha=new Uint8Array(n*n),per=scale/2;
+    for(let i=0,p=3;i<alpha.length;i++,p+=4)alpha[i]=data[p];
+    exposed=(x,z)=>{
+      const i=Math.floor((x-u)*per),j=Math.floor((z-v)*per);
+      if(i<0||j<0||i>=n||j>=n)return true;
+      const a=alpha[j*n+i];
+      return a>=128&&a<245&&!(a>=185&&a<=197);
+    };
+  }
   const map=new T.CanvasTexture(cv);
   map.anisotropy=close?8:2;map.colorSpace=T.SRGBColorSpace;
-  return {water,map,hasAggregate,marks};
+  return {water,map,hasAggregate,marks,exposed};
 }
 
 export function terrain(tile,step){
@@ -389,11 +410,13 @@ export function terrainTiles(parent,kit){
   }
   function publish(tile,level,mode){
     const px=scales[mode][level];
-    const {map,water,hasAggregate,marks}=pavement(tile,px,samples);
+    const {map,water,hasAggregate,marks,exposed}=pavement(tile,px,samples);
     const g=terrain(tile,[3,6,12,24][level]);
     const mat=new T.MeshStandardMaterial({map,roughness:.94,alphaTest:.5,side:T.DoubleSide});
     if(level===0&&downtown(tile))mat.onBeforeCompile=pavingJoints;
     if(hasAggregate)roadGrain(mat,SIZE);
+    // 가까운 타일의 풀밭에는 모든 도시가 함께 쓰는 풀 결을 입힌다. 타일 그림에서 풀빛인 자리만 고른다.
+    if(level<=1)dressGround(mat,"meadow",{mask:"smoothstep(.03,.085,diffuseColor.g-max(diffuseColor.r,diffuseColor.b))"});
     const m=new T.Mesh(g,mat);m.matrixAutoUpdate=false;m.receiveShadow=true;
     m.userData.terrainDetail=px;
     if(level>=2)grove(tile,m);
@@ -403,11 +426,14 @@ export function terrainTiles(parent,kit){
       m.add(waterPlane);
     }else if(water){
       const lake=new T.Mesh(g,wetMaterial);lake.position.y=-.13;
+      // The sheet follows the ground; the mirror needs the one level the water itself lies at.
+      const pool=tile.parks.find(wet),rim=pool.points?.length?pool.points:[pool];
+      lake.userData.waterLevel=grade(rim.reduce((sum,q)=>sum+q.x,0)/rim.length,rim.reduce((sum,q)=>sum+q.z,0)/rim.length);
       m.add(lake);
     }
     release(tile);
     if(level===0)addWalkways(tile,m);
-    if(marks?.size)addLaneMarkings(tile,m,marks);
+    if(marks?.size)addLaneMarkings(tile,m,marks,exposed);
     active.set(tile.key,m);parent.add(m);
   }
   function plan(tiles,mode){
@@ -432,5 +458,30 @@ export function terrainTiles(parent,kit){
       todo.shift();publish(tile,level,mode);
     }
   }
-  return {plan,update,ready:tile=>active.has(tile.key)};
+  // 발밑이 무엇인지. 타일에는 풀·길·광장이 한 장에 그려져 있으므로, 그 그림을 작게 한 번 더 그려 색으로 가린다.
+  const feels=new Map(),FEEL_PX=288,feelNames=[null,"grass","stone","asphalt","wood"];
+  function feel(tile,x,z){
+    let chart=feels.get(tile.key);
+    if(!chart){
+      const picture=pavement(tile,FEEL_PX,samples).map;
+      const data=picture.image.getContext("2d").getImageData(0,0,FEEL_PX,FEEL_PX).data;
+      chart=new Uint8Array(FEEL_PX*FEEL_PX);
+      for(let i=0,p=0;i<chart.length;i++,p+=4){
+        const r=data[p],g=data[p+1],b=data[p+2];
+        // 물가는 뚫려 있다. 풀은 초록이 앞서고, 데크는 나무빛(붉은 기와 노란 기가 비슷하다),
+        // 붉은 점토 블록과 밝은 면은 포장, 나머지 어두운 면은 아스팔트다(차선이 섞인 자리 포함).
+        const warm=r-g,yellow=g-b;
+        chart[i]=data[p+3]<128?0:g-Math.max(r,b)>10?1:
+          warm>24&&yellow>24&&r-b<120&&warm>yellow*.7&&warm<yellow*1.5+12?4:
+          warm>40&&r-b>60?2:r+g+b<420?3:2;
+      }
+      picture.dispose();
+      if(feels.size>=8)feels.delete(feels.keys().next().value);
+      feels.set(tile.key,chart);
+    }
+    const u=Math.min(FEEL_PX-1,Math.max(0,Math.floor((x-tile.x+SIZE/2)/SIZE*FEEL_PX)));
+    const v=Math.min(FEEL_PX-1,Math.max(0,Math.floor((z-tile.z+SIZE/2)/SIZE*FEEL_PX)));
+    return feelNames[chart[v*FEEL_PX+u]];
+  }
+  return {plan,update,feel,ready:tile=>active.has(tile.key)};
 }

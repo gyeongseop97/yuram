@@ -8,6 +8,7 @@ import { initializeDatabase } from "../database/initialize.mjs";
 import { adaptDatabase } from "../server/database.mjs";
 import { handleRoomRequest } from "../server/room-handler.mjs";
 import { handleProfileRequest } from "../server/profile-transfer.mjs";
+import { handleVersionRequest, handleClientErrorRequest, handleClientErrorListRequest } from "../server/site-support.mjs";
 
 const client = createClient({ url: "file::memory:" });
 await initializeDatabase(client);
@@ -57,7 +58,10 @@ createServer(async (incoming, outgoing) => {
         options.body = Readable.toWeb(incoming);
         options.duplex = "half";
       }
-      const handle=url.pathname==="/api/profile"?handleProfileRequest:handleRoomRequest;
+      const handle=url.pathname==="/api/profile"?handleProfileRequest:
+        url.pathname==="/api/version"?request=>handleVersionRequest(request):
+        url.pathname==="/api/client-error"?handleClientErrorRequest:
+        url.pathname==="/api/client-errors"?handleClientErrorListRequest:handleRoomRequest;
       response = await handle(new Request(url, options), () => database);
     } else {
       response = await staticResponse(url);

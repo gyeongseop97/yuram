@@ -1,4 +1,5 @@
 import {signCanvas} from "./scenery-sign.js";
+import {paneFinish} from "./finish.js";
 import {profile} from "./model-profiles.js";
 import {addObstacle} from "./layout.js";
 import {plazaAt} from "./plaza-layout.js";
@@ -273,7 +274,8 @@ export function* assemblePlazaCity(T,group,{wx,wz}){
   const cube=new T.BoxGeometry(1,1,1);
   const transform=new T.Object3D(),tint=new T.Color();
   const masonry=new T.MeshStandardMaterial({roughness:.9});
-  const glazing=new T.MeshStandardMaterial({roughness:.54,metalness:.19});
+  // 창유리에는 그날의 하늘이 비친다.
+  const glazing=paneFinish(new T.MeshStandardMaterial({roughness:.54,metalness:.19}));
   const screensMaterial=new T.MeshBasicMaterial({color:0xe0e3e6});
   const backdrop=new T.MeshStandardMaterial({roughness:.92});
   for(const [east,north,build] of [[-96,204,sejongCenter],[-96,140,sejongAnnex],[-91,68,hyundai],[-146,470,government],[87,52,kyobo],

@@ -1,3 +1,9 @@
+import {groundMaterial} from "./ground-texture.js";
+import {paintMaterial,roadPaint} from "./road-paint.js";
+import {pane as windowPane} from "./finish.js";
+import {asphaltMaterial,kerbStoneMesh,kerbCells} from "./street-kit-mesh.js";
+import {lineSections} from "./street-kit.js";
+import {seoulKerbHeight} from "./seoul-kerbs.js";
 import {signCanvas} from "./scenery-sign.js";
 import {boulevardPost} from "./outdoor-fixtures.js";
 import {addObstacle} from "./layout.js";
@@ -25,6 +31,12 @@ export function buildSejongCorridor(T,scene,kit){
   function obstacle(x,y,w,d,height=Infinity,angle=0){
     addObstacle(x,y,w,d,angle,height);
   }
+  // 차선: 솟은 띠가 아니라 바닥에 칠한 도료.
+  function painted(color,a,b,width,base){
+    const mesh=strip(0xffffff,a,b,width,.004,base);
+    mesh.material=paintMaterial(color);
+    return mesh;
+  }
   function strip(color,a,b,width,height,base=0){
     const mesh=block(color,(a.x+b.x)/2,(a.y+b.y)/2,Math.hypot(b.x-a.x,b.y-a.y)+.01,width,height,base,
       Math.atan2(a.y-b.y,b.x-a.x));
@@ -41,21 +53,10 @@ export function buildSejongCorridor(T,scene,kit){
     mesh.userData.followTerrain=true;group.add(mesh);
     return mesh;
   }
-  function granite(){
-    const size=96,pixels=new Uint8Array(size*size*4);
-    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-      const band=Math.floor(y/24),stagger=band%2*16;
-      const joint=y%24===0||(x+stagger)%32===0;
-      const tone=(joint?114:154+((band*7+Math.floor((x+stagger)/32)*13)%19))+Math.round(random()*11-5);
-      pixels.set([tone+2,tone,tone-4,255],(y*size+x)*4);
-    }
-    const map=new T.DataTexture(pixels,size,size);
-    map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
-    map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
-    return new T.MeshStandardMaterial({map,roughness:.95});
-  }
-  const paved=granite(),asphalt=matte(0x45494c),cycle=matte(0x816762);
-  const curb=0xb1b0a6,white=0xe4e1d7;
+  // 예전에 여기서 포장 그림을 그리며 난수를 썼다. 뒤따르는 배치가 그대로이도록 같은 만큼 흘려보낸다.
+  for(let i=0;i<96*96;i++)random();
+  // 인도의 큰 판석은 광장과 같은 질감을, 자전거길은 색 입힌 아스팔트 질감을 입는다.
+  const paved=groundMaterial("flag",0xa3a19c,{roughness:.95}),asphalt=asphaltMaterial(),cycle=groundMaterial("asphalt",0x816762);
 
   // Leave the east opening clear below the road surface for the stream and ramps.
   const entranceCuts=cheonggyeAccess.map(({outline})=>outline);
@@ -70,9 +71,10 @@ export function buildSejongCorridor(T,scene,kit){
     surface(walk,paved,.039,2.6,cut(walk));
     pavedOutlines.push(walk);
   }
-  surface(corridorMainRoad,asphalt,.021);
-  surface(corridorAvenueJoin,asphalt,.009);
-  for(const {outline} of corridorBranches)surface(outline,asphalt,.053);
+  // 아스팔트 질감 한 장은 12 m 를 덮는다.
+  surface(corridorMainRoad,asphalt,.021,12);
+  surface(corridorAvenueJoin,asphalt,.009,12);
+  for(const {outline} of corridorBranches)surface(outline,asphalt,.053,12);
   const cycleBand=[...corridorProfile.map(([y,,west])=>({x:west-2.25,y})),
     ...corridorProfile.slice().reverse().map(([y,,west])=>({x:west-.26,y}))];
   surface(cycleBand,cycle,.048);
@@ -82,21 +84,32 @@ export function buildSejongCorridor(T,scene,kit){
   const breaks=[...corridorCrossings,...corridorBranches,...cheonggyeRoadLeads].map(({outline})=>outline);
   // The east sidewalk follows the moved lane line north of the intersection.
   // Leave the north end of the zebra level and taper the new kerb into the plaza.
-  for(let i=2;i<corridorEastLandingKerb.length-1;i++){
-    const a=corridorEastLandingKerb[i],b=corridorEastLandingKerb[i+1];
-    for(const [from,to] of streetSegmentParts(a,b,breaks,false)){
-      strip(curb,from,to,.17,.075,.021);
-      strip(0xc6a44c,{x:from.x+1.44,y:from.y},{x:to.x+1.44,y:to.y},.23,.009,.038);
+  // 차도 가장자리에는 다른 거리와 같은 화강석 연석과 측구가 선다. 횡단보도와 갈림길에서는 끊기며 낮아진다.
+  const kerbRuns=[];
+  function kerbRun(east,parts){
+    for(const [from,to] of parts){
+      // 화면에서 진행 방향의 오른쪽이 +1. 남쪽으로 가면 오른쪽이 서쪽이다.
+      const side=(to.y>from.y?-1:1)*(east?1:-1),last=kerbRuns.at(-1),end=last?.points.at(-1);
+      if(last&&last.side===side&&last.east===east&&Math.hypot(end.x-from.x,end.y-from.y)<.02)last.points.push(to);
+      else kerbRuns.push({side,east,points:[from,to]});
     }
   }
-  for(let i=1;i<corridorProfile.length;i++){
+  for(let i=2;i<corridorEastLandingKerb.length-1;i++){
+    const a=corridorEastLandingKerb[i],b=corridorEastLandingKerb[i+1],parts=streetSegmentParts(a,b,breaks,false);
+    kerbRun(true,parts);
+    for(const [from,to] of parts)strip(0xc6a44c,{x:from.x+1.44,y:from.y},{x:to.x+1.44,y:to.y},.23,.009,.038);
+  }
+  for(const index of [0,1])for(let i=1;i<corridorProfile.length;i++){
     const [y,,west,east]=corridorProfile[i-1],[nextY,,nextWest,nextEast]=corridorProfile[i];
-    for(const [index,x,next] of [[0,west,nextWest],[1,east,nextEast]]){
-      const openings=index?[...breaks,seoulPlazaCrossingLanding]:breaks;
-      for(const [from,to] of streetSegmentParts({x,y},{x:next,y:nextY},openings,false)){
-        strip(curb,from,to,.18,.082,.024);
-      }
-    }
+    const openings=index?[...breaks,seoulPlazaCrossingLanding]:breaks;
+    kerbRun(index===1,streetSegmentParts({x:index?east:west,y},{x:index?nextEast:nextWest,y:nextY},openings,false));
+  }
+  const kerbSections=kerbRuns.flatMap(({side,points})=>
+    lineSections(points.map(p=>({x:wx(p.x),z:wz(p.y)})),{side,height:seoulKerbHeight}));
+  for(const cell of kerbCells(kerbSections,48)){
+    const kerb=kerbStoneMesh(cell.sections,()=>.021);
+    if(!kerb)continue;
+    kerb.userData.followTerrain=true;group.add(kerb);
   }
   for(let y=-242;y<310;y+=7.3){
     const [,west,east]=corridorProfileAt(y);
@@ -106,21 +119,21 @@ export function buildSejongCorridor(T,scene,kit){
       if(i===4){
         for(const offset of [-.12,.12]){
           const lane=x+offset;
-          for(const [a,b] of streetSegmentParts({x:lane,y:y-3.64},{x:lane,y:y+3.64},breaks,false))strip(0xc9ab55,a,b,.075,.012,.03);
+          for(const [a,b] of streetSegmentParts({x:lane,y:y-3.64},{x:lane,y:y+3.64},breaks,false))painted(roadPaint.yellow,a,b,.1,.037);
         }
-      }else for(const [a,b] of streetSegmentParts({x,y:y-1.61},{x,y:y+1.61},breaks,false))strip(white,a,b,.095,.012,.03);
+      }else for(const [a,b] of streetSegmentParts({x,y:y-1.61},{x,y:y+1.61},breaks,false))painted(roadPaint.white,a,b,.11,.037);
     }
   }
   for(let y=-235;y<315;y+=16.8){
     const [,west]=corridorProfileAt(y),x=west-1.25;
     if(branchAt(x,y)||crossingAt(x,y)||Math.abs(y-205)<12)continue;
     for(const [offset,radius] of [[-.36,.23],[.36,.23]]){
-      const tire=new T.Mesh(new T.RingGeometry(radius-.041,radius,14),matte(0xd8cec1));
+      const tire=new T.Mesh(new T.RingGeometry(radius-.041,radius,14),paintMaterial(roadPaint.white));
       tire.rotation.x=-Math.PI/2;tire.position.set(wx(x),.065,wz(y+offset));
       tire.userData.followTerrain=true;group.add(tire);
     }
-    strip(0xd8cec1,{x:x-.16,y:y-.32},{x:x+.18,y:y+.34},.045,.007,.061);
-    strip(0xd8cec1,{x:x+.18,y:y-.11},{x:x-.15,y:y+.29},.045,.007,.061);
+    painted(roadPaint.white,{x:x-.16,y:y-.32},{x:x+.18,y:y+.34},.045,.062);
+    painted(roadPaint.white,{x:x+.18,y:y-.11},{x:x-.15,y:y+.29},.045,.062);
   }
   for(let y=-237;y<308;y+=6.6){
     const [,kerb]=corridorProfileAt(y),x=kerb-2.35;
@@ -136,7 +149,7 @@ export function buildSejongCorridor(T,scene,kit){
     const mark=avenue?widePaint:makeCrosswalkMarkings(T,[(lead??street).outline]);
     const {paint,tactile}=mark(a,b,width);
     const level=avenue ? .024 : lead ? .015 : .056;
-    if(paint.length)surface(paint[0],matte(white),level,2.6,paint).name=name;
+    if(paint.length)surface(paint[0],paintMaterial(roadPaint.white),level,2.6,paint).name=name;
     if(tactile.length)surface(tactile[0],matte(0xc69e40),.057,2.6,tactile).name=name+" 점자블록";
   }
 
@@ -250,7 +263,7 @@ function buildCorridorFacades({T,group,wx,wz,box,matte,block:buildBlock,obstacle
     const front=x+side*(w/2+.04),cell=d/columns;
     for(let level=0;level<levels;level++)for(let col=0;col<columns;col++){
       const color=colors[(col*3+level*7+Math.floor(col/3))%colors.length];
-      block(color,front,y-d/2+(col+.5)*cell,.11,cell*ratio,pitch*gap,base+(level+.16)*pitch).userData.streamDetail=true;
+      block(windowPane(color),front,y-d/2+(col+.5)*cell,.11,cell*ratio,pitch*gap,base+(level+.16)*pitch).userData.streamDetail=true;
     }
   }
   function roofTile(color,x,y,w,d,base){
@@ -266,7 +279,7 @@ function buildCorridorFacades({T,group,wx,wz,box,matte,block:buildBlock,obstacle
   at(458.9,100.2);
   mass(0xb7b9ad,458.9,100.2,21.9,43.3,2.85,.045,0,true);
   block(0xcecabf,458.7,100.2,22.55,44.2,.43,2.89);
-  block(0x636f70,470.02,100.0,.12,36.8,2.32,.33);
+  block(windowPane(0x636f70),470.02,100.0,.12,36.8,2.32,.33);
   for(let y=83;y<118;y+=2.35)block(0xa7a99e,470.10,y,.18,.086,2.37,.31);
   block(0x797e6e,456.3,98.2,12,25.8,.21,3.31);
   for(let step=0;step<6;step++)block(0xb1b4ab,468.8-step*.75,120.4,1.5,4.24,.16,step*.18);
@@ -282,7 +295,7 @@ function buildCorridorFacades({T,group,wx,wz,box,matte,block:buildBlock,obstacle
   windows({x:460.45,y:15.9,w:22.3,d:57.8,base:3,levels:3,columns:13,pitch:3.55,colors:[0x63716d,deep],ratio:.40,gap:.72});
   for(let y=-12.4;y<44;y+=4.43)block(0xcec4ad,471.85,y,.29,.29,10.15,3.17);
   block(0x777a6d,472,25,.6,9.5,3.6,.24);
-  for(let y=21;y<=29;y+=2.05)block(0x4e5550,472.4,y,.17,1.38,2.93,.35);
+  for(let y=21;y<=29;y+=2.05)block(windowPane(0x4e5550),472.4,y,.17,1.38,2.93,.35);
   mass(0xc7bca4,461.8,35.6,8.4,9.0,24.8);
   block(0xd3c7ae,461.8,35.6,9.05,9.64,.48,24.76);
   block(0xada48e,461.8,35.6,5.7,6.2,1.33,25.23);

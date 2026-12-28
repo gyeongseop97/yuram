@@ -1,4 +1,5 @@
 import {signCanvas} from "./scenery-sign.js";
+import {glazing as glassFinish} from "./finish.js";
 import {cushion,turned,profile} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
 import * as T from "three";
@@ -41,7 +42,7 @@ export function makeCruise(){
  shell([[1.92,5.28,-18,20],[2.40,5.20,-18,20]],cream);
  shell([[2.41,5.03,-17.8,19.65],[2.46,5.03,-17.8,19.65]],wood);
  const panePlane=new T.PlaneGeometry();
- const salonPanes=new T.MeshBasicMaterial({color:0x78b7cd,transparent:true,opacity:.19,depthWrite:false,side:T.DoubleSide,forceSinglePass:true});
+ const salonPanes=glassFinish(new T.MeshStandardMaterial({color:0x78b7cd,transparent:true,opacity:.19,depthWrite:false,side:T.DoubleSide,forceSinglePass:true}));
  function salonWindow(x,y,z,width,height,yaw=0){
   const m=new T.Mesh(panePlane,salonPanes);m.position.set(x,y,z);m.scale.set(width,height,1);m.rotation.y=yaw;root.add(m);
  }
@@ -203,7 +204,7 @@ export function makeCruise(){
  piece(box,wood,-.98,6.47,-7.11,.57,.042,.33);piece(box,0xf2cc77,-1.07,6.53,-7.10,.19,.10,.14);
  // The wheelhouse has a real aft doorway, low sills and a continuous view over the bow.
  const {aft,front,half,door,floor}=bridge,mid=(aft+front)/2,len=front-aft,top=floor+2.79;
- const panes=new T.MeshBasicMaterial({color:0x98d7ea,transparent:true,opacity:.095,side:T.DoubleSide,depthWrite:false});
+ const panes=glassFinish(new T.MeshStandardMaterial({color:0x98d7ea,transparent:true,opacity:.095,side:T.DoubleSide,depthWrite:false}));
  const glassPanel=(x,y,z,w,h,d)=>{
   const pane=new T.Mesh(box,panes);pane.position.set(x,y,z);pane.scale.set(w,h,d);root.add(pane);
  };

@@ -5,8 +5,14 @@ import {scooterFit} from "./coast-scooter-fit.js";
 import {ground} from "./pohang-layout.js";
 import {parkFloor} from "./space-walk-layout.js";
 import {seaPoint} from "./region-coordinates.js";
+import {pohangStreets,landLevel} from "./pohang-streets.js";
 
-export const scooterGround=p=>parkFloor(p)??ground(p);
+// 평지에서는 연석과 올림 보도 위로 올라선다.
+function streetGround(p){
+ const level=ground(p);
+ return Math.abs(level-landLevel)<.01?level+pohangStreets().rise(p.x,p.z):level;
+}
+export const scooterGround=p=>parkFloor(p)??streetGround(p);
 const rubber=0x28363a,rim=0xaeb7b7,frame=0x278184,trim=0xf3c473;
 export function buildCoastScooters(root){
  const geom={box:new T.BoxGeometry(),cylinder:new T.CylinderGeometry(1,1,1,12)};

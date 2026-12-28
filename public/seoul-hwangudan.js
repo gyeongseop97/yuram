@@ -1,3 +1,7 @@
+import {asphaltMaterial} from "./street-kit-mesh.js";
+import {paintMaterial,roadPaint} from "./road-paint.js";
+import {edgingMesh,ringSide} from "./edging.js";
+import {pane as windowPane} from "./finish.js";
 import {signCanvas} from "./scenery-sign.js";
 import {profile} from "./model-profiles.js";
 import {foundation} from "./heritage-objects.js";
@@ -12,6 +16,7 @@ import {
 } from "./seoul-hwangudan-layout.js";
 
 import {finishStoneCarving} from "./seoul-carved-stone.js";
+import {groundMaterial} from "./ground-texture.js";
 
 const hotelColors={
   "plaza-hotel":[0x96918a,0x8e8b81,0x406579,0x5a7887,0xaaa99f],
@@ -115,42 +120,27 @@ export function* assembleHwangudan(T,root,kit){
     side.userData.followTerrain=true;
     plane(parent,ring,topMaterial,base+height);
   }
-  function groundTexture(size,pixel){
-    const pixels=new Uint8Array(size*size*4);
-    for(let z=0;z<size;z++)for(let x=0;x<size;x++){
-      pixels.set(pixel(x,z),(z*size+x)*4);
-    }
-    const map=new T.DataTexture(pixels,size,size);
-    map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
-    map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
-    return map;
-  }
-  const granite=groundTexture(96,(x,z)=>{
-    const row=Math.floor(z/24),column=Math.floor((x+(row%2)*16)/32);
-    const mortar=z%24===0||(x+(row%2)*16)%32===0;
-    const tone=(mortar?130:170+(row*13+column*7)%16)+Math.floor(random()*11);
-    return [tone+4,tone+2,tone-2,255];
-  });
-  const turf=groundTexture(128,(x,z)=>{
-    const tuft=(Math.imul(x+813,46439)^Math.imul(z+139,642517))&31;
-    const variation=Math.sin((x+z)*Math.PI/32)*Math.cos(z*Math.PI/64)*7;
-    const tone=215+tuft+variation;
-    return [tone,tone,tone,255];
-  });
-  const paving=new T.MeshStandardMaterial({map:granite,roughness:.98}),grass=matte(0x85945e),asphalt=matte(0x474b4c);
-  const plazaGrass=new T.MeshStandardMaterial({map:turf,color:0x748b4c,roughness:1});
-  plazaGrass.userData.seasonFoliage="ground";
+  // 예전에 여기서 포장 그림을 그리며 난수를 썼다. 뒤따르는 배치가 그대로이도록 같은 만큼 흘려보낸다.
+  for(let i=0;i<96*96;i++)random();
+  const paving=groundMaterial("slab",0xb4b2ae,{roughness:.98}),grass=groundMaterial("lawn",0x85945e,{season:true}),asphalt=asphaltMaterial();
+  const plazaGrass=groundMaterial("lawn",0x687d44,{season:true});
   const plaza=plan(localPoints(seoulPlazaOutline)),lawn=plan(localPoints(seoulPlazaLawn));
   plaza.holes.push(lawn);
   planes(group,[plaza],paving,.051);
   planes(group,[lawn],plazaGrass,.051,3.55);
+  // 잔디광장과 정원 둘레의 경계석.
+  for(const [outline,lift] of [[seoulPlazaLawn,.051],...hwangudanGround.filter(({kind})=>kind==="garden").map(({outline})=>[outline,.059])]){
+    const ring=outline.map(p=>({x:wx(p.x),z:wz(p.y)}));
+    const stones=edgingMesh([{points:ring,side:ringSide(ring),closed:true,lift}],{width:.15,rise:.05});
+    if(stones){stones.userData.followTerrain=true;group.add(stones);}
+  }
   const {minX,maxX,minY,maxY}=hwangudanBounds;
   plane(group,localPoints([{x:612,y:minY},{x:maxX,y:minY},{x:maxX,y:maxY},{x:572,y:maxY},{x:532,y:335},{x:minX+20,y:313},{x:592,y:277}]),matte(0x777d6d),-.083);
   for(const {kind,outline} of hwangudanGround){
     if(outline===seoulPlazaOutline)continue;
     const material=kind==="road"?asphalt:kind==="garden"?grass:paving;
     const height=kind==="road"?.025:kind==="garden"?.059:.046;
-    plane(group,localPoints(outline),material,height);
+    planes(group,[plan(localPoints(outline))],material,height,kind==="road"?12:2.6);
   }
   const roads=hwangudanGround.filter(({kind})=>kind==="road").map(({outline})=>outline);
   const pavedAreas=hwangudanGround.filter(({kind})=>kind==="paving").map(({outline})=>outline);
@@ -164,7 +154,7 @@ export function* assembleHwangudan(T,root,kit){
     if(kind==="crossing"){
       const {paint,tactile}=crossingMarkings(points[0],points[1],width);
       planes(group,mapShapes(crossingApproaches(outline)),paving,.057);
-      planes(group,mapShapes(paint),matte(0xe3ded0),.034);
+      planes(group,mapShapes(paint),paintMaterial(roadPaint.white),.034);
       planes(group,mapShapes(tactile),matte(0xbba05a),.069);
       continue;
     }
@@ -237,7 +227,7 @@ export function* assembleHwangudan(T,root,kit){
         }
       }
     }
-    facadeDetail(windows[0],matte(blue),towerGroup);facadeDetail(windows[1],matte(lightBlue),towerGroup);
+    facadeDetail(windows[0],windowPane(blue),towerGroup);facadeDetail(windows[1],windowPane(lightBlue),towerGroup);
     facadeDetail(windows[2],lighting,towerGroup);facadeDetail(trim,matte(bandTone),towerGroup);
     if(levels>4)block(towerGroup,baseTone,center[0],center[1],8.6,5.2,1.1,height+.35);
     if(captions[id]){

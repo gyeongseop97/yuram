@@ -1,4 +1,5 @@
 import * as T from "three";
+import {glazing as glassFinish} from "./finish.js";
 import {BUS_WIDTH,BUS_LENGTH} from "./sejong-bus.js";
 import {buildSejongBusModels} from "./sejong-bus-model.js";
 import {stopFrame} from "./outdoor-fixtures.js";
@@ -22,7 +23,7 @@ function board(host,x,y,z,w,h,main,sub,mode="route",angle=0){
   return plane;
 }
 function stops(root,builder){
-  const glass=new T.MeshStandardMaterial({color:0xbad5df,transparent:true,opacity:.34,depthWrite:false});
+  const glass=glassFinish(new T.MeshStandardMaterial({color:0xbad5df,transparent:true,opacity:.34,depthWrite:false}));
   const groups=[];
   for(const q of transitStops){
     if(q.exit||metroEntrances[q.id])continue; // Canopy and marker stream with the entrance tile.

@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node scripts/preview.mjs",
+    "test": "node scripts/run-checks.mjs",
     "db:init": "node --env-file-if-exists=.env.local scripts/init-database.mjs"
   },
   "dependencies": {

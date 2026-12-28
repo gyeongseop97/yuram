@@ -5,6 +5,11 @@ import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {westStreetTrees} from "./west-district-data.js";
 import {makePavingMaterial,pavingRepeat} from "./palace-paving.js";
 import {standSign} from "./regional-stands.js";
+import {asphaltMaterial,kerbStoneMesh,kerbCells} from "./street-kit-mesh.js";
+import {districtKerbs,districtEdging,roadSlivers} from "./seoul-kerbs.js";
+import {paintMaterial,paintFaces,zebraBands,roadPaint} from "./road-paint.js";
+import {edgingMesh,edgingCells} from "./edging.js";
+import {groundMaterial} from "./ground-texture.js";
 
 function surfaceShape(T,rings){
   const contour=ring=>ring.map(([x,y])=>new T.Vector2(x-300,225-y));
@@ -15,8 +20,14 @@ function surfaceShape(T,rings){
 
 export function* buildWestDistrict(T,root,kit,anisotropy){
   const {wx,wz,box,cylinder,shape,matte}=kit;
-  const colors={backdrop:"#878973",grove:"#73815c",grass:"#8c9e67",verge:"#a59e8d",road:"#666969",crossing:"#666969",street:"#a49683",path:"#b6aa95",stone:"#b7b0a0"};
-  const materials=Object.fromEntries(Object.entries(colors).map(([k,c])=>[k,tile(T,c,k)]));
+  const colors={backdrop:"#878973",grove:"#73815c",grass:"#8c9e67",verge:"#a59e8d",road:"#666969",street:"#a49683",path:"#b6aa95",stone:"#b7b0a0"};
+  // 풀·흙·판석은 모든 도시가 함께 쓰는 질감을 입는다: [종류, 계절 따라 색이 바뀌는가].
+  const laid={backdrop:["meadow",false],grove:["meadow",true],grass:["lawn",true],verge:["earth",false],
+    street:["block",false],path:["slab",false],stone:["flag",false]};
+  const dress=(kind,turn=0)=>groundMaterial(laid[kind][0],colors[kind],{season:laid[kind][1],side:T.DoubleSide,turn});
+  const materials=Object.fromEntries(Object.entries(colors).map(([k,c])=>[k,laid[k]?dress(k):tile(T,c,k)]));
+  // 차도는 모든 도시가 함께 쓰는 아스팔트 질감을 입는다.
+  materials.road=asphaltMaterial();
   // Keep a continuous terrain surface behind the surveyed plots and their foundations.
   const underlay=new T.PlaneGeometry(810,740,102,93);
   underlay.rotateX(-Math.PI/2);
@@ -29,19 +40,44 @@ export function* buildWestDistrict(T,root,kit,anisotropy){
   const groundSupport=new T.Mesh(underlay,materials.backdrop);
   groundSupport.receiveShadow=true;root.add(groundSupport);
   const ground=[];
+  // 차도 한가운데의 실금 같은 포장 조각은 둘레와 같은 아스팔트로 메운다(seoul-kerbs.js roadSlivers).
+  const slivers=roadSlivers(westSurfaces,westGround);
+  const zebra=[];
   for(const item of westSurfaces){
     const geometry=new T.ShapeGeometry(surfaceShape(T,item.rings)),pos=geometry.attributes.position,uv=geometry.attributes.uv;
-    const finish=item.finish??item.kind,angle=item.angle??0,c=Math.cos(angle),s=Math.sin(angle);
-    const repeat=item.kind==="crossing"?1.32:pavingRepeat(finish);
-    if(!materials[finish]){materials[finish]=makePavingMaterial(T,finish,anisotropy);yield;}
+    // 횡단보도는 차도와 같은 아스팔트이고, 흰 띠는 그 위에 칠한다.
+    const crossing=item.kind==="crossing";
+    const finish=slivers.has(item)||crossing?"road":item.finish??item.kind,angle=finish==="road"?0:item.angle??0,c=Math.cos(angle),s=Math.sin(angle);
+    const repeat=finish==="road"?12:pavingRepeat(finish);
+    // 길을 따라 판석 줄이 놓이도록, 면마다 제 방향으로 깐다.
+    const material=laid[finish]?dress(finish,angle):finish==="royal"||finish==="samdo"||materials[finish]?
+      materials[finish]??=makePavingMaterial(T,finish,anisotropy):makePavingMaterial(T,finish,anisotropy,angle);
     for(let i=0;i<pos.count;i++){
       const east=pos.getX(i)+(finish==="royal"?603.445:0),south=-pos.getY(i)+(finish==="royal"?628.16:0);
       uv.setXY(i,finish==="royal"?(east*c+south*s)/4+.5:(east*c+south*s)/repeat,(-east*s+south*c)/repeat);
     }
     geometry.rotateX(-Math.PI/2);
-    const mesh=new T.Mesh(geometry,materials[finish]);mesh.position.y=item.kind==="backdrop"?-.34:WEST_PAVING_HEIGHT;
+    const mesh=new T.Mesh(geometry,material);mesh.position.y=item.kind==="backdrop"?-.34:WEST_PAVING_HEIGHT;
     mesh.receiveShadow=true;mesh.userData.followTerrain=true;ground.push(mesh);root.add(mesh);
+    if(crossing)for(const points of zebraBands(item.rings[0].map(([x,y])=>({x:wx(x),z:wz(y)})),item.angle??0))
+      zebra.push({points,y:WEST_PAVING_HEIGHT+.004});
   }
+  // 횡단보도의 흰 띠: 무늬 타일이 아니라 아스팔트 위에 칠한 도료.
+  const stripes=paintFaces(zebra,paintMaterial(roadPaint.white));
+  if(stripes){stripes.name="횡단보도";stripes.userData.followTerrain=true;ground.push(stripes);root.add(stripes);}
+  // 차도와 보도 사이의 화강석 연석과 측구.
+  for(const cell of kerbCells(districtKerbs(westSurfaces,westGround,{height:.07}),48)){
+    const kerb=kerbStoneMesh(cell.sections,()=>WEST_PAVING_HEIGHT);
+    if(!kerb)continue;
+    kerb.userData.followTerrain=true;root.add(kerb);ground.push(kerb);
+  }
+  // 풀밭과 보도 사이의 경계석.
+  for(const cell of edgingCells(districtEdging(westSurfaces,westGround),64)){
+    const stones=edgingMesh(cell,{ground:()=>WEST_PAVING_HEIGHT});
+    if(!stones)continue;
+    stones.userData.followTerrain=true;root.add(stones);ground.push(stones);
+  }
+  yield;
   yield* gradePalaceMeshes(T,ground,southWorldTerrainHeight);
   const walls=[tile(T,"#a69a88","windows"),tile(T,"#b39e8b","windows"),tile(T,"#aa8775","brick"),tile(T,"#afb8b4","windows")];
   const roofFinish=tile(T,"#394443","tiles");

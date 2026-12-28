@@ -35,6 +35,10 @@ export const footKickAge = (position, clock) => {
 };
 export const footBathSwing = (age, foot) => age == null ? 0
   : Math.sin((age/FOOT_BATH_PERIOD+foot*.5)*TAU)*Math.min(1,age/180,(FOOT_KICK_MS-age)/320);
+// The sound of the local walker's steps follows its feet. The page names that walker by `id`
+// and is told through `step(foot, sprint)` each time one of its feet (0 right, 1 left) comes
+// down, with how far the gait is into a run (0 to 1).
+export const footfalls = {id:null, step:null};
 const HAIR = HAIR_STYLES;
 const EYES = LOOK_OPTIONS.eyes;
 const BROWS = LOOK_OPTIONS.brows, MOUTHS = LOOK_OPTIONS.mouth;
@@ -1457,6 +1461,17 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const planted=terrain&&groundedRig&&!position.daeguRide&&!position.preview&&!lift&&!acting&&!fall&&!rider&&!buddy&&seated<.01&&crouch<.01?
       groundFeet(model,position,{terrain,paving,now,delta,floor,contactPlane,wasVisible,phase,stance,stride,sprint,walking,scale:BODY,ankleHeight}):null;
     if(!planted)model.footPlan=null;
+    if(position.id===footfalls.id&&!position.preview){
+      // Each half of the gait cycle belongs to one foot. Its plant is reported once: on the
+      // frame the foot solver pins that shoe, or else as the heel comes down in the cycle.
+      const side=model.phase<.5?0:1;
+      if(!(walking&&groundedRig&&!lift&&stride>.3&&rider<.5&&seated<.5))model.stepDue=false;
+      else if(side!==model.stepSide)model.stepDue=model.stepSide!=null;
+      model.stepSide=side;
+      if(model.stepDue&&(!planted||planted[side].locked&&!planted[side].idle||model.phase%.5>stance*.5)){
+        model.stepDue=false;footfalls.step?.(side,sprint);
+      }
+    }
     for (let i=0;i<2;i++) {
       const side = SIDE[i], leg = legs[i];
       if(scooting){

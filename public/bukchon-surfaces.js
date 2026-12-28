@@ -1,3 +1,4 @@
+import {groundMaterial} from "./ground-texture.js";
 // Layer ribbons in map space before draping them over the shared terrain grid.
 const cross=(a,b,p)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
 const area=points=>points.reduce((sum,p,i)=>{
@@ -86,30 +87,8 @@ export function crosswalkPaintBands(left,right){
   return bands;
 }
 
-const paverTextures=new WeakMap();
-export function bukchonPavers(T,{alley=false}={}){
-  let textures=paverTextures.get(T);
-  if(!textures){textures=new Map();paverTextures.set(T,textures);}
-  if(!textures.has(alley))textures.set(alley,makePaverTexture(T,alley));
-  return new T.MeshStandardMaterial({map:textures.get(alley),roughness:.90});
-}
-function makePaverTexture(T,alley){
-  const size=128,pixels=new Uint8Array(size*size*4);
-  const base=alley?[159,150,137]:[176,177,166],shift=alley?8:0;
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const row=y>>4,across=(x+(row%2)*16)%size,column=across>>5;
-    const edgeX=across%32,edgeY=y%16;
-    const slab=((row*71+column*131+row*column*47)%29)-14;
-    const grain=((x*71+y*89+(x^y)*53)%17-8)*.43;
-    const joint=edgeX===0||edgeY===0?-32:edgeX===1||edgeY===1?5:edgeX===31||edgeY===15?-12:0;
-    const scuff=(((x+7*row)%11<3&&(y+column*3)%7===0)?-6:0);
-    const at=(y*size+x)*4;
-    for(let k=0;k<3;k++)pixels[at+k]=base[k]+slab+grain+joint+scuff+(k===0?shift*.35:0);
-    pixels[at+3]=255;
-  }
-  const map=new T.DataTexture(pixels,size,size);
-  map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
-  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
-  map.generateMipmaps=true;map.anisotropy=4;map.needsUpdate=true;
-  return map;
+// 북촌·광화문 일대 인도의 화강석 판석. 모든 도시가 함께 쓰는 판석 질감을 입는다(ground-texture.js).
+// alley: 골목의 조금 더 누른 돌. color: [r, g, b] 로 다른 색을 줄 때. side: 뒷면도 그릴 때. turn: 판석 줄이 놓일 방향(라디안).
+export function bukchonPavers(T,{alley=false,color,side,turn=0}={}){
+  return groundMaterial("slab",color??(alley?[162,150,137]:[176,177,166]),{roughness:.9,turn,...(side==null?{}:{side})});
 }

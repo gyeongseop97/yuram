@@ -46,6 +46,7 @@ import {buildSurfSpray} from "./coast-surf-spray.js";
 import {buildCoastActionMarker} from "./coast-action-marker.js";
 import {fireworks} from "./pohang-festival.js";
 import {buildHarborStreet,harborBusRoute} from "./coast-streets.js";
+import {pohangStreets,landLevel,platformTop} from "./pohang-streets.js";
 import {buildSejongBusModels} from "./sejong-bus-model.js";
 import {buildSpaceWalk} from "./space-walk-model.js";
 import {parkFloor} from "./space-walk-layout.js";
@@ -57,19 +58,22 @@ import {shoreTracks} from "./shore-tracks.js";
 
 export function createCoastScene(root,play,walkers,kit){
  const updateScooters=buildCoastScooters(root);
- const lights=buildCoast(root,kit.paving),water=ocean(root),sky=skyDome(root),show=fireworks(root,water);
+ const lights=buildCoast(root,kit.paving);
+ // 풀밭과 나무가 다른 도시와 같은 계절 빛깔·눈·바람을 따른다.
+ root.traverse(o=>{if(o.isMesh&&o.material?.userData?.seasonFoliage)kit.prepareScenery?.(o);});
+ const water=ocean(root),sky=skyDome(root),show=fireworks(root,water);
  const updateWake=createWake(root);
  let footprints;
  const updateGulls=coastalGulls(root);
  const updateSurfBuoys=buildSurfBuoys(root);
  const updateSurfSpray=buildSurfSpray(root,waterline);
- buildHarborStreet(root,kit.paving);const parkLights=buildSpaceWalk(root);
+ const updateStreets=buildHarborStreet(root,kit.paving);const parkLights=buildSpaceWalk(root);
  const updateWindsock=createParagliderScenery(root);
  const updateGlideWind=createGlideWind(root);
  const poseFishing=createFishingModels(root,waterline,walkers.gripTool);
  const ship=cruiseModel();ship.scale.set(cruiseScale,1,cruiseScale);root.add(ship);
  const updateActionMarker=buildCoastActionMarker(root,ship,p=>surface(coastPoint(p)));
- const buses=buildSejongBusModels(T,root,kit,walkers,()=>1.85,()=>1.85,harborBusRoute);
+ const buses=buildSejongBusModels(T,root,kit,walkers,()=>1.85,()=>platformTop,harborBusRoute);
  const updateTavern=buildTavernService(root,walkers,kit);
  const updateStudio=buildCoastStudio(root);
  const boards=new Map(),ripples=new Map(),ringGeometry=new T.RingGeometry(.76,.79,36).rotateX(-Math.PI/2);
@@ -156,7 +160,9 @@ export function createCoastScene(root,play,walkers,kit){
   const park=parkFloor(local,p.coast?.track);if(park!=null)return park;
   if(onDock(local))return 1.85;
   if(inWater(local))return waterAt(local.x,local.z,t)+(s?.mode==="surf"?.14:-1.035);
-  return ground(local);
+  // 평지에서는 연석·올림 보도·정류장 승강장 위로 올라선다.
+  const level=ground(local);
+  return Math.abs(level-landLevel)<.01?level+pohangStreets().rise(local.x,local.z):level;
  }
  function update(state,night,camera,height,reducedDetail=false,locals=[],quality="high"){
   const viewer=state.monitorFocus??state.me,t=lastClock/1000%14400,b=play.ship,p=seaPoint(viewer);
@@ -174,7 +180,7 @@ export function createCoastScene(root,play,walkers,kit){
   updateScooters(players);
   sky.sky.position.copy(camera.position);sky.uniforms.night.value=night;
   sky.uniforms.storm.value=water.storm.value=studioStorm(p);sky.uniforms.clock.value=t;
-  lights(night,players,lastClock,camera,height);parkLights(night,camera,height);water.night.value=night;water.uTime.value=t;
+  lights(night,players,lastClock,camera,height);parkLights(night,camera,height);updateStreets(camera);water.night.value=night;water.uTime.value=t;
   water.reducedDetail.value=reducedDetail;
   water.skyReflection.value=quality==="high";
   if(!footprints&&quality==="high"&&Math.abs(p.x-shore(p.z))<100)footprints=shoreTracks(root);

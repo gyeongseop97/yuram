@@ -1,4 +1,3 @@
-import {shadeCrown} from "./foliage-pattern.js";
 // Faceted low-poly trees in several silhouettes. Autumn and evergreen palettes are mixed
 // so a single view shows yellow ginkgo, red maple and still-green crowns side by side.
 export const treePalettes={
@@ -13,78 +12,90 @@ export const treePalettes={
 };
 export const treeStyles=["cloud","branchy","cone","ball","round","column"];
 
-// Share vertices along the rings. Flat shading keeps crisp facets, while the
-// interpolated colour carries the cool undersides and warm outer growth.
-function treeGeometry(T,type,positions,colors,indices){
+// 로우폴리 나무의 모양. 꼭짓점을 함께 쓰는 삼각형 그물에, 면마다 또렷이 꺾여 보이는 평면 음영(flat shading)을 쓴다.
+// 색은 재질의 한 가지 색으로 칠한다. 꼭짓점 색(모두 흰색)은 여러 색의 나무를 한 번에 그리는 쪽에서 쓰는 자리만 채워 둔다.
+function treeGeometry(T,type,positions,indices){
   const geometry=new T.BufferGeometry();
   geometry.type=type;
   geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
-  geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  geometry.setAttribute("color",new T.Float32BufferAttribute(new Float32Array(positions.length).fill(1),3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   return geometry;
 }
 
-// Use the same five-sided foliage at the distant ridge LOD as for small
-// branches up close. Other cities retain their existing material settings.
-export function distantCrown(T){return canopy(T,5,2);}
-
-function canopy(T,sides,rows){
-  const positions=[0,-.98,0],colors=[.44,.55,.65],indices=[];
-  for(let row=0;row<rows;row++){
-    const latitude=Math.PI*((row+1)/(rows+1)-.5),height=Math.sin(latitude);
-    const start=1+row*sides;
-    for(let i=0;i<sides;i++){
-      const angle=(i+row*.47)*Math.PI*2/sides;
-      const lobe=Math.cos(3*angle+height*1.3)*.10+Math.sin(5*angle-height*2)*.058;
-      const radius=Math.cos(latitude)*(1.003+lobe*1.52-height*.12+.036*Math.sin(angle*7-row));
-      const y=height+.094*Math.sin(4*angle+row)+.044*Math.cos(angle*2);
-      positions.push(Math.cos(angle)*radius+.07*y,y,Math.sin(angle)*radius);
-      const light=.85+.405*y+lobe*.93+.06*Math.sin(7*angle+row);
-      colors.push(light+.09*y,light,light-.13*y);
-      const a=start+i,b=start+(i+1)%sides;
-      if(row===0)indices.push(0,a,b);
-      else indices.push(a-sides,a,b-sides,b-sides,a,b);
-      if(row===rows-1)indices.push(1+rows*sides,b,a);
+function noise(x,y,z,seed){
+  const value=Math.sin(x*12.9898+y*78.233+z*37.719+seed*19.19)*43758.5453;
+  return value-Math.floor(value);
+}
+// 울퉁불퉁한 덩어리 하나: 정이십면체를 잘게 나눈 뒤 꼭짓점마다 안팎으로 조금씩 밀어낸다.
+// 같은 자리의 꼭짓점은 하나로 합쳐 함께 움직이므로 면 사이가 벌어지지 않는다.
+function lumpy(T,detail,seed,amount){
+  const source=new T.IcosahedronGeometry(1,detail).attributes.position;
+  const positions=[],indices=[],seen=new Map();
+  for(let i=0;i<source.count;i++){
+    const x=source.getX(i),y=source.getY(i),z=source.getZ(i);
+    const key=[Math.round(x*1e3),Math.round(y*1e3),Math.round(z*1e3)];
+    const id=key.join("/");
+    if(!seen.has(id)){
+      const scale=1+(noise(key[0],key[1],key[2],seed)-.5)*2*amount;
+      seen.set(id,positions.length/3);
+      positions.push(x*scale,y*scale,z*scale);
     }
+    indices.push(seen.get(id));
   }
-  positions.push(.08,1.02,0);colors.push(1.37,1.27,1.06);
-
-  return treeGeometry(T,"TreeCrownGeometry",positions,colors,indices);
+  return treeGeometry(T,"TreeCrownGeometry",positions,indices);
 }
 
+// Distant ridges and waterside groves in other modules draw this one lump with their own materials.
+export function distantCrown(T){return lumpy(T,0,2,.17);}
+
+// 아래가 굵고 위가 가는 여섯 모 기둥. 줄기와 가지에 함께 쓴다.
 function taperedWood(T){
-  const positions=[],colors=[],indices=[];
-  for(const [j,[h,r,shift]] of [[-.513,1.13,0],[-.31,.991,.063],[.216,.77,.134],[.518,.666,0]].entries()){
-    for(let i=0;i<6;i++){
-      const a=i*Math.PI/3+j*.104,x=Math.sin(a),z=Math.cos(a);
-      const value=(i%2?.81:1.12)*(.89+.22*h);
-      positions.push(x*r+shift,h,z*r-shift*.58);
-      colors.push(value,value*.95,value*.88);
-      const m=6*j+i,n=6*j+(i+1)%6;
-      if(j)indices.push(m-6,n-6,m,m,n-6,n);
-      if(i>0&&i<5&&j===0)indices.push(0,n,m,18,m+18,n+18);
-    }
+  const positions=[],indices=[];
+  for(let i=0;i<6;i++){
+    const x=Math.sin(i*Math.PI/3),z=Math.cos(i*Math.PI/3);
+    positions.push(x,-.5,z,x*.62,.5,z*.62);
+    const a=i*2,b=(a+2)%12;
+    indices.push(a,b,a+1,b,b+1,a+1);
+    if(i>0&&i<5)indices.push(0,b,a,1,a+1,b+1);
   }
-  return treeGeometry(T,"TreeLimbGeometry",positions,colors,indices);
+  return treeGeometry(T,"TreeLimbGeometry",positions,indices);
 }
 
-export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPart,registerCrownLod,faceted=false}){
-  const small=canopy(T,5,2),medium=canopy(T,8,4),large=canopy(T,12,5);
-  const wood=taperedWood(T);
-  if(registerCrownLod){
-    // Each near/far pair owns both keys in the district LOD lookup.
-    registerCrownLod(medium,canopy(T,5,2),125);
-    registerCrownLod(large,canopy(T,8,4),150);
-  }
+// 나무 도형은 한 벌만 만들어 모든 구역이 같이 쓴다. 같은 도형끼리는 한 번에 그릴 수 있다.
+const shapeSets=new WeakMap();
+function treeShapes(T){
+  if(shapeSets.has(T))return shapeSets.get(T);
+  const lods=[];
+  // 크기마다 덩어리 모양을 두세 가지 두어, 같은 나무가 반복되어 보이지 않게 한다.
+  const crowns=(detail,shapes)=>shapes.map(([seed,amount])=>{
+    const geometry=lumpy(T,detail,seed,amount);
+    if(detail>0){
+      // 멀리서는 같은 모양을 한 단계 성기게 깎은 덩어리로 바꿔 그린다. 짝마다 제 것을 하나씩 둔다.
+      const far=lumpy(T,detail-1,seed,amount);
+      geometry.userData.far=far;lods.push([geometry,far,detail===1?125:150]);
+    }
+    return geometry;
+  });
+  const shapes={small:crowns(0,[[1,.13],[2,.17],[3,.11]]),medium:crowns(1,[[4,.13],[5,.16],[6,.10]]),
+    large:crowns(2,[[7,.09],[8,.11]]),wood:taperedWood(T),lods};
+  shapeSets.set(T,shapes);
+  return shapes;
+}
+
+export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPart,registerCrownLod}){
+  const {small,medium,large,wood,lods}=treeShapes(T);
+  // Each near/far pair owns both keys in the district LOD lookup.
+  if(registerCrownLod)for(const [near,far,range] of lods)registerCrownLod(near,far,range);
   const materials=new Map();
   function facet(color,kind=""){
     const key=`${color}/${kind}`;
     if(!materials.has(key)){
-      const material=new T.MeshStandardMaterial({color,roughness:.86,flatShading:faceted,vertexColors:true});
+      const material=new T.MeshStandardMaterial({color,roughness:.86,flatShading:true,vertexColors:true});
       material.userData.treeTint=true;
-      if(kind){material.userData.seasonFoliage=kind;shadeCrown(T,material);}
+      if(kind)material.userData.seasonFoliage=kind;
       materials.set(key,material);
     }
     return materials.get(key);
@@ -117,11 +128,12 @@ export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPa
     if(!clearance.meshFits(mesh))return null;
     parts.push(mesh);return mesh;
   }
-  function blob(parts,state,geometry,palette,x,y,z,rx,ry=rx,rz=rx,tone=rand()){
+  function blob(parts,state,set,palette,x,y,z,rx,ry=rx,rz=rx,tone=rand()){
     if(!fits(x,y,z,Math.max(rx,rz)))return null;
     const shade=Math.min(palette.leaf.length-1,Math.max(0,Math.floor(tone*palette.leaf.length)));
-    const width=.92+.16*rand();
-    const mesh=part(geometry,facet(palette.leaf[shade],palette===treePalettes.pine?"evergreen":"leaf"));
+    // One roll picks the lump and its slight stretch, so tree layouts keep their random sequence.
+    const roll=rand(),width=.92+.16*roll;
+    const mesh=part(set[Math.floor(roll*set.length)],facet(palette.leaf[shade],palette===treePalettes.pine?"evergreen":"leaf"));
     mesh.position.set(x,y,z);mesh.scale.set(rx*width,ry,rz*(2-width));
     mesh.rotation.set(rand()*.5,rand()*6.283,rand()*.5);
     mesh.name="Tree crown";
@@ -262,8 +274,8 @@ export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPa
 
   function shrub(x,z,size,palette){
     const colors=typeof palette==="string"?treePalettes[palette]:palette;
-    const width=.90+.20*rand();
-    const mesh=new T.Mesh(medium,facet(pick(colors.leaf),"evergreen"));
+    const roll=rand(),width=.90+.20*roll;
+    const mesh=new T.Mesh(medium[Math.floor(roll*medium.length)],facet(pick(colors.leaf),"evergreen"));
     mesh.position.set(x,size*.36,z);mesh.scale.set(size*width,size*.64,size*.86*(2-width));mesh.rotation.y=rand()*6.283;
     mesh.name="Garden shrub";
     if(snapshotPart){

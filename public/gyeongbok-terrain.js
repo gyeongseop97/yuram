@@ -206,13 +206,16 @@ function clipTerrainPolygon(vertices,axis,limit,side){
 function* drapeTerrainMesh(T,object,grid){
   object.updateMatrix();
   const matrix=object.matrix,inverse=matrix.clone().invert(),vertex=new T.Vector3();
-  const old=object.geometry,{position,uv}=old.attributes;
-  const points=[],vertices=[],texels=[],indices=[];
+  // 구운 음영(정점 색)이 있는 연석 같은 조각은 색도 함께 잘라 옮긴다.
+  const old=object.geometry,{position,uv,color}=old.attributes;
+  const points=[],vertices=[],texels=[],tints=[],indices=[];
   let low=Infinity,high=-Infinity;
   for(let i=0;i<position.count;i++){
     vertex.fromBufferAttribute(position,i).applyMatrix4(matrix);
     const {x,y,z}=vertex;
-    points.push([x,y,z,uv?.getX(i)??0,uv?.getY(i)??0]);
+    const point=[x,y,z,uv?.getX(i)??0,uv?.getY(i)??0];
+    if(color)point.push(color.getX(i),color.getY(i),color.getZ(i));
+    points.push(point);
     low=Math.min(low,y);high=Math.max(high,y);
   }
   if(high-low<1e-5)object.userData.terrainSurface=true;
@@ -222,11 +225,12 @@ function* drapeTerrainMesh(T,object,grid){
     const corners=[];
     function corner(index){
       if(corners[index]!==undefined)return corners[index];
-      const [x,y,z,u,v]=polygon[index];
+      const [x,y,z,u,v,r,g,b]=polygon[index];
       const offset=vertices.length/3;
       vertex.set(x,y+height(x,z),z).applyMatrix4(inverse);
       vertices.push(vertex.x,vertex.y,vertex.z);
       if(uv)texels.push(u,v);
+      if(color)tints.push(r,g,b);
       corners[index]=offset;
       return offset;
     }
@@ -287,6 +291,7 @@ function* drapeTerrainMesh(T,object,grid){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
   if(uv)geometry.setAttribute("uv",new T.Float32BufferAttribute(texels,2));
+  if(color)geometry.setAttribute("color",new T.Float32BufferAttribute(tints,3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   object.geometry=geometry;

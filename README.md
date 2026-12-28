@@ -71,6 +71,15 @@ Vercel이 게임 화면과 방 API를 제공하고, Turso의 **libSQL** 데이�
 
 동기화 지연을 줄이려면 Vercel의 **Settings → Functions → Function Regions**에서 Turso 데이터베이스와 가까운 지역을 선택한 뒤 다시 배포합니다. [Vercel 함수 지역 설정](https://vercel.com/docs/functions/configuring-functions/region)
 
+## 오류 기록 보기 (선택)
+
+놀이 중 브라우저에서 난 오류는 Turso의 `client_errors` 표에 쌓입니다. 닉네임·방 코드·주소(IP)는 기록하지 않고, 30일이 지난 기록은 지워집니다.
+
+1. Vercel 프로젝트의 **Settings → Environment Variables**에 `ERROR_VIEW_KEY`를 추가합니다. 값은 16자 이상으로 직접 정합니다. 추가한 뒤 다시 배포합니다.
+2. 운영 주소 뒤에 `/errors.html`을 붙여 열고, 같은 값을 열쇠 칸에 넣습니다.
+
+`ERROR_VIEW_KEY`를 정해 두지 않으면 기록은 계속 쌓이지만 아무도 읽을 수 없습니다.
+
 ## 덕수궁에서 경복궁까지 걷기
 
 덕수궁 대한문에서 세종대로 서쪽 인도를 따라 북쪽으로 걷습니다. 세종대로 사거리에서 광화문광장으로 건너고, 육조마당 북쪽에서 사직로 횡단보도와 광화문 월대를 지나 경복궁으로 들어갑니다. 산책 지도의 **전체 지도**에서 연결 경로를 보거나 장소 이름을 눌러 걸어갈 수 있습니다. 경복궁은 광화문부터 신무문까지 약 500m × 880m 규모입니다.

@@ -1,3 +1,5 @@
+import {groundMaterial} from "./ground-texture.js";
+import {edgingMesh,edgingCells,ringSide,ribbonCover,ribbonEdgeLines} from "./edging.js";
 import {parkBench} from "./outdoor-fixtures.js";
 import {coverRibbon,exposedSurface} from "./bukchon-surfaces.js";
 import {bukchonSurfaceGrade} from "./bukchon-layout.js";
@@ -11,18 +13,6 @@ const lawn=0x8a9d58,land=0x7e8d54,earth=0x758049;
 const stone=0x9a9589,brown=0x765849;
 const size=128;
 
-function materialMap(T,pixel){
-  const data=new Uint8Array(size*size*4);
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const i=(y*size+x)*4,color=pixel(x,y);
-    data[i]=color[0];data[i+1]=color[1];data[i+2]=color[2];data[i+3]=255;
-  }
-  const map=new T.DataTexture(data,size,size);
-  map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;
-  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;
-  map.needsUpdate=true;
-  return new T.MeshStandardMaterial({map,roughness:.94});
-}
 function contains(x,y,outline){
   let hit=false;
   for(let i=0,j=outline.length-1;i<outline.length;j=i++){
@@ -37,20 +27,6 @@ export function* buildSonghyeon(T,parent,{wx,wz,box,matte}){
   const at=(x,y,height=0)=>[wx(x),songhyeonGrade(x,y)+height,wz(y)];
   let seed=3610791;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const pathSurface=materialMap(T,(x,y)=>{
-    const row=y>>4,col=x>>4,joint=(x%16<1||y%16<1)?-31:0;
-    const tone=(row*23+col*43+row*col*31)%22-11;
-    const grit=(x*13+y*79+x*y)%19-9;
-    const inlay=(col+row*5)%23===4?28:0;
-    const shade=tone+joint+grit+inlay;
-    return [145+shade,144+shade,134+shade];
-  });
-  const grass=materialMap(T,(x,y)=>{
-    const grassGrain=(x*37+y*79+x*y*23)%26-13;
-    const blades=(x%5===0&&y%7>2)?7:0;
-    const clear=Math.sin(x*.098)*Math.sin(y*.049)*7;
-    return [134+grassGrain+clear,148+grassGrain+blades+clear,76+grassGrain*.5];
-  });
   function mesh(points,material,lift,name,uvSize=4.5){
     const positions=[],uv=[];
     for(const triangle of points){
@@ -96,9 +72,9 @@ export function* buildSonghyeon(T,parent,{wx,wz,box,matte}){
     const material=matte(color).clone();material.side=T.DoubleSide;
     const seam=new T.Mesh(geometry,material);seam.name=name;seam.receiveShadow=true;root.add(seam);
   }
-  ground(songhyeonOutline,matte(land),.006,"송현녹지");
-  for(const {outline,name} of songhyeonLawns)ground(outline,grass,.019,name,5.2);
-  for(const {outline,name} of songhyeonBeds)ground(outline,matte(earth),.024,name);
+  ground(songhyeonOutline,groundMaterial("meadow",land,{season:true}),.006,"송현녹지");
+  for(const {outline,name} of songhyeonLawns)ground(outline,groundMaterial("lawn",0x86944c,{season:true}),.019,name,5.2);
+  for(const {outline,name} of songhyeonBeds)ground(outline,groundMaterial("meadow",earth,{season:true}),.024,name);
   joinGround(songhyeonOutline.map((a,i)=>[a,songhyeonOutline[(i+1)%songhyeonOutline.length]]),.004,0x706c55,"송현녹지 경계 지반");
   yield;
 
@@ -108,8 +84,23 @@ export function* buildSonghyeon(T,parent,{wx,wz,box,matte}){
     for(const piece of pieces)for(const [first,...rest] of exposedSurface(piece.points,drawn)){
       for(let i=1;i<rest.length;i++)triangles.push([first,rest[i-1],rest[i]]);
     }
-    mesh(triangles,pathSurface,.046,path.name,3.7);
+    mesh(triangles,groundMaterial("slab",[145,144,134]),.046,path.name,3.7);
     drawn.push(...pieces);
+  }
+  // 산책로와 잔디 사이의 경계석. 길 가장자리와 잔디광장 둘레에 낮은 화강석을 한 줄 놓는다.
+  {
+    const covered=ribbonCover(songhyeonPaths),height=(X,Z)=>songhyeonGrade(X-wx(0),Z-wz(0));
+    const inside=(x,y)=>inSonghyeon(x,y);
+    const lines=ribbonEdgeLines(songhyeonPaths.filter(path=>path.kind!=="link"),{wx,wz,lift:.046,covered,
+      skip:(x,y,nx,nz)=>!inside(x+nx*.4,y+nz*.4)});
+    for(const {outline} of songhyeonLawns){
+      const ring=outline.map(p=>({x:wx(p.x),z:wz(p.y)}));
+      lines.push({points:ring,side:ringSide(ring),closed:true,lift:.019,keep:(X,Z)=>!covered(X-wx(0),Z-wz(0))});
+    }
+    for(const cell of edgingCells(lines,72)){
+      const stones=edgingMesh(cell,{ground:height});
+      if(stones)root.add(stones);
+    }
   }
   const links=songhyeonPaths.filter(path=>path.kind==="link").flatMap(({left,right})=>[left,right]);
   joinGround(links.flatMap(edge=>edge.slice(1).map((point,i)=>[edge[i],point])),.043,0x8c887b,"송현 진입로 기초");

@@ -1,6 +1,8 @@
 import {profile,turned} from "./model-profiles.js";
 import * as T from "three";
 import {localFrame,registerDistrictLod} from "./gyeongju-mesh.js";
+import {walkWidth} from "./gyeongju-streets.js";
+import {gutter} from "./street-kit.js";
 
 // A hipped tiled roof, with upturned corners and a shallow concave slope.
 function tiledRoof(U,V){
@@ -143,7 +145,8 @@ export function drawBuilding(k,b,index,nearestRoad,insideBuilding,nearestPoseok)
   piece(0,signY,signZ,signWidth+.08,.54,.09,wood);
   k.sign(name,p.x,signY,p.z,signWidth,.48,angle,paint);
   if(hwangStreet){
-   const apron=Math.max(.65,Math.min(3.5,Math.hypot(road.x-px,road.z-pz)-road.width*.49));
+   // The forecourt meets the back of the raised footway, not the carriageway.
+   const apron=Math.max(.65,Math.min(3.5,Math.hypot(road.x-px,road.z-pz)-road.width*.5-gutter-walkWidth+.04));
    k.polygon([at(-len/2,.08),at(len/2,.08),at(len/2,apron),at(-len/2,apron)],.035,0xbbafa1,"pavers");
    // Pots, linen noren and small timber displays sit directly against shopfronts.
    const u=Math.min(2.4,len*.30),pot=at(u,.44);

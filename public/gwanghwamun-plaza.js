@@ -1,11 +1,13 @@
 import {signCanvas} from "./scenery-sign.js";
+import {paintMaterial,roadPaint} from "./road-paint.js";
+import {edgingMesh,ringSide} from "./edging.js";
 import {boulevardPost,parkBench} from "./outdoor-fixtures.js";
 import {addObstacle} from "./layout.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {makeCrosswalkMarkings} from "./crosswalk-markings.js";
 import {makeStreetSurfaceCut} from "./street-surface-cuts.js";
 import {fountainImpact} from "./fountain-impact.js";
-import {basinWater,tickWater} from "./water-shader.js";
+import {basinWater,beadWater,tickWater} from "./water-shader.js";
 import {assemblePlazaCity,registerPlazaCity} from "./plaza-city.js";
 import {addPlazaMonuments,plazaMonumentFootprints} from "./plaza-monuments.js";
 import {sajikEastRoad,uijeongbuConnections,uijeongbuOutline} from "./uijeongbu-layout.js";
@@ -14,6 +16,7 @@ import {plazaAt,plazaOutline,plazaBeds,plazaSites,plazaTransitStops,insidePlazaP
   plazaUijeongbuApproach,plazaSideJunction,eastCurb,eastRoadWidth,sajikRoad,haechiBasin,
   sejongParkOutline,sejongParkCourt,sejongParkStage,sejongParkFountain,sejongParkMonoliths,sejongParkBenches} from "./plaza-layout.js";
 import {PLAZA_SHOW_VIEW_METRES,plazaShowFrame,plazaShowJet} from "./plaza-show.js";
+import {groundMaterial} from "./ground-texture.js";
 
 const between=(a,b,t)=>a+(b-a)*t;
 const rect=(left,right,bottom,top)=>[[left,bottom],[right,bottom],[right,top],[left,top]].map(([e,n])=>plazaAt(e,n));
@@ -134,28 +137,17 @@ export function* assembleGwanghwamunPlaza(T,scene,kit,{birdPerches,terrainHeight
     mesh.userData.followTerrain=true;mesh.userData.sharedTerrainGeometry=true;
     return mesh;
   }
+  // 차선은 솟은 블록이 아니라 바닥에 칠한 도료다: 두께를 없애고 노면 도료 재질로 그린다.
   function marking(color,e,n,w,d,h,base){
-    const mesh=block(color,e,n,w,d,h,base);
+    const mesh=block(paintMaterial(color),e,n,w,d,.004,base+.007);
     mesh.userData.followTerrain=true;mesh.userData.sharedTerrainGeometry=true;
     return mesh;
   }
 
-  function stoneTexture(){
-    const size=128,pixels=new Uint8Array(size*size*4),shades=[155,162,149,169,157,154,166,160];
-    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-      const row=Math.floor(y/32),shift=row%2*16,col=Math.floor(((x+shift)%128)/32);
-      const joint=y%32===0||(x+shift)%32===0;
-      const tone=(joint?113:shades[(row*3+col*5)%shades.length])+Math.floor(random()*13-6);
-      const i=(y*size+x)*4;
-      pixels.set([tone+3,tone+1,tone-5,255],i);
-    }
-    const texture=new T.DataTexture(pixels,size,size);
-    texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=T.RepeatWrapping;
-    texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
-    texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true;
-    return new T.MeshStandardMaterial({map:texture,roughness:.94});
-  }
-  const stone=stoneTexture(),road=matte(0x42464b),soil=matte(0x59554a);
+  // 예전에 여기서 포장 그림을 그리며 난수를 썼다. 뒤따르는 배치가 그대로이도록 같은 만큼 흘려보낸다.
+  for(let i=0;i<128*128;i++)random();
+  // 광장의 큰 판석과 차도는 모든 도시가 함께 쓰는 질감을 입는다.
+  const stone=groundMaterial("flag",0xa3a19b,{roughness:.94}),road=groundMaterial("asphalt",0x4d5157),soil=groundMaterial("soil",0x59554a);
   const outlinePath=(outline,Path)=>new Path(outline.map(p=>new T.Vector2(wx(p.x),-wz(p.y))));
   function surface(outline,material,height=0,holes=[],pieces=[outline]){
     if(!pieces.length)return;
@@ -208,11 +200,11 @@ export function* assembleGwanghwamunPlaza(T,scene,kit,{birdPerches,terrainHeight
   for(let n=1;n<524;n+=7.4){
     if(plazaCrossings.some(cross=>Math.abs(cross-n)<7.3))continue;
     for(const lane of [3.6,7.2,10.8,17.4,21,24.6]){
-      marking(0xc9c9bb,eastCurb(n)+lane,n,.09,3.5,.012,0);
+      marking(roadPaint.white,eastCurb(n)+lane,n,.11,3.5,.012,0);
     }
-    for(const side of [-.17,.17])marking(0xd3a944,eastCurb(n)+14+side,n,.09,7.35,.012,0);
+    for(const side of [-.17,.17])marking(roadPaint.yellow,eastCurb(n)+14+side,n,.11,7.45,.012,0);
   }
-  const crosswalkWhite=matte(0xe8e7dd),tactileYellow=matte(0xc9a14a);
+  const crosswalkWhite=paintMaterial(roadPaint.white),tactileYellow=matte(0xc9a14a);
   const avenueMarkings=makeCrosswalkMarkings(T,[plazaAvenueOutline]);
   const fillWestApproach=makeStreetSurfaceCut(T,[plazaOutline]);
   for(const {north,west} of plazaCrossingLandings){
@@ -227,18 +219,23 @@ export function* assembleGwanghwamunPlaza(T,scene,kit,{birdPerches,terrainHeight
   surface(sajikPaint[0],crosswalkWhite,-.008,[],sajikPaint).name="광화문 월대 횡단보도";
   for(let e=-116;e<20;e+=7.5){
     if(Math.abs(e-sajikRoad.crossX)<10)continue;
-    block(0xc9c5b5,e,539.5,3.6,.11,.012,.003);
+    block(paintMaterial(roadPaint.white),e,539.5,3.6,.11,.004,.01);
   }
 
   const trees=makeTreeBuilder(T,group,{rand:random,clearance:{meshFits:()=>true,trim:()=>true}});
   for(const bed of plazaBeds){
     yield;
     const lawn=bed.kind==="lawn",pine=bed.kind==="pine";
-    surface(bed.outline,lawn?matte(bed.id==="yukjo-lawn"?0x8c9b53:0x768849):soil,lawn?.039:.22);
+    surface(bed.outline,lawn?groundMaterial("lawn",bed.id==="yukjo-lawn"?0x8c9b53:0x768849,{season:true}):soil,lawn?.039:.22);
     const closed=[...bed.outline,bed.outline[0]];
-    segments(closed,(a,b)=>line(lawn?0xa5a58e:0x96988e,a,b,lawn?.15:.25,lawn?.07:.22,.02));
     if(lawn){
-      if(bed.id==="yukjo-lawn")for(let n=454;n<=494;n+=4)block(n%8===2?0x84934d:0x8e9c57,-22.5,n,25.5,3.95,.013,.043);
+      // 잔디밭 둘레는 다른 곳과 같은 화강석 경계석으로 두른다.
+      const ring=bed.outline.map(p=>({x:wx(p.x),z:wz(p.y)}));
+      const stones=edgingMesh([{points:ring,side:ringSide(ring),closed:true,lift:.039}],{width:.15,rise:.05});
+      if(stones){stones.userData.followTerrain=true;group.add(stones);}
+    }else segments(closed,(a,b)=>line(0x96988e,a,b,.25,.22,.02));
+    if(lawn){
+      if(bed.id==="yukjo-lawn")for(let n=454;n<=494;n+=4)block(groundMaterial("lawn",n%8===2?0x84934d:0x8e9c57,{season:true}),-22.5,n,25.5,3.95,.013,.043);
       continue;
     }
     const east=bed.outline.map(p=>p.east),north=bed.outline.map(p=>p.north),minE=Math.min(...east),minN=Math.min(...north);
@@ -512,7 +509,7 @@ function addPlazaFountains({T,group,world,block,water,random,terrainHeight}){
   });
   parkJets.push(jet(park.east,park.north,2.12));
   sources.push({centre:plazaAt(park.east,park.north,"세종로공원 분수"),jets:parkJets,basin:true});
-  const droplet=new T.SphereGeometry(1,7,6),dropColor=new T.MeshBasicMaterial({color:0xc4ecf4,transparent:true,opacity:.58,depthWrite:false});
+  const droplet=new T.SphereGeometry(1,7,6),dropColor=beadWater(T,0xc4ecf4);
   const transform=new T.Object3D(),nightColor=new T.Color(0x8bc6ff),dayColor=new T.Color(0xc4eaf4),white=new T.Color(0xffffff);
   // Enough drops, each drawn out along its flight, that a jet reads as one unbroken stream.
   const droplets=18,upward=new T.Vector3(0,1,0),flight=new T.Vector3();
@@ -565,7 +562,7 @@ function addPlazaFountains({T,group,world,block,water,random,terrainHeight}){
       return;
     }
     let viewReady=false;
-    dropColor.color.copy(dayColor).lerp(nightColor,night);
+    dropColor.uniforms.tint.value.copy(dayColor).lerp(nightColor,night);
     for(const source of sources){
       const {centre,jets,mesh}=source,isShow=source===showFountain;
       const distance=Math.hypot(centre.x-anchor.x,centre.y-anchor.y);

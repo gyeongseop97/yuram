@@ -1,8 +1,10 @@
 import {signCanvas} from "./scenery-sign.js";
-import {shadeCrown} from "./foliage-pattern.js";
+import {paintMaterial} from "./road-paint.js";
 import * as T from "three";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {timberMaterial} from "./timber-material.js";
+import {asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
+import {dressGround} from "./ground-texture.js";
 
 // Each spatial batch keeps its instance transforms, colours, material and bounds.
 // Only the shared triangle mesh changes. Ranges are measured at the default 57° FOV.
@@ -116,11 +118,17 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   if(!value){value={batches:new Map(),surfaces:new Map()};cells.set(key,value);}
   return value;
  }
+ // Objects standing on a raised footway are built at street level, then lifted as a whole.
+ let lift=0;
+ function lifted(height,build){
+  const before=lift;lift=before+height;
+  try{return build();}finally{lift=before;}
+ }
  function add(geo,mat,color,x,y,z,w,h,d,yaw=0,pitch=0,roll=0,quaternion){
   const batches=cell(x,z).batches,key=geo.id+"/"+mat.id;
   let b=batches.get(key);
   if(!b){b={geo,mat,matrices:[],colors:[]};batches.set(key,b);}
-  o.position.set(x,y,z);o.scale.set(w,h,d);
+  o.position.set(x,y+lift,z);o.scale.set(w,h,d);
   if(quaternion)o.quaternion.copy(quaternion);else o.rotation.set(pitch,yaw,roll,"YXZ");
   o.updateMatrix();
   if(pavingIndex&&geo===box&&h<.17&&w>.2&&d>.2&&Math.abs(pitch)+Math.abs(roll)<.1)
@@ -145,7 +153,6 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   const material=mesh.material,key=material.userData.seasonFoliage??"trunk";
   if(!treeMaterials.has(key)){
    const shared=material.clone();shared.color.set(0xffffff);treeMaterials.set(key,shared);
-   if(key!=="trunk")shadeCrown(T,shared);
   }
   const {position:p,scale:s}=mesh;
   add(mesh.geometry,treeMaterials.get(key),material.color,p.x,p.y,p.z,s.x,s.y,s.z,0,0,0,mesh.quaternion);
@@ -163,30 +170,25 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
    const mat=timberMaterial(T).clone();
    mat.vertexColors=true;materials.set(kind,mat);return mat;
   }
-  const cv=document.createElement("canvas");cv.width=cv.height=128;
-  const ctx=cv.getContext("2d"),rng=randomSeed(9173),img=ctx.createImageData(128,128);
-  for(let i=0;i<img.data.length;i+=4){
-   const light=kind==="grass"?211+rng()*43:223+rng()*32;
-   img.data[i]=light;img.data[i+1]=light;img.data[i+2]=light;img.data[i+3]=255;
+  // 차도는 모든 도시가 함께 쓰는 아스팔트 그림을 쓴다.
+  if(kind==="asphalt"){
+   const mat=new T.MeshStandardMaterial({vertexColors:true,map:asphaltMap(),roughness:.95,side:T.DoubleSide});
+   materials.set(kind,mat);return mat;
   }
-  ctx.putImageData(img,0,0);
-  if(kind==="pavers"){
-   ctx.strokeStyle="#b9b8b5";ctx.lineWidth=2;
-   for(let y=0;y<128;y+=32){
-    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(128,y);
-    for(let x=(y/32%2)*32;x<128;x+=64){ctx.moveTo(x,y);ctx.lineTo(x,y+32);}
-    ctx.stroke();
-   }
-  }else if(kind==="grass"){
-   ctx.strokeStyle="rgba(121,123,113,.27)";
-   for(let i=0;i<700;i++){const x=rng()*128,y=rng()*128;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+1.6,y-2.2);ctx.stroke();}
+  // 차선·횡단보도는 모든 도시가 함께 쓰는 노면 도료다: 두께 없이 바닥에 붙고 군데군데 닳는다.
+  if(kind==="paint"){
+   const mat=paintMaterial(0xffffff,{vertexColors:true,side:T.DoubleSide});
+   materials.set(kind,mat);return mat;
   }
-  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;
-  const mat=new T.MeshStandardMaterial({vertexColors:true,map:tex,roughness:1,side:T.DoubleSide});
+  // 인도·골목의 판석, 풀밭, 흙길은 모든 도시가 함께 쓰는 땅 질감을 입는다(ground-texture.js).
+  // 색은 꼭짓점 색에서 오고, 질감은 땅의 좌표를 따라 깔려서 길이 만나는 자리에도 이음매가 없다.
+  if(kind==="pavers"){materials.set(kind,paving("walk"));return materials.get(kind);}
+  const laid={walk:"slab",grass:"lawn",dirt:"earth"}[kind]??"earth";
+  const mat=dressGround(new T.MeshStandardMaterial({vertexColors:true,roughness:laid==="slab"?.92:1,side:T.DoubleSide}),laid);
   if(kind==="grass")mat.userData.seasonFoliage="ground";
   materials.set(kind,mat);return mat;
  }
- const plain=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.90});
+ const plain=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.90}),walkTone=new T.Color(.546,.515,.462);
  function face(vertices,indices,color,kind,uv){
   if(vertices.length===0)return;
   if(pavingIndex&&(kind||vertices[0][1]<.2))pavingIndex.face(vertices,indices);
@@ -195,10 +197,16 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   const shadow=vertices.some(v=>v[1]>.20),key=mat.id+":"+shadow;
   let b=store.get(key);
   if(!b){b={mat,shadow,pos:[],uv:[],col:[],idx:[]};store.set(key,b);}
-  const off=b.pos.length/3,unit=kind==="pavers"?1.32:3.8;
+  const off=b.pos.length/3,unit=kind==="asphalt"?pavingMeters.street:kind==="walk"||kind==="pavers"?pavingMeters.walk:3.8;
   tint.set(color);
+  // 예전 그림들은 저마다 밝기가 달랐다(화강석 견본은 어둡고, 풀·흙 그림은 흰색보다 조금 어두웠다).
+  // 새 질감은 평균이 1 이므로, 그 밝기를 색에 곱해 면마다 보이던 색을 그대로 지킨다.
+  if(kind==="pavers")tint.multiplyScalar(1.45);
+  if(kind==="walk"||kind==="pavers")tint.multiply(walkTone);
+  else if(kind==="grass")tint.multiplyScalar(.80);
+  else if(kind&&kind!=="asphalt"&&kind!=="timber"&&kind!=="paint")tint.multiplyScalar(.86);
   for(let i=0;i<vertices.length;i++){
-   const [x,y,z]=vertices[i];
+   const [x,height,z]=vertices[i],y=height+lift;
    b.pos.push(x,y,z);b.uv.push(uv?uv[i][0]:x/unit,uv?uv[i][1]:z/unit);b.col.push(tint.r,tint.g,tint.b);
   }
   for(const i of indices)b.idx.push(off+i);
@@ -307,5 +315,5 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   const steps=finishSteps();
   while(!steps.next().done){} // Small models are ready for use as soon as finish returns.
  }
- return {piece,column,crown,geo,beam,face,floorboard,polygon,strip,sign,treePart,staticModel,finish,finishSteps};
+ return {piece,column,crown,geo,beam,face,floorboard,polygon,strip,sign,treePart,staticModel,lifted,finish,finishSteps};
 }

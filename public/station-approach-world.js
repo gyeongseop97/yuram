@@ -1,4 +1,5 @@
 import {stationSections,parts} from "./travel-parts.js";
+import {glazing as glassFinish} from "./finish.js";
 import {buildUpperPlaza} from "./station-terrace-world.js";
 import {approachHeight,escalatorSpeed,stationApproaches} from "./station-levels.js";
 import {stationBoard} from "./transport-signs.js";
@@ -25,7 +26,7 @@ export function buildStationApproaches(T,root,kit,ground){
   }
   const alloy=new T.MeshStandardMaterial({color:0x586166,metalness:.48,roughness:.57});
   const nosing=new T.MeshStandardMaterial({color:0xc6ab5c,roughness:.71});
-  const glass=new T.MeshStandardMaterial({color:0xa6cbd0,transparent:true,opacity:.31,depthWrite:false,side:T.DoubleSide});
+  const glass=glassFinish(new T.MeshStandardMaterial({color:0xa6cbd0,transparent:true,opacity:.31,depthWrite:false,side:T.DoubleSide}));
   for(const s of stationApproaches){
     if(s.kind==="deck")continue;
     const g=new T.Group(),[x,y]=s.a;

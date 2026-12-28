@@ -36,7 +36,7 @@ import {plazaWestPavement} from "./gwanghwamun-plaza.js";
 import {streetSegmentParts} from "./crosswalk-markings.js";
 import {crosswalkPaintBands} from "./bukchon-surfaces.js";
 import {transitRoutes,transitStops} from "./transit-routes.js";
-import {expandedSubwayStops,subwayAccessPaths} from "./subway-expansion.js";
+import {expandedSubwayStops,subwayAccessPaths,cityHallJunction} from "./subway-expansion.js";
 import {jeongdongExtensionLandmarks,jeongdongExtensionPaths,jeongdongParkCourt,extensionRibbon} from "./jeongdong-extension-layout.js";
 import {worldExtent} from "./world-extent.js";
 import {stationSites,stationGround} from "./station-layout.js";
@@ -47,7 +47,7 @@ import {bukchonAlleyShortcut,bukchonBounds,bukchonPaths,bukchonLandmarks,bukchon
 import {rinkLandmark,hwangudanGround,hwangudanPaths,hwangudanLandmarks,hwangudanBuildings,hwangudanWalkable,
   seoulPlazaOutline,seoulPlazaLawn} from "./seoul-hwangudan-layout.js";
 import {cheonggyeDeckExits,cheonggyeDeckStep,cheonggyeLandmarks,cheonggyeLevel,cheonggyeRoadLeads,cheonggyeStations,cheonggyeSurfaces,cheonggyeWalkable,inCheonggye,riverAt,bankAt,streamTerraces,terraceWidth,springBed,cheonggyeCascade} from "./cheonggye-layout.js";
-import {FOOT_BATH_PERIOD,footKickAge} from "./walker-model.js";
+import {FOOT_BATH_PERIOD,footKickAge,footfalls} from "./walker-model.js";
 import {inSonghyeon,songhyeonOutline,songhyeonPaths,songhyeonLawns,songhyeonLandmarks} from "./songhyeon-layout.js";
 import {uijeongbuOutline,uijeongbuEntry,uijeongbuGarden,uijeongbuWalks,uijeongbuConnections,uijeongbuSideRoad,uijeongbuBusPavement,uijeongbuRemains,sajikEastRoad,uijeongbuPavedConnections,uijeongbuCrossings,gardenSidewalk,gardenVerge} from "./uijeongbu-layout.js";
 import {BUS_SEATS,RAFT_INDEX,bukchonBusRoads,busSeatPose,busSeatCount,isRaftBus,busServiceName,busStopById,busesForRegion,stopsForRegion,setBusYields} from "./bus-network.js";
@@ -257,7 +257,7 @@ function giftPeers(){
 }
 const canGiveHeld=slot=>validPacked(me[slot])&&portable(me[slot].kind);
 $("give-held").onclick=()=>walkBag.open(ITEM_SLOTS.find(canGiveHeld));
-let ownView=initialView(),trackedPersonId=null,world,worldLoading,worldFailed=false;
+let ownView=initialView(),trackedPersonId=null,world,worldLoading,worldFailed=false,worldCode=null;
 let firstPerson=localStorage.getItem("jeongdong-first-person")==="true";
 let session=null,active=true,joining=false,lastPost=0,lastWishSynced=0,lastArcadePost="",dirty=true;
 let pageVersion=0,walkPositionAt=0,lastWalkPosition=null;
@@ -464,12 +464,13 @@ const fullscreenToggle=$("fullscreen-toggle");
 const graphicsOptions=$("graphics-quality");
 const savedQuality=localStorage.getItem("palace-graphics-quality");
 const qualityNotes={
+  auto:"기기 성능에 맞춰 선명도와 효과를 알아서 조절",
   high:"먼 풍경과 그림자, 물결과 발자국까지 자세히",
   medium:"가까운 풍경과 움직임을 선명하게",
   low:"그림자와 입자 효과를 줄여 가볍게"
 };
 let graphicsMode=Object.hasOwn(qualityNotes,savedQuality)?savedQuality:
-  matchMedia("(pointer:coarse)").matches?"medium":"high";
+  "auto";
 graphicsOptions.querySelector('[value="'+graphicsMode+'"]').checked=true;
 $("graphics-detail").textContent=qualityNotes[graphicsMode];
 graphicsOptions.addEventListener("change",event=>{
@@ -898,7 +899,7 @@ const arcade=bindArcade({root:sceneWrap,getAvatar:()=>me,getAim:()=>ownView,getC
     arcadeReturnView=null;lastBowlingPlace=null;resetInput();focusGame();dirty=true;wakeSync();
   }
 });
-let strideLeft=1.2,nextStep=0,nextBird=0,nextCat=0,nextCricket=0,nextBusSound=0,nextDrum=0,ceremonyAnnounced=-1;
+let nextBird=0,nextCat=0,nextCricket=0,nextBusSound=0,nextDrum=0,ceremonyAnnounced=-1;
 let nextShowAudio=0;
 let lastBuskingBeat=-1;
 function showSoundSetting(){
@@ -931,7 +932,8 @@ function updateBusSound(time,indoors){
   if(!source){sound.bus(null);return;}
   const ahead=source.traveling&&busAt(source.index,time+150);
   const speed=ahead?near(ahead,source.x,source.y)/.15:0;
-  sound.bus({distance,moving:source.traveling,inside:Boolean(bus),speed,pan:stereoPosition(source,me,ownView.pan)});
+  sound.bus({id:source.index,distance,moving:source.traveling,remaining:source.traveling?null:source.remaining,inside:Boolean(bus),speed,
+    pan:stereoPosition(source,me,ownView.pan)});
 }
 // How close the walker is to the Cheonggyecheon water (0 to 1) and to the waterfall at its head.
 const streamFalls={x:625,y:-151};
@@ -945,6 +947,34 @@ function streamNearness({x,y}){
 }
 let lastPaddle=-1;
 const bathing=()=>me.seat!=null&&Boolean(world?.benches[me.seat]?.footBath);
+// Footsteps follow the avatar's own feet. The walker model reports each foot as it comes
+// down (footfalls.step), and soundscape() marks the frames in which the walker is on foot.
+// STRIDE_GRACE is how far (m) the walker goes unreported before steps are counted by distance.
+const STRIDE_GRACE=2.4;
+let strideLeft=STRIDE_GRACE,strideFoot=0,stepFrame=-Infinity,steppedAt=-Infinity,footfallAt=-Infinity,jumpStamp=0,airborneAt=-Infinity;
+// What the feet are on, or null where a step has no sound of its own: afloat or swimming.
+function stepGround(time){
+  const pool=inGyeongju&&playerWater(me,time);
+  if(pool)return pool.kind==="river"||inSwimmingDepth(pool)?null:"water";
+  const boards=me.up||loftStair(me.x,me.y)!=null;
+  if(interiorAt(me.x,me.y))return boards?"wood":"floor";
+  if(currentEnvironment.snow>.12)return "snow";
+  if(currentEnvironment.rain>.12)return "wet";
+  return boards?"wood":world.surfaceUnder?.(me.x,me.y,me)??"stone";
+}
+function footstep(time,options){
+  if(time-steppedAt<130||!sound.enabled||me.onBack||amFollowingHands())return;
+  const ground=stepGround(time);
+  if(!ground)return;
+  steppedAt=time;sound.step(ground,options);
+}
+footfalls.step=(foot,sprint)=>{
+  if(stepFrame!==lastFrame)return;
+  // The report comes from inside the renderer, so the sound waits until the frame is drawn.
+  const time=gameTime(lastFrame);
+  strideLeft=STRIDE_GRACE;footfallAt=time;
+  queueMicrotask(()=>footstep(time,{foot,running:sprint>.5}));
+};
 function soundscape(time,travelled,running=false){
   if(!session||!world||riding)return;
   // Feet kicking in the stream splash each time one of them breaks the surface.
@@ -966,16 +996,24 @@ function soundscape(time,travelled,running=false){
     const show=!indoors&&!document.hidden&&distance<=PLAZA_SHOW_HEARING_METRES&&fountainShow?.endsAt>time;
     sound.plazaShow(show?{startAt:fountainShow.startedAt,clock:time,distance}:null);
   }
-  if(jumpInProgress(time))strideLeft=Math.max(.9,strideLeft);
-  else if(travelled>0&&sound.enabled){
+  const leap=jumpInProgress(time)?me.jump:0;
+  if(leap!==jumpStamp){
+    // A jump that has just ended comes down on both feet, harder after a longer fall.
+    if(jumpStamp&&time-airborneAt<250&&me.seat==null&&!me.groundSit&&!me.bus&&!isCycling(me)&&
+       (!me.coast||me.coast.mode==="walk"||me.coast.mode==="deck"))
+      footstep(time,{landing:Math.max(.35,Math.min(1,(time-jumpStamp)/1600))});
+    jumpStamp=leap;
+  }
+  footfalls.id=session.id;
+  if(leap){airborneAt=footfallAt=time;strideLeft=STRIDE_GRACE;}
+  else if(travelled>0){
+    // With no footfall reported for a second and a few strides of walking, as when there is no
+    // 3D view to walk in, steps fall back to the distance covered: one for each stride of the
+    // gait (2.58 m/s at 2.78 steps a second walking, 6.675 m/s at 4.22 running).
+    if(lastFrame-stepFrame>250){footfallAt=time;strideLeft=STRIDE_GRACE;}
+    stepFrame=lastFrame;
     strideLeft-=travelled;
-    if(strideLeft<=0&&time>=nextStep){
-      strideLeft=running?3.25:1.55;
-      nextStep=time+440;
-      const surface=!indoors&&currentEnvironment.snow>.12?"snow":!indoors&&currentEnvironment.rain>.12?"wet":
-        me.up||loftStair(me.x,me.y)!=null?"wood":"stone";
-      if(!me.onBack&&!amFollowingHands())sound.step(surface);
-    }
+    if(strideLeft<=0&&time-footfallAt>900){strideLeft=running?1.58:.93;footstep(time,{running,foot:strideFoot^=1});}
   }
   if(sound.enabled&&!document.hidden){
     if(time>=nextBusSound){
@@ -1813,6 +1851,8 @@ async function enterRoom(action,code){
     url.hash=code?"code="+code:"";location.replace(url);return;
   }
   document.documentElement.dataset.ktxTransfer=transferring?arrivalRegion:activeCity;
+  // 아직 받지 못했다면 서버 응답을 기다리는 동안 받기 시작한다.
+  if(!world)fetchWorldCode().catch(()=>{});
   const id=returning?ticket.id:token(),key=returning?ticket.key:token(),avatar=initialAvatar(),view=initialView();
   Object.assign(avatar,readBag(name));lastBagSave="";
   const angle=parseInt(id.slice(0,8),16)/0x100000000*Math.PI*2;
@@ -4543,7 +4583,7 @@ function motion(now,elapsed){
     Object.assign(me,{vx:0,vy:0,running:false,blocked:false});
     dirty=true;wakeSync();return false;
   }
-  soundscape(gameTime(now),moved&&!water&&!isCycling(me)&&me.seat==null&&!["scooter","swim","surf"].includes(me.coast?.mode)?Math.min(1.2,Math.hypot(me.x-oldX,me.y-oldY)):0,pace);
+  soundscape(gameTime(now),moved&&!isCycling(me)&&me.seat==null&&!["scooter","swim","surf"].includes(me.coast?.mode)?Math.min(1.2,Math.hypot(me.x-oldX,me.y-oldY)):0,pace);
   if(moved){
     const location=placeName(me);
     if($("location").textContent!==location)$("location").textContent=location;
@@ -5095,6 +5135,7 @@ function drawSeoulMap(landscape,{outdoors,defs},mini){
     svg(base,"polygon",{points:outline(building.outline),fill:"#716b5d",stroke:"#ac9c78","stroke-width":.9});
   }
   drawExtensionPaths(base,hwangudanPaths);
+  svg(base,"polygon",{points:outline(cityHallJunction.road),fill:"#4e5351"});
   drawExtensionPaths(base,subwayAccessPaths);
   for(const path of bukchonPaths.filter(path=>path.kind==="road"))svg(base,"polygon",{points:outline(path.outline),fill:"#4e5351"});
   for(const points of bukchonBusRoads)svg(base,"polygon",{points:outline(points),fill:"#4e5351"});
@@ -5750,14 +5791,27 @@ driveClub=driveModule?.createDriveClub({...daeguHooks,people,economy,daeguCar,ro
   navigate:site=>{showMapRoute(site,{fit:false});if(mapRoute)mapRoute.followPlayer=true;setMap(false,{fold:true});focusGame();},
   available:()=>transportReady(gameTime())&&!isCycling(me)&&!photoMode.camera&&!leavingByKtx&&!me.daeguShow});
 if(inDaegu)nearbyControls.collectButtons();
+// 3D 월드 코드(모듈 90여 개)를 받아 온다. 받는 데 시간이 걸릴 뿐 불러오는 일 자체는 가볍다.
+// 입장 화면에 머무는 동안 미리 받아 두고(warmWorldCode), 늦어도 들어가기를 누른 순간에는 받기 시작한다(enterRoom).
+// 실패하면 비워 두어 다음에 다시 받는다.
+function fetchWorldCode(){
+  return worldCode??=Promise.all([import("./world3d.js"),
+    inDaegu?import("./daegu-world.js"):onCoast?import("./coast-scene.js"):inGyeongju?import("./gyeongju-scene.js"):import("./seoul-resident-streets.js")
+  ]).catch(error=>{worldCode=null;throw error;});
+}
+function warmWorldCode(){
+  // 데이터 절약을 켠 기기에서는 들어갈지 모르는 화면의 코드를 미리 받지 않는다.
+  if(world||worldLoading||worldCode||navigator.connection?.saveData)return;
+  fetchWorldCode().catch(()=>{});
+}
 function loadWorld(){
   if(world||worldLoading)return worldLoading;
   // Signs are baked once into district atlases. Load alongside scene modules
   // and use system fonts if the local typeface is slow or unavailable.
   const lettering=document.fonts?.load('700 32px "Yuram Sign"','유람').catch(()=>null);
-  worldLoading=Promise.all([import("./world3d.js"),inDaegu?import("./daegu-world.js"):onCoast?import("./coast-scene.js"):inGyeongju?import("./gyeongju-scene.js"):import("./seoul-resident-streets.js"),
+  worldLoading=Promise.all([fetchWorldCode(),
     Promise.race([lettering,new Promise(resolve=>setTimeout(resolve,1400))])
-  ]).then(([{makeWorld},stage])=>{
+  ]).then(([[{makeWorld},stage]])=>{
     if(onCoast&&!coastPlay)coastPlay=coastModule.createCoastPlay({
       me,visit:()=>session,view:()=>ownView,request,now:gameTime,surfaceHeight:point=>world?.floorHeight(point),
       changed:()=>{dirty=true;},reset:resetInput,notice:toast,openMonitor:openStudioMonitor,chooseTrainDestination,manageGlider:action=>bagRequest({action,kind:"paraglider"}),
@@ -5782,3 +5836,6 @@ function loadWorld(){
   return worldLoading;
 }
 requestAnimationFrame(frame);
+// 입장 화면이 다 뜨고 브라우저가 한가해지면 월드 코드를 미리 받기 시작한다.
+if(globalThis.requestIdleCallback)requestIdleCallback(warmWorldCode,{timeout:3000});
+else setTimeout(warmWorldCode,1200);

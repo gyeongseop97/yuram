@@ -322,11 +322,32 @@ export function arrowParts(turn){
   stamps.set(turn,parts);
   return parts;
 }
+// 칠한 자리의 표시. 지형 셰이더는 알파가 .62 쯤인 자리를 노면 도료로 보고 보도블록 줄눈을 긋지 않는다
+// (드러난 아스팔트는 .75, 뚫린 자리는 .5 아래). 방금 그린 길(path)을 그대로 한 번 더 긋는다.
+export function tagPaint(g,fill=false){
+  g.save();g.globalCompositeOperation="destination-out";
+  if(fill){g.fillStyle="rgba(0,0,0,.38)";g.fill();}
+  else{g.strokeStyle="rgba(0,0,0,.38)";g.stroke();}
+  g.restore();
+}
+// 또렷한 면으로 따로 그릴 선이 지나는 자리의 표시. 색은 건드리지 않고 알파만 7% 낮춘다.
+// 그 뒤에 광장 포장이나 다른 차도가 이 자리를 덮으면 알파가 되돌아가므로, 선을 그을지 말지를 여기서 읽어 낸다.
+// 그림이 성긴 낮은 품질에서도 읽어 낼 수 있게, 표시의 폭은 그림 서너 칸 아래로 내려가지 않는다.
+function tagRoute(g,width,scale){
+  g.save();g.globalCompositeOperation="destination-out";g.setLineDash([]);
+  g.lineWidth=Math.max(width,.6,3.4/scale);g.strokeStyle="rgba(0,0,0,.07)";g.stroke();
+  g.restore();
+}
+// 도료로 칠한 네모 하나.
+export function paintRect(g,x,z,w,h){
+  g.fillRect(x,z,w,h);
+  g.save();g.globalCompositeOperation="destination-out";g.fillStyle="rgba(0,0,0,.38)";g.fillRect(x,z,w,h);g.restore();
+}
 function flatArrow(g,turn){
   for(const part of arrowParts(turn)){
     g.beginPath();g.moveTo(part[0],part[1]);
     for(let j=2;j<part.length;j+=2)g.lineTo(part[j],part[j+1]);
-    g.fill();
+    g.fill();tagPaint(g,true);
   }
 }
 export function paintLanes(g,segments,u,v,scale,vectors){
@@ -343,17 +364,18 @@ export function paintLanes(g,segments,u,v,scale,vectors){
     const half=width/2;
     // Reuse the arrow batch on the signed approaches. The city-wide
     // network and distant tiles retain the baked markings.
-    const sharp=vectors&&close&&!r.bridge&&!r.tunnel&&!plan.layer&&
-      (r.dasaApproach||r.dasaSouth||r.dasaSpur||r===roads[14653]||plan.brokenSouthOfGate||plan.geometry.arrows.some(a=>
-        a.x>=u-10&&a.x<=u+span+10&&a.z>=v-10&&a.z<=v+span+10));
+    const sharp=vectors&&close&&!r.bridge&&!r.tunnel&&!plan.layer;
     function stripe(run,x,w,color,dash=false){
       if(sharp&&(color===gold||color===white)){
         vectors.add({run,offset:x,width:w,gold:color===gold,dash});
+        g.beginPath();
+        for(const p of run)g.lineTo(p.x+p.nx*x,p.z+p.nz*x);
+        tagRoute(g,w,scale);
         return;
       }
       g.lineWidth=w;g.strokeStyle=color;g.beginPath();
       for(const p of run)g.lineTo(p.x+p.nx*x,p.z+p.nz*x);
-      g.stroke();
+      g.stroke();tagPaint(g);
     }
     for(const run of plan.geometry.runs){
       guidance(g,r,plan,run,stripe,close);
@@ -390,9 +412,12 @@ export function paintLanes(g,segments,u,v,scale,vectors){
     }
     if(close)for(const {p,sign,crosswalk} of plan.geometry.stops){
       function box(x,z,w,h){
-        if(sharp)vectors.add({x:p.x,z:p.z,dx:p.dx*sign,dz:p.dz*sign,size:1,
-          rect:[x,z,x+w,z,x+w,z+h,x,z+h]});
-        else g.fillRect(x,z,w,h);
+        if(sharp){
+          vectors.add({x:p.x,z:p.z,dx:p.dx*sign,dz:p.dz*sign,size:1,
+            rect:[x,z,x+w,z,x+w,z+h,x,z+h]});
+          g.save();g.globalCompositeOperation="destination-out";g.fillStyle="rgba(0,0,0,.07)";g.fillRect(x,z,w,h);g.restore();
+        }
+        else paintRect(g,x,z,w,h);
       }
       g.save();
       g.transform(-p.dz*sign,p.dx*sign,p.dx*sign,p.dz*sign,p.x,p.z);

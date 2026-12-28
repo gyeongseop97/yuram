@@ -1,4 +1,5 @@
 import {profile,cushion,turned} from "./model-profiles.js";
+import {glazing as glassFinish} from "./finish.js";
 import * as T from "three";
 import {cafeFace} from "./pohang-cafe-site.js";
 import {cafeGround,cafeRoof,cafeSeats} from "./coast-cafe.js";
@@ -6,7 +7,7 @@ import {cafeGround,cafeRoof,cafeSeats} from "./coast-cafe.js";
 export function buildWaterfrontCafe(root,{box,post,sign,rod}){
  const g=new T.Group();g.position.set(cafeFace.x,cafeGround,cafeFace.z);g.rotation.y=cafeFace.yaw;root.add(g);
  const cream=0xe8d9bf,oak=0xab7951,brass=0xb99661,teal=0x315f61,dark=0x314846,roof=cafeRoof-cafeGround;
- const panes=new T.MeshStandardMaterial({color:0x97c8cf,roughness:.14,transparent:true,opacity:.14,depthWrite:false});
+ const panes=glassFinish(new T.MeshStandardMaterial({color:0x97c8cf,roughness:.14,transparent:true,opacity:.14,depthWrite:false}));
  box(g,0xc4bbae,0,.017,4.60,43.30,.034,9.20);
  for(let x=-19.8;x<=21;x+=2.20)box(g,0xada69a,x,.039,4.60,.027,.008,9.2);
  for(let z=1.84;z<9.20;z+=1.84)box(g,0xada69a,0,.04,z,43.25,.008,.026);

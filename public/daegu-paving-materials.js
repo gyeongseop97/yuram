@@ -127,7 +127,9 @@ export function asphaltMap(){
     aggregate=new T.CanvasTexture(pavingCanvas("street"));
     aggregate.colorSpace=T.SRGBColorSpace;
     aggregate.wrapS=aggregate.wrapT=T.RepeatWrapping;
-    aggregate.anisotropy=4;
+    aggregate.anisotropy=8;
+    // 발소리를 고를 때 읽는 바닥 종류.
+    aggregate.userData.feel="asphalt";
   }
   return aggregate;
 }
@@ -145,10 +147,16 @@ export function roadGrain(material,tileSize){
       "#include <map_fragment>",`#include <map_fragment>
       vec2 roadUV=vMapUv*${repeats};
       vec2 footprint=fwidth(roadUV);
-      float isAsphalt=1.-smoothstep(.015,.090,abs(diffuseColor.a-.75));
+      // 드러난 아스팔트는 알파 .75, 또렷한 차선이 지나는 자리는 그보다 7% 낮은 .70 이다. 둘 다 아스팔트다.
+      float isAsphalt=1.-smoothstep(.05,.09,abs(diffuseColor.a-.72));
       float grain=isAsphalt*(1.-smoothstep(.004,.017,max(footprint.x,footprint.y)));
       vec3 aggregateColour=texture2D(dgAggregate,roadUV).rgb;
       diffuseColor.rgb=mix(diffuseColor.rgb,aggregateColour,grain*.8);
+      // 그림에 구운 차선(알파 .62)에는 아스팔트의 골재 결이 비친다: 골 사이로 도료가 덜 묻어 어둡다.
+      float isPaint=(1.-smoothstep(.02,.07,abs(diffuseColor.a-.62)))*(1.-smoothstep(.004,.017,max(footprint.x,footprint.y)))
+        *smoothstep(.2,.34,dot(diffuseColor.rgb,vec3(.3333)));
+      float pebble=dot(aggregateColour,vec3(.3333));
+      diffuseColor.rgb*=mix(1.,clamp(.62+pebble*2.6,.66,1.1),isPaint);
     `);
   };
 }

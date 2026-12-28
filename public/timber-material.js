@@ -5,6 +5,8 @@ let timber;
 export function timberMaterial(T){
  if(timber)return timber;
  timber=new T.MeshStandardMaterial({roughness:.84});
+ // 발소리를 고를 때 읽는 바닥 종류. 마루와 데크를 디딜 때 쓰인다.
+ timber.userData.feel="wood";
  if(typeof document!=="undefined"){
   const map=new T.TextureLoader().load(new URL("./art/timber-grain.webp",import.meta.url).href);
   map.colorSpace=T.SRGBColorSpace;

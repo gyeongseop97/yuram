@@ -1,4 +1,5 @@
 import * as T from "three";
+import {paintMaterial} from "./road-paint.js";
 import {SIZE,surfaceAt} from "./daegu-art-grid.js";
 import {bankTile} from "./daegu-embankment.js";
 import {arrowParts} from "./daegu-lanes.js";
@@ -25,7 +26,8 @@ function clip(poly,ax,az,limit){
 const rgb=hex=>new T.Color(hex).toArray().map(c=>Math.round(c*255));
 const white=rgb(0xf0eee1),gold=rgb(0xffbe33);
 
-export function markingGeometry(tile,marks,grid){
+// exposed(x,z): 그 자리가 드러난 차도인지. 다른 포장이 덮은 자리에는 선을 긋지 않는다.
+export function markingGeometry(tile,marks,grid,exposed=null){
   if(!marks?.size)return;
   const x0=tile.x-SIZE/2,z0=tile.z-SIZE/2,x1=x0+SIZE,z1=z0+SIZE;
   const step=bankTile(x0,z0)?1:3;
@@ -89,7 +91,20 @@ export function markingGeometry(tile,marks,grid){
           z:a.z+(b.z-a.z)*t+w*(a.nz+(b.nz-a.nz)*t)};
       };
       function band(start,end){
-        if(end>start)drape([at(start,l),at(start,r),at(end,r),at(end,l)],color);
+        if(end<=start)return;
+        if(!exposed){drape([at(start,l),at(start,r),at(end,r),at(end,l)],color);return;}
+        // 두 걸음씩 끊어 보고, 드러난 구간만 이어서 긋는다.
+        const n=Math.max(1,Math.ceil((end-start)/1.5));
+        let from=null;
+        for(let k=0;k<n;k++){
+          const s=start+(end-start)*k/n,e=start+(end-start)*(k+1)/n,m=at((s+e)/2,offset);
+          if(exposed(m.x,m.z)){
+            from??=s;
+            if(k===n-1)drape([at(from,l),at(from,r),at(e,r),at(e,l)],color);
+          }else if(from!==null){
+            drape([at(from,l),at(from,r),at(s,r),at(s,l)],color);from=null;
+          }
+        }
       }
       if(!dash){band(a.d,b.d);continue;}
       let lo=a.d,hi=b.d;
@@ -104,6 +119,11 @@ export function markingGeometry(tile,marks,grid){
     if(mark.run){stripe(mark);continue;}
     const {x,z,dx,dz,direction,size,rect}=mark;
     if(!rect&&(x<x0-3||x>x1+3||z<z0-3||z>z1+3))continue;
+    if(exposed&&rect){
+      // 횡단보도 띠와 정지선도 덮인 자리에서는 긋지 않는다.
+      const cu=(rect[0]+rect[4])/2*size,cv=(rect[1]+rect[5])/2*size;
+      if(!exposed(x-dz*cu+dx*cv,z+dx*cu+dz*cv))continue;
+    }
     for(const part of rect?[rect]:arrowParts(direction)){
       const local=[];
       for(let i=0;i<part.length;i+=2){
@@ -122,11 +142,11 @@ export function markingGeometry(tile,marks,grid){
 }
 
 let paint;
-export function addLaneMarkings(tile,terrain,marks){
-  const g=markingGeometry(tile,marks,terrain.geometry.attributes.position);
+export function addLaneMarkings(tile,terrain,marks,exposed){
+  const g=markingGeometry(tile,marks,terrain.geometry.attributes.position,exposed);
   if(!g)return;
-  paint??=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,
-    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  // 모든 도시가 함께 쓰는 노면 도료: 두께 없이 바닥에 붙고, 골재 결이 비치며 군데군데 닳는다.
+  paint??=paintMaterial(0xffffff,{vertexColors:true});
   const mesh=new T.Mesh(g,paint);
   mesh.name="대구 차선과 진행 방향";
   mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;

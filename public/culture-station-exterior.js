@@ -1,4 +1,5 @@
 import {profile} from "./model-profiles.js";
+import {pane as windowPane,paneFinish} from "./finish.js";
 import {parts} from "./travel-parts.js";
 // Former Seoul Station (1925), now Culture Station Seoul 284. Its massing follows the NGII
 // orthophoto: a two-storey brick range with gabled end pavilions, a deep entrance block with
@@ -33,7 +34,7 @@ export function buildOldStation(T,kit,{groupAt,beam,ground}){
     ctx.fillStyle="#3f4649";ctx.fillRect(0,0,n,n);
     for(let row=0;row<8;row++)for(let x=row%2?4:0;x<n;x+=8){ctx.fillStyle=["#454d50","#3a4144","#4b5356"][Math.floor(rnd()*3)];ctx.fillRect(x,row*8,7,7);}
   })});
-  const copper=0x5fa390,copperDark=0x4d8b79,stone=0xd3ccbe,frame=0x4d7a63,pane=0x27363b,wood=0x4b3829;
+  const copper=0x5fa390,copperDark=0x4d8b79,stone=0xd3ccbe,frame=0x4d7a63,pane=windowPane(0x27363b,{depth:1}),wood=0x4b3829;
   // Flat mesh from explicit triangles, with planar texture coordinates.
   function plane(points,material,scale=2.4){
     const xyz=[],uv=[];
@@ -131,7 +132,7 @@ export function buildOldStation(T,kit,{groupAt,beam,ground}){
   }
   for(let i=1;i<ring.length;i++)plane([ring[i-1][0],ring[i-1][1],ring[i][1],ring[i][0]],granite);
   plane([[front+.02,-.3,cy+9.4],[front+.02,-.3,cy-9.4],[front+.02,7.3,cy-9.4],[front+.02,7.3,cy+9.4]],granite);
-  plane([[front+.04,7.3,cy+arch],...glass.slice().reverse()],new T.MeshStandardMaterial({color:0x3a5560,roughness:.25,metalness:.35,side:T.DoubleSide}));
+  plane([[front+.04,7.3,cy+arch],...glass.slice().reverse()],paneFinish(new T.MeshStandardMaterial({color:0x3a5560,roughness:.25,metalness:.35,side:T.DoubleSide}),{depth:.8}));
   for(let i=1;i<10;i++){const a=Math.PI*i/10;beam(g,[front+.1,7.3,cy],[front+.1,7.3+Math.sin(a)*arch,cy+Math.cos(a)*arch],.16,frame);}
   for(const r of [arch*.5,arch])for(let i=0;i<16;i++){
     const a=Math.PI*i/16,b=Math.PI*(i+1)/16;

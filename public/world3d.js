@@ -3,9 +3,14 @@ import {eyeLead,makeEyeMask} from "./first-person-eyes.js";
 import {makeShoppingStreet} from "./shopping-scene.js";
 import {cloudMap,cloudShader} from "./travel-sky.js";
 import {levels as profiles,farGeometry} from "./render-quality.js";
+import {autoQuality} from "./auto-quality.js";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {previewSamples} from "./edge-quality.js";
 import {travelLight} from "./travel-light.js";
+import {waterLight} from "./water-shader.js";
+import {groundDetail,groundFeel,redressGround} from "./ground-texture.js";
+import {repaint} from "./road-paint.js";
+import {makeWaterMirror} from "./water-mirror.js";
 import {pickBoardingStair} from "./park-boarding.js";
 import {createSportVenue,createIceMarks,poseSport} from "./outdoor-sports-scene.js";
 import {onRink,rink,sportFloor,hillFinish} from "./outdoor-sports.js";
@@ -99,6 +104,9 @@ import { decodeWishFace, WISH_WIDTH, WISH_HEIGHT, WISH_COLORS, WISH_FLIGHT_MS } 
 
 import {joinPose} from "./pose-transition.js";
 import {pavingContact} from "./paving-contact.js";
+import {underfoot} from "./ground-underfoot.js";
+import {sheenLevel,resheen} from "./finish.js";
+import {makeDepthCovers} from "./depth-cover.js";
 import {createRideWind,updateDriveView} from "./ride-wind.js";
 import {glideWindSpeed} from "./glide-pose.js";
 
@@ -121,8 +129,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   renderer.toneMappingExposure=1.07;
   const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   const handheld=matchMedia("(pointer:coarse)").matches;
+  // 가까운 큰 덩이의 깊이를 먼저 그려 가려질 화소를 걸러 낸다. 서울은 묶음 단계에서 칸별로 만들고(consolidate), 지역 도시는 이 훑개를 쓴다.
+  // 대구는 재어 보니 덜어지는 것이 없어 쓰지 않는다. 휴대 기기는 그래픽 칩이 가려진 화소를 스스로 걸러 내므로 쓰지 않는다.
+  const regionalCovers=(gyeongju||coast)&&!handheld?makeDepthCovers(T):null,coverEye=new T.Vector3();
+  let coverAt=0;
   // Measure frame cost only to schedule background construction.
-  const quality={mode:graphics,max:0,min:0,ratio:0,shadows:true,pinned:new URLSearchParams(location.search).get("quality")==="max",frame:16.7};
+  const quality={mode:graphics==="auto"?"high":graphics,auto:false,max:0,min:0,ratio:0,shadows:true,pinned:new URLSearchParams(location.search).get("quality")==="max",frame:16.7};
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -187,6 +199,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const sun=new T.DirectionalLight(0xffe7bd,3.05);
   sun.position.set(-86,97,52);
   const sunDirection=sun.position.clone().normalize();
+  // Every stretch of water mirrors this same sky and sparkles under this same sun.
+  const waterSky=waterLight(T),sunGlint=new T.Color(1,.95,.80),warmGlint=new T.Color(1,.70,.42),moonGlint=new T.Color(.30,.36,.46);
+  waterSky.skyLow.value=skyUniforms.horizon.value;waterSky.skyHigh.value=skyUniforms.zenith.value;
+  waterSky.skyGlow.value=skyUniforms.twilightTint.value;waterSky.solar.value=skyUniforms.solar.value;
+  waterSky.sunDir.value=sunDirection;waterSky.cloudMap.value=skyUniforms.cloudMap.value;
   // One shadow map follows the walker; snapping it to whole texels keeps edges from crawling.
   const shadowReach=handheld?40:58;
   sun.castShadow=true;
@@ -224,6 +241,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const mat=new Map(),cylinders=new Map(),unit=new T.BoxGeometry(1,1,1);
   const rounded=edgeProfile(T);
   function matte(color){
+    if(color?.isMaterial)return color;   // 창유리·금속처럼 마감이 따로 있는 조각(finish.js)
     if(!mat.has(color))mat.set(color,new T.MeshStandardMaterial({color,roughness:.88}));
     return mat.get(color);
   }
@@ -268,8 +286,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   if(!regional)addDocks(corridorRoot,dock=>dock.y<28&&dock.y>-280&&dock.area!=="cheonggye"&&dock.area!=="west",southWorldSurfaceHeight);
   const createItemProp=makeItemProps(T,kit);
   const walkerModels=makeWalkerModels(T,scene,kit,createItemProp,()=>renderer.shadowMap.enabled&&sun.castShadow);
-  const seaside=coast?.create(outdoors,coast.play,walkerModels,{...kit,chatTexture});
   const regionalPrograms=new WeakMap(),preparingScenery=new WeakSet();
+  const seaside=coast?.create(outdoors,coast.play,walkerModels,{...kit,chatTexture,prepareScenery});
   function prepareScenery(mesh){
     const kind=mesh.material?.userData?.seasonFoliage;
     if(kind)foliage.register(mesh.material,kind);
@@ -486,8 +504,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   }
   async function loadGltf(path){
     landmarkLoaders??=Promise.all([
-      import("https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/loaders/GLTFLoader.js"),
-      import("https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/libs/meshopt_decoder.module.js")
+      import("./vendor/three/GLTFLoader.js"),
+      import("./vendor/three/meshopt_decoder.module.js")
     ]);
     const [{GLTFLoader},{MeshoptDecoder}]=await landmarkLoaders;
     return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(new URL(path,import.meta.url).href);
@@ -1114,6 +1132,15 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     return level;
   }
   const footing=floorHeight;
+  // 발밑 바닥의 종류(풀·흙·자갈·모래·돌·아스팔트·나무). 모르면 null. 걸음 소리를 고를 때 쓴다.
+  const feelUnder=underfoot(T,outdoors);
+  function surfaceUnder(x,y,who){
+    const position=who??{x,y};
+    // 대구의 땅은 타일 한 장에 풀·길·광장이 함께 그려져 있어 그 그림에서 읽는다(실내와 탈것 위는 false).
+    const painted=daeguCity?.feel?.(position);
+    if(painted===false||(!regional&&interiorAt(x,y)))return null;
+    return feelUnder(wx(x),wz(y),floorHeight(position))??painted??null;
+  }
   const rippleGeometry=new T.RingGeometry(.5,.58,30),ripples=new Map();
   rippleGeometry.rotateX(-Math.PI/2);
   const dropGeometry=new T.SphereGeometry(.024,6,5);
@@ -1235,8 +1262,18 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     quality.sparse=sparse;birds.setSparse(sparse);parkLife.setSparse(sparse);
     cullAt=0;
   }
-  let lightingPass,carMirrors;
+  let lightingPass,carMirrors,waterMirror;
+  // 자동 품질: 고품질에서 시작해, 화면이 버거우면 해상도를 먼저 낮추고 그래도 모자라면 한 단계 내린다.
+  // 여유가 이어지면 다시 올리되, 방금 버거웠던 설정으로는 한동안 돌아가지 않는다.
+  const tuning=autoQuality({start:handheld?"medium":"high"});
   function setQuality(mode){
+    quality.auto=mode==="auto";
+    if(!quality.auto)return applyQuality(mode);
+    const rung=tuning.reset(performance.now());
+    applyQuality(rung.mode,rung.scale);
+  }
+  // scale: 그 품질의 최대 픽셀 비율에 곱하는 값(자동 조절이 선명도를 조금 낮출 때만 1보다 작다).
+  function applyQuality(mode,scale=1){
     const profile=profiles[mode];
     if(!profile)return;
     quality.mode=mode;
@@ -1248,7 +1285,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       sun.shadow.map?.dispose();sun.shadow.map=null;
       sun.shadow.mapSize.setScalar(size);
     }
-    quality.ratio=quality.max;
+    quality.ratio=quality.max*scale;
     quality.shadows=mode!=="low";
     quality.frame=16.7;
     renderer.setPixelRatio(quality.ratio);resize();
@@ -1337,6 +1374,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     skyUniforms.twilight.value=twilight*(1-cloud*.77)*(1-fog);
     skyUniforms.drift.value=(clock%14400000)/14400000;
     skyUniforms.cloudLight.value=(1-night)*(1-fog)*(1-cloud*.66);
+    waterSky.skyState.value.set(skyUniforms.twilight.value,skyUniforms.drift.value,skyUniforms.cloudLight.value);
+    waterSky.sunTint.value.copy(sunGlint).lerp(warmGlint,twilight*.6).lerp(moonGlint,night)
+      .multiplyScalar((1-.65*night)*(1-cloud*.72)*(1-fog*.8));
+    // The wind carries the ripples along; a calm day still leaves a slow drift.
+    const ripple=waterSky.breeze.value,windStep=Math.min(delta,.1);
+    ripple.x=(ripple.x+(.30+atmosphere.windX*.45)*windStep)%8192;ripple.y=(ripple.y+(.21+atmosphere.windZ*.45)*windStep)%8192;
+    ripple.z=Math.min(2.2,.72+Math.hypot(atmosphere.windX,atmosphere.windZ)*.5);ripple.w=atmosphere.rain;
     skyUniforms.horizon.value.copy(dayHorizon).lerp(warmHorizon,twilight*.57).lerp(cloudHorizon,cloud*.85)
       .lerp(fogHorizon,fog).lerp(nightHorizon,night);
     skyUniforms.zenith.value.copy(dayZenith).lerp(warmZenith,twilight*.65).lerp(cloudZenith,cloud*.87)
@@ -1371,12 +1415,34 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       const cx=wx(anchor.x),cz=wz(anchor.y),reach=Math.min(profile.reach,handheld&&!quality.pinned?415:540);
       const detailReach=quality.pinned?reach:Math.min(profile.detail,handheld?145:205);
       let releaseBudget=12;
+      // 깊이를 먼저 그려 둘 거리. 먼 덩이는 화면에서 작아 가려 주는 것이 적고 그리기 횟수만 늘린다.
+      // 타일 단위로 그리는 휴대 기기의 그래픽 칩은 가려진 화소를 스스로 걸러 내므로 쓰지 않는다.
+      const coverReach=handheld?0:105;
       placeLights(anchor);
       function cull(chunks,active){
         for(const chunk of chunks){
           const {x,z,radius,object,parent,detail,ownsGeometry}=chunk;
-          const range=(detail?detailReach:reach)+(object.parent?18:0)+radius;
           const distance2=(x-cx)**2+(z-cz)**2;
+          if(chunk.members){
+            // 가림막: 가까운 자리에서만 만들어 붙이고, 멀어지면 떼어 버린다. 지금 화면에 붙어 있는 덩이만 담아야
+            // 보이지 않는 덩이가 뒤 풍경을 가리는 일이 없다. 담긴 덩이가 달라지면 새로 만든다.
+            const shield=coverReach+radius+(object?14:0);
+            let shown="";
+            if(active&&coverReach&&distance2<shield*shield){
+              for(const member of chunk.members)shown+=member.object.parent?"1":"0";
+              if(!shown.includes("1"))shown="";
+            }
+            if(shown!==chunk.shown){
+              if(object){object.removeFromParent();if(object.userData.ownsGeometry)object.geometry.dispose();chunk.object=null;}
+              if(shown){
+                const cover=chunk.object=coverFor(chunk.members.filter((member,i)=>shown[i]==="1").map(member=>member.object),chunk.side);
+                parent.add(cover);cover.updateMatrixWorld(true);
+              }
+              chunk.shown=shown;
+            }
+            continue;
+          }
+          const range=(detail?detailReach:reach)+(object.parent?18:0)+radius;
           if(active&&distance2<range**2){
             if(chunk.far){
               const cutoff=radius+profile.lod*(object.geometry===chunk.far?.88:1);
@@ -1428,6 +1494,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         }
       }
     }
+    // 지역 도시의 조각은 서 있는 동안에도 뒤늦게 붙으므로, 걷지 않아도 틈틈이 다시 훑는다.
+    if(regionalCovers&&now>=coverAt){
+      coverAt=now+320;
+      regionalCovers.sweep(outdoors,camera.getWorldPosition(coverEye));
+    }
     const activeRoot=indoors?interior?.root:outdoors;
     if(activeRoot!==visibleRoot){
       visibleRoot?.removeFromParent();
@@ -1448,6 +1519,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       guideMarker.material.opacity=state.guideNearby?1:.82;
     }
     hemi.intensity=indoors?1.72:1.42-night*.88+cloud*(1-night)*.12;
+    // 실내에서는 매끈한 면에 하늘이 비치지 않는다.
+    sheenLevel(indoors?0:1);
     if(me.daeguRide?.kind==="spark"&&night>.05){
       const fill=state.portraitFlash?1:.36;
       hemi.color.lerp(ambientDay,night*fill);
@@ -1458,6 +1531,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     sun.visible=sun.intensity>0;
     moonLight.visible=moonLight.intensity>0;
     govern(now);
+    if(quality.auto&&!quality.pinned&&!document.hidden){
+      const next=tuning.step(now,quality.frame);
+      if(next&&next.mode!==quality.mode)applyQuality(next.mode,next.scale);
+      else if(next){quality.ratio=quality.max*next.scale;renderer.setPixelRatio(quality.ratio);resize();}
+    }
     const castSunShadow=quality.shadows&&!indoors&&sun.intensity>.24;
     if(sun.castShadow!==castSunShadow){sun.castShadow=castSunShadow;shadowDirty=true;}
     lampMaterial.emissiveIntensity=.03+night*2.15;
@@ -2089,6 +2167,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }else if(carMirrors&&!driving){
       carMirrors.dispose();carMirrors=null;
     }
+    // Ponds and lakes keep a mirror image of their surroundings. Indoors there is no water to hold one.
+    groundDetail(effects);
+    if(!indoors)(waterMirror??=makeWaterMirror(T,renderer,{hide:[heavens]})).refresh(scene,camera,now,effects,quality.frame>26);
     const enhance=effects==="high"&&quality.shadows&&quality.ratio>=.9&&
       renderer.domElement.width*renderer.domElement.height<=3300000;
     if(enhance&&lightingPass===undefined)lightingPass=travelLight(renderer);
@@ -2178,7 +2259,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     render({...state,firstPerson:false,photoCapture:true},performance.now());
     return renderer.domElement.toDataURL("image/jpeg",.92);
   }
-  const renderStats=()=>({...renderer.info.render,quality:quality.mode,pixelRatio:quality.ratio,lightingSamples:lightingPass?.samples,previewSamples:walkerPreview?.target.samples,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,
+  const renderStats=()=>({...renderer.info.render,quality:quality.mode,auto:quality.auto,pixelRatio:quality.ratio,lightingSamples:lightingPass?.samples,previewSamples:walkerPreview?.target.samples,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,
     areas:{...Object.fromEntries(stationDistricts.map((d,i)=>["station-"+i,Boolean(d.chunks)])),west:Boolean(west.chunks),plaza:Boolean(plaza.chunks),palace:Boolean(palace.chunks),cheonggye:Boolean(cheonggye.chunks),songhyeon:Boolean(songhyeon.chunks),
       ...Object.fromEntries(Object.entries(indoorsById).map(([id,district])=>[id,Boolean(district.chunks)]))}});
   return {render,setQuality,attachViewport,
@@ -2188,7 +2269,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       attachViewport(target);
       return {renderer,walkerModels,origin,labelSprite,emojiTexture,chatTexture,
         restore(){attachViewport();shadowDirty=true;}};
-    },setVisitorRoom(id){cityVisitors.setRoom(id);if(id!==residentRoom){residentRoom=id;residents=createResidentLife(residentStreets,id,city);}},pick,pickCup,pickBungeo,pickMole,pickBaseballAim,pickClassicTap,previewWalker,clearChat,floorHeight,groundHeight,renderStats,capturePhoto,
+    },surfaceUnder,setVisitorRoom(id){cityVisitors.setRoom(id);if(id!==residentRoom){residentRoom=id;residents=createResidentLife(residentStreets,id,city);}},pick,pickCup,pickBungeo,pickMole,pickBaseballAim,pickClassicTap,previewWalker,clearChat,floorHeight,groundHeight,renderStats,capturePhoto,
     benches,stations,parkLife,birds,palacePeople,museum,underDoldamAwning};
 }
 
@@ -2196,6 +2277,40 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
 // one separately costs far more than its triangles, so static pieces are combined per map
 // cell: repeated shapes become instanced batches and everything else is merged into one
 // vertex-coloured mesh. Cells outside the view are culled as a whole.
+// 가까운 큰 덩이는 색을 칠하기 전에 깊이만 먼저 그려 둔다. 그러면 그 뒤에 가려진 풍경(담장 너머 전각, 건물 뒤 건물, 포장 밑의 땅)은
+// 화소 계산 없이 걸러진다. 화면에 남는 그림은 달라지지 않는다. 가림막의 깊이는 제 면보다 조금 뒤로 물려 두어, 셰이더가 달라 생기는 끝자리 차이에도 제 면은 언제나 통과한다.
+const coverMaterials=new Map();
+const coverable=(material,still)=>still&&material.depthWrite&&material.depthTest&&material.colorWrite&&!material.polygonOffset&&
+  material.depthFunc===T.LessEqualDepth&&material.opacity===1&&material.visible;
+// 한 칸에서 지금 화면에 붙어 있는 덩이들의 위치와 삼각형만 모아 가림막 한 장을 만든다(그리기 한 번).
+// 덩이가 하나뿐이면 그 덩이의 기하를 그대로 나눠 쓴다. 가까이 갔을 때 만들고 멀어지면 버린다.
+function coverFor(members,side){
+  if(!coverMaterials.has(side)){
+    coverMaterials.set(side,new T.MeshBasicMaterial({colorWrite:false,side,fog:false,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2}));
+  }
+  let geometry=members[0].geometry;
+  if(members.length>1){
+    let vertices=0,corners=0;
+    for(const {geometry} of members){vertices+=geometry.attributes.position.count;corners+=geometry.index.count;}
+    const positions=new Float32Array(vertices*3),indices=vertices>65535?new Uint32Array(corners):new Uint16Array(corners);
+    let v=0,c=0;
+    for(const {geometry} of members){
+      const index=geometry.index.array;
+      positions.set(geometry.attributes.position.array,v*3);
+      for(let i=0;i<index.length;i++)indices[c++]=index[i]+v;
+      v+=geometry.attributes.position.count;
+    }
+    geometry=new T.BufferGeometry();
+    geometry.setAttribute("position",new T.BufferAttribute(positions,3));
+    geometry.setIndex(new T.BufferAttribute(indices,1));
+    geometry.computeBoundingSphere();
+  }
+  const cover=new T.Mesh(geometry,coverMaterials.get(side));
+  // 다른 불투명한 것보다 먼저 그린다. 그림자를 드리우지 않고, 광선 검사에도 걸리지 않는다.
+  cover.renderOrder=-5;cover.matrixAutoUpdate=false;
+  cover.raycast=()=>{};cover.userData.cover=true;cover.userData.ownsGeometry=members.length>1;
+  return cover;
+}
 function* consolidate(scene,fallbackGroups,registerSeason,cell=48,paving){
   scene.updateMatrixWorld(true);
   const white=new T.Color(0xffffff);
@@ -2206,12 +2321,14 @@ function* consolidate(scene,fallbackGroups,registerSeason,cell=48,paving){
     return [material.flatShading,material.side,material.roughness,material.metalness,material.opacity,
       material.depthTest,material.depthWrite,material.depthFunc,material.colorWrite,material.fog,material.toneMapped,
       material.polygonOffset,material.polygonOffsetFactor,material.polygonOffsetUnits,material.dithering,
-      material.shadowSide,material.userData.seasonFoliage].join("/");
+      material.shadowSide,material.userData.seasonFoliage,material.userData.ground,material.userData.groundTurn,material.userData.feel,material.userData.sheen,material.userData.paint].join("/");
   }
   function plainMaterial(key,source,vertexColors){
     const id=key+(vertexColors?"/v":"/i");
     if(!plainMaterials.has(id)){
       const material=source.clone();material.color.setHex(0xffffff);material.vertexColors=vertexColors;
+      // Grass, earth and sand keep their grain when pieces of several colours are drawn as one.
+      redressGround(material,source);resheen(material,source);repaint(material,source);
       if(source.userData.seasonFoliage)registerSeason?.(material,source.userData.seasonFoliage);
       plainMaterials.set(id,material);
     }
@@ -2347,17 +2464,37 @@ function* consolidate(scene,fallbackGroups,registerSeason,cell=48,paving){
     const merged=new T.Mesh(geometry,plain?plainMaterial(look,first.material,true):first.material);
     merged.castShadow=castShadow;merged.receiveShadow=true;merged.renderOrder=first.renderOrder;
     owner.add(merged);
-    made.push([merged,geometry.boundingSphere,true,detail]);
+    // 깊이를 먼저 그려 둘 만한 덩이: 가림막 노릇을 할 만큼 크고, 셰이더가 정점을 옮기지 않는다. 민무늬 묶음(복제본)에서는
+    // 바람에 흔들리는 잎(계절 잎 재질)만 정점을 옮기고, 그 밖의 재질은 제 셰이더 손질이 없는 것만 받는다.
+    const sways=first.material.userData.seasonFoliage==="leaf"||first.material.userData.seasonFoliage==="evergreen";
+    const covers=!detail&&geometry.boundingSphere.radius>=1.5&&
+      coverable(merged.material,plain?!sways:!Object.hasOwn(first.material,"onBeforeCompile"));
+    // 같은 주인, 같은 면 방향의 덩이끼리 가림막을 나눠 쓴다(아래에서 자리별로 다시 나눈다).
+    made.push([merged,geometry.boundingSphere,true,detail,covers?owner.id+"|"+merged.material.side:null]);
   }
   for(const [object] of made){object.updateMatrix();object.matrixAutoUpdate=false;}
   scene.updateMatrixWorld(true);
   // World-space bounds of every combined piece, used to skip far-away map cells.
-  return made.map(([object,sphere,ownsGeometry,detail])=>{
+  const covered=new Map();
+  const chunks=made.map(([object,sphere,ownsGeometry,detail,covers])=>{
     const centre=sphere.center.clone().applyMatrix4(object.matrixWorld);
-    const near=object.geometry,far=object.isInstancedMesh&&!near.attributes.color?farGeometry(near):null;
-    return {object,parent:object.parent,x:centre.x,z:centre.z,radius:sphere.radius*object.matrixWorld.getMaxScaleOnAxis(),near,far,
+    const near=object.geometry,far=object.isInstancedMesh&&(!near.attributes.color||near.userData.far)?farGeometry(near):null;
+    const chunk={object,parent:object.parent,x:centre.x,z:centre.z,radius:sphere.radius*object.matrixWorld.getMaxScaleOnAxis(),near,far,
       ownsGeometry,detail,releaseAt:0};
+    if(covers){
+      // 가림막은 덩이 두 칸 너비(96m)의 자리마다 한 장씩 둔다.
+      const spot=covers+"|"+Math.floor(centre.x/(cell*2))+"|"+Math.floor(centre.z/(cell*2));
+      (covered.get(spot)??covered.set(spot,[]).get(spot)).push(chunk);
+    }
+    return chunk;
   });
+  // 자리마다 가림막 한 장. 덩이 목록 끝에 두어, 거리 훑기에서 제 덩이들이 붙고 떨어진 뒤에 맞춰 고친다(members 가 있는 항목).
+  for(const members of covered.values()){
+    const x=members.reduce((sum,chunk)=>sum+chunk.x,0)/members.length,z=members.reduce((sum,chunk)=>sum+chunk.z,0)/members.length;
+    chunks.push({members,side:members[0].object.material.side,parent:members[0].parent,object:null,shown:"",x,z,
+      radius:Math.max(...members.map(chunk=>Math.hypot(chunk.x-x,chunk.z-z)+chunk.radius))});
+  }
+  return chunks;
 }
 
 function makeGuideMarker(music){

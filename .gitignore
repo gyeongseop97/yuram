@@ -1,0 +1,14 @@
+# 내려받은 패키지와 빌드 결과
+node_modules/
+dist/
+
+# 데이터베이스 주소·토큰이 든 파일은 올리지 않는다
+.env
+.env.local
+.env.*.local
+
+# 배포·편집 도구가 만드는 파일
+.vercel/
+*.log
+.DS_Store
+Thumbs.db

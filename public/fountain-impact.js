@@ -1,16 +1,20 @@
+import {waterLight} from "./water-shader.js";
+
 // One draw per active fountain. Rings lie on the landing surface; airborne
-// drops face the camera and follow short, independent ballistic arcs.
+// drops face the camera and follow short, independent ballistic arcs; and a
+// thin veil of spray hangs over each landing, lit by the sky above it.
 export function fountainImpact(T,parent,sites){
   const vertices=[],origins=[],seeds=[],indices=[];
   const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
   for(const [i,[x,y,z,size=1]] of sites.entries()){
-    for(let j=0;j<12;j++){
+    // Two rings, ten drops and two puffs of spray (marked 20 and above).
+    for(let j=0;j<14;j++){
       const angle=(i*.381966+j*.618034)*Math.PI*2;
       const seed=(i*.3457+j*.7321)%1;
       const first=vertices.length/3;
       for(const [u,v] of corners){
         vertices.push(u,v,0);origins.push(x,y,z,size);
-        seeds.push(Math.cos(angle),Math.sin(angle),seed,j<2?j-2:j);
+        seeds.push(Math.cos(angle),Math.sin(angle),seed,j<2?j-2:j<12?j:j+8);
       }
       indices.push(first,first+1,first+2,first,first+2,first+3);
     }
@@ -21,18 +25,25 @@ export function fountainImpact(T,parent,sites){
   geometry.setAttribute("seed",new T.Float32BufferAttribute(seeds,4));
   geometry.setIndex(indices);
   const material=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    uniforms:{seconds:{value:0},pressure:{value:1},night:{value:0}},
+    uniforms:{seconds:{value:0},pressure:{value:1},night:{value:0},skyLow:waterLight(T).skyLow,breeze:waterLight(T).breeze},
     vertexShader:`
       attribute vec4 impact,seed;
       uniform float seconds,pressure;
-      varying vec2 shape; varying float age,ring;
+      uniform vec4 breeze;
+      varying vec2 shape; varying float age,ring,veil;
       void main(){
-        ring=step(seed.w,-.5);shape=position.xy;
+        ring=step(seed.w,-.5);veil=step(19.5,seed.w);shape=position.xy;
         float size=impact.w*pressure;
-        age=fract(seconds*mix(1.45+seed.z,.92,ring)+seed.z);
+        age=fract(seconds*mix(mix(1.45+seed.z,.92,ring),.30+.12*seed.z,veil)+seed.z);
         vec3 p=impact.xyz;
         vec4 view;
-        if(ring>.5){
+        if(veil>.5){
+          // Spray rises a little, spreads, and leans the way the wind blows.
+          p.xz+=seed.xy*size*.10+vec2(.30,.21)*age*size*.55*breeze.z;
+          p.y+=size*(.16+.42*age);
+          view=modelViewMatrix*vec4(p,1.);
+          view.xy+=shape*size*(.30+.46*age);
+        }else if(ring>.5){
           p.xz+=shape*size*(.04+age*.49);
           p.y+=.012;
           view=modelViewMatrix*vec4(p,1.);
@@ -46,10 +57,19 @@ export function fountainImpact(T,parent,sites){
       }`,
     fragmentShader:`
       uniform float night;
-      varying vec2 shape; varying float age,ring;
+      uniform vec3 skyLow;
+      varying vec2 shape; varying float age,ring,veil;
       void main(){
         float r=length(shape);
         float fade;
+        if(veil>.5){
+          float soft=1.-smoothstep(0.,1.,r);
+          float alpha=soft*soft*.15*smoothstep(0.,.25,age)*(1.-smoothstep(.5,1.,age));
+          if(alpha<.004)discard;
+          gl_FragColor=vec4(mix(vec3(.94,.98,1.),skyLow,.35)*mix(1.,.5,night),alpha);
+          #include <colorspace_fragment>
+          return;
+        }
         if(ring>.5){
           float radius=.78+.018*sin(atan(shape.y,shape.x)*7.+age*6.);
           fade=(1.-smoothstep(.027,.115,abs(r-radius)))*.57;

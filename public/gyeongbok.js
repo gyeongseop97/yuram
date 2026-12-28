@@ -1,4 +1,7 @@
 import {profile} from "./model-profiles.js";
+import {paintMaterial,roadPaint} from "./road-paint.js";
+import {edgingMesh,edgingCells,ringSide} from "./edging.js";
+import {pane as windowPane} from "./finish.js";
 import {dancheongTexture} from "./palace-dancheong.js";
 import {graniteMaterial} from "./granite-material.js";
 import {finishStoneCarving} from "./seoul-carved-stone.js";
@@ -10,6 +13,7 @@ import {
 import {solidAt} from "./layout.js";
 import {plazaAt} from "./plaza-layout.js";
 import {bukchonPavers,coverTriangles,crosswalkPaintBands,exposedSurface} from "./bukchon-surfaces.js";
+import {groundMaterial} from "./ground-texture.js";
 import {makeStreetSurfaceCut} from "./street-surface-cuts.js";
 import {gardenSidewalk,gardenVerge,sajikEastRoad,uijeongbuBusPavement,uijeongbuConnections,uijeongbuCrossings,uijeongbuOutline,uijeongbuPavedConnections,uijeongbuRemains,
   uijeongbuSideRoad,uijeongbuWalks} from "./uijeongbu-layout.js";
@@ -172,6 +176,43 @@ export function* buildGyeongbok(T,scene,kit,tools){
     geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
     geometry.setAttribute("uv",new T.Float32BufferAttribute(texels,2));geometry.computeVertexNormals();
     footpath.geometry=geometry;old.dispose();
+  }
+  // 풀밭과 길 사이의 경계석. 길이 잔디·숲을 지나는 자리와 잔디밭 둘레에 낮은 화강석을 한 줄 세운다.
+  {
+    const greenAt=(x,y)=>{
+      const east=x-gwanghwamun.x,north=gwanghwamun.y-y;
+      return gbLawns.some(lawn=>east>lawn.west&&east<lawn.east&&north>lawn.south&&north<lawn.north);
+    };
+    const lines=[];
+    for(const path of groundPaths){
+      const {points,width,level}=path,half=width/2,last=points.length-1;
+      const others=gbPaths.filter(other=>other.name!==path.name);
+      const keep=(x,z,nx,nz)=>{
+        const mx=x-wx(0),my=z-wz(0);
+        return others.every(other=>pathClear(other.points,mx,my,other.width/2+.02))&&greenAt(mx+nx*.35,my+nz*.35);
+      };
+      for(const sign of [-1,1]){
+        lines.push({side:-sign,lift:level,keep,points:points.map((p,i)=>{
+          const a=points[Math.max(0,i-1)],b=points[Math.min(last,i+1)];
+          const length=Math.hypot(b.x-a.x,b.y-a.y)||1,nx=(b.y-a.y)/length,nz=-(b.x-a.x)/length;
+          return {x:wx(p.x)+nx*sign*half,z:wz(p.y)+nz*sign*half};
+        })});
+      }
+    }
+    const beside=(x,z)=>gbPaths.every(({points,width})=>pathClear(points,x-wx(0),z-wz(0),width/2+.02));
+    for(const {kind,west,east,south,north} of gbLawns){
+      if(kind!=="lawn")continue;
+      const grass=clipGbGround(west,east,south,north);
+      if(grass.length<3)continue;
+      const ring=grass.map(p=>({x:wx(p.x),z:wz(p.y)}));
+      lines.push({points:ring,side:ringSide(ring),closed:true,lift:.017,keep:beside});
+    }
+    for(const cell of edgingCells(lines,96)){
+      const stones=edgingMesh(cell,{sink:.1});
+      if(!stones)continue;
+      const placed=flat(stones.geometry,stones.material,0,0,0);
+      placed.name=stones.name;placed.receiveShadow=true;placed.userData.followTerrain=true;
+    }
   }
   yield;
 
@@ -354,7 +395,11 @@ export function* buildGyeongbok(T,scene,kit,tools){
     solid(0,mid-.3,half*2+1.2,length+.6,tier);
     stoneSlab(0,mid,half*2,length,tier,tier);
     solid(0,mid,half*2,length,tier*2);
-    slab(0xcbc4b1,0,mid,7.2,length,.03,tier*2);
+    // 가운데 어도: 양옆보다 밝은 판석을 깐다.
+    {
+      const p=world(0,mid),way=new T.Mesh(new T.BoxGeometry(7.2,.03,length),groundMaterial("flag",0xcbc4b1));
+      way.position.set(p.x,tier*2+.015,p.z);way.receiveShadow=true;scene.add(way);
+    }
     for(const edge of [-3.6,3.6])slab(0x9d978a,edge,mid,.16,length,.035,tier*2);
     // One more step inside the arches, where the terrace meets the gate floor.
     stoneSlab(0,north+.45,21.2,.9,tier);
@@ -877,7 +922,7 @@ export function* buildGyeongbok(T,scene,kit,tools){
     };
 
     // The same dark asphalt as the square to the west and the junction to the east.
-    const carriageway=matte(0x49494a);
+    const carriageway=groundMaterial("asphalt",0x4f5358);
     plot(sajikEastRoad,carriageway,-.012).name="사직로 동편";
     plot(uijeongbuSideRoad,carriageway,-.015).name="사직로8길과 종로1길";
     // Street pavements here are laid in the same slabs as the junction they run into,
@@ -915,7 +960,7 @@ export function* buildGyeongbok(T,scene,kit,tools){
     function paint(color,e,n,w,d,turn,height){
       const c=Math.cos(turn),s=Math.sin(turn);
       return plot([[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([x,y])=>
-        plazaAt(e+x*c-y*s,n+x*s+y*c)),matte(color),height);
+        plazaAt(e+x*c-y*s,n+x*s+y*c)),paintMaterial(color),height);
     }
     for(const {name,left,right,road} of uijeongbuCrossings){
       const keepRoad=makeStreetSurfaceCut(T,[road],{keepInside:true});
@@ -930,13 +975,13 @@ export function* buildGyeongbok(T,scene,kit,tools){
       }
       const geometry=new T.BufferGeometry();
       geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();
-      const markings=flat(geometry,matte(0xe7e3d6),0,0,0);
+      const markings=flat(geometry,paintMaterial(roadPaint.white),0,0,0);
       markings.name=name;markings.userData.followTerrain=true;
     }
     // The centre line follows the middle of the widened carriageway.
     for(let e=47;e<=170;e+=9){
       const n=e<78?546+(e-47)*.667:566.7+(e-78)*.132;
-      paint(0xc3bba4,e,n,4.3,.11,Math.atan(e<78?.667:.132),.007);
+      paint(roadPaint.yellow,e,n,4.3,.11,Math.atan(e<78?.667:.132),.007);
     }
     yield;
 
@@ -1041,7 +1086,7 @@ export function* buildGyeongbok(T,scene,kit,tools){
 export function buildSubwayExit(T,scene,{wx,wz,box},{nameplate,block},station,title,stripe){
     const x=wx(station.x),z=wz(station.y),g=new T.Group();
     g.position.set(x,0,z);g.rotation.y=station.angle;scene.add(g);g.name=station.name;
-    const steel=0x56646a,glass=0x9cc2c2;
+    const steel=0x56646a,glass=windowPane(0x9cc2c2,{depth:.8});
     box(0x23282b,0,.03,0,2.3,.06,5.2,g);
     for(let step=0;step<6;step++)box(step%2?0x30373a:0x3a4246,0,.04+step*.012,1.9-step*.62,2.1,.03,.6,g);
     for(const side of [-1,1]){

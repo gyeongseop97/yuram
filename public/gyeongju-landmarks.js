@@ -1,4 +1,5 @@
 import {foundation} from "./heritage-objects.js";
+import {glazing as glassFinish} from "./finish.js";
 import {busBoard,transitMaterial,transitText} from "./transport-signs.js";
 import {profile} from "./model-profiles.js";
 import * as T from "three";
@@ -222,6 +223,6 @@ export function busShelter(k,p,yaw,label){
  });
  k.geo(shelterGlass,s.x,1.284,s.z,1.4,.91,1,0xffffff,yaw,route);
 }
-const shelterGlass=new T.PlaneGeometry(),shelterGlassMaterial=new T.MeshStandardMaterial({
+const shelterGlass=new T.PlaneGeometry(),shelterGlassMaterial=glassFinish(new T.MeshStandardMaterial({
  color:0xe9ffff,transparent:true,opacity:.13,roughness:.36,side:T.DoubleSide,depthWrite:false
-});
+}));
