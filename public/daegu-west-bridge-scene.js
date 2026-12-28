@@ -5,7 +5,7 @@ import {roads} from "./daegu-layout.js";
 import {arrowParts,laneGeometry} from "./daegu-lanes.js";
 import {gangchangPiers} from "./daegu-piers.js";
 import {registerRail} from "./daegu-obstacles.js";
-import {asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
+import {wetAsphalt,asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
 import {gangjeongWeir} from "./daegu-weir-scene.js";
 
 // One static batch per independent span, built only when approaching.
@@ -130,7 +130,7 @@ function build(root,deck){
   g.addGroup(0,idx.length,0);g.addGroup(idx.length,asphalt.length,1);
   const options={side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1};
   const m=new T.Mesh(g,[new T.MeshLambertMaterial({...options,vertexColors:true}),
-    new T.MeshStandardMaterial({...options,roughness:.94,map:typeof document==="undefined"?null:asphaltMap()})]);
+    wetAsphalt(new T.MeshStandardMaterial({...options,roughness:.94,map:typeof document==="undefined"?null:asphaltMap()}))]);
   m.matrixAutoUpdate=false;m.receiveShadow=true;
   root.add(m);return m;
 }

@@ -1,6 +1,6 @@
 import {fabricPanel} from "./park-forms.js";
 import {districtMeshes,randomSeed} from "./gyeongju-mesh.js";
-import {jetWater,jetTube,tickWater,waterNoise} from "./water-shader.js";
+import {jetWater,jetTube,tickWater,waterLight,waterSkyShader,waterNoise} from "./water-shader.js";
 import {beachPools,beachRiver,beachRiverLength,beachSeconds,beachWaveHeight,beachWaveStart,beachWaveEnd,waveSection,kidsRim,riverOffset,waveSample,riverSample,kidsSample} from "./california-beach-water.js";
 
 const tau=Math.PI*2,ivory=0xffdfac,stone=0xd7bc94,tile=0x408c96,teal=0x307878,coral=0xc46654;
@@ -31,7 +31,7 @@ function poolSurface(T,root,kind){
   geo.setAttribute("waterData",new T.Float32BufferAttribute(props,4));geo.setIndex(indices);geo.computeBoundingSphere();geo.boundingSphere.radius+=1.3;
   const mode=kind==="wave"?0:kind==="river"?1:2;
   const mat=new T.ShaderMaterial({side:T.DoubleSide,fog:true,defines:{MODE:mode},
-    uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{clock:{value:0},night:{value:0}}]),
+    uniforms:{...waterLight(T),...T.UniformsUtils.merge([T.UniformsLib.fog,{clock:{value:0},night:{value:0}}])},
     vertexShader:`
       uniform float clock;
       attribute vec4 waterData;
@@ -51,6 +51,7 @@ function poolSurface(T,root,kind){
       }`,
     fragmentShader:`
       uniform float clock,night;
+      ${waterSkyShader}
       varying vec3 world;
       varying vec2 local;
       varying vec4 surface;
@@ -75,7 +76,7 @@ function poolSurface(T,root,kind){
         float pattern=sin(bed.x*2.57+1.48*sin(bed.y*1.73-clock*.67)+clock*.81)+sin(bed.y*2.81+1.65*sin(bed.x*1.57+clock*.49)-clock*.91);
         float caustic=pow(max(0.,1.-abs(pattern)*1.60),3.)*(.22+.08*cos(bed.x*1.1+clock));
         vec3 color=bedTone*(.83+.13*fleck-.15*mortar+caustic);
-        float fresnel=.04+.44*pow(1.-facing,3.3);vec3 sky=mix(vec3(.60,.77,.81),vec3(.23,.55,.70),facing);
+        float fresnel=.04+.44*pow(1.-facing,3.3);vec3 sky=waterSkyRay(reflect(-eye,normal));
         color=mix(color,sky,fresnel);
         float roll=sin(angle+.31*sin(p.x*.78)+.14*sin(p.y*1.47+clock*.52));
         float broken=noise(p*2.72+vec2(clock*.27,-clock*.34));
@@ -83,8 +84,8 @@ function poolSurface(T,root,kind){
         foam+= (1.-smoothstep(.06,.49,edge))*(.18+.43*broken);
         if(MODE==2)foam*=.27;
         color=mix(color,vec3(.87,.98,.97),min(.90,foam));
-        vec3 sun=normalize(vec3(-.3,.66,.65));float glint=pow(max(0.,dot(reflect(-eye,normal),sun)),107.);
-        color+=glint*vec3(.28,.26,.19);color=mix(color,color*vec3(.17,.32,.43)+.018*vec3(.3,.73,1.),night);
+        vec3 sun=sunDir;float glint=pow(max(0.,dot(reflect(-eye,normal),sun)),107.);
+        color+=glint*sunTint*.29;color=mix(color,color*vec3(.17,.32,.43)+.018*vec3(.3,.73,1.),night);
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
         #include <fog_fragment>

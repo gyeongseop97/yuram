@@ -25,6 +25,27 @@ const SKY=`
     sky=mix(land*1.45,sky,smoothstep(.0,.2+blur*.3,d.y)*.62+.38);
     return mix(land,sky,smoothstep(-spread,spread,d.y));
   }`;
+// A thin dielectric coat. Reflections depend on the viewing ray, never on the
+// car's translation. Reuse the sky panorama instead of rendering six cube faces.
+const COAT=`
+  uniform vec3 coatSun,coatTint;
+  uniform float coatTier;
+  uniform sampler2D coatCloud;
+  vec3 coatLight(vec3 ray, float facing,float rough){
+    float polish=1.-smoothstep(.30,.69,rough);
+    vec3 sky=sheenSky(ray,.035);
+    float v=ray.y;
+    if(coatTier>1.5 && v>.0 && v<.57 && skyState.z>.01){
+      vec2 uv=vec2(atan(ray.z,ray.x)*.15915494+skyState.y,v/.57);
+      vec4 cloud=textureLod(coatCloud,uv,2.+rough*3.);
+      sky=mix(sky,cloud.rgb,cloud.a*skyState.z*smoothstep(.01,.16,v)*.8);
+    }
+    float horizon=1.-smoothstep(.008,.11+rough*.12,abs(v-.055));
+    sky*=1.-horizon*.57;
+    float rim=pow(1.-facing,4.);
+    float sun=pow(clamp(dot(ray,coatSun),0.,1.),95.);
+    return polish*(sky*(.062+.29*rim)+coatTint*sun*.35);
+  }`;
 const SHINE=`#include <lights_fragment_end>
   {
     float sheenFacing=clamp(dot(normal,geometryViewDir),0.,1.);
@@ -63,9 +84,9 @@ export function sheenLevel(value){
 
 // mask: 그림 한 장에 벽과 유리가 함께 그려진 재질에서 유리인 자리를 고르는 GLSL 문장. sheenMask(0~1)에 값을 넣는다.
 //       그 자리는 gloss 만큼 매끈해지고 depth 만큼 어둡게 가라앉는다. vMapUv 와 sampledDiffuseColor 를 쓸 수 있다.
-export function sheen(material,{strength=1,front=.1,glass=false,ripple=0,mask=null,gloss=.14,depth=1}={}){
+export function sheen(material,{strength=1,front=.1,glass=false,ripple=0,mask=null,gloss=.14,depth=1,coat=false}={}){
   if(material.userData.sheen)return material;
-  material.userData.sheen=[strength,front,glass,ripple,mask,gloss,depth];
+  material.userData.sheen=[strength,front,glass,ripple,mask,gloss,depth,coat];
   const look=new T.Vector4(strength,front,outdoors.value,ripple);
   looks.add(look);
   const before=Object.hasOwn(material,"onBeforeCompile")?material.onBeforeCompile:null;
@@ -75,8 +96,10 @@ export function sheen(material,{strength=1,front=.1,glass=false,ripple=0,mask=nu
     const light=waterLight(T);
     Object.assign(shader.uniforms,{skyLow:light.skyLow,skyHigh:light.skyHigh,skyGlow:light.skyGlow,solar:light.solar,
       skyState:light.skyState,sheenLook:{value:look}});
-    let fragment=shader.fragmentShader.replace("#include <common>","#include <common>\n"+SKY)
-      .replace("#include <lights_fragment_end>",SHINE.replace("SHEEN_RIPPLE",ripple?RIPPLE:"").replace("SHEEN_MASK",mask?"sheenMask":"1."));
+    if(coat)Object.assign(shader.uniforms,{coatTier:light.surfaceTier,coatTint:light.sunTint,coatSun:light.sunDir,coatCloud:light.cloudMap});
+    const shine=coat?SHINE.replace("SHEEN_RIPPLE","SHEEN_RIPPLE\n    reflectedLight.indirectSpecular+=coatLight(sheenRay,sheenFacing,material.roughness)*sheenLook.z;"):SHINE;
+    let fragment=shader.fragmentShader.replace("#include <common>","#include <common>\n"+SKY+(coat?COAT:""))
+      .replace("#include <lights_fragment_end>",shine.replace("SHEEN_RIPPLE",ripple?RIPPLE:"").replace("SHEEN_MASK",mask?"sheenMask":"1."));
     if(mask)fragment=fragment.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
       float sheenMask=1.;
       {${mask}}
@@ -87,7 +110,7 @@ export function sheen(material,{strength=1,front=.1,glass=false,ripple=0,mask=nu
       .replace("#include <fog_fragment>",GLASS_FOG);
     shader.fragmentShader=fragment;
   };
-  material.customProgramCacheKey=()=>(key?key.call(material)+"/":"")+"sheen"+(glass?"-glass":"")+(ripple?"-ripple":"")+(mask?"-"+mask+gloss+"/"+depth:"");
+  material.customProgramCacheKey=()=>(key?key.call(material)+"/":"")+"sheen"+(coat?"-coat":"")+(glass?"-glass":"")+(ripple?"-ripple":"")+(mask?"-"+mask+gloss+"/"+depth:"");
   material.addEventListener("dispose",()=>looks.delete(look));
   return material;
 }
@@ -95,7 +118,7 @@ export function resheen(material,source){
   const look=source.userData.sheen;
   if(!look)return material;
   delete material.userData.sheen;
-  const options={strength:look[0],front:look[1],ripple:look[3],mask:look[4],gloss:look[5],depth:look[6]};
+  const options={strength:look[0],front:look[1],ripple:look[3],mask:look[4],gloss:look[5],depth:look[6],coat:look[7]};
   return look[2]?glazing(material,options):sheen(material,options);
 }
 
@@ -103,7 +126,7 @@ const paints=new Map(),metals=new Map(),panes=new Map();
 // 도장: 색마다 한 벌을 함께 쓴다.
 export function paint(color,{roughness=.3,metalness=.18,strength=1,front=.1}={}){
   const key=[color,roughness,metalness,strength,front].join("/");
-  if(!paints.has(key))paints.set(key,sheen(new T.MeshStandardMaterial({color,roughness,metalness}),{strength,front}));
+  if(!paints.has(key))paints.set(key,sheen(new T.MeshStandardMaterial({color,roughness,metalness}),{strength,front,coat:true}));
   return paints.get(key);
 }
 export function metal(color,{roughness=.38,metalness=.82,strength=1}={}){
@@ -111,10 +134,10 @@ export function metal(color,{roughness=.38,metalness=.82,strength=1}={}){
   if(!metals.has(key))metals.set(key,sheen(new T.MeshStandardMaterial({color,roughness,metalness}),{strength,front:.04}));
   return metals.get(key);
 }
-export function glazing(material,{strength=1,front=.075,ripple=0}={}){
+export function glazing(material,{strength=1,front=.075,ripple=0,coat=false}={}){
   material.transparent=true;material.premultipliedAlpha=true;material.depthWrite=false;
   material.roughness=Math.min(material.roughness,.1);material.metalness=0;
-  return sheen(material,{strength,front,ripple,glass:true});
+  return sheen(material,{strength,front,ripple,glass:true,coat});
 }
 // 건물 창유리. 낮에는 안이 어둡게 가라앉고(depth) 그 위에 하늘이 비친다.
 export function pane(color,{roughness=.14,strength=1,front=.24,ripple=.045,depth=.68}={}){

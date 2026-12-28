@@ -394,6 +394,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const cloudHorizon=new T.Color(0xc8d0d5),cloudZenith=new T.Color(0x879bab),cloudNight=new T.Color(0x18283c);
   const warmHorizon=new T.Color(0xedb49a),warmZenith=new T.Color(0x63718d);
   const sunlightDay=new T.Color(0xffedcf),sunlightWarm=new T.Color(0xffa568);
+  const bounceDay=new T.Color(0xc49b74),bounceDusk=new T.Color(0xeb9364);
   const winterGround=new T.Color(0xa1a7a3),ordinaryGround=new T.Color(0x86765a);
   const overcastAmbient=new T.Color(0xc7d4df),fogHorizon=new T.Color(0xd1d9db);
   const atmosphere={cloud:.13,rain:0,snow:0,windX:0,windZ:0,fog:0,twilight:0};
@@ -1403,6 +1404,17 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     hemi.color.copy(ambientDay).lerp(overcastAmbient,cloud*.58).lerp(ambientNight,night);
     hemi.groundColor.copy(season==="winter"?winterGround:ordinaryGround);
     sun.color.copy(sunlightDay).lerp(sunlightWarm,twilight*.84);
+    // Directional sunlight and diffuse fill share the sky's time, cloud and fog.
+    // Reuse the hemisphere light so shadowed faces get bounce without another light pass.
+    if(!indoors){
+      const clear=(1-cloud)*(1-fog)*(1-night);
+      const lowSun=1-Math.min(1,Math.max(0,sunDirection.y)*1.32);
+      hemi.color.lerp(skyUniforms.zenith.value,.16*clear).lerp(skyUniforms.horizon.value,.16*cloud);
+      hemi.groundColor.lerp(bounceDay,.43*clear).lerp(bounceDusk,.38*clear*lowSun)
+        .lerp(nightFog,night*.64);
+      sun.color.lerp(sunlightWarm,.38*lowSun*clear).lerp(overcastAmbient,cloud*.36);
+      scene.fog.color.lerp(skyUniforms.horizon.value,.27*(1-fog));
+    }
     // The sky follows the route; modeled buildings stay fixed in the world.
     const horizonFollow=Math.max(T.MathUtils.smoothstep(180-anchor.y,0,220),T.MathUtils.smoothstep(anchor.y-410,0,300));
     heavens.position.set((wx(anchor.x)-21)*horizonFollow,0,(wz(anchor.y)+14)*horizonFollow);
@@ -1518,7 +1530,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       guideMarker.scale.setScalar((state.guideNearby ? .88 : .78)+pulse);
       guideMarker.material.opacity=state.guideNearby?1:.82;
     }
-    hemi.intensity=indoors?1.72:1.42-night*.88+cloud*(1-night)*.12;
+    hemi.intensity=indoors?1.72:1.53-night*.99+cloud*(1-night)*.18;
     // 실내에서는 매끈한 면에 하늘이 비치지 않는다.
     sheenLevel(indoors?0:1);
     if(me.daeguRide?.kind==="spark"&&night>.05){
@@ -1526,7 +1538,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       hemi.color.lerp(ambientDay,night*fill);
       hemi.intensity+=night*fill*1.36;
     }
-    sun.intensity=indoors?0:3.05*(1-night)*(1-cloud*.83)*(1-fog*.68)*(1-twilight*.38);
+    sun.intensity=indoors?0:3.22*(1-night)*(1-cloud*.83)*(1-fog*.68)*(1-twilight*.38);
     moonLight.intensity=indoors?0:night*.95*(1-cloud*.52);
     sun.visible=sun.intensity>0;
     moonLight.visible=moonLight.intensity>0;
@@ -2168,6 +2180,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       carMirrors.dispose();carMirrors=null;
     }
     // Ponds and lakes keep a mirror image of their surroundings. Indoors there is no water to hold one.
+    waterSky.surfaceTier.value=effects==="high"?2:effects==="medium"?1:0;
     groundDetail(effects);
     if(!indoors)(waterMirror??=makeWaterMirror(T,renderer,{hide:[heavens]})).refresh(scene,camera,now,effects,quality.frame>26);
     const enhance=effects==="high"&&quality.shadows&&quality.ratio>=.9&&

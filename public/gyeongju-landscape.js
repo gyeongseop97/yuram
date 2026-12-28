@@ -5,7 +5,7 @@ import {randomSeed} from "./gyeongju-mesh.js";
 // ridges in one pass, behind the district, without extending the depth range.
 export function mountainHorizon(root){
  const rng=randomSeed(821),positions=[],colors=[],indices=[];
- const count=160;
+ const count=320;
  for(let band=0;band<3;band++){
   const phase=rng()*5,radius=1130-band*80;
   const top=new T.Color([0x9dbdd3,0x7ca2b6,0x648c96][band]);
@@ -14,10 +14,10 @@ export function mountainHorizon(root){
   for(let i=0;i<count;i++){
    const a=i/count*Math.PI*2;
    const height=radius*(.124-.032*band+.028*Math.sin(5*a+phase)+.018*Math.sin(11*a)+
-    .009*Math.cos(25*a+phase)+.009*rng());
+    .009*Math.cos(25*a+phase)+.003*Math.sin(61*a+phase)+.005*rng());
    const x=Math.sin(a)*radius,z=Math.cos(a)*radius;
    positions.push(x,-22,z,x,height,z);
-   const light=.94+.06*Math.cos(a*14+phase);
+   const light=.93+.068*Math.cos(a*14+phase)+.04*Math.sin(a*42+phase);
    colors.push(foot.r,foot.g,foot.b,top.r*light,top.g*light,top.b*light);
    const j=start+i*2,k=start+(i+1)%count*2;
    indices.push(j,j+1,k,k,j+1,k+1);

@@ -27,7 +27,7 @@ import {addLaneMarkings} from "./daegu-lane-markings.js";
 import {distantCrown} from "./lowpoly-trees.js";
 import {randomSeed} from "./gyeongju-mesh.js";
 import {openGround} from "./daegu-duryu.js";
-import {pondWater,tickWater} from "./water-shader.js";
+import {waterLight,waterSkyShader,pondWater,tickWater} from "./water-shader.js";
 import {lakeWake} from "./daegu-wake.js";
 
 const wet=p=>p.kind==="lake"||p.kind==="river";
@@ -324,7 +324,7 @@ const scales={high:[1152,288,96,48],medium:[864,216,72,36],low:[576,144,72,36]};
 // glints hundreds of metres away. The two banks share one water level.
 function riverWater(){
   return new T.ShaderMaterial({
-    fog:true,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),clock:{value:0},night:{value:0}},
+    fog:true,uniforms:{...waterLight(T),...T.UniformsUtils.clone(T.UniformsLib.fog),clock:{value:0},night:{value:0}},
     vertexShader:`
       varying vec3 world;
       #include <fog_pars_vertex>
@@ -337,21 +337,32 @@ function riverWater(){
     fragmentShader:`
       varying vec3 world;
       uniform float clock,night;
+      ${waterSkyShader}
       #include <fog_pars_fragment>
       void main(){
         vec3 eye=cameraPosition-world;
         vec2 p=world.xz+vec2(11500.,-2460.);
         float t=clock*.45;
+        p-=breeze.xy*.14;
         float range=length(eye);
         float f=1.-smoothstep(.1,1.2,length(fwidth(p)));
         vec2 q=p+1.54*sin(p.yx*vec2(.15,.22)+p*vec2(.067,.11)+t*.37);
         float wind=sin(q.x*.32+q.y*.13+t)*sin(q.y*1.07-q.x*.16+t);
-        float chop=sin(q.y*4.7+sin(p.x*1.5+t)+t*3.)*sin(q.y*3.2-q.x*.81-t*2.);
-        float ripples=wind*(1.-smoothstep(45.,330.,range))*.026+f*chop*.036;
-        float reflection=1.-smoothstep(0.,.59,abs(normalize(eye).y));
-        vec3 tint=mix(vec3(.028,.15,.147),vec3(.19,.34,.39),reflection);
-        tint+=ripples+sin(p.x*.066+p.y*.117+t*.2)*.009;
-        gl_FragColor=vec4(tint*mix(vec3(1.),vec3(.1,.14,.23),night),1.);
+        float chop=0.;
+        if(surfaceTier>.5&&f>.001){
+          chop=sin(q.y*4.7+sin(p.x*1.5+t)+t*3.)*sin(q.y*3.2-q.x*.81-t*2.);
+          chop+=.55*sin(q.x*3.27+q.y*.91-t)*sin(q.x*.79-q.y*2.7+t);
+        }
+        float detail=1.-smoothstep(55.,315.,range);
+        vec2 slope=vec2(wind*.073*detail+chop*.041*f,wind*.028-chop*.052*f);
+        vec3 normal=normalize(vec3(slope.x,1.,slope.y));
+        vec3 ray=reflect(-normalize(eye),normal);
+        float fres=.09+.69*pow(1.-clamp(dot(normal,normalize(eye)),0.,1.),4.);
+        vec3 deep=mix(vec3(.019,.087,.084),vec3(.006,.02,.03),night);
+        vec3 tint=mix(deep,waterSkyRay(ray),fres);
+        float shine=max(0.,dot(ray,sunDir));
+        tint+=sunTint*(.18*pow(shine,24.)+detail*pow(shine,144.));
+        gl_FragColor=vec4(tint,1.);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`

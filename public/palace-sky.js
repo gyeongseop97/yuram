@@ -37,12 +37,16 @@ function sunDisk(T,parent,direction){
 
 function ridgeMesh(T,parent,{bearing,span,radius,heights,day,night}){
   const positions=[],colors=[],indices=[];
-  for(let i=0;i<heights.length;i++){
-    const angle=bearing-span/2+span*i/(heights.length-1),height=heights[i];
+  // Retain each surveyed peak, adding small shoulders and directional facets between them.
+  const last=(heights.length-1)*8;
+  for(let i=0;i<=last;i++){
+    const j=Math.min(heights.length-2,i>>3),f=i/8-j;
+    const angle=bearing-span/2+span*i/last;
+    const height=heights[j]*(1-f)+heights[j+1]*f+Math.sin(f*Math.PI)*(2.7*Math.sin(i*.82)+1.45*Math.cos(i*2.66));
     const lip=polar(angle,radius),front=polar(angle,radius-70),back=polar(angle,radius+21);
     positions.push(front.x,-8,front.z,lip.x,height,lip.z,back.x,-7,back.z);
-    const tint=.89+.04*Math.sin(i*2.11);
-    colors.push(.72,.79,.79,tint,tint,tint,.83,.89,.88);
+    const tint=.91+.042*Math.sin(i*.75)+.024*Math.cos(i*1.89);
+    colors.push(1.26,1.31,1.3,tint*.82,tint*1.03,tint,.83,.89,.88);
     if(i){const a=(i-1)*3,b=i*3;indices.push(a,b,a+1,a+1,b,b+1,a+1,b+1,a+2,a+2,b+1,b+2);}
   }
   const geometry=new T.BufferGeometry();geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
@@ -91,14 +95,24 @@ function cityBackdrop(T,parent,sky,{origin,exclusions}={}){
     tower(bearing,378+rand()*117,19+rand()*25,17+rand()*21,17+rand()*top,colors[i%colors.length],(rand()-.5)*.5);
   }
   const facade=gradientTexture(T,96,ctx=>{
-    ctx.fillStyle="#edeeec";ctx.fillRect(0,0,96,96);
-    ctx.fillStyle="#b2bec2";
+    const light=ctx.createLinearGradient(0,0,0,96);
+    light.addColorStop(0,"#f3f6f5");light.addColorStop(.58,"#d6dfe0");light.addColorStop(1,"#b9c3c6");
+    ctx.fillStyle=light;ctx.fillRect(0,0,96,96);
+    ctx.fillStyle="#899ea8";
     for(let y=7;y<94;y+=6)for(let x=5;x<93;x+=10)ctx.fillRect(x,y,7,3);
     ctx.fillStyle="#d3dadd";
     for(let y=7;y<94;y+=12)for(let x=5;x<93;x+=20)ctx.fillRect(x,y,7,3);
   });
   const glass=new T.MeshBasicMaterial({map:facade,fog:false,toneMapped:false}),roofs=new T.MeshBasicMaterial({fog:false,toneMapped:false});
   const unit=new T.BoxGeometry(1,1,1),pose=new T.Object3D();
+  // Bake face contrast once, keeping all distant offices in the original batch.
+  const tint=[],n=unit.attributes.normal;
+  for(let i=0;i<n.count;i++){
+    const k=.91-.14*n.getX(i)+.07*n.getZ(i)+.11*n.getY(i);
+    tint.push(k,k,k);
+  }
+  unit.setAttribute("color",new T.Float32BufferAttribute(tint,3));
+  glass.vertexColors=roofs.vertexColors=true;
   function batch(parts,material,name){
     const mesh=new T.InstancedMesh(unit,material,parts.length);
     parts.forEach(({x,z,y,width,depth,height,color,angle},i)=>{

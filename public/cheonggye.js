@@ -11,7 +11,7 @@ import {gradePalaceMeshes} from "./gyeongbok-terrain.js";
 import {insideCorridorPolygon} from "./sejong-corridor-layout.js";
 import {makeStreetSurfaceCut} from "./street-surface-cuts.js";
 import {fountainImpact} from "./fountain-impact.js";
-import {jetTube,jetWater,waterCells,waterNoise} from "./water-shader.js";
+import {jetTube,jetWater,waterLight,waterSurface,waterCells,waterNoise} from "./water-shader.js";
 import {graniteMaterial} from "./granite-material.js";
 import {graniteBox} from "./seoul-granite.js";
 import {dressGround} from "./ground-texture.js";
@@ -102,7 +102,7 @@ export function* buildCheonggye(T,root,kit,terrain){
   // Clear, shallow water: the pebbled bed shows through with moving light on it, the surface
   // ripples downstream and mirrors the sky, and foam gathers at the banks and below the falls.
   const water=new T.ShaderMaterial({
-    uniforms:{clock:{value:0},night:{value:0},mist:{value:new T.Color(0xa4b3b4)}},
+    uniforms:{...waterLight(T),clock:{value:0},night:{value:0},mist:{value:new T.Color(0xa4b3b4)}},
     side:T.DoubleSide,
     vertexShader:`
       attribute vec2 stream;
@@ -124,6 +124,7 @@ export function* buildCheonggye(T,root,kit,terrain){
       varying float viewDepth;
       ${waterNoise}
       ${waterCells}
+      ${waterSurface}
       // The surface as a height: ripples carried downstream, quicker and rougher in white water.
       float swell(vec2 p,float rough){
         float t=clock;
@@ -141,6 +142,8 @@ export function* buildCheonggye(T,root,kit,terrain){
         float rough=clamp(churn+stones*.55,0.,1.);
         float e=.07,h=swell(p,rough);
         vec2 slope=vec2(swell(p+vec2(e,0.),rough)-h,swell(p+vec2(0.,e),rough)-h)/e;
+        slope*=mix(.74,1.08,clamp(breeze.z*.72,0.,1.))*(1.-.56*smoothstep(.08,.54,length(fwidth(p))));
+        if(breeze.w>.01&&viewDepth<38.)slope+=rainRings(p)*breeze.w*.72;
         vec3 normal=normalize(vec3(-slope.x*.105,1.,-slope.y*.105));
         vec3 eye=normalize(cameraPosition-point);
         float facing=clamp(dot(normal,eye),0.,1.);
@@ -160,18 +163,12 @@ export function* buildCheonggye(T,root,kit,terrain){
         vec3 lit=ground*(mix(.16,.62,day)+caustic*mix(.08,.95,day));
         // Water takes the red out of the light first, so deeper water turns green.
         float way=depth/max(.34,facing);
-        vec3 through=exp(-vec3(2.6,.80,1.75)*way);
-        vec3 body=lit*through+mix(vec3(.020,.085,.058),vec3(.006,.022,.030),night)*(1.-through.g);
+        vec3 through=exp(-vec3(2.3,1.04,1.32)*way);
+        vec3 body=lit*through+mix(vec3(.019,.087,.084),vec3(.006,.022,.030),night)*(1.-through.g);
         vec3 mirror=reflect(-eye,normal);
-        vec3 sky=mix(mix(vec3(.72,.80,.80),vec3(.36,.56,.72),clamp(mirror.y*1.6,0.,1.)),
-          mix(vec3(.060,.090,.135),vec3(.030,.050,.090),clamp(mirror.y*1.6,0.,1.)),night);
-        float fresnel=.03+.97*pow(1.-facing,4.6);
-        vec3 color=mix(body,sky,fresnel*.82);
-        // Glints: only the ripple faces that throw the sun straight at the eye light up.
-        vec3 sun=normalize(vec3(-.32,.64,.71));
-        vec3 crisp=normalize(normal+vec3(noise(p*23.-clock*1.9)-.5,0.,noise(p*23.+41.-clock*1.7)-.5)*.16);
-        float glint=pow(max(0.,dot(reflect(-eye,crisp),sun)),170.)*2.4+pow(max(0.,dot(mirror,sun)),22.)*.22;
-        color+=mix(vec3(1.,.95,.80),vec3(.30,.36,.46),night)*glint*mix(1.,.35,night);
+        vec3 sky=waterSkyRay(mirror);
+        float fresnel=.10+.85*pow(1.-facing,4.);
+        vec3 color=mix(body,sky,fresnel)+glints(eye,normal,p,1.9);
         // Foam: a broken line lapping the banks, streaks below the stones, and white water under the falls.
         float lap=smoothstep(.90,.995,edge+(fbm(vec2(p.x*1.7-clock*.35,flow.y*3.))-.5)*.10);
         float streak=fbm(vec2(p.x*.55-clock*.9,p.y*4.2))*fbm(vec2(p.x*2.3-clock*1.5,p.y*9.)+9.);

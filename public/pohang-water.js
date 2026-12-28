@@ -2,7 +2,8 @@ import * as T from "three";
 import {spectrum,swellScale} from "./pohang-layout.js";
 import {createOceanGrid} from "./pohang-ocean-grid.js";
 import {surfVertexShader} from "./pohang-surf-waves.js";
-import {cloudMap,cloudShader} from "./travel-sky.js";
+import {waterLight,waterSkyShader} from "./water-shader.js";
+import {cloudMap} from "./travel-sky.js";
 let grid;
 // Use the same triangles for swimmers, surfboards and the visible surface.
 export function oceanSurface(x,z,t){
@@ -57,7 +58,7 @@ export function ocean(scene){
  for(let i=0;i<scaleAttribute.length;i++)scaleAttribute[i]=swellScale(grid.positions[i*3],grid.positions[i*3+2]);
  g.setAttribute("swellScale",new T.BufferAttribute(scaleAttribute,1));
  const noiseMap=rippleTexture();
- const uniforms={cloudMap:{value:cloudMap()},skyReflection:{value:true},noiseMap:{value:noiseMap},reducedDetail:{value:false},storm:{value:0},uTime:{value:0},night:{value:0},glow:{value:0},
+ const uniforms={...waterLight(T),cloudMap:{value:cloudMap()},skyReflection:{value:true},noiseMap:{value:noiseMap},reducedDetail:{value:false},storm:{value:0},uTime:{value:0},night:{value:0},glow:{value:0},
   burst:{value:Array.from({length:3},()=>new T.Color(0))},
   lightSite:{value:Array.from({length:3},()=>new T.Vector2())},
   wake:{value:new T.Vector3()},speed:{value:0},turn:{value:0}};
@@ -95,7 +96,7 @@ export function ocean(scene){
  varying vec3 w,breaker; varying float depth; uniform float uTime,night,glow,speed,turn,storm;
  uniform vec3 burst[3],wake; uniform vec2 lightSite[3];
  uniform bool skyReflection;
- ${cloudShader}
+ ${waterSkyShader}
  ${waterNoise}
 
  void main(){
@@ -121,10 +122,8 @@ export function ocean(scene){
  base=mix(base,vec3(.006,.086,.20),smoothstep(17.,128.,depth));
  base*=clamp(1.+.10*r+.20*w.y,.59,1.51);
  vec3 reflected=reflect(-eye,normal);
- vec3 skyColor=mix(vec3(.39,.68,.86),vec3(.09,.32,.61),clamp(reflected.y*1.8,0.,1.));
- if(skyReflection){
-  skyColor=cloudscape(skyColor,reflected,uTime/14400.,(1.-night)*(1.-storm)*.81,0.);
- }
+ vec3 skyColor=skyReflection?waterSkyRay(reflected):mix(skyLow,skyHigh,clamp(reflected.y*1.8,0.,1.));
+ skyColor*=1.-storm*.52;
  base=mix(base,skyColor,.045+fres*.49);
  vec2 dp=p-wake.xy;
  float wakeLine=0.;
@@ -148,9 +147,9 @@ export function ocean(scene){
   }
  }
  base=mix(base,mix(vec3(.003,.016,.027),vec3(.023,.05,.085),fres),night);
- float align=clamp(dot(reflected,normalize(vec3(.56,.32,-.6))),0.,1.);
+ float align=clamp(dot(reflected,sunDir),0.,1.);
  float spec=pow(align,245.)*1.9+pow(align,22.)*.23;
- base+=mix(vec3(1.,.89,.63),vec3(.32,.52,.75),night)*spec;
+ base+=sunTint*spec*(1.-storm);
  float foam=0.,lace=0.;
  if(depth<13. || w.y>.59 || breaker.z>.005){
   lace=noise2(p*3.1+vec2(uTime*.7,-uTime*.33))*.38+noise2(p*.92+r*.27)*.62;
@@ -231,18 +230,15 @@ export function ocean(scene){
  return {...uniforms,updateVisibility};
 }
 export function skyDome(scene){
- const uniforms={night:{value:0},storm:{value:0},clock:{value:0},cloudMap:{value:cloudMap()}};
+ const uniforms={...waterLight(T),night:{value:0},storm:{value:0},clock:{value:0},cloudMap:{value:cloudMap()}};
  const mat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms,vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`varying vec3 dir;uniform float night,storm,clock;
- ${cloudShader}
+ ${waterSkyShader}
  void main(){vec3 d=normalize(dir);float h=max(d.y,0.);
- vec3 day=mix(vec3(.71,.9,1.),vec3(.026,.27,.78),smoothstep(-.11,.59,h));
- vec3 dark=mix(vec3(.026,.039,.067),vec3(.0018,.0045,.018),pow(h,.46));
- float sun=dot(d,normalize(vec3(.56,.32,-.60)));vec3 c=mix(day,dark,night);
+ float sun=dot(d,sunDir);vec3 c=skyAt(d);
  c+=mix(vec3(1.,.78,.39),vec3(.64,.76,.87),night)*(smoothstep(.9996,.99995,sun)+.17*pow(max(sun,0.),130.));
  vec2 st=floor(d.xz/(h+.08)*280.);float star=fract(sin(dot(st,vec2(12.9898,78.233)))*43758.5453);
  c+=night*step(.997,star)*smoothstep(.03,.32,h)*.45;
- c=cloudscape(c,d,clock/14400.,(1.-night)*(1.-storm),0.);
  if(storm>.001){
   vec2 p=d.xz/(.22+h);float cloud=.5+.25*sin(p.x*3.1+p.y*1.7+clock*.09)+.20*sin(p.y*5.3+sin(p.x*4.)-clock*.12);
   vec3 overcast=mix(vec3(.083,.108,.15),vec3(.31,.36,.40),clamp(cloud*.64+(1.-h)*.28,0.,1.));

@@ -17,8 +17,8 @@ import {paintGround} from "./ground-painter.js";
 //  soft 결의 세기(1 이 그림 그대로). 잔디처럼 가까이서만 잎이 보여야 하는 땅은 조금 눅인다.
 //  feel 밟았을 때의 느낌(발소리).
 const kinds={
-  lawn:{picture:"grass",span:2.3,patch:.34,relief:.38,far:.36,soft:.72,feel:"grass"},   // 깎은 잔디
-  meadow:{picture:"grass",span:4.1,patch:.46,relief:.6,far:.46,soft:.84,feel:"grass"},  // 길게 자란 풀밭, 언덕
+  lawn:{picture:"grass",span:2.3,patch:.44,relief:.57,far:.54,soft:.89,feel:"grass"},   // 깎은 잔디
+  meadow:{picture:"grass",span:4.1,patch:.54,relief:.76,far:.64,soft:.96,feel:"grass"},  // 길게 자란 풀밭, 언덕
   earth:{picture:"earth",span:3,patch:.26,relief:.8,far:.5,feel:"earth"},        // 다져진 흙길, 마당
   gravel:{picture:"gravel",span:2.6,patch:.16,relief:1,far:.5,feel:"gravel"},    // 마사토·자갈
   sand:{picture:"sand",span:4.2,patch:.2,relief:.7,far:.45,feel:"sand"},         // 모래밭
@@ -272,6 +272,16 @@ function groundShader(kind,turn,before,mask){
           float near=texture2D(groundPatch,groundAt*.0163).r;
           float broad=texture2D(groundPatch,vec2(groundAt.x*.8+groundAt.y*.6,groundAt.y*.8-groundAt.x*.6)*.0041+.37).g;
           tone+=((near-.5)*1.15+(broad-.5)*.75)*groundLay.y;
+          // Only grass uses a softened tint. Cluster blades at metre scale, in world coordinates.
+          if(groundTurn.z<.99){
+            float lush=clamp(near*.72+broad*.28,0.,1.);
+            #if GROUND_DETAIL>1
+              vec2 clump=texture2D(groundPatch,groundAt*.139).rg;
+              lush=mix(lush,clump.x,.54*(1.-away));
+              tone*=1.+(clump.y-.5)*.38*(1.-away);
+            #endif
+            grain*=mix(vec3(1.06,.98,.82),vec3(.64,.96,.98),smoothstep(.15,.85,lush));
+          }
           if(groundBond.w>0.){
             // 돌 한 장 한 장의 밝기를 조금씩 달리한다. 돌이 두어 픽셀보다 작아지면 거둔다(멀리서 자글거리지 않게).
             float row=floor(groundAt.y/groundBond.y);

@@ -4,7 +4,7 @@ import {geo,headland,harborStops} from "./pohang-layout.js";
 import {parkRoad} from "./space-walk-layout.js";
 import {coastalRetailBlocks} from "./coast-retail-layout.js";
 import {tavernBlockIndex} from "./coast-tavern-layout.js";
-import {asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
+import {wetAsphalt,asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
 import {ribbon as band,lineRuns,hairpins,gutter,streetPalette} from "./street-kit.js";
 import {kerbMesh,kerbCells} from "./street-kit-mesh.js";
 import {dressGround,groundMaterial} from "./ground-texture.js";
@@ -128,7 +128,7 @@ export function buildHarborStreet(scene,paving){
   disc(roadBed,end,end.half,roadLevel);
   disc(walkBed,end,end.half+gutter+walkWidth[end.road.kind]+.06,walkBase,end.half-.1,inland);
  }
- const asphalt=new T.MeshStandardMaterial({map:asphaltMap(),roughness:.95,side:T.DoubleSide});
+ const asphalt=wetAsphalt(new T.MeshStandardMaterial({map:asphaltMap(),roughness:.95,side:T.DoubleSide}));
  // 인도의 판석은 모든 도시가 함께 쓰는 질감이다. 색은 연석 옆 화강석 띠와 맞춘다.
  const pavers=groundMaterial("slab",[190,185,176],{roughness:.92,side:T.DoubleSide});
  for(const m of [pavedMesh(scene,walkBed,pavers,pavingMeters.walk),pavedMesh(scene,roadBed,asphalt,pavingMeters.street)])

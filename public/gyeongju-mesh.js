@@ -3,7 +3,7 @@ import {paintMaterial} from "./road-paint.js";
 import * as T from "three";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {timberMaterial} from "./timber-material.js";
-import {asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
+import {wetAsphalt,asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
 import {dressGround} from "./ground-texture.js";
 
 // Each spatial batch keeps its instance transforms, colours, material and bounds.
@@ -172,7 +172,7 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   }
   // 차도는 모든 도시가 함께 쓰는 아스팔트 그림을 쓴다.
   if(kind==="asphalt"){
-   const mat=new T.MeshStandardMaterial({vertexColors:true,map:asphaltMap(),roughness:.95,side:T.DoubleSide});
+   const mat=wetAsphalt(new T.MeshStandardMaterial({vertexColors:true,map:asphaltMap(),roughness:.95,side:T.DoubleSide}));
    materials.set(kind,mat);return mat;
   }
   // 차선·횡단보도는 모든 도시가 함께 쓰는 노면 도료다: 두께 없이 바닥에 붙고 군데군데 닳는다.

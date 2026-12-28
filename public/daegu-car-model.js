@@ -641,12 +641,12 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   }
   // 도장과 유리에는 그날의 하늘이 비친다(finish.js).
   const palette=sheen(standard(.53,.19),{strength:.7,front:.05});
-  const paint=sheen(standard(.273,.245,{color}),{strength:1.05,front:.11});
+  const paint=sheen(standard(.225,.29,{color}),{strength:1.08,front:.115,coat:true});
   mesh(geom.paint,paint);
   mesh(geom.details,palette);
   const glass=standard(.139,.085,{color:v.touring?0x48778b:0x94c3d2,transparent:true,
     opacity:v.touring?.39:.207,depthWrite:false});
-  glass.forceSinglePass=true;glassFinish(glass,{strength:1,front:.09});
+  glass.forceSinglePass=true;glassFinish(glass,{strength:1.07,front:.104,coat:true});
   mesh(geom.glass,glass,false);
   const tail=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true,side:T.DoubleSide});
   const light=tail.clone();
@@ -729,7 +729,7 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
       dust=!!(controls&32);
       paint.color.setHex(color);
       if(dust)paint.color.lerp(new T.Color(0x9a8d75),.32);
-      paint.roughness=dust?.72:.273;
+      paint.roughness=dust?.72:.225;
     }
   }
   update();

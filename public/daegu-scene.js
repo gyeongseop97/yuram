@@ -63,7 +63,16 @@ function panorama(parent,skyline){
   const pos=relief.attributes.position;
   for(let i=0;i<pos.count;i++)pos.setY(i,grade(pos.getX(i),pos.getZ(i))-18);
   relief.computeVertexNormals();
-  const hills=new T.Mesh(relief,new T.MeshLambertMaterial({color:0x778b73}));
+  // Static landscape colour by elevation and slope; no extra texture or draw.
+  const shades=new Float32Array(pos.count*3),base=new T.Color(0x819568),rock=new T.Color(0x56787e);
+  const shade=new T.Color();
+  for(let i=0;i<pos.count;i++){
+    const slope=1-relief.attributes.normal.getY(i);
+    shade.copy(base).lerp(rock,Math.min(1,Math.max(0,pos.getY(i)*.0028+slope*.62)));
+    shade.toArray(shades,i*3);
+  }
+  relief.setAttribute("color",new T.BufferAttribute(shades,3));
+  const hills=new T.Mesh(relief,new T.MeshLambertMaterial({vertexColors:true}));
   group.add(hills);
   const xyz=[],rgb=[],tint=new T.Color();
   for(const road of layout.roads){

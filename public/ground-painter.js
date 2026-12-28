@@ -97,7 +97,7 @@ function* grass(random){
   color.fillStyle="#8f9479";color.fillRect(0,0,SIZE,SIZE);
   height.fillStyle=grey(64);height.fillRect(0,0,SIZE,SIZE);
   // 그늘진 잎에서 볕을 받은 잎까지. 푸른 기와 누른 기를 조금씩 달리해 한 가지 색으로 뭉개지지 않게 한다.
-  const shades=["#9fa686","#b1b895","#c0c8a2","#cdd5ae","#dae0bd","#e6eacb","#f2f3dc"];
+  const shades=["#788860","#889d67","#a0b47a","#c2ce91","#dbe1a8","#e9eebf","#fbf4d3"];
   const clump=mottle(random,9),tuft=mottle(random,23);
   color.lineCap=height.lineCap="round";
   for(const [layer,shade] of shades.entries()){
@@ -108,7 +108,7 @@ function* grass(random){
       // 무더기진 곳은 밝은 잎이 많고, 성긴 곳은 밑동이 비친다.
       const lush=clump(x/SIZE,y/SIZE)*.55+tuft(x/SIZE,y/SIZE)*.45;
       if(random()>.42+lush*1.05-layer*.05)continue;
-      const angle=random()*Math.PI*2,reach=4+random()*6;
+      const angle=random()*3.1+lush*5,reach=3+random()*8;
       const dx=Math.cos(angle)*reach,dy=Math.sin(angle)*reach,bend=(random()-.5)*reach*.55;
       both((px,py)=>{
         for(const ctx of [color,height]){

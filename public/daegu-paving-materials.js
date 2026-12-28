@@ -1,4 +1,44 @@
 import * as T from "three";
+import {waterLight} from "./water-shader.js";
+
+// Keep wet patches fixed on the road when the camera or a vehicle moves.
+// The terrain atlas marks asphalt separately from grass and painted lanes.
+export function wetAsphalt(material,mask="1."){
+  const before=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+"-rain-"+mask;
+  material.onBeforeCompile=function(shader,renderer){
+    before.call(this,shader,renderer);
+    const light=waterLight(T);
+    Object.assign(shader.uniforms,{roadTier:light.surfaceTier,roadRain:light.breeze,roadHorizon:light.skyLow,
+      roadZenith:light.skyHigh,roadLight:light.sunDir,roadTint:light.sunTint});
+    shader.fragmentShader=`
+      uniform vec4 roadRain;
+      uniform float roadTier;
+      uniform vec3 roadHorizon,roadZenith,roadLight,roadTint;
+      `+shader.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+      float damp=roadRain.w*(${mask});
+      float film=0.;
+      if(damp>.001&&roadTier<.5)diffuseColor.rgb*=1.-damp*.32;
+      else if(damp>.001){
+        vec2 street=(cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz).xz;
+        float grit=clamp((diffuseColor.g-.115)*4.,-.28,.28);
+        float pools=sin(dot(street,vec2(.86,.47)))+.63*sin(dot(street,vec2(-1.28,1.41)))
+          +.44*sin(dot(street,vec2(2.87,1.15)))+.26*sin(dot(street,vec2(4.7,-6.7)))-grit;
+        film=damp*(.39+.47*smoothstep(.16,1.34,pools))*(1.-grit)*(1.-smoothstep(38.,132.,length(vViewPosition)));
+        diffuseColor.rgb*=1.-damp*.32-film*.18;
+        roughnessFactor=mix(roughnessFactor,.12,min(1.,film*1.23));
+      }`).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      if(film>.001){
+        vec3 ray=(vec4(reflect(-geometryViewDir,normal),0.)*viewMatrix).xyz;
+        float angle=1.-clamp(dot(geometryViewDir,normal),0.,1.);
+        vec3 sky=mix(roadHorizon,roadZenith,smoothstep(.04,.67,ray.y));
+        float highlight=pow(clamp(dot(ray,roadLight),0.,1.),72.);
+        reflectedLight.indirectSpecular+=film*(sky*(.02+.355*angle*angle*angle)+roadTint*highlight*.55);
+      }`);
+  };
+  return material;
+}
+
 
 // A repeat is measured in metres. Keep the stone courses aligned to the
 // path, and the asphalt stationary in the same coordinates as the terrain.
@@ -159,4 +199,5 @@ export function roadGrain(material,tileSize){
       diffuseColor.rgb*=mix(1.,clamp(.62+pebble*2.6,.66,1.1),isPaint);
     `);
   };
+  wetAsphalt(material,"isAsphalt");
 }

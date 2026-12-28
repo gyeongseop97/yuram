@@ -1,7 +1,7 @@
 // 거리 키트(street-kit.js)의 구간을 화면에 올릴 메시로 만든다.
 // 모든 도시가 대구와 같은 화강석 연석·보도 포장 질감을 함께 쓴다.
 import * as T from "three";
-import {pavingCanvas,asphaltMap} from "./daegu-paving-materials.js";
+import {pavingCanvas,wetAsphalt,asphaltMap} from "./daegu-paving-materials.js";
 import {sweepKerbs} from "./street-kit.js";
 
 let shared;
@@ -53,7 +53,7 @@ export function kerbStoneMesh(sections,ground){
 
 // 모든 도시의 차도가 함께 쓰는 아스팔트. 질감 한 장이 12 m 를 덮는다(pavingMeters.street).
 let road;
-export const asphaltMaterial=()=>road??=new T.MeshStandardMaterial({map:asphaltMap(),roughness:.95,side:T.DoubleSide});
+export const asphaltMaterial=()=>road??=wetAsphalt(new T.MeshStandardMaterial({map:asphaltMap(),roughness:.95,side:T.DoubleSide}));
 
 // 멀리 있는 거리를 통째로 건너뛸 수 있게 구간을 구획별로 나눈다. 구간의 순서는 그대로 둔다.
 export function kerbCells(sections,size=96){

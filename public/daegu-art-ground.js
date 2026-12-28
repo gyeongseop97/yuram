@@ -230,12 +230,16 @@ function distantWalls(){
   function panes(glow){
     const cv=document.createElement("canvas");cv.width=cv.height=128;
     const ctx=cv.getContext("2d"),rng=randomSeed(285);
-    ctx.fillStyle=glow?"#000":"#fff";ctx.fillRect(0,0,128,128);
+    ctx.fillStyle=glow?"#000":"#e3e5e4";ctx.fillRect(0,0,128,128);
     for(let x=0;x<128;x+=16)for(let y=0;y<128;y+=16){
       const f=rng();
       ctx.fillStyle=glow?(f<.33?"#ffc076":f<.5?"#fff5dc":"#000"):(f<.5?"#7394a7":"#658095");
       ctx.fillRect(x+2,y+3,12,9);
-      if(!glow){ctx.fillStyle="#394e62";ctx.fillRect(x+2,y+3,12,1);}
+      if(!glow){
+        ctx.fillStyle="#394e62";ctx.fillRect(x+2,y+3,12,1);
+        ctx.fillStyle="#adc4cd";ctx.fillRect(x+2,y+4,12,2);
+        ctx.fillStyle="#d8dee0";ctx.fillRect(x+7,y+3,1,9);
+      }
     }
     const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;
     map.wrapS=map.wrapT=T.RepeatWrapping;return map;
