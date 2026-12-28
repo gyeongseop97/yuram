@@ -5,7 +5,7 @@ import {parkRoad} from "./space-walk-layout.js";
 import {coastalRetailBlocks} from "./coast-retail-layout.js";
 import {tavernBlockIndex} from "./coast-tavern-layout.js";
 import {wetAsphalt,asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
-import {ribbon as band,lineRuns,hairpins,gutter,streetPalette} from "./street-kit.js";
+import {ribbon as band,lineRuns,cornerWalks,hairpins,gutter,streetPalette} from "./street-kit.js";
 import {kerbMesh,kerbCells} from "./street-kit-mesh.js";
 import {dressGround,groundMaterial} from "./ground-texture.js";
 import {pohangStreets,seafront,landLevel,roadLevel,walkBase,markLevel,walkWidth,platformTop} from "./pohang-streets.js";
@@ -120,6 +120,7 @@ export function buildHarborStreet(scene,paving){
   // 연석이 낮아지는 교차로 모퉁이와 횡단보도 앞에서 드러나는 평평한 보도.
   lay(walkBed,band(chain,half=>[-reach(half),.1-half]),walkBase,inland);
   lay(walkBed,band(chain,half=>[half-.1,reach(half)]),walkBase,inland);
+  lay(walkBed,cornerWalks(chain,reach(0)),walkBase,inland);
   paintLanes(chain,net,yellow,white);
  }
  for(const end of net.ends){

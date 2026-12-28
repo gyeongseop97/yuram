@@ -810,8 +810,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(area===plaza&&y>-326)requireDistrict(corridor);
     if(area===corridor&&y>103&&x<550)requireDistrict(deoks);
     if(area===deoks&&y>103&&x>=442&&nearCorridor)requireDistrict(corridor);
-    if(!indoors&&x>=500&&x<655&&y>=-196&&y<=-107){
+    if(!indoors&&x>=468&&x<655&&y>=-208&&y<=-97){
       requireDistrict(cheonggye);requireDistrict(corridor);
+    }
+    if(!indoors&&nearCorridor&&x>=478&&x<601&&y>=164&&y<=311){
+      requireDistrict(hwangudan);requireDistrict(corridor);
     }
     if(!indoors&&area===songhyeon&&x<810)requireDistrict(bukchon);
     if(!indoors&&nearMarketStreet(x,y)){
@@ -2178,7 +2181,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     driftLeaves(clock,camera.position,season,atmosphere,!indoors&&quality.mode==="high"&&!quality.sparse&&!reducedMotion.matches);
     drawFootWeather(anchor,anchorModel,indoors,clock,atmosphere,quality.sparse||quality.mode==="low"||reducedMotion.matches);
     const effects=quality.sparse?"low":quality.mode;
-    daeguCity?.update(state,night,camera,effects,models,sunDirection,sun.intensity);
+    daeguCity?.update(state,night,camera,effects,models,sunDirection,sun.intensity,residents);
     seaside?.update(state,night,camera,renderer.domElement.height,effects==="low"||quality.ratio<.8,locals,effects);
     const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models,season,fog,effects)??0;
     // A ride camera and its seats move after the regular walker pass. Use

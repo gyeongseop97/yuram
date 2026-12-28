@@ -83,7 +83,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       if(venueFloor(localDaegu(anchor))>0&&venueFloor(local)<0)return true;
       return venueFloor(local)>=0?venueCameraBlocked(local,h):city.cameraBlocked(p,h);
     },
-    update(state,night,camera,quality,models,sun,intensity){
+    update(state,night,camera,quality,models,sun,intensity,residents){
       const inside=insideChurch(localDaegu(state.me));
       if(inside&&!cathedral)cathedral=createCathedral(parent,churchY);
       if(cathedral&&cathedral.visible!==inside){cathedral.visible=inside;kit.refreshShadows?.();}
@@ -101,7 +101,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       park?.(state.clock,night,near,state.me.daeguRide?.kind==="spark"?state.me.daeguRide.slot??null:null,distance2);
       transit(state,camera,night);
       signals(state.clock,camera,night,quality);
-      cars(state,camera,night,quality,sun,intensity);
+      cars(state,camera,night,quality,sun,intensity,residents);
       sport(state,camera,models);pools(state,camera,night);
     }
   };

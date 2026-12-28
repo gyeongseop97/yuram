@@ -90,9 +90,9 @@ export function drawCars(parent,walkers,refreshShadows){
   const duty=buildDuty(parent,walkers);
   const active=new Map(),spare=new Map(),claimed=new Set(),occupied=[];
   const shadows=carShadows(parent);
-  const traffic=createTraffic(),draw=buildTraffic(parent,shadows),smoke=tyreSmoke(parent);
+  const traffic=createTraffic(),draw=buildTraffic(parent,shadows,walkers),smoke=tyreSmoke(parent);
   let previous;
-  return (state,camera,night,quality,sun,intensity)=>{
+  return (state,camera,night,quality,sun,intensity,residents)=>{
     const eye=camera.position;
     fx.begin(eye);
     const dt=Math.max(0,Math.min(.25,(state.clock-(previous??state.clock))/1000||0));
@@ -164,8 +164,8 @@ export function drawCars(parent,walkers,refreshShadows){
       show(lot.id,lot.id,lot.x,lot.z,lot.heading,null);
     }
     smoke.draw(camera,night);
-    const vehicles=traffic(state.clock,eye,dt,occupied);
-    draw(vehicles,camera,state.clock);
+    const vehicles=traffic(state.clock,eye,dt,occupied,residents);
+    draw(vehicles,camera,state.clock,quality);
     shadows.finish();
     for(const q of vehicles)roadUsers.push(q);
     // Retain at most one idle shell of each paint colour; shared geometry

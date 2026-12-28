@@ -638,6 +638,30 @@ export function hairpins(line){
   }
   return out;
 }
+// At an acute bend the miter is deliberately split into two normals.
+// Fill the outside arc only, never the inside lane or the opposite footway.
+export function cornerWalks(line,width){
+  const pieces=[],frames=line.frames;
+  for(let i=line.closed?0:1;i<frames.length;i++){
+    const a=frames[(i+frames.length-1)%frames.length],b=frames[i];
+    if(i&&a.q!==b.p)continue;
+    const dot=a.dx*b.dx+a.dz*b.dz;
+    if(dot>=-.18-1e-8)continue;
+    const cross=a.dx*b.dz-a.dz*b.dx,side=cross>0?-1:1;
+    const turn=Math.atan2(cross,dot),count=Math.ceil(Math.abs(turn)/.21);
+    const p=b.p,angle=Math.atan2(a.dx,-a.dz);
+    const pair=t=>{
+      const q=angle+turn*t,x=side*Math.cos(q),z=side*Math.sin(q);
+      return [p.half-.12,p.half+width].map(r=>[p.x+x*r,p.z+z*r]);
+    };
+    let prev=pair(0);
+    for(let j=1;j<=count;j++){
+      const next=pair(j/count);
+      pieces.push([...prev,...next]);prev=next;
+    }
+  }
+  return pieces;
+}
 // 차선. offset 은 중심선에서 오른쪽(+)으로 떨어진 거리(또는 반폭과 그 토막을 받아 거리를 돌려주는 함수),
 // dash/gap 이 0이면 실선이다.
 // blocked(x,z,u,토막)이 참인 곳(교차로 안, 횡단보도)은 비운다.

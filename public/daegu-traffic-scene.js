@@ -1,4 +1,7 @@
 import * as T from "three";
+import {footBathSeatBase} from "./walker-model.js";
+import {handwheel} from "./daegu-car.js";
+import {daeguPoint} from "./region-coordinates.js";
 import {profile} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
 import {addUnderbody} from "./daegu-car-model.js";
@@ -15,8 +18,8 @@ const tyre=.303;
 const box=new T.BoxGeometry();
 const sides=[-1,1];
 
-function shell({width,length,axle,top,rear,back,nose}){
-  const body=parts(T),trim=parts(T),end=length*.5,base=.897;
+function shell({width,length,axle,top,rear,back,nose},open=true){
+  const body=parts(T),trim=parts(T),windows=parts(T),end=length*.5,base=.897;
   const loft=(kit,lines,color)=>kit.add(profile(T,lines,{sides:16,power:.245}),color);
   loft(body,[[.216,.786,end-.106],[.355,.856,end],[.627,.876,end-.015],
     [.783,.859,end-.071],[base,.802,end-.195]],white);
@@ -25,7 +28,7 @@ function shell({width,length,axle,top,rear,back,nose}){
   addUnderbody(trim,width*.5,axle*.5,.174);
   const cap=.402,h=top-base-.07;
   const row=(y,w,a,b)=>[y,w,(b-a)*.5,0,(a+b)*.5];
-  loft(trim,[row(base-.024,.813,rear,nose),row(base+.058,.804,rear+.026,nose-.04),
+  loft(open?windows:trim,[row(base-.024,.813,rear,nose),row(base+.058,.804,rear+.026,nose-.04),
     row(top-.058,.673,back,cap)],0x354d5b);
   loft(body,[row(top-.078,.689,back-.033,cap+.033),row(top-.015,.657,back,cap),
     row(top,.557,back+.107,cap-.118)],white);
@@ -47,7 +50,15 @@ function shell({width,length,axle,top,rear,back,nose}){
     }
     trim.add(box,0xe1e8e1,0,.456,s*(end+.012),.426,.112,.029);
   }
-  return [body.finish(),trim.finish()];
+  if(!open)return [body.finish(),trim.finish()];
+  // Low backs leave the windscreen clear for the driver.
+  for(const sign of sides){
+    trim.add(box,0x283744,sign*.355,base+.045,-.21,.48,.39,.127,-.12);
+    trim.add(box,0x435464,sign*.355,base+.26,-.238,.28,.148,.114);
+  }
+  trim.add(box,dark,0,.898,.697,1.43,.09,.24);
+  trim.add(new T.TorusGeometry(.15,.022,6,18),dark,.355,top>1.6?1.061:.923,.453,1,1,1,-.22);
+  return [body.finish(),trim.finish(),windows.finish()];
 }
 
 function axle(){
@@ -80,7 +91,7 @@ function brakes(){
   return lamp.finish();
 }
 
-export function buildTraffic(group,shadows){
+export function buildTraffic(group,shadows,walkers){
   const lit=new T.MeshLambertMaterial({vertexColors:true});
   // 차체 도장과 유리·몰딩에는 그날의 하늘이 비친다.
   const lacquer=sheen(new T.MeshStandardMaterial({vertexColors:true,roughness:.3,metalness:.2}),{strength:1,front:.1});
@@ -128,17 +139,60 @@ export function buildTraffic(group,shadows){
     };
   }
   const color=new T.Color(),car=new T.Object3D(),part=new T.Matrix4();
+  const glass=new T.MeshPhongMaterial({vertexColors:true,transparent:true,opacity:.26,depthWrite:false,shininess:60});
   const models=styles.map(style=>{
-    const [body,trim]=shell(style);
-    return {paint:batch(body,lacquer,true),details:batch(trim,fittings)};
+    const [body,trim,windows]=shell(style),[unused,closed]=shell(style,false);unused.dispose();
+    return {paint:batch(body,lacquer,true),details:batch(trim,fittings),glass:batch(windows,glass),dark:batch(closed,fittings)};
   });
   const wheels=batch(axle(),lit),taxi=batch(taxiSign(),lit),lights=batch(brakes(),bulbs,true);
   const tracked=new Map();
   let frame=0;
-  return (vehicles,camera,time)=>{
+  const actors=new Map(),pool=[],grips=[new T.Vector3(),new T.Vector3()],mount=new T.Object3D();
+  function driver(v,base,time,dist){
+    const data=v.motorist;
+    let actor=actors.get(v.id);
+    if(!actor){
+      const model=pool.pop()??walkers.create(data.coat,null,null,data.id);
+      actor={model,stamp:-Infinity};
+      actors.set(v.id,actor);group.add(model.group);
+      model.group.visible=true;model.seatBlend=v.walk?0:1;
+      model.group.name="운전자 "+data.id;
+    }
+    const m=actor.model;
+    const walk=v.walk,chair={x:.355,y:v.type===1?.643:.505,z:.065};
+    if(time<actor.stamp||time-actor.stamp>=(walk||dist<10**2?32:105)){
+      const delta=Math.min(.16,Math.max(.001,(time-actor.stamp)*.001));
+      actor.stamp=time;
+      const roll=(v.turn||0)*handwheel.ratio;
+      grips.forEach((point,i)=>{
+        const r=(i?1:-1)*handwheel.radius;
+        point.set(r*Math.cos(roll),handwheel.height-footBathSeatBase(0)+r*Math.sin(roll)*.97,handwheel.depth+r*Math.sin(roll)*.24);
+      });
+      const seat=walk?null:{...daeguPoint(v),heading:v.heading,chair,driver:true,steer:v.turn||0,base:footBathSeatBase(base+chair.y)};
+      const look=v.motorist.action==="signal"?Math.sin(time*.0012)*.35:0;
+      walkers.update(m,{...data,...daeguPoint(walk??v),heading:walk?.heading??v.heading,stepping:!!walk?.moving,running:false},
+        {now:time,clock:time,delta,floor:walk?.h??base,seat,turnEase:1,look,steeringGrips:walk?null:grips});
+      walkers.setDistant?.(m,dist>14**2);
+      if(m.plushBack)m.plushBack.visible=false;
+    }
+    mount.position.set(chair.x,footBathSeatBase(chair.y),chair.z).applyMatrix4(car.matrix);
+    m.group.position.copy(mount.position);m.group.quaternion.copy(car.quaternion);
+    if(walk){
+      mount.position.set(walk.x,walk.h,walk.z);mount.rotation.set(0,Math.PI-walk.heading*Math.PI/180,0);
+      m.group.position.lerp(mount.position,walk.progress);m.group.quaternion.slerp(mount.quaternion,walk.progress);
+    }
+  }
+  return (vehicles,camera,time,quality="high")=>{
     frame++;
     for(const batch of sets)batch.clear();
     const eye=camera.position;
+    const near=walkers?vehicles.filter(v=>v.motorist&&((v.x-eye.x)**2+(v.z-eye.z)**2<(quality==="low"?14:29)**2||v.walk&&(v.x-eye.x)**2+(v.z-eye.z)**2<48**2)):[];
+    const score=v=>(v.x-eye.x)**2+(v.z-eye.z)**2-(actors.has(v.id)?20:0)-(v.walk?2400:0);
+    near.sort((a,b)=>score(a)-score(b));
+    const chosen=new Set(near.slice(0,quality==="low"?2:quality==="medium"?3:5).map(v=>v.id));
+    for(const [id,actor] of actors)if(!chosen.has(id)){
+      actor.model.group.removeFromParent();pool.push(actor.model);actors.delete(id);
+    }
     for(const vehicle of vehicles){
       const {id,x,z,h,heading,braking,cab,type,paintIndex}=vehicle;
       const rolling=vehicle.rollAt!=null&&time<vehicle.rollAt+rollDuration;
@@ -172,7 +226,11 @@ export function buildTraffic(group,shadows){
       car.rotation.set(p.pitch,Math.PI-theta,angle+(axle?.bank??0),"YXZ");
       car.updateMatrix();
       shape.paint(car.matrix,p.paint);
-      shape.details(car.matrix);
+      if(chosen.has(id)){
+        shape.details(car.matrix);
+        shape.glass(car.matrix);
+        driver(vehicle,base,time,(x-eye.x)**2+(z-eye.z)**2);
+      }else shape.dark(car.matrix);
       if(p.cab)taxi(car.matrix);
       for(const s of sides){
         part.makeRotationX(p.spin).setPosition(0,tyre,s*spec.axle*.5);

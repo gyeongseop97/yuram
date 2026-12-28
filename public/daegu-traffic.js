@@ -223,6 +223,9 @@ function addNearby(active,ids,time,observer,drivers,initial){
     const spec=styles[type];
     if(obstacleBox(v.x,v.z,v.heading,spec.width*.5,spec.length*.5,v.h))continue;
     v.car={id:v.id,ambient:true,type,cab,paintIndex:key>>>10,spec};
+    v.key=key;
+    v.driver={id:"motorist-"+v.id,coat:[0x4170ad,0xc57853,0x359780,0xbe6375][key%4],
+      look:{hair:["short","bob","part","bun"][key%4],outfit:"tee",eyes:"soft"},character:key%2?"woman":"man"};
     active.push(v);ids.add(v.id);
   }
 }
@@ -239,7 +242,7 @@ function avoid(v,p,player){
   const dot=ox*v.ux+oz*v.uz,det=v.ux*oz-v.uz*ox;
   const speed=p.speed??0;
   if(Math.abs(across)<(player?2.15:1.99)){
-    const safe=player?6.15:5.46,lead=Math.max(0,dot*speed);
+    const safe=(player?6.15:5.46)+(v.gap||0),lead=Math.max(0,dot*speed);
     if(!player&&ahead<10&&p.waitingForLight)v.waitingForLight=true;
     v.room=Math.min(v.room,Math.max(0,ahead-safe+.45));
     v.target=Math.min(v.target,Math.max(0,(ahead-safe)*.89+lead*.74));
@@ -253,10 +256,72 @@ function avoid(v,p,player){
   if(Math.abs(wait)>1.35||(!player&&(wait<-.09||Math.abs(wait)<=.09&&v.id<p.id)))return;
   v.target=Math.min(v.target,Math.max(0,(a-4.9)*.94));
 }
+// A short errand on a clear local frontage. Keep all route, collision and
+// signal state on the same car while its driver walks to the pavement.
+function planVisit(v,time,active,drivers){
+  const e=v.edge,car=v.car;
+  if(!v.roster)return;
+  if(v.rolling||v.drift||car.impactUntil>time){
+    v.visit=null;car.walk=null;v.tryVisit=time+30000;return;
+  }
+  if(!v.visit){
+    if(time<(v.tryVisit??0)||v.key%4!==0||v.pass||v.wait>.3||v.signal<52||v.speed<2||v.speed>13||
+      e.lane!==0||e.layer||e.turn||e.road.bridge||e.len-v.at<42||v.at<4||Math.abs(v.shift||0)>.05)return;
+    v.tryVisit=time+6000;
+    const plan=lanePlan(e.road);
+    if(plan.width>15||/motorway|trunk|primary/.test(plan.highway)||onOverpass(v.x,v.z,v.h))return;
+    const park=plan.laneWidth*.5+1.17;
+    // Check clearance through the approach, the bay, and the return taper.
+    for(let m=0;m<=28;m+=2){
+      const side=park*Math.min(1,m/12,(28-m)/12);
+      const x=v.x+m*v.ux-side*v.uz,z=v.z+m*v.uz+side*v.ux;
+      if(!carFits({x,z,heading:v.heading,h:v.h,spec:car.spec})||
+        Math.abs(drivingHeight(x,z,v.h)-v.h)>1.4)return;
+    }
+    const door={x:v.x+14*v.ux-park*v.uz,z:v.z+14*v.uz+park*v.ux};
+    for(let n=1;n<=4;n+=.5){
+      const x=door.x-v.uz*n,z=door.z+v.ux*n;
+      if(!daeguWalkable({x,z})||obstacleBox(x,z,0,.32,.32,v.h))return;
+    }
+    if(!freeSpace(v,door.x,door.z,active,drivers))return;
+    v.visit={at:v.at+14,park};
+  }
+  const visit=v.visit,left=visit.at-v.at;
+  if(visit.leaving){
+    if(left<=-13){v.visit=null;v.tryVisit=time+70000}
+    return;
+  }
+  if(v.wait>2&&!visit.arrival){
+    v.visit=null;v.tryVisit=time+30000;return;
+  }
+  if(left>.06){
+    v.target=Math.min(v.target,Math.sqrt(left*7.5));
+    v.room=Math.min(v.room,left);return;
+  }
+  v.target=0;v.room=0;v.wait=0;
+  visit.arrival??=time;
+  const t=(time-visit.arrival)/1000;
+  if(t>.7&&t<9.7){
+    const elapsed=Math.min(t-.7,9.7-t),progress=Math.min(1,elapsed/.6);
+    const m=Math.min(3.7,1.11+Math.max(0,elapsed-.6)*1.05);
+    const x=v.x-m*v.uz,z=v.z+m*v.ux;
+    car.walk={x,z,h:drivingHeight(x,z,v.h)+.095,heading:v.heading+90-180*Math.max(0,Math.min(1,(t-5.1)/.8)),
+      moving:m<3.7&&progress===1,progress:progress*progress*(3-2*progress)};
+  }else car.walk=null;
+  if(t>=10.5&&freeSpace(v,v.x+visit.park*v.uz,v.z-visit.park*v.ux,active,drivers)){
+    const rear=active.concat(drivers).some(p=>{
+      if(p===v||!sameLevel(v,p))return false;
+      const dx=p.x-v.x,dz=p.z-v.z,gap=-dx*v.ux-dz*v.uz;
+      return gap>=0&&gap<Math.max(7,(p.speed||0)*1.6)&&Math.abs(dx*v.uz-dz*v.ux-visit.park)<2;
+    });
+    if(!rear)visit.leaving=true;
+  }
+}
 function plan(v,active,drivers,time){
-  v.target=v.edge.route.speed;v.room=Infinity;
+  // A driver's preferred pace and stopping clearance remain stable through turns.
+  v.target=v.edge.route.speed*v.tempo;v.room=Infinity;
   v.waitingForLight=v.signal<Infinity;
-  if(v.wait>1.35||v.pass||v.yieldTo||time<v.yieldUntil)unjam(v,active,drivers,time);
+  if(!v.visit&&(v.wait>1.35||v.pass||v.yieldTo||time<v.yieldUntil))unjam(v,active,drivers,time);
   if(v.waitingForLight){
     // Follow a 3.7 m/s² braking curve, allowing for travel during a
     // substep. Use a hard stop only for a last-second red or new spawn.
@@ -269,6 +334,7 @@ function plan(v,active,drivers,time){
   else if(left<18&&e.ux*e.next.ux+e.uz*e.next.uz<.86)v.target=Math.min(v.target,4.8+.39*left);
   for(const p of drivers)avoid(v,p,true);
   for(const p of active)if(p!==v)avoid(v,p,false);
+  planVisit(v,time,active,drivers);
   if(v.pass)v.target=Math.min(v.target,3.8);
   if(time<v.yieldUntil){v.target=0;v.room=0;v.wait=0;}
   if(v.rolling||v.car.impactUntil>time){v.target=0;v.room=0;}
@@ -305,6 +371,10 @@ function clearLane(v,travel){
     target=v.pass.offset;
     v.pass.remaining-=travel;
   }
+  if(v.visit){
+    const progress=Math.max(0,Math.min(1,(14-Math.abs(v.visit.at-v.at))/13));
+    target=-v.visit.park*progress;
+  }
   const prev=v.shift??0,rate=travel*(v.pass ? .68 : .32);
   const offset=v.shift=prev+Math.max(-rate,Math.min(rate,target-prev));
   if(v.pass&&!passing&&offset===target)v.pass=null;
@@ -337,14 +407,14 @@ function advance(v,dt,active,drivers,time){
   // through merges, even when the next piece has a different cross section.
   const dx=v.x-x,dz=v.z-z,dist=Math.hypot(dx,dz),cap=travel*1.085;
   if(dist>cap){v.x=x+dx*cap/dist;v.z=z+dz*cap/dist;}
-  if(passing&&dist>.001)v.heading=Math.atan2(dx,-dz)/rad;
+  if((passing||v.visit)&&dist>.001)v.heading=Math.atan2(dx,-dz)/rad;
   const yaw=(v.heading-heading+540)%360-180,turn=dt*(111-2.4*v.speed);
   v.heading=(heading+Math.max(-turn,Math.min(turn,yaw))+360)%360;
   v.h=drivingHeight(v.x,v.z,h,v.edge.road);
   let blocked=!onOverpass(v.x,v.z,v.h)&&!daeguWalkable(v);
   if(!v.drift&&laneBlocked(v,v.x,v.z))blocked=true;
   if(h-v.h>=1&&onOverpass(x,z,h))blocked=true;
-  if(passing&&!freeSpace(v,v.x,v.z,active,drivers))blocked=true;
+  if((passing||v.visit)&&!freeSpace(v,v.x,v.z,active,drivers))blocked=true;
   // The road itself may be clear while a displaced body is still on the
   // shoulder. If it cannot drive ahead, ease back towards the lane first.
   if(v.drift){
@@ -414,7 +484,7 @@ export function createTraffic(){
   trafficNetwork();
   const active=[],ids=new Set(),visible=[];
   let last=-Infinity,next=0,px=0,pz=0;
-  return (time,observer,dt,drivers=[])=>{
+  return (time,observer,dt,drivers=[],residents)=>{
     const reset=time<last||time-last>3200||(observer.x-px)**2+(observer.z-pz)**2>120**2;
     if(reset){active.length=0;ids.clear();next=time;}
     const seconds=reset?0:Math.max(0,Math.min(.35,dt??(time-last)*.001));
@@ -434,7 +504,17 @@ export function createTraffic(){
       if(active.length<limit)addNearby(active,ids,time,observer,drivers,reset);
       next=time+420;
     }
-    if(seconds>0)for(const v of active)v.signal=signalAhead(v,time);
+    residents?.finishTrips(ids);
+    for(const v of active){
+      if(v.roster!==residents||!v.tempo){
+        v.roster=residents;
+        v.driver=residents?.driver(v.id,v.key,time,observer)??v.driver;
+        const seed=v.driver.seed??v.key;
+        v.tempo=residents ? .92+(seed%9)*.01:1;v.gap=residents?((seed>>>5)%7)*.085:0;
+        v.car.motorist={id:v.driver.id,look:v.driver.look,character:v.driver.character,coat:v.driver.coat};
+      }
+      if(seconds>0)v.signal=signalAhead(v,time);
+    }
     for(let left=seconds;left>1e-6;left-=.08){
       for(const v of active)plan(v,active,drivers,time);
       for(const v of active)advance(v,Math.min(left,.08),active,drivers,time);
@@ -444,7 +524,11 @@ export function createTraffic(){
     for(const v of active){
       const p=v.car;
       p.x=v.x+(v.drift?.x??0);p.z=v.z+(v.drift?.z??0);p.h=v.drift?drivingHeight(p.x,p.z,v.h,v.edge.road):v.h;
+      const angle=((v.heading-(p.heading??v.heading)+540)%360)-180;
+      const turn=Math.atan2(angle*rad*p.spec.axle,Math.max(.3,seconds*v.speed));
+      p.turn=(p.turn||0)+(Math.max(-.58,Math.min(.58,turn))-(p.turn||0))*(1-Math.exp(-10*seconds));
       p.heading=v.heading;p.braking=v.braking;p.speed=v.speed;
+      p.motorist.action=p.walk?"walk":v.visit?.arrival&&!v.visit.leaving?"park":v.rolling||p.impactUntil>time?"impact":v.waitingForLight&&v.speed<.3?"signal":v.braking?"brake":"drive";
       const speed=time<v.reverseUntil?-reverseSpeed:v.speed;
       p.vx=speed*v.ux;p.vz=speed*v.uz;
       if(v.drift||p.kickX!=null)sliding=true;

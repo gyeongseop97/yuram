@@ -453,8 +453,12 @@ export function terrainTiles(parent,kit){
     todo.length=0;
     for(const tile of tiles){
       const d=tile.prefetch??tile.distance;
-      const level=d<42**2?0:d<181**2?1:d<432**2?2:3;
-      const m=active.get(tile.key),px=scales[mode][level];
+      const m=active.get(tile.key),prev=m?.userData.terrainDetail;
+      // Preserve full kerbs and contact meshes across the next turn.
+      // Larger exit radii prevent repeated disposal near a tile boundary.
+      const level=d<(prev===scales[mode][0]?82:60)**2?0:
+        d<(prev>=scales[mode][1]?207:181)**2?1:d<(prev>=scales[mode][2]?465:432)**2?2:3;
+      const px=scales[mode][level];
       if(m?.userData.terrainDetail!==px)todo.push({tile,level,mode,priority:!m&&d<195**2?0:1});
     }
     todo.sort((a,b)=>a.priority-b.priority||(a.tile.prefetch??a.tile.distance)-(b.tile.prefetch??b.tile.distance));

@@ -39,7 +39,7 @@ import {parkVisitors} from "./gyeongju-world-visitors.js";
 import {inAmusementPark,parkSolid} from "./gyeongju-world-layout.js";
 import {buildGyeongjuWorld} from "./gyeongju-world-scene.js";
 import {gyeongjuStreets,streetLevels,walkWidth,kerbedKind} from "./gyeongju-streets.js";
-import {ribbon,lineRuns,hairpins,gutter,streetPalette} from "./street-kit.js";
+import {ribbon,lineRuns,cornerWalks,hairpins,gutter,streetPalette} from "./street-kit.js";
 import {kerbMesh,kerbCells} from "./street-kit-mesh.js";
 
 const stationSide=x=>x < -3000;
@@ -198,6 +198,7 @@ function drawCarriageway(k,chain,streets){
  lay(k,ribbon(chain,h=>[-h,h]),L.street,0xffffff,"asphalt");
  for(const p of hairpins(chain))disc(k,p,p.half,L.street,0xffffff,"asphalt");
  const back=gutter+walkWidth+.03;
+ if(!chain.roads.has(busLane))lay(k,cornerWalks(chain,back),L.walkBase,0xffffff,"walk");
  for(const side of [-1,1]){
   const quads=ribbon(chain,h=>side>0?[h-.05,h+back]:[-h-back,-h+.05]).filter((_,i)=>{
    const f=chain.frames[i];

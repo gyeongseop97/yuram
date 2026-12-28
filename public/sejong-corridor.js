@@ -64,13 +64,37 @@ export function buildSejongCorridor(T,scene,kit){
   const base=[[344,-299],[670,-299],[670,-168],[628,-172.7],[607,-166.8],[571,-164.3],
     [570,-143.7],[670,-130.3],[670,311],[344,311]].map(([x,y])=>({x,y}));
   surface(base,matte(0x71766b),-.071,2.6,cutEntrances(base));
-  const pavedOutlines=[seoulPlazaOutline,...entranceCuts,...cheonggyeRoadLeads.map(lead=>lead.outline),
+  const pavedOutlines=[corridorMainRoad,seoulPlazaOutline,...entranceCuts,...cheonggyeRoadLeads.map(lead=>lead.outline),
     ...cheonggyeSurfaces.filter(({kind})=>kind==="plaza"||kind==="paving").map(({outline})=>outline)];
+  // Continue the footway around both corners of every side street, using
+  // its surveyed kerb lines. Clip all strips to the same exclusion set so
+  // bends cannot double-paint tiles or seal the stream stair openings.
+  const corners=[];
+  for(const {outline} of corridorBranches){
+    const n=outline.length;
+    const area=outline.reduce((a,p,i)=>a+p.x*outline[(i+1)%n].y-p.y*outline[(i+1)%n].x,0);
+    for(let i=0;i<n;i++){
+      const a=outline[i],b=outline[(i+1)%n],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+      if(Math.abs(dx)<Math.abs(dy)||d<3)continue;
+      const scale=Math.sign(area)*3.05/d;
+      const edge=(p,t)=>({x:p.x+dy*scale+t*dx/d,y:p.y-dx*scale+t*dy/d});
+      corners.push([a,b,edge(b,.85),edge(a,-.85)]);
+    }
+  }
   for(const walk of corridorSidewalks){
     const cut=makeStreetSurfaceCut(T,pavedOutlines);
     surface(walk,paved,.039,2.6,cut(walk));
     pavedOutlines.push(walk);
   }
+  const marginCuts=[...pavedOutlines,...corridorBranches.map(r=>r.outline)];
+  const sidewalks=[];
+  for(const strip of corners){
+    sidewalks.push(...makeStreetSurfaceCut(T,marginCuts)(strip));marginCuts.push(strip);
+  }
+  if(sidewalks.length)surface(sidewalks[0],paved,.039,2.6,sidewalks);
+  // A backing surface remains visible while the stream district loads.
+  // Its final .012 m asphalt and the .015 m paint sit above this layer.
+  for(const {outline} of cheonggyeRoadLeads)surface(outline,asphalt,.003,12,cutEntrances(outline));
   // 아스팔트 질감 한 장은 12 m 를 덮는다.
   surface(corridorMainRoad,asphalt,.021,12);
   surface(corridorAvenueJoin,asphalt,.009,12);
