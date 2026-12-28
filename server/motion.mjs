@@ -9,11 +9,33 @@ import {cleanArcadeActivity} from "./room-arcade.mjs";
 import {ensureSocialTables} from "../database/social-schema.mjs";
 
 const within=(v,lo,hi)=>Number.isFinite(v)&&v>=lo&&v<=hi;
+// A compact, bounded snapshot of nearby public traffic only. No names,
+// appearance objects, arbitrary strings or client-selected owner IDs.
+function validTraffic(t,x,y,at,car){
+  if(!Array.isArray(t?.cars)||t.cars.length>36||!Array.isArray(t.hits)||t.hits.length>8)return false;
+  const ids=new Set(),code=n=>Number.isSafeInteger(n)&&n>0&&n<1e12;
+  for(const r of t.cars){
+    if(!Array.isArray(r)||r.length!==13&&r.length!==19||!r.every(Number.isSafeInteger)||
+      !code(r[0])||ids.has(r[0])||Math.hypot(r[1]/100+50000-x,r[2]/100+40000-y)>161||
+      Math.abs(r[3])>100000||Math.abs(r[4])>10800||Math.hypot(r[5],r[6])>11000||
+      Math.abs(r[7])>70||!within(r[8],0,111)||(r[8]&3)>2||!within(r[9],0,4194303)||
+      !within(r[10],-4,100000)||Math.abs(r[11])>2402||!within(r[12],0,3000))return false;
+    if(r.length===19&&(Math.hypot(r[13],r[14],r[15])>3000||Math.abs(r[16])>14400||
+        !within(r[17],0,100)||!within(r[18],0,1)))return false;
+    ids.add(r[0]);
+  }
+  for(const hit of t.hits){
+    if(!car||!Array.isArray(hit)||hit.length!==6||!hit.every(Number.isSafeInteger)||!code(hit[0])||
+      !within(hit[1],at-1200,at+80)||Math.hypot(hit[2],hit[3])>11000||Math.abs(hit[4])>1||!within(hit[5],0,1))return false;
+  }
+  return true;
+}
 const authenticated="SELECT 1 FROM walkers WHERE room=? AND id=? AND player_key=? AND updated>=?";
 export async function exchangeMotion(db,{room,id,key,motion},now){
   if(!key||!motion||!Number.isFinite(motion.x)||!Number.isFinite(motion.y)||!inGameWorld(motion))return null;
   const {x,y,frame}=motion,queryArgs=[room,id,key,now-15000];
   const operations=[];
+  const traffic=motion.traffic===true&&inDaeguSpace(motion),radius=traffic?325:110;
   await ensureSocialTables(db);
   if(frame!=null){
     const {seq,heading,vx,vy,running,blocked,at}=frame;
@@ -33,7 +55,8 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
     if(frame.arcade&&!arcade)return null;
     const stair=frame.parkStair;
     if(stair!=null&&boardingHeight({x,y,parkStair:stair})==null)return null;
-    const packet=JSON.stringify({x,y,heading,vx,vy,running,blocked,at:Math.min(at,now),arcade:arcade||null,
+    const fleet=traffic&&validTraffic(frame.traffic,x,y,at,car)?{cars:frame.traffic.cars,hits:frame.traffic.hits}:null;
+    const packet=JSON.stringify({...(fleet?{traffic:fleet}:{}),x,y,heading,vx,vy,running,blocked,at:Math.min(at,now),arcade:arcade||null,
       ...(car?{car,steer:frame.steer,drift:frame.drift}:null),
       ...(river?{river,start,steer:frame.steer}:null),
       ...(glide?{glide:{height:glide.height,bank:glide.bank,pitch:glide.pitch??0,approach:glide.approach,deployment:glide.deployment,
@@ -49,7 +72,14 @@ export async function exchangeMotion(db,{room,id,key,motion},now){
   }
   operations.push(db.prepare(`SELECT player,seq,packet FROM motion_frames WHERE room=? AND updated>=?
     AND player<>? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? AND EXISTS (${authenticated})
-    ORDER BY (x-?)*(x-?)+(y-?)*(y-?) LIMIT 48`).bind(room,now-2500,id,x-110,x+110,y-110,y+110,...queryArgs,x,x,y,y));
+    ORDER BY (x-?)*(x-?)+(y-?)*(y-?) LIMIT 48`).bind(room,now-2500,id,x-radius,x+radius,y-radius,y+radius,...queryArgs,x,x,y,y));
   const rows=(await db.batch(operations)).at(-1).results;
-  return {frames:rows.map(row=>({id:row.player,seq:row.seq,...JSON.parse(row.packet)}))};
+  const frames=[],fleets=[];
+  for(const row of rows){
+    const {traffic:batch,...pose}=JSON.parse(row.packet);
+    const id=row.player,seq=row.seq;
+    if(traffic&&batch&&now-pose.at<1450)fleets.push({id,seq,x:pose.x,y:pose.y,at:pose.at,traffic:batch});
+    if(Math.abs(pose.x-x)<=110&&Math.abs(pose.y-y)<=110)frames.push({id,seq,...pose});
+  }
+  return traffic?{frames,fleets}:{frames};
 }

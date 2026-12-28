@@ -214,7 +214,7 @@ export function createResidentLife(graph,room,city){
    lastAnchor={x:anchor.x,y:anchor.y};updated=clock;lastRoom=inside;lastLimit=limit;
    nearby=[];
    for(const person of people){
-    if(person.drivingCar)continue;
+    if(person.drivingCar||!person.visitor&&remoteDrivers.has(person.serial))continue;
     const snapshot=sample(person,clock);if(!snapshot)continue;
     const {x,y}=snapshot,d=(x-anchor.x)**2+(y-anchor.y)**2;
     if(d<85**2&&roomAt(x,y)===inside)nearby.push({person,d});
@@ -234,7 +234,7 @@ export function createResidentLife(graph,room,city){
    }
   }
   const locals=nearby.flatMap(({person})=>{
-   if(person.drivingCar)return [];
+   if(person.drivingCar||!person.visitor&&remoteDrivers.has(person.serial))return [];
    if(person===customer?.person)return [];
    const s=sample(person,clock);if(!s||roomAt(s.x,s.y)!==inside)return [];
    const {x,y,a,b,leg,age,time}=s,action=leg.action,stepping=leg.a!==leg.b&&action!=="transfer";
@@ -288,12 +288,16 @@ export function createResidentLife(graph,room,city){
   return locals;
  }
  // Reserve residents already out of sight for trips without duplicating pedestrians.
- const motorists=new Map();
+ const motorists=new Map(),remoteDrivers=new Set();
+ function reserveDrivers(cars){
+   remoteDrivers.clear();
+   for(const p of cars)if(p.source&&p.motorist?.serial>=0)remoteDrivers.add(p.motorist.serial);
+ }
  function driver(id,key,clock,eye){
    if(motorists.has(id))return motorists.get(id);
    for(let n=0;n<people.length;n++){
      const person=people[(key+n)%people.length];
-     if(person.visitor||person.drivingCar||person===customer?.person||nearby.some(p=>p.person===person))continue;
+     if(person.visitor||person.drivingCar||remoteDrivers.has(person.serial)||person===customer?.person||nearby.some(p=>p.person===person))continue;
      const p=sample(person,clock);
      if(!p||(p.x-eye.x-50000)**2+(p.y-eye.z-40000)**2<100**2)continue;
      person.drivingCar=id;motorists.set(id,person);return person;
@@ -304,5 +308,5 @@ export function createResidentLife(graph,room,city){
      delete person.drivingCar;motorists.delete(id);
    }
  }
- return {count:graph.homes.length,visible,driver,finishTrips};
+ return {count:graph.homes.length,visible,driver,finishTrips,reserveDrivers,motorist:i=>people[i]};
 }

@@ -21,6 +21,8 @@ import {drawTransit} from "./daegu-transport.js";
 import {createTennisScene} from "./daegu-tennis-scene.js";
 import {createWaterPark,poseSwimmer} from "./daegu-pool-scene.js";
 import {drawSignals} from "./daegu-signals-scene.js";
+import {steerResident} from "./daegu-pedestrians.js";
+import {daeguWalkable as streetWalkable} from "./daegu-layout.js";
 import {drawCars} from "./daegu-car-scene.js";
 import {suspension} from "./daegu-car-road.js";
 import {carSpec} from "./daegu-car.js";
@@ -44,6 +46,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
     poseSwimmer(p,m,t){poseSwimmer(p,m,t);poseBusker(p,m,t,walkerModels);},
     hideName:p=>venueInside(p)||p.daeguRide?.kind==="spark"||p.daeguRide?.kind==="busking"||p.daeguRide?.kind==="camp",
     benches:[...city.benches,...venueBenches,...riverCafeBenches(cafeY)],
+    avoidCars(p,floor){steerResident(p,floor,streetWalkable);},
     surface(p){
       if(p.daeguRide?.kind==="car"){
         const {x,z}=localDaegu(p);
@@ -83,7 +86,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       if(venueFloor(localDaegu(anchor))>0&&venueFloor(local)<0)return true;
       return venueFloor(local)>=0?venueCameraBlocked(local,h):city.cameraBlocked(p,h);
     },
-    update(state,night,camera,quality,models,sun,intensity,residents){
+    update(state,night,camera,quality,models,sun,intensity,residents,pedestrians,floor){
       const inside=insideChurch(localDaegu(state.me));
       if(inside&&!cathedral)cathedral=createCathedral(parent,churchY);
       if(cathedral&&cathedral.visible!==inside){cathedral.visible=inside;kit.refreshShadows?.();}
@@ -101,7 +104,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       park?.(state.clock,night,near,state.me.daeguRide?.kind==="spark"?state.me.daeguRide.slot??null:null,distance2);
       transit(state,camera,night);
       signals(state.clock,camera,night,quality);
-      cars(state,camera,night,quality,sun,intensity,residents);
+      cars(state,camera,night,quality,sun,intensity,residents,pedestrians,floor);
       sport(state,camera,models);pools(state,camera,night);
     }
   };

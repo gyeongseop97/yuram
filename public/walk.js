@@ -2781,6 +2781,7 @@ function move(x,y){
   if(!session||me.bus||isBikePassenger(me)||queuedBus||queuedBike||(x===me.x&&y===me.y))return false;
   if(denyBeachEntry({x,y}))return false;
   const next={x,y},time=gameTime(),airFeet=worldJumpFeet(me,time);
+  if(carModule&&world&&!me.daeguRide&&!carModule.clearCars(me,next,airFeet??world.floorHeight(me)))return false;
   const stair=inGyeongju&&!isCycling(me)?boardingStep(me,next):null;
   if(stair===false)return false;
   const clearance=airFeet??(me.coast?.mode==="walk"?me.coast.railY:null);
@@ -4480,6 +4481,7 @@ function moveWithInput(dx,dy,speed,link,cameraRelative,gait,slide=false){
   if(staggeredStep(me,me.x+dx*scale,me.y+dy*scale,gait,move))return false;
   if(me.parkStair&&slideAlongBoardingRail(me,dx*scale,dy*scale,move))return false;
   if(coastPlay?.slideAlongRail(dx*scale,dy*scale,move))return false;
+  if(carModule&&world&&!me.daeguRide&&carModule.slideByCar(me,dx*scale,dy*scale,worldJumpFeet(me,gameTime())??world.floorHeight(me),move))return false;
   // Keep the tangent component on a glancing hit. Each attempt uses the
   // normal collision checks, including gates, railings and step height.
   if(slide&&Math.abs(dx)>.001&&Math.abs(dy)>.001){
@@ -4872,6 +4874,12 @@ function frame(now){
   faceFirstPersonView(time);
   stationConveyor(elapsed);
   keepCrossingClear(time);
+  if(carModule&&session&&world&&!traveling&&!me.daeguRide&&!me.bus&&me.seat==null&&!me.up&&!document.hidden){
+    const heading=me.heading;
+    if(carModule.separateFromCars(me,worldJumpFeet(me,time)??world.floorHeight(me),move)){
+      me.heading=heading;dirty=true;wakeSync();
+    }
+  }
   if(arcade.kind==="pump"&&near(ARCADE_PUMP,me.x,me.y)>3.3)arcade.stop();
   if(arcade.kind==="mole"&&near(ARCADE_MOLE,me.x,me.y)>2.8)arcade.stop();
   const arcadeStepping=arcade.update(now,elapsed);

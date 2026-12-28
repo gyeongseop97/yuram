@@ -1,3 +1,4 @@
+import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
 import {sheen} from "./finish.js";
 import {drawSymbol,signSymbol} from "./sign-symbols.js";
@@ -89,7 +90,7 @@ const boards=[
 ];
 // Keep lettering at physical proportions. A station pylon uses a tall cell,
 // while long shop names share a row with other boards in one district sheet.
-function signAtlas(batch){
+function signAtlas(batch,atlases){
   const registered=new Map(),size=1536,gutter=5;
   let mat,g,x=0,y=0,row=0;
   function paint(text,small,theme,ratio){
@@ -107,6 +108,7 @@ function signAtlas(batch){
       const c=canvas(size,size);g=c.getContext("2d");
       mat=new T.MeshBasicMaterial({map:texture(c),vertexColors:true,toneMapped:false});
       mat.userData.daeguRange=158;
+      atlases.push(mat);
     }
     const [bg,fg]=boards[theme%boards.length];
     g.save();g.translate(x+gutter,y+gutter);
@@ -177,10 +179,11 @@ function signAtlas(batch){
 export const frontAngle={s:0,n:Math.PI,e:Math.PI/2,w:-Math.PI/2};
 export function artKit(root,kit){
   const far=districtMeshes(root,{lod:true}),close=districtMeshes(root,{lod:true});
-  const stamps=panels(root),glass=windows(),letter=signAtlas(stamps);
+  const stamps=panels(root),glass=windows(),atlases=[],letter=signAtlas(stamps,atlases);
   const bulb=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});
   const softBox=new T.BoxGeometry(),ball=new T.IcosahedronGeometry(1,0);
   const steel=new T.MeshStandardMaterial({roughness:.75}),cube=new T.BoxGeometry();
+  weatherFinish(steel,false);
   const geo=new Map();
   const profile=(id,builder)=>{if(!geo.has(id))geo.set(id,builder());return geo.get(id);};
   const lanes=createDaeguRoadClearance(roads);
@@ -277,7 +280,8 @@ export function artKit(root,kit){
   const last=new T.Vector3(Infinity,0,0);
   let scale=0,mode;
   function update(camera,quality,night){
-    glass.emissiveIntensity=night*.94;
+    glass.emissiveIntensity=night*1.52;
+    for(const m of atlases)m.color.setScalar(1+night*.88);
     bulb.color.setScalar(.88+night*1.24);
     const zoom=Math.max(1,camera.projectionMatrix.elements[5]/1.84);
     const full=mode!==quality||last.distanceToSquared(camera.position)>36||Math.abs(zoom-scale)>.035;

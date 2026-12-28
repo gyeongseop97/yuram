@@ -6,6 +6,7 @@ import {obstacleBox,obstacleAt} from "./daegu-obstacles.js";
 import {seongdang} from "./daegu-duryu.js";
 import {parkCoords} from "./daegu-pools.js";
 import {river} from "./daegu-water.js";
+import {clearLanding} from "./daegu-pedestrians.js";
 import {contact,impulse,velocity,bump} from "./daegu-contact.js";
 import {venueFloor} from "./daegu-venue.js";
 import {insideChurch} from "./daegu-cathedral.js";
@@ -122,10 +123,10 @@ export function carExit({x,z,heading,h},seat=0){
   if(onOverpass(x,z,h))return null;
   const c=Math.cos(heading*rad),s=Math.sin(heading*rad);
   const side=seat%2?1:-1,zSeat=seat>1?-1.12:.14;
-  for(const [u,v] of [[side*1.58,zSeat],[-side*1.58,zSeat],[side*1.52,-1.45],[-side*1.52,-1.45],[0,-2.65],[0,2.65]]){
+  for(const [u,v] of [[side*1.58,zSeat],[-side*1.58,zSeat],[side*1.52,-1.45],[-side*1.52,-1.45],[0,-2.91],[0,2.91]]){
     const p={x:x+c*u+s*v,z:z+s*u-c*v};
     const mid={x:(x+p.x)*.5,z:(z+p.z)*.5};
-    if(!outdoor(p)||!outdoor(mid)||obstacleAt(p.x,p.z,.3,drivingHeight(p.x,p.z,h)))continue;
+    if(!clearLanding(p,h)||!outdoor(p)||!outdoor(mid)||obstacleAt(p.x,p.z,.3,drivingHeight(p.x,p.z,h)))continue;
     // A thin rail can lie between the door and a clear landing spot.
     const angle=heading+Math.atan2(u,v)/rad;
     if(!obstacleBox(mid.x,mid.z,angle,.22,Math.hypot(u,v)*.5,drivingHeight(mid.x,mid.z,h)))return p;

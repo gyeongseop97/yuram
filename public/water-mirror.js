@@ -19,6 +19,7 @@ export function makeWaterMirror(T,renderer,{hide=[]}={}){
   const seen=new Map(),zones=new WeakMap();
   // Water within this height of the mirrored level shares the image: a river falls a little along its course.
   const near=.6;
+  const lastEye=new T.Vector3(),lastDirection=new T.Quaternion();
   let main=null,frame=0,level=null,updated=-Infinity,last=0,imaged=false;
   stillWater.seen=(object,camera)=>{if(camera===main)seen.set(object,frame);};
 
@@ -153,7 +154,7 @@ export function makeWaterMirror(T,renderer,{hide=[]}={}){
   // Takes the image. place() and prepare() come first.
   function draw(scene,camera,mode){
     renderer.getDrawingBufferSize(size);
-    const width=Math.max(256,Math.min(mode==="high"?960:640,Math.round(size.x*(mode==="high"?.5:.4))));
+    const width=Math.max(256,Math.min(mode==="street"?512:mode==="high"?960:640,Math.round(size.x*(mode==="high"?.5:.4))));
     const height=Math.max(128,Math.round(width*size.y/Math.max(1,size.x)));
     if(target.width!==width||target.height!==height)target.setSize(width,height);
     below.projectionMatrix.copy(camera.projectionMatrix);
@@ -161,7 +162,7 @@ export function makeWaterMirror(T,renderer,{hide=[]}={}){
     light.mirrorMatrix.value.set(.5,0,0,.5, 0,.5,0,.5, 0,0,.5,.5, 0,0,0,1)
       .multiply(below.projectionMatrix).multiply(below.matrixWorldInverse);
     // Slant the near plane onto the water (Lengyel), so nothing under the surface enters the image.
-    plane.setFromNormalAndCoplanarPoint(up,spot.set(0,level-.04,0)).applyMatrix4(below.matrixWorldInverse);
+    plane.setFromNormalAndCoplanarPoint(up,spot.set(0,level+(mode==="street"?.21:-.04),0)).applyMatrix4(below.matrixWorldInverse);
     clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
     const m=below.projectionMatrix.elements;
     corner.set((Math.sign(clip.x)+m[8])/m[0],(Math.sign(clip.y)+m[9])/m[5],-1,(1+m[10])/m[14]);
@@ -184,6 +185,7 @@ export function makeWaterMirror(T,renderer,{hide=[]}={}){
       renderer.shadowMap.needsUpdate=false;
       scene.background=null;
       renderer.setClearColor(0x000000,0);
+      light.mirrorMap.value=null; // asphalt is visible in the reflected frustum too
       renderer.setRenderTarget(target);
       renderer.clear();
       renderer.render(scene,below);
@@ -202,14 +204,17 @@ export function makeWaterMirror(T,renderer,{hide=[]}={}){
     light.mirrorMap.value=target.texture;
   }
   // Call once a frame, before the main view is drawn. mode is the effects level; slow stretches the pause between images.
-  function refresh(scene,camera,now,mode,slow=false){
+  function refresh(scene,camera,now,mode,slow=false,roadLevel=null){
     frame++;main=camera;
     const state=light.mirrorPlane.value,step=Math.min(1,Math.max(0,now-last)/320);
     if(now-last>60)calm=now+300;
     last=now;
     camera.updateWorldMatrix(true,false);
     eye.setFromMatrixPosition(camera.matrixWorld);
-    const zone=mode==="low"?null:choose(mode==="high"?260:150);
+    // One plane per frame. A wet street shares the water pass, never a third scene traversal.
+    const water=mode==="low"?null:choose(mode==="high"?260:150);
+    const street=!water&&mode==="high"&&Number.isFinite(roadLevel)&&eye.y>roadLevel+.22&&eye.y<roadLevel+12;
+    const zone=street?{level:Math.round(roadLevel*4)/4}:water;
     if(!zone){
       // Let the last image fade out; it still matches the level it was taken for.
       state.y=Math.max(0,state.y-step);
@@ -217,18 +222,27 @@ export function makeWaterMirror(T,renderer,{hide=[]}={}){
       return false;
     }
     if(level==null||Math.abs(zone.level-level)>near*2){level=zone.level;updated=-Infinity;state.y=0;imaged=false;since=0;}
-    else if(zone.level!==level){level=zone.level;updated=-Infinity;}
-    const due=now-updated>=(mode==="high"?48:96)*(slow?1.7:1);
+    else if(zone.level!==level&&!street){level=zone.level;updated=-Infinity;}
+    // Reproject the previous image between captures. Parked cameras only
+    // need a refresh for passing traffic. Never run a second shadow pass.
+    const moving=street&&(eye.distanceToSquared(lastEye)>.035||1-Math.abs(camera.quaternion.dot(lastDirection))>.00005);
+    const interval=street?(moving?(slow?145:72):(slow?280:190)):(mode==="high"?48:96)*(slow?1.7:1);
+    const due=now-updated>=interval;
     let drawn=false;
     // While something is missing the shaders are seen to every frame, not only when an image is due.
     if(due||busy){
+      if(street&&due)level=zone.level;
       place(camera);
       const complete=prepare(scene,camera,now);
       busy=!complete;
       if(due){
         // The first image of a pond waits a moment for all it shows. Later ones are taken as they come.
         if(!complete&&!imaged&&!since)since=now;
-        if(complete||imaged||now-since>1500){draw(scene,camera,mode);updated=now;drawn=imaged=true;since=0;}
+        if(complete||imaged||now-since>1500){
+          draw(scene,camera,street?"street":mode);
+          lastEye.copy(eye);lastDirection.copy(camera.quaternion);
+          updated=now;drawn=imaged=true;since=0;
+        }
       }
     }
     // Without an image of this level yet, the water keeps to the sky.

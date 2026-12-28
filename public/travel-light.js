@@ -24,7 +24,19 @@ export function travelLight(renderer){
     minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false
   });
   const surface=new T.Scene(),screen=new T.OrthographicCamera(-1,1,1,-1,0,1);
+  // Downsample only luminous pixels before filtering, so a dark roof cannot glow.
+  const glow=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false,generateMipmaps:false});
+  const glowPass=new T.ShaderMaterial({depthTest:false,depthWrite:false,
+    uniforms:{hdr:{value:target.texture},stepUV:{value:new T.Vector2()}},
+    vertexShader:`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`varying vec2 st;uniform sampler2D hdr;uniform vec2 stepUV;
+      vec3 hot(vec2 offset){
+        vec3 rgb=texture2D(hdr,st+stepUV*offset).rgb;
+        return min(rgb,vec3(5.))*smoothstep(.46,1.3,max(rgb.r,max(rgb.g,rgb.b)));
+      }
+      void main(){gl_FragColor=vec4(.25*(hot(vec2(-1.,-1.))+hot(vec2(1.,1.))+hot(vec2(1.,-1.))+hot(vec2(-1.,1.))),1.);}`});
   const uniforms={
+    glowMap:{value:glow.texture},
     edgeWeight:{value:1},grain:{value:lightNoise()},eye:{value:new T.Vector3()},rays:{value:new T.Matrix3()},
     solar:{value:new T.Vector3()},weather:{value:new T.Vector4()},travel:{value:new T.Vector3()},
     colorMap:{value:target.texture},depthMap:{value:target.depthTexture},
@@ -35,7 +47,7 @@ export function travelLight(renderer){
     vertexShader:`varying vec2 st;
       void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
-      uniform sampler2D colorMap,depthMap,grain;
+      uniform sampler2D colorMap,depthMap,grain,glowMap;
       uniform mat3 rays;
       uniform vec3 eye,solar,travel;
       uniform vec4 weather;
@@ -134,11 +146,28 @@ export function travelLight(renderer){
              +shade(s*vec2(.59,-.45),z,radius*.76)+shade(s*vec2(.61,.79),z,radius);
           color*=1.-min(.16,occ*.078)*(1.-smoothstep(20.,42.,z));
         }
-        vec3 halo=texture2D(colorMap,st+pixel*vec2(2.,3.)).rgb+
-          texture2D(colorMap,st+pixel*vec2(-3.,2.)).rgb+
-          texture2D(colorMap,st+pixel*vec2(-2.,-3.)).rgb+
-          texture2D(colorMap,st+pixel*vec2(3.,-2.)).rgb;
-        color+=min(vec3(.07),max(halo*.25-1.12,0.)*.085)*smoothstep(.45,1.1,travelLuma(center));
+        float evening=outdoors*(1.-sun);
+        if(evening>.01){
+          vec3 aura=texture2D(glowMap,st).rgb*.16;
+          for(int j=0;j<8;j++){
+            float a=float(j)*2.356;
+            vec2 v=vec2(cos(a),sin(a))*pixel*(3.+float(j)*1.75);
+            aura+=texture2D(glowMap,st+v).rgb*.105;
+          }
+          // Integrate mist along the visible ray, stopping at the first opaque surface.
+          float path=min(dist,155.), mist=0.;
+          for(int j=0;j<4;j++){
+            vec3 p=eye+view*(path*(float(j)+.5)*.25);
+            float fogBank=texture2D(grain,p.xz*.003+drift*.9).r;
+            mist+=exp(-max(0.,p.y-eye.y+1.7)*.156)*(.48+.78*fogBank);
+          }
+          float scatter=(1.-exp(-path*mist*(.00027+weather.w*.0012)))*evening;
+          vec3 air=vec3(.118,.108,.122)+min(vec3(.42),aura*1.32);
+          color=mix(color,air,scatter)+aura*evening*(.31+.23*weather.w);
+          // Cool shadows, golden lights. Preserve neutral whites and skin highlights.
+          vec3 grade=mix(vec3(.83,.96,1.02),vec3(1.11,1.02,.91),smoothstep(.036,.52,travelLuma(color)));
+          color*=mix(vec3(1.),grade,evening);
+        }
         float edgeFalloff=dot(st-.5,st-.5);
         color*=1.04-.42*edgeFalloff;
         float lum=travelLuma(color);
@@ -159,6 +188,8 @@ export function travelLight(renderer){
         target.samples=samples(width,height);
         uniforms.edgeWeight.value=target.samples ? .38 : .84;
         target.setSize(width,height);
+        glow.setSize(Math.ceil(width/4),Math.ceil(height/4));
+        glowPass.uniforms.stepUV.value.set(1/width,1/height);
       }
       uniforms.pixel.value.set(1/width,1/height);
       uniforms.clip.value.set(camera.near*camera.far/(camera.far-camera.near),camera.far/(camera.far-camera.near));
@@ -181,8 +212,15 @@ export function travelLight(renderer){
       renderer.setRenderTarget(null);
       const reset=renderer.info.autoReset;
       renderer.info.autoReset=false;
-      try{renderer.render(surface,screen);}finally{renderer.info.autoReset=reset;}
+      try{
+        if(uniforms.weather.value.x*(1-uniforms.sun.value)>.01){
+          quad.material=glowPass;renderer.setRenderTarget(glow);
+          renderer.render(surface,screen);
+          quad.material=material;renderer.setRenderTarget(null);
+        }
+        renderer.render(surface,screen);
+      }finally{quad.material=material;renderer.setRenderTarget(null);renderer.info.autoReset=reset;}
     },
-    dispose(){target.dispose();uniforms.grain.value.dispose();material.dispose();quad.geometry.dispose();}
+    dispose(){target.dispose();glow.dispose();glowPass.dispose();uniforms.grain.value.dispose();material.dispose();quad.geometry.dispose();}
   };
 }

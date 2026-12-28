@@ -12,6 +12,7 @@ export function freeSpace(v,x,z,active,drivers,backing=false){
     if(dx*dx+dz*dz>4.6**2||backing&&dx*ux+dz*uz>=0)return false;
     // Leave room for a car's corners when squeezing past at low speed.
     const a=Math.abs(dx*ux+dz*uz),b=Math.abs(dx*uz-dz*ux);
+    if(q.pedestrian)return a<v.car.spec.length*.5+.4&&b<v.car.spec.width*.5+.4;
     const theta=(q.heading-v.heading)*Math.PI/180;
     const c=Math.abs(Math.cos(theta)),s=Math.abs(Math.sin(theta));
     return a<2.2+2.1*c+s&&b<1.01+c+2.1*s;

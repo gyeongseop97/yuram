@@ -1,4 +1,5 @@
 import {carRentals,rentalById,carSpec,carBoardDistance,carBoardSpeed,canCamp} from "./daegu-car.js";
+export {clearCars,separateFromCars,slideByCar} from "./daegu-pedestrians.js";
 import {roadUsers,velocity,receiveImpact} from "./daegu-contact.js";
 import {rollDuration} from "./daegu-roll.js";
 import {chooseCar} from "./daegu-car-choice.js";

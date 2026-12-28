@@ -1,3 +1,4 @@
+import {trafficLink} from "./traffic-link.js";
 import {localDaegu} from "./region-coordinates.js";
 import {carSpec,carSpecs} from "./daegu-car.js";
 import {rollDirection,rollDuration,startRoll} from "./daegu-roll.js";
@@ -114,11 +115,16 @@ export function receiveImpact(car,ride,id,people,time){
 }
 export function contact(car,next,spec,others,time){
   for(const q of others){
+    if(q.ownVehicle||q.pedestrian&&(q.h>=car.h+(spec.top??1.65)||q.h+1.5<=car.h))continue;
     if((q.x-next.x)**2+(q.z-next.z)**2>maxContactSquared||Math.abs(q.h-car.h)>2.25)continue;
     const size=q.spec??sedan,hit=overlap(next,spec,q,size);
     if(!hit)continue;
     const prior=overlap(car,spec,q,size);
     if(prior&&hit.depth<prior.depth-1e-6)continue;
+    if(q.pedestrian){
+      car.speed=car.slide=0;car.braking=true;
+      return true;
+    }
     const nx=hit.x,nz=hit.z,v=velocity(car);
     const vx=q.vx??Math.sin(q.heading*rad)*(q.speed||0);
     const vz=q.vz??-Math.cos(q.heading*rad)*(q.speed||0);
@@ -161,6 +167,7 @@ export function contact(car,next,spec,others,time){
       q.impactUntil=Math.max(time+480+Math.min(850,closing*30),(q.rollAt??-Infinity)+rollDuration);
       if(held)q.pressUntil=time+120;
       q.kickX=vx+nx*transfer;q.kickZ=vz+nz*transfer;
+      if(q.source)trafficLink.impact(q,time,held,roll);
     }else if(q.driver&&fresh){
       car.push={impactTarget:q.driver,impactStart:q.start,impactX:nx*transfer,impactZ:nz*transfer};
       if(roll)car.push.impactRoll=roll;

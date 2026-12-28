@@ -1,3 +1,5 @@
+import {substituteDriver} from "./traffic-link.js";
+import {parkingFleet} from "./daegu-parking.js";
 import {roads,daeguWalkable} from "./daegu-layout.js";
 import {roadHeight} from "./daegu-overpass.js";
 import {carFits,drivingHeight,onOverpass} from "./daegu-car-motion.js";
@@ -224,8 +226,7 @@ function addNearby(active,ids,time,observer,drivers,initial){
     if(obstacleBox(v.x,v.z,v.heading,spec.width*.5,spec.length*.5,v.h))continue;
     v.car={id:v.id,ambient:true,type,cab,paintIndex:key>>>10,spec};
     v.key=key;
-    v.driver={id:"motorist-"+v.id,coat:[0x4170ad,0xc57853,0x359780,0xbe6375][key%4],
-      look:{hair:["short","bob","part","bun"][key%4],outfit:"tee",eyes:"soft"},character:key%2?"woman":"man"};
+    v.driver=substituteDriver(v.id,key);
     active.push(v);ids.add(v.id);
   }
 }
@@ -238,6 +239,15 @@ function avoid(v,p,player){
   if(dx*dx+dz*dz>38**2||!sameLevel(p,v))return;
   const ahead=dx*v.ux+dz*v.uz,across=dx*v.uz-dz*v.ux;
   if(ahead<.01)return;
+  if(p.pedestrian){
+    const spec=v.car.spec;
+    if(p.h<v.h+spec.top&&p.h+1.5>v.h&&Math.abs(across)<spec.width*.5+.48){
+      const gap=Math.max(0,ahead-spec.length*.5-.68);
+      v.room=Math.min(v.room,gap);
+      v.target=Math.min(v.target,gap*1.4);
+    }
+    return;
+  }
   const ox=player?Math.sin((p.heading??0)*rad):p.ux,oz=player?-Math.cos((p.heading??0)*rad):p.uz;
   const dot=ox*v.ux+oz*v.uz,det=v.ux*oz-v.uz*ox;
   const speed=p.speed??0;
@@ -430,6 +440,13 @@ function advance(v,dt,active,drivers,time){
       }
     }
   }
+  // Check the swept lane's end pose too: the front swings out in turns.
+  for(const q of drivers){
+    if(!q.pedestrian||separation(q,v)>16||q.h>=v.h+v.car.spec.top||q.h+1.5<=v.h)continue;
+    const dx=q.x-v.x,dz=q.z-v.z,c=Math.cos(v.heading*rad),s=Math.sin(v.heading*rad);
+    if(Math.abs(dx*c+dz*s)<v.car.spec.width*.5+.34&&Math.abs(dx*s-dz*c)<v.car.spec.length*.5+.34&&
+      separation(q,v)<(q.x-x)**2+(q.z-z)**2){blocked=true;break;}
+  }
   for(const q of active){
     if(q===v||!sameLevel(q,v))continue;
     const qx=q.x+(q.drift?.x??0)-(v.drift?.x??0),qz=q.z+(q.drift?.z??0)-(v.drift?.z??0);
@@ -482,7 +499,7 @@ function finishSlide(v,time,dt){
 // and the road graph never enter the network snapshot.
 export function createTraffic(){
   trafficNetwork();
-  const active=[],ids=new Set(),visible=[];
+  const active=[],ids=new Set(),visible=[],parking=parkingFleet(styles),reserved=new Set();
   let last=-Infinity,next=0,px=0,pz=0;
   return (time,observer,dt,drivers=[],residents)=>{
     const reset=time<last||time-last>3200||(observer.x-px)**2+(observer.z-pz)**2>120**2;
@@ -504,20 +521,23 @@ export function createTraffic(){
       if(active.length<limit)addNearby(active,ids,time,observer,drivers,reset);
       next=time+420;
     }
-    residents?.finishTrips(ids);
+    const lots=parking(time,observer,seconds,drivers,residents,reserved,reset);
+    for(const id of ids)reserved.add(id);
+    residents?.finishTrips(reserved);reserved.clear();
+    const obstacles=lots.length?drivers.concat(lots.map(v=>v.car)):drivers;
     for(const v of active){
       if(v.roster!==residents||!v.tempo){
         v.roster=residents;
         v.driver=residents?.driver(v.id,v.key,time,observer)??v.driver;
         const seed=v.driver.seed??v.key;
         v.tempo=residents ? .92+(seed%9)*.01:1;v.gap=residents?((seed>>>5)%7)*.085:0;
-        v.car.motorist={id:v.driver.id,look:v.driver.look,character:v.driver.character,coat:v.driver.coat};
+        v.car.motorist={id:v.driver.id,serial:v.driver.serial,variant:v.driver.variant,look:v.driver.look,character:v.driver.character,coat:v.driver.coat};
       }
       if(seconds>0)v.signal=signalAhead(v,time);
     }
     for(let left=seconds;left>1e-6;left-=.08){
-      for(const v of active)plan(v,active,drivers,time);
-      for(const v of active)advance(v,Math.min(left,.08),active,drivers,time);
+      for(const v of active)plan(v,active,obstacles,time);
+      for(const v of active)advance(v,Math.min(left,.08),active,obstacles,time);
     }
     visible.length=0;
     let sliding=false;
@@ -534,8 +554,17 @@ export function createTraffic(){
       if(v.drift||p.kickX!=null)sliding=true;
       visible.push(p);
     }
+    for(const v of lots){
+      visible.push(v.car);
+      if(v.drift||v.car.kickX!=null)sliding=true;
+    }
     if(sliding){
-      slideQueue(active,drivers,time,seconds);
+      slideQueue(lots.length?active.concat(lots):active,drivers,time,seconds);
+      for(const v of lots)if(v.drift){
+        const d=v.drift;
+        d.x=v.car.x-v.x;d.z=v.car.z-v.z;
+        if(Math.hypot(d.x,d.z,d.vx,d.vz)<.012)delete v.drift;
+      }
       for(const v of active)if(v.drift)finishSlide(v,time,seconds);
     }
     return visible;

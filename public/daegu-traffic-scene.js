@@ -1,3 +1,4 @@
+import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
 import {footBathSeatBase} from "./walker-model.js";
 import {handwheel} from "./daegu-car.js";
@@ -95,6 +96,7 @@ export function buildTraffic(group,shadows,walkers){
   const lit=new T.MeshLambertMaterial({vertexColors:true});
   // 차체 도장과 유리·몰딩에는 그날의 하늘이 비친다.
   const lacquer=sheen(new T.MeshStandardMaterial({vertexColors:true,roughness:.3,metalness:.2}),{strength:1,front:.1});
+  weatherFinish(lacquer);
   const fittings=sheen(new T.MeshStandardMaterial({vertexColors:true,roughness:.4,metalness:.12}),{strength:.85,front:.07});
   const bulbs=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
   const sets=[];
@@ -182,8 +184,9 @@ export function buildTraffic(group,shadows,walkers){
       m.group.position.lerp(mount.position,walk.progress);m.group.quaternion.slerp(mount.quaternion,walk.progress);
     }
   }
-  return (vehicles,camera,time,quality="high")=>{
+  return (vehicles,camera,time,quality="high",night=0)=>{
     frame++;
+    bulbs.color.setScalar(1+night*3.2);
     for(const batch of sets)batch.clear();
     const eye=camera.position;
     const near=walkers?vehicles.filter(v=>v.motorist&&((v.x-eye.x)**2+(v.z-eye.z)**2<(quality==="low"?14:29)**2||v.walk&&(v.x-eye.x)**2+(v.z-eye.z)**2<48**2)):[];
@@ -236,8 +239,13 @@ export function buildTraffic(group,shadows,walkers){
         part.makeRotationX(p.spin).setPosition(0,tyre,s*spec.axle*.5);
         wheels(part.premultiply(car.matrix));
       }
+      if(night>.16&&!vehicle.walk){
+        // Front lamps and mirrors use the same body transform and light batch.
+        part.makeRotationY(Math.PI).setPosition(0,.638,spec.length*.5);
+        lights(part.premultiply(car.matrix),0xffefd1);
+      }
       part.makeTranslation(0,.642,-spec.length*.5);
-      lights(part.premultiply(car.matrix),braking?0xff3918:0x9e1c26);
+      lights(part.premultiply(car.matrix),vehicle.walk?0x511b1c:braking?0xff5023:night>.4?0xe52b1d:0x9e1c26);
     }
     for(const [id,p] of tracked)if(p.frame!==frame)tracked.delete(id);
     for(const batch of sets)batch.finish();

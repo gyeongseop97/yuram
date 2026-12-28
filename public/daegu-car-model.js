@@ -1,3 +1,4 @@
+import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
 import {sheen,glazing as glassFinish} from "./finish.js";
 import {profile,cushion} from "./model-profiles.js";
@@ -642,7 +643,7 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   // 도장과 유리에는 그날의 하늘이 비친다(finish.js).
   const palette=sheen(standard(.53,.19),{strength:.7,front:.05});
   const paint=sheen(standard(.225,.29,{color}),{strength:1.08,front:.115,coat:true});
-  mesh(geom.paint,paint);
+  mesh(geom.paint,weatherFinish(paint));
   mesh(geom.details,palette);
   const glass=standard(.139,.085,{color:v.touring?0x48778b:0x94c3d2,transparent:true,
     opacity:v.touring?.39:.207,depthWrite:false});
@@ -709,7 +710,7 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
       m.rotation.x=side*spin;
       m.rotation.y=(side===1?0:pi)+(front?steerRadians:0);
     }
-    tail.color.setHex(braking?0xff371c:night>.4?0xe91b21:0x9f1222);
+    tail.color.setHex(braking?0xff371c:night>.4?0xe91b21:0x9f1222).multiplyScalar(1+night*(braking?4:2.2));
     light.color.setHex(controls&4?0xffffff:night>.35?0xfff7dc:0xdde8eb);
     const lit=time%790<414;
     blink[0].visible=lit&&!!(controls&2);

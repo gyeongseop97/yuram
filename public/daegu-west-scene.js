@@ -1,3 +1,4 @@
+import {arcBay} from "./daegu-parking.js";
 import * as T from "three";
 import {artKit} from "./daegu-art-kit.js";
 import {deckAbove} from "./daegu-overpass.js";
@@ -99,19 +100,28 @@ function forecourt(k){
     const p=ramp.at(i*.65,21.1),g=k.frame(p.x,p.z,.797);
     g.box(0,.053,0,.65,.021,1.57,i%2?ivory:0xffbd33);
   }
-  for(let row=0;row<3;row++)for(let i=0;i<8+row*3;i++){
-    const p=k.frame(-11533.7-i*2.67,3179.7-row*16.87-i*.2,-.073);
+  for(let row=0;row<3;row++)for(let i=row===0?1:0;i<8+row*3;i++){
+    const slot=arcBay(row,i),p=k.frame(slot.x,slot.z,-.073);
     p.box(-1.31,.042,0,.086,.03,5,ivory);
-    if((i*31+row*5)%7<4)continue;
-    const c=[0xe1e1da,0x26364c,0xd4d7d8,0x455258,0xf2f0ed][(i+row)%5];
-    p.mass(0,.66,0,1.82,.77,4.56,c);p.mass(0,1.15,-.2,1.7,.61,2.65,0x243645);p.mass(0,1.5,-.21,1.71,.12,2.27,c);
+    if(i===(row===0?1:0))p.box(1.32,.042,0,.086,.03,5,ivory);
+    const end=row===2?-2.33:2.33;
+    p.box(0,.06,end,2.67,.02,.095,ivory);
     for(const s of [-1,1]){
-      p.box(0,1.17,-.21+s*1.49,1.65,.115,.95,0x33444d,0,s*.68);
-      p.box(s*.844,1.26,-.27,.064,.51,.118,c);
-      p.box(s*.954,1.08,-.94,.23,.138,.123,c);
+      p.box(s*.73,.102,end*.87,.57,.15,.16,0x353a3c);
+      p.box(s*.73,.184,end*.87,.32,.018,.16,0xffbd32);
     }
-    for(const s of [-1,1]){p.box(s*.6,.73,2.31,.48,.16,.061,0xc1242b);for(const z of [-1.46,1.46])p.box(s*.829,.31,z,.26,.58,.61,0x272827);}
   }
+  // Shared profiles are batched with the existing forecourt furniture.
+  for(const [x,z] of [[-11555,3174],[-11562,3157],[-11532,3157]]){
+    const mast=k.frame(x,z);
+    mast.pole(0,2.85,0,.072,5.7,0x364657);
+    mast.pole(0,.36,0,.13,.72,steel);
+    mast.box(0,5.68,0,.52,.16,.52,0x273d53);
+    mast.lamp(0,5.56,0,.44,.09,.44,0xffe7b6);
+  }
+  const sign=k.frame(-11533.4,3175.5);
+  sign.pole(0,1.2,0,.064,2.4,steel);
+  sign.sign(0,2.54,0,2.9,.92,"P  디아크 주차장","천천히   ·   보행자 우선",1);
   for(let i=0;i<20;i++){
     const x=-11598+i*.8,z=3174+i*3.45;
     k.tree(x,z,5.7+i%4,"cloud",i%3?"deep":"fresh");

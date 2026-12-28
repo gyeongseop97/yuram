@@ -288,6 +288,6 @@ export function skyline(root){
     }
     mesh.matrixAutoUpdate=false;mesh.computeBoundingSphere();group.add(mesh);
   };
-  display.update=night=>{material.emissiveIntensity=farWalls.emissiveIntensity=night*.83;};
+  display.update=night=>{material.emissiveIntensity=farWalls.emissiveIntensity=night*1.28;};
   return display;
 }

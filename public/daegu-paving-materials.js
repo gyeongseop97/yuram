@@ -9,18 +9,22 @@ export function wetAsphalt(material,mask="1."){
   material.onBeforeCompile=function(shader,renderer){
     before.call(this,shader,renderer);
     const light=waterLight(T);
-    Object.assign(shader.uniforms,{roadTier:light.surfaceTier,roadRain:light.breeze,roadHorizon:light.skyLow,
+    Object.assign(shader.uniforms,{streetMap:light.mirrorMap,streetMatrix:light.mirrorMatrix,streetPlane:light.mirrorPlane,roadTier:light.surfaceTier,roadRain:light.breeze,roadHorizon:light.skyLow,
       roadZenith:light.skyHigh,roadLight:light.sunDir,roadTint:light.sunTint});
     shader.fragmentShader=`
       uniform vec4 roadRain;
+      uniform sampler2D streetMap;
+      uniform mat4 streetMatrix;
+      uniform vec3 streetPlane;
       uniform float roadTier;
       uniform vec3 roadHorizon,roadZenith,roadLight,roadTint;
       `+shader.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
       float damp=roadRain.w*(${mask});
       float film=0.;
+      vec3 groundPoint=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
       if(damp>.001&&roadTier<.5)diffuseColor.rgb*=1.-damp*.32;
       else if(damp>.001){
-        vec2 street=(cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz).xz;
+        vec2 street=groundPoint.xz;
         float grit=clamp((diffuseColor.g-.115)*4.,-.28,.28);
         float pools=sin(dot(street,vec2(.86,.47)))+.63*sin(dot(street,vec2(-1.28,1.41)))
           +.44*sin(dot(street,vec2(2.87,1.15)))+.26*sin(dot(street,vec2(4.7,-6.7)))-grit;
@@ -33,7 +37,22 @@ export function wetAsphalt(material,mask="1."){
         float angle=1.-clamp(dot(geometryViewDir,normal),0.,1.);
         vec3 sky=mix(roadHorizon,roadZenith,smoothstep(.04,.67,ray.y));
         float highlight=pow(clamp(dot(ray,roadLight),0.,1.),72.);
-        reflectedLight.indirectSpecular+=film*(sky*(.02+.355*angle*angle*angle)+roadTint*highlight*.55);
+        reflectedLight.indirectSpecular+=film*(sky*(.02+.25*angle*angle*angle)+roadTint*highlight*.55);
+        float weight=streetPlane.y*(1.-smoothstep(.18,1.4,abs(groundPoint.y-streetPlane.x)));
+        if(roadTier>1.5&&weight>.001){
+          vec4 projected=streetMatrix*vec4(groundPoint,1.);
+          vec2 uv=projected.xy/max(.001,projected.w);
+          vec2 border=min(uv,1.-uv);
+          weight*=smoothstep(0.,.045,min(border.x,border.y))*step(.01,projected.w);
+          // Water gathers in the aggregate. Distort in street metres, not screen coordinates.
+          vec2 ripple=sin(groundPoint.xz*34.+groundPoint.zx*14.)+sin(groundPoint.zx*47.);
+          uv+=ripple*vec2(.00078,.00235);
+          vec2 blur=vec2(.0008,.006);
+          vec3 mirror=texture2D(streetMap,uv).rgb*.54+.23*(texture2D(streetMap,uv+blur).rgb+texture2D(streetMap,uv-blur).rgb);
+          float coat=weight*smoothstep(.035,.62,film)*(.16+.72*angle*angle);
+          reflectedLight.indirectSpecular+=min(vec3(4.),mirror)*coat;
+          reflectedLight.indirectDiffuse*=1.-coat*.62;
+        }
       }`);
   };
   return material;

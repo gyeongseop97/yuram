@@ -1605,6 +1605,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const locals=passengers.concat(guests,residents.visible(clock,anchor,insideId,roster,(quality.sparse?7:14)-passengers.length-guests.length,interiorAt,coast?.residentActivity,atmosphere));
     if(city==="daegu")for(let i=locals.length-1;i>=0;i--){
       const npc=locals[i];
+      daeguCity?.avoidCars(npc,floorHeight);
       if((npc.x-me.x)**2+(npc.y-me.y)**2<.94**2)locals.splice(i,1);
     }
     const visibleWalkers=roster.concat(locals),present=new Set(visibleWalkers.map(player=>player.id));
@@ -2181,7 +2182,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     driftLeaves(clock,camera.position,season,atmosphere,!indoors&&quality.mode==="high"&&!quality.sparse&&!reducedMotion.matches);
     drawFootWeather(anchor,anchorModel,indoors,clock,atmosphere,quality.sparse||quality.mode==="low"||reducedMotion.matches);
     const effects=quality.sparse?"low":quality.mode;
-    daeguCity?.update(state,night,camera,effects,models,sunDirection,sun.intensity,residents);
+    daeguCity?.update(state,night,camera,effects,models,sunDirection,sun.intensity,residents,visibleWalkers,floorHeight);
     seaside?.update(state,night,camera,renderer.domElement.height,effects==="low"||quality.ratio<.8,locals,effects);
     const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models,season,fog,effects)??0;
     // A ride camera and its seats move after the regular walker pass. Use
@@ -2222,7 +2223,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     // Ponds and lakes keep a mirror image of their surroundings. Indoors there is no water to hold one.
     waterSky.surfaceTier.value=effects==="high"?2:effects==="medium"?1:0;
     groundDetail(effects);
-    if(!indoors)(waterMirror??=makeWaterMirror(T,renderer,{hide:[heavens]})).refresh(scene,camera,now,effects,quality.frame>26);
+    if(!indoors)(waterMirror??=makeWaterMirror(T,renderer,{hide:[heavens]})).refresh(scene,camera,now,effects,quality.frame>26,
+      atmosphere.rain>.09&&!mirrorView?(photoGround??(driving?seat.groundY:walkerFloor)):null);
     const enhance=effects==="high"&&quality.shadows&&quality.ratio>=.9&&
       renderer.domElement.width*renderer.domElement.height<=3300000;
     if(enhance&&lightingPass===undefined)lightingPass=travelLight(renderer);

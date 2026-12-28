@@ -1,6 +1,8 @@
 import {buildTraffic} from "./daegu-traffic-scene.js";
-import {createTraffic} from "./daegu-traffic.js";
+import {trafficLink} from "./traffic-link.js";
+import {createTraffic,styles} from "./daegu-traffic.js";
 import {rollAngle,rollLift} from "./daegu-roll.js";
+import {addWalkers,walkingBody} from "./daegu-pedestrians.js";
 import {roadUsers} from "./daegu-contact.js";
 import {tyreSmoke} from "./daegu-car-smoke.js";
 import {carShadows} from "./daegu-car-shadows.js";
@@ -91,8 +93,9 @@ export function drawCars(parent,walkers,refreshShadows){
   const active=new Map(),spare=new Map(),claimed=new Set(),occupied=[];
   const shadows=carShadows(parent);
   const traffic=createTraffic(),draw=buildTraffic(parent,shadows,walkers),smoke=tyreSmoke(parent);
+  const empty=new Set();
   let previous;
-  return (state,camera,night,quality,sun,intensity,residents)=>{
+  return (state,camera,night,quality,sun,intensity,residents,pedestrians=[],floor)=>{
     const eye=camera.position;
     fx.begin(eye);
     const dt=Math.max(0,Math.min(.25,(state.clock-(previous??state.clock))/1000||0));
@@ -152,11 +155,13 @@ export function drawCars(parent,walkers,refreshShadows){
         driver:ride?person.id:null,start:ride?.start,vx:pos.vx??0,vz:pos.vy??0,
         speed:Math.hypot(pos.vx??0,pos.vy??0),spec:carSpec((ride??pos).model)};
       occupied.push(body);
-      if(person!==state.me)roadUsers.push(body);
+      if(person===state.me)body.ownVehicle=true;
+      roadUsers.push(body);
       show(person.id+"/"+id,id,q.x,q.z,pos.heading??0,ride,(ride??pos).model,person);
     }
+    // The Arc parking court needs an unobstructed through lane at the hire sign.
     for(const lot of carRentals){
-      if(claimed.has(lot.id)||!near(lot.x,lot.z))continue;
+      if(lot.place==="gangjeong"||claimed.has(lot.id)||!near(lot.x,lot.z))continue;
       const h=drivingHeight(lot.x,lot.z);
       if(occupied.some(p=>(lot.x-p.x)**2+(lot.z-p.z)**2<3.9**2&&Math.abs(p.h-h)<2.25))continue;
       const body={...lot,h,speed:0,spec:carSpec("suv")};
@@ -164,10 +169,18 @@ export function drawCars(parent,walkers,refreshShadows){
       show(lot.id,lot.id,lot.x,lot.z,lot.heading,null);
     }
     smoke.draw(camera,night);
-    const vehicles=traffic(state.clock,eye,dt,occupied,residents);
-    draw(vehicles,camera,state.clock,quality);
+    addWalkers(pedestrians,state,occupied,floor);
+    const covered=trafficLink.covered(state.clock,state.me);
+    const simulated=covered?[]:traffic(state.clock,eye,dt,occupied,residents);
+    if(covered)residents?.finishTrips(empty);
+    const vehicles=trafficLink.combine(simulated,state.clock,state.me,dt,styles,residents);
+    residents?.reserveDrivers?.(vehicles);
+    draw(vehicles,camera,state.clock,quality,night);
     shadows.finish();
-    for(const q of vehicles)roadUsers.push(q);
+    for(const q of vehicles){
+      roadUsers.push(q);
+      if(q.walk&&q.walk.progress>.5)roadUsers.push(walkingBody(q.walk,q.walk.h));
+    }
     // Retain at most one idle shell of each paint colour; shared geometry
     // remains live while a vehicle is visible elsewhere.
     for(const [key,car] of active){
