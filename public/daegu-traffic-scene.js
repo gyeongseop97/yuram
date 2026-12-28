@@ -19,12 +19,26 @@ const dark=0x202731,rubber=0x1b1e22,tyre=.303;
 const box=new T.BoxGeometry();
 const sides=[-1,1];
 
-function wheel(){
+function wheel(style){
   const wheels=parts(T);
   const rubberBand=profile(T,[[-.096,.24],[-.086,tyre],[.086,tyre],[.096,.244]],{axis:"x",sides:16});
   wheels.add(rubberBand,rubber);
-  wheels.add(new T.CylinderGeometry(.191,.191,.014,14),0x38404a,.098,0,0,1,1,1,0,0,Math.PI*.5);
-  for(let k=0;k<4;k++)wheels.add(box,0xbfc9d1,.108,0,0,.014,.383,.029,k*Math.PI/4);
+  // The disc hides the barrel. Reuse a few lightweight wheel faces for
+  // nearby cars and a single silhouette for distant ones.
+  const r=style?.217:.19;
+  wheels.add(new T.CircleGeometry(r,16),0x202731,.1,0,0,1,1,1,0,Math.PI*.5);
+  const count=[6,9,5,6][style];
+  const geometry=new T.PlaneGeometry(r*.86,style===1?.052:style===3?.066:.019);
+  geometry.rotateY(Math.PI*.5);
+  for(let i=0;i<count;i++){
+    const a=i*2*Math.PI/count;
+    for(const shift of style===2?[-.105,.105]:[0]){
+      const angle=a+shift;
+      wheels.add(geometry,style===3?0xbfa382:0xbfc9d1,.108,-r*.523*Math.sin(angle),r*.523*Math.cos(angle),
+        1,1,1,angle+shift+(style===1?.21:0));
+    }
+  }
+  wheels.add(new T.CircleGeometry(.046,10),0x525f67,.112,0,0,1,1,1,0,Math.PI*.5);
   return wheels.finish();
 }
 
@@ -113,7 +127,7 @@ export function buildTraffic(group,shadows,walkers){
   }
   const color=new T.Color(),car=new T.Object3D(),part=new T.Matrix4();
   lacquer.side=T.DoubleSide;
-  const glass=new T.MeshPhongMaterial({color:0x95c0d7,transparent:true,side:T.DoubleSide,opacity:.22,depthWrite:false,shininess:60});
+  const glass=new T.MeshPhongMaterial({color:0x527488,transparent:true,side:T.DoubleSide,opacity:.362,depthWrite:false,shininess:60});
   glass.forceSinglePass=true;
   const models=new Map(),glazing=new Map();
   function coachwork(model,distant){
@@ -126,7 +140,9 @@ export function buildTraffic(group,shadows,walkers){
     return models.get(geometry);
   }
   const compact=driverLod(batch,lit);
-  const wheels=batch(wheel(),lit),taxi=batch(taxiSign(),lit),hub=new T.Object3D();
+  const faces=[0,1,2,3].map(style=>batch(wheel(style),lit));
+  const faceByModel={evy:1,peak:2,coupe:2,wagon:2,cross:3,gt:2,retro:1,mini:1,sport:3};
+  const taxi=batch(taxiSign(),lit),hub=new T.Object3D();
   const tracked=new Map();
   let frame=0;
   const actors=new Map(),pool=[],grips=[new T.Vector3(),new T.Vector3()],mount=new T.Object3D();
@@ -255,6 +271,7 @@ export function buildTraffic(group,shadows,walkers){
       else if(vehicle.motorist)compact(vehicle,car,time);
       if(p.cab)taxi(part.makeTranslation(0,shape.v.roofY-1.45,-.22).premultiply(car.matrix));
       const {track,tyre:r,axle:span}=shape.v;
+      const wheels=faces[p.distant?0:faceByModel[spec.model]??0];
       hub.scale.set(1,r/tyre,r/tyre);
       for(const side of sides)for(const end of sides){
         hub.position.set(side*track,r,end*span);

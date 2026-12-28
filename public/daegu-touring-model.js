@@ -1,3 +1,4 @@
+import {coachProfiles,signature} from "./daegu-coachwork.js";
 import * as T from "three";
 import {parts} from "./travel-parts.js";
 import {profile} from "./model-profiles.js";
@@ -13,25 +14,29 @@ const tiers=[-1,-.962,-.89,-.777,-.671,-.59,-.554,-.43,-.22,0,.22,.43,.554,.59,.
 // All three surfaces use the same datum at the shoulder. z is measured
 // along the centreline. At the ends the corners turn back around the tyres.
 function sections(v){
-  const {gt,W,L,tyre,axle,lip,front,rear,belt}=v;
+  const {gt,W,L,tyre,axle,lip,front,rear,belt}=v,p=coachProfiles[v.line];
   const arch=tyre+(gt?.039:.057);
   function frame(z){
     const gap=Math.abs(Math.abs(z)-axle),forward=z>0;
     const flare=Math.exp(-((gap/(gt?.56:.49))**2));
     const nose=clamp((z-front)/(L-front)),tail=clamp((rear-z)/(L+rear));
     const taper=clamp((Math.abs(z)-axle-arch)/(L-axle-arch));
-    const sweep=(gt?.248:.145)*taper**2;
-    const w=W-(gt?.046:.033)*(1-flare)-(gt?.081:.064)*taper**3;
-    const sill=belt+(gt?.083:.039)*smooth((-z-.426)/1.42);
-    const centre=sill-(gt?.271:.086)*nose**1.45-(gt?.071:.047)*tail**1.7;
-    const crown=centre-.016+flare*(gt?.048:.022)+nose*(gt?.095:.023)-.05*taper**4;
+    // Keep longitudinal samples monotonic even on the shorter cars:
+    // the old quadratic sweep doubled back through the wheel arch.
+    const bend=taper*(1.13-.13*taper);
+    const sweep=Math.min(p?.sweep??(gt?.248:.145),.71*(L-axle-arch)-.075)*bend;
+    const w=W-(gt?.046:.033)*(1-flare)-(gt?.053:.04)*taper**2;
+    const sill=belt+(p?.kick??(gt?.083:.039))*smooth(p?(-z-.128)/1.71:(-z-.426)/1.42);
+    const centre=sill-(p?.drop??(gt?.271:.086))*nose**1.45-(gt?.071:.047)*tail**1.7;
+    const crown=centre-.016+flare*(p?.flare??(gt?.048:.022))+nose*(v.coupe?.147:gt?.095:v.line==="peak"?.109:v.line==="evy"?.071:.023)-.05*taper**4;
     const edge=crown-(gt?.08:.068);
-    const offset=(u,y)=>sweep*(.69*u**4+.31*u*u)+taper*taper*
-      ((gt?.41:.235)*Math.max(0,y-edge+.096)+.15*Math.max(0,lip+.144-y));
-    const xyz=(u,y,x,depth=0)=>[x,y,z+(forward?1:-1)*(depth-.066*taper*taper-offset(u,y))];
+    const offset=(u,y)=>sweep*(.39*u**10+.37*u**4+.24*u*u)+bend*
+      ((gt||v.coupe?.41:.235)*Math.max(0,y-edge+.096)+.15*Math.max(0,lip+.144-y));
+    const xyz=(u,y,x,depth=0)=>[x,y,z+(forward?1:-1)*(depth-.066*bend-offset(u,y))];
     function breadth(y){
       const a=clamp((y-lip)/(edge-lip));
-      return w-(gt?.078:.051)*(1-smooth(a*1.74))-.016*Math.sin(Math.PI*a)**2
+      const scallop=p?((v.line==="evy"?.026:.014)*(1-flare)*Math.exp(-(((a-.38+.111*z)/.146)**2))):0;
+      return w-scallop-(gt?.078:.051)*(1-smooth(a*1.74))-.016*Math.sin(Math.PI*a)**2
         +.012*smooth((a-.72)*5)-.048*smooth((y-edge)/(crown-edge));
     }
     function deck(u){
@@ -48,12 +53,13 @@ function sections(v){
 }
 
 function lower(k,v,strip,under,frame,arch){
-  const {gt,W,L,tyre,lip,front,rear,axle}=v;
-  const samples=[-L,L,front,rear,0,.6,-.35,-.87];
+  const {gt,W,L,tyre,lip,front,rear,axle}=v,p=coachProfiles[v.line];
+  const steps=k.traffic?14:20,lipSteps=k.traffic?16:24;
+  const samples=[-L,L,front,rear,0,.6,-.35,-.87,...(p?.path.map(row=>row[0])??[])];
   for(const s of sides){
     for(let i=1;i<8;i++)samples.push(s*mix(axle+arch,L,i/8));
     for(const t of sides)samples.push(s*axle+t*(arch+.002),s*axle+t*(arch+.072));
-    for(let i=0;i<=20;i++)samples.push(s*axle+arch*Math.cos(Math.PI*i/20));
+    for(let i=0;i<=steps;i++)samples.push(s*axle+arch*Math.cos(Math.PI*i/steps));
   }
   const rows=[...new Set(samples)].sort((a,b)=>a-b).map(z=>{
     const f=frame(z),{gap,side,edge,crown}=f;
@@ -66,16 +72,16 @@ function lower(k,v,strip,under,frame,arch){
     const deck=tiers.map(f.deck);
     return {z,band,panel,deck};
   });
-  const inner=gt?.854:.844;
+  const inner=p?.base??(gt?.854:.844);
   for(const s of sides){
     k.detail.add(strip(rows.map(r=>r.band)),rubber,0,0,0,s);
     k.paint.add(strip(rows.map(r=>r.panel)),white,0,0,0,s);
     const ledge=rows.filter(r=>r.z>=rear&&r.z<=front);
     k.paint.add(strip(ledge.map(({deck,z})=>[deck.at(-1),deck.at(-2),
       [inner,frame(z).sill,z]])),white,0,0,0,s);
-    const rim=gt?.028:.078;
+    const rim=p?.arch??(gt?.028:.078),painted=gt||v.coupe||v.line==="retro"||v.line==="sedan"||v.line==="peak";
     for(const end of sides){
-      const curve=range(24,t=>{
+      const curve=range(lipSteps,t=>{
         const a=Math.PI*t;
         return [[-.008,-.019],[0,.013],[rim*.33,.018],[rim,.004]].map(([d,dx])=>{
           const z=end*axle+(arch+d)*Math.cos(a),y=tyre+(arch+d)*Math.sin(a);
@@ -84,10 +90,10 @@ function lower(k,v,strip,under,frame,arch){
       });
       const leg=row=>row.map(([x,,z],i)=>[Math.min(x,frame(z).side(lip)[0]+(i===0?-.014:.009)),lip,z]);
       curve.unshift(leg(curve[0]));curve.push(leg(curve.at(-1)));
-      (gt?k.paint:k.detail).add(strip(curve),gt?white:rubber,0,0,0,s);
+      (painted?k.paint:k.detail).add(strip(curve),painted?white:rubber,0,0,0,s);
       const well=curve.slice(1,-1).map(r=>[[W-.288,r[1][1],r[1][2]],[W-.049,r[1][1],r[1][2]]]);
       k.detail.add(strip(well),black,0,0,0,s);
-      k.detail.add(strip(well.slice(0,13).map((r,i)=>[r[0],well[24-i][0]])),black,0,0,0,s);
+      k.detail.add(strip(well.slice(0,lipSteps/2+1).map((r,i)=>[r[0],well[lipSteps-i][0]])),black,0,0,0,s);
     }
     const deck=rows.filter(r=>s>0?r.z>=front:r.z<=rear);
     k.paint.add(strip(deck.map(r=>r.deck)));
@@ -96,23 +102,23 @@ function lower(k,v,strip,under,frame,arch){
       mix(f.edge,f.crown,.82)].map(y=>tiers.map(u=>f.face(u,y,0)));
     k.paint.add(strip([...cap,tiers.map(f.deck)]));
     const seam=(z,y)=>{const [x,h,d]=frame(z).side(y,.004);return [s*x,h,d];};
-    const seams=gt?[.761,-.364,-1.328]:[.847,-.414,-1.186];
+    const seams=p?.seams??(gt?[.761,-.364,-1.328]:[.847,-.414,-1.186]);
     const bottom=lip+(gt?.087:.15);
     for(const z of seams){
       const y=frame(z).sill-.038;
-      const coords=z< -1?[[z,y],[z+.06,y-.134],[-axle+arch*.81,tyre+.31],[-axle+arch+.088,tyre+.041],[-axle+arch+.116,bottom]]:
-        [[z,y],[z-.012,y-.119],[z-.031,bottom+.144],[z-.065,bottom]];
+      const coords=z< -axle+arch+.085&&v.capacity!==2?[[z,y],[z+.06,y-.134],[-axle+arch*.81,tyre+.31],[-axle+arch+.088,tyre+.041],[-axle+arch+.116,bottom]]:
+        [[z,y],[z-.012,y-.119],[z+(z<-.55?.104:-.031),bottom+.144],[z+(z<-.55?.122:-.065),bottom]];
       const line=coords.slice(1).flatMap(([z,y],i)=>range(4,t=>seam(mix(coords[i][0],z,t),mix(coords[i][1],y,t))).slice(1));
       k.tube(0x43515a,.0055,[seam(...coords[0]),...line],15);
     }
-    const rail=[-axle+arch+.044,-.648,0,.626,axle-arch-.044];
+    const limit=axle-arch-.044,rail=[-limit,-limit*.6,0,limit*.6,limit];
     k.detail.add(strip(rail.map(z=>[.012,.044,gt?.076:.124].map((d,j)=>frame(z).side(lip+d,j===1?.058:.018)))),
       ink,0,0,0,s);
-    k.tube(gt?steel:bronze,.01,rail.map(z=>{const q=seam(z,lip+.056);q[0]+=.05*s;return q;}));
-    for(const z of [-.231,gt?-1.045:-.937]){
+    k.tube(p?(v.line==="evy"?rubber:steel):gt?steel:bronze,.01,rail.map(z=>{const q=seam(z,lip+.056);q[0]+=.05*s;return q;}));
+    for(const z of p?seams.slice(1).map(z=>z+.159):[-.231,gt?-1.045:-.937]){
       const y=frame(z).sill-.124,x=frame(z).side(y)[0];
       k.soft(ink,s*(x+.006),y,z,.021,.042,.185);
-      k.soft(gt?silver:graphite,s*(x+.018),y+.005,z,.016,.026,.154);
+      k.soft(v.line==="evy"?ink:p||gt?silver:graphite,s*(x+.018),y+.005,z,.016,.026,.154);
     }
     const hood=range(16,t=>{
       const f=frame(mix(front,L-.062,t));
@@ -127,7 +133,7 @@ function lower(k,v,strip,under,frame,arch){
     }
   }
   k.box(black,0,lip+.034,0,W*1.5,.09,L*1.807);
-  under(k.detail,W,axle,lip-.011,gt);
+  under(k.detail,W,axle,lip-.011,gt||v.line==="evy");
 }
 
 // Each cross-section is shared between the glazing, cant rail and roof.
@@ -135,8 +141,9 @@ function lower(k,v,strip,under,frame,arch){
 // glazing and wiper pivot with the tailgate, independent of the rear seats.
 function canopy(k,v,strip,frame){
   const {gt,W,belt,front,rear,roofFront,roofRear,roofY}=v;
-  const base=gt?.854:.844;
-  const path=gt?[
+  const p=coachProfiles[v.line],base=p?.base??(gt?.854:.844);
+  const contrast=v.mini||v.line==="suv"||!p&&!gt,panorama=gt||p?.glassRoof;
+  const path=p?p.path:gt?[
     [rear,0,base],[-1.789,1.057,.812],[-1.489,1.247,.769],[-1.194,1.342,.725],
     [roofRear,1.412,.704],[-.654,1.461,.701],[-.35,roofY,.707],[-.078,1.482,.713],
     [.118,1.454,.717],[roofFront,1.40,.724],[.47,1.302,.748],[.723,1.142,.787],
@@ -150,20 +157,25 @@ function canopy(k,v,strip,frame){
     const y=h?h-.061*u**4:frame(z).sill+.024*(1-u*u);
     return [u*w,y,z];
   };
-  const top=path.map(row=>tiers.map(u=>crown(row,u)));
+  const glassTiers=k.traffic?[-1,-.89,-.67,-.35,0,.35,.67,.89,1]:tiers;
+  const top=path.map(row=>glassTiers.map(u=>crown(row,u)));
   const rearIdx=path.findIndex(([z])=>z===roofRear),frontIdx=path.findIndex(([z])=>z===roofFront);
   const wind=top.slice(frontIdx),back=top.slice(0,rearIdx+1);
   k.glass.add(strip(wind));
-  if(gt)k.glass.add(strip(back));
+  if(!v.suv)k.glass.add(strip(back));
   else{
     k.hatchGlass=strip(back);k.hatch=parts(T);
     k.hatch.tube(ink,.026,back[0],14);
-    k.hatch.tube(ink,.016,[[.236,1.141,rear+.019],[.02,1.168,rear+.011],[-.342,1.151,rear+.018]]);
+    if(v.line!=="evy"){
+      const [,h,d]=back[1][glassTiers.length>>1];
+      k.hatch.tube(ink,.013,[[.236,h-.013,d-.022],[.02,h-.007,d-.019],[-.342,h-.009,d-.015]]);
+    }
     for(const s of sides)k.hatch.tube(ink,.031,back.map(r=>r.at(s>0?-1:0)));
   }
-  for(const row of [wind[0],wind.at(-1),back.at(-1),...(gt?[back[0]]:[])])k.tube(ink,.023,row,14);
+  for(const row of [wind[0],wind.at(-1),back.at(-1),...(!v.suv?[back[0]]:[])])k.tube(ink,.023,row,14);
   const roof=top.slice(rearIdx,frontIdx+1);
-  k.detail.add(strip(roof),gt?0x1c303e:pale);
+  const roofPaint=!contrast&&!panorama;
+  (roofPaint?k.paint:k.detail).add(strip(roof),roofPaint?white:panorama?0x12202c:pale);
   for(const s of sides){
     const point=(i,t)=>{
       const [z,h,w]=path[i];
@@ -171,11 +183,11 @@ function canopy(k,v,strip,frame){
     };
     const edge=path.map(p=>crown(p,s));
     const seal=path.map(([z])=>[s*base,frame(z).sill,z]);
-    const limit=gt?2:1;
+    const limit=p?.pillar??(gt?2:1);
     const panes=path.map((_,i)=>[point(i,0),point(i,.55),point(i,1)]);
     k.windows.add(strip(panes.slice(limit)),white,0,0,0,s);
-    (gt?k.paint:k.detail).add(strip(panes.slice(0,limit+1)),gt?white:ink,0,0,0,s);
-    for(const i of gt?[6]:[6,4]){
+    (contrast?k.detail:k.paint).add(strip(panes.slice(0,limit+1)),contrast?ink:white,0,0,0,s);
+    for(const i of p?p.posts:gt?[6]:[6,4]){
       const half=i===6?.058:.043;
       const column=panes[i].map(([x,y,z],j)=>{
         const slope=-.034*(j-1);
@@ -187,21 +199,30 @@ function canopy(k,v,strip,frame){
     const pillar=[0,.55,1].map(t=>{
       const [x,y,z]=point(limit,t);
       const other=point(limit+1,t);
-      const p=gt?.12+t*.6:.5;
-      return [[x+.004,y,z-.012],[mix(x,other[0],p)+.01,mix(y,other[1],p),mix(z,other[2],p)]];
+      const portion=contrast?.5:v.line==="peak"?.62-t*.29:v.line==="evy"?.61-t*.39:.12+t*.59;
+      return [[x+.004,y,z-.012],[mix(x,other[0],portion)+.01,mix(y,other[1],portion),mix(z,other[2],portion)]];
     });
-    (gt?k.paint:k.detail).add(strip(pillar),gt?white:ink,0,0,0,s);
-    k.tube(ink,.023,seal,18);
-    k.tube(gt?steel:graphite,.008,seal.map(([x,y,z])=>[x+.018*s,y-.012,z]),18);
-    k.tube(black,.036,edge,24);
-    if(gt){
+    (contrast?k.detail:k.paint).add(strip(pillar),contrast?ink:white,0,0,0,s);
+    k.tube(ink,.02,seal,18);
+    k.tube(v.line==="evy"?black:p||gt?steel:graphite,.009,seal.map(([x,y,z])=>[x+.018*s,y-.012,z]),18);
+    k.tube(black,.031,edge,24);
+    if(v.line==="evy"||v.line==="peak"){
+      // Carry the window kick into the solid rear quarter.
+      const pts=panes.slice(limit,limit+3).map(([lo,,hi],i)=>{
+        const t=[.83,.147,0][i];
+        return [[lo[0]+.015,lo[1]-.011,lo[2]],[mix(lo[0],hi[0],t)+.016,mix(lo[1],hi[1],t),lo[2]]];
+      });
+      k.paint.add(strip(pts),white,0,0,0,s);
+      if(v.line==="evy")k.tube(ink,.013,pts.map(([,q])=>[s*q[0],q[1],q[2]]),6);
+    }
+    if(!contrast){
       const rail=path.map((p,i)=>{
         const [x,y,z]=point(i,1);
         return [[x+.036,y-.018,z],[x+.044,y+.014,z],[x+.018,y+.044,z],
           [x-.032,y+.053,z],[x-.053,y+.03,z]];
       });
       k.paint.add(strip(rail),white,0,0,0,s);
-      k.tube(steel,.009,edge.map(([x,y,z])=>[x+s*.033,y-.012,z]),24);
+      k.tube(v.line==="evy"?black:steel,.009,edge.map(([x,y,z])=>[x+s*.033,y-.012,z]),24);
     }else{
       const rim=roof.map(row=>{
         const [x,y,z]=row.at(-1);
@@ -209,20 +230,38 @@ function canopy(k,v,strip,frame){
           [x-.045,y+.063,z],[x-.103,y+.036,z]];
       });
       k.detail.add(strip(rim),pale,0,0,0,s);
+      if(!p){
       k.soft(ink,s*.617,1.697,-.506,.069,.078,2.041);
       k.tube(graphite,.028,[[s*.617,1.708,-1.505],[s*.617,1.77,-1.334],
         [s*.617,1.774,.251],[s*.617,1.69,.48]],18);
       const fin=[[.872,1.107,-1.875],[.838,1.603,-1.638],[.838,1.603,-1.448],[.871,1.107,-1.687]];
       k.detail.add(strip([[fin[0],fin[3]],[fin[1],fin[2]]]),pale,0,0,0,s);
+      }
     }
-    const m=gt?.628:.678;
+    if(!p&&!gt){
+      k.detail.add(strip([[-1.74,-1.64,-1.54].map(z=>[.842,1.56,z]),
+        [-1.68,-1.58,-1.48].map(z=>[.862,1.265,z])]),bronze,0,0,0,s);
+    }
+    const m=p?.mirror??(gt?.628:.678);
     k.tube(ink,.028,[[s*base,belt,m],[s*(W-.039),belt+.093,m-.048],[s*W,belt+.125,m-.063]]);
     k.soft(black,s*(W+.025),belt+.137,m-.051,.221,.119,.148,0,.13*s,0);
-    (gt?k.paint:k.detail).add(profile(T,[[-.067,.07,.032],[0,.112,.051],[.057,.095,.039],[.092,.051,.018]],
-      {axis:"z",sides:14,power:.71}),gt?white:pale,s*(W+.028),belt+.157,m-.041,1,1,1,0,.13*s);
+    (contrast?k.detail:k.paint).add(profile(T,[[-.067,.07,.032],[0,.112,.051],[.057,.095,.039],[.092,.051,.018]],
+      {axis:"z",sides:14,power:.71}),contrast?pale:white,s*(W+.028),belt+.157,m-.041,1,1,1,0,.13*s);
     k.soft(steel,s*(W+.025),belt+.137,m-.125,.175,.084,.013,0,.13*s,0);
   }
-  if(!gt){
+  if(p?.spoiler){
+    const row=back.at(-1),d=p.spoiler;
+    const wing=[[.06,0],[.08,.037],[-d,.048],[-d,.011],[-.029,-.012]];
+    (contrast?k.detail:k.paint).add(strip(wing.map(([dz,dy])=>row.map(([x,y,z])=>[x*1.04,y+dy,z+dz]))),contrast?ink:white);
+    k.lens(k.rear,0,row[glassTiers.length>>1][1]+.015,roofRear-d-.007,.598,.024,.023);
+  }
+  if(v.line==="wagon"||v.line==="suv"||v.line==="peak"){
+    for(const s of sides){
+      const knots=roof.map((row,i)=>[s*.573,row[glassTiers.length>>1][1]+(i&&i<roof.length-1?(v.line==="peak"?.038:.065):.009),row[0][2]]);
+      k.tube(v.line==="suv"?ink:steel,.024,knots,14);
+    }
+  }
+  if(!gt&&!p){
     k.detail.add(strip([wind[0].map(([x,y,z])=>[x,y-.023,z+.015]),
       wind[0].map(([x,y,z])=>[x,y+.026,z+.019]),wind[0].map(([x,y,z])=>[x,y+.043,z-.057]),
       roof[roof.length-2].map(([x,y,z])=>[x,y+.008,z])]),pale);
@@ -238,18 +277,18 @@ function canopy(k,v,strip,frame){
 // lets the light pipes and vents follow the corner instead of floating in
 // front of it. A single positive-X indicator is mirrored by the car rig.
 function fascia(k,v,strip,frame){
-  const {gt,L,W,belt}=v,indicator=parts(T);
+  const {gt,L,W,belt}=v,indicator=k.traffic?null:parts(T);
   for(const sign of sides){
     const f=frame(sign*L);
     function band(kit,color,span,d=.014,n=span[0][0]===0?6:3){
       const rows=[];
       for(let i=0;i<span.length;i++){
         const [a,b,y,slope=0]=span[i],prev=span[i-1];
-        const steps=i?Math.max(1,Math.ceil(Math.abs(y-prev[2])/.042)):1;
+        const steps=i?Math.max(1,Math.ceil(Math.abs(y-prev[2])/(k.traffic?.071:.042))):1;
         for(let j=1;j<=steps;j++){
           const l=j/steps;
           const coord=(value,index)=>i?mix(prev[index]??0,value,l):value;
-          rows.push(range(n,t=>f.face(mix(coord(a,0),coord(b,1),t),coord(y,2)+t*coord(slope,3),d)));
+          rows.push(range(k.traffic?Math.max(2,n-1):n,t=>f.face(mix(coord(a,0),coord(b,1),t),coord(y,2)+t*coord(slope,3),d)));
         }
       }
       // Return the outside of each lamp housing to the curved bodywork.
@@ -267,11 +306,13 @@ function fascia(k,v,strip,frame){
     }
     const dark=(shape,d,c=ink)=>band(k.detail,c,shape,d);
     const glow=(shape,d=.035)=>band(sign>0?k.front:k.rear,white,shape,d);
-    const amber=(shape,d=.043)=>band(indicator,white,shape,d);
+    const amber=(shape,d=.043)=>indicator&&band(indicator,white,shape,d);
     const ridge=(a,b,y,h,slope=0)=>[[a,b,y,slope],[a,b,y+h,slope]];
     const front=sign>0;
-    const plate=gt?(front?.371:.554):(front?.578:.713);
-    if(gt&&front){
+    let plate=gt?(front?.371:.554):(front?.578:.713);
+    if(v.line){
+      plate=signature(k,v,front,{dark,glow,amber,ridge,strip,frame});
+    }else if(gt&&front){
       // Split air curtains and four recessed daytime running lights.
       dark([[0,1,.127],[0,1,.165],[0,.888,.184],[0,.65,.225],[0,.569,.321]],.014,black);
       dark([[0,.982,.151],[0,.763,.179],[0,.6,.182]],.025,graphite);
@@ -304,7 +345,8 @@ function fascia(k,v,strip,frame){
       dark([[0,.688,.202],[0,.764,.238],[0,.689,.273]],.027,steel);
       dark([[0,.37,.351],[0,.596,.501],[0,.556,.747],[0,.418,.843]],.024,bronze);
       dark([[0,.344,.38],[0,.552,.518],[0,.519,.73],[0,.398,.811]],.031,black);
-      for(const y of [.449,.506,.547,.648,.697,.745]){
+      band(k.paint,white,[[0,.398,.416],[0,.517,.515],[0,.516,.613]],.038);
+      for(const y of [.449,.648,.697,.745]){
         dark(ridge(0,y<.49?.371:y>.74?.436:.485,y,.012),.036,graphite);
       }
       dark([[.728,.833,.35],[.783,.952,.389],[.78,.964,.509],[.736,.938,.567]],.026,black);
@@ -335,7 +377,8 @@ function fascia(k,v,strip,frame){
     k.box(0x24709e,-sign*.211,plate,sign*(L+depth-.05),.037,.096,.005);
     for(const j of [-3,-2,-1,0,1,2,3])k.box(ink,sign*(.019+j*.051),plate,sign*(L+depth-.048),j===-1?.031:.018,.052,.004);
   }
-  indicator.add(new T.BoxGeometry(),white,W+.037,belt+.123,gt?.653:.703,.15,.017,.019,0,.13);
+  if(!indicator)return;
+  indicator.add(new T.BoxGeometry(),white,W+.037,belt+.123,(coachProfiles[v.line]?.mirror??(gt?.628:.678))+.025,.15,.017,.019,0,.13);
   k.indicators=indicator.finish();
 }
 
@@ -360,7 +403,7 @@ export function touringSpokes(kit,gt,r){
   const bolt=new T.BoxGeometry(),count=gt?5:6;
   for(let i=0;i<count;i++){
     const a=2*Math.PI*i/count;
-    kit.add(fin,gt?0x455363:steel,.115,0,0,1,1,1,a);
+    kit.add(fin,gt?0x455363:bronze,.115,0,0,1,1,gt?1:1.164,a);
     for(const side of sides){
       const b=a+.168*side;
       kit.add(bolt,gt?silver:ink,.13,r*.571*Math.cos(b),r*.571*Math.sin(b),.014,r*.762,gt?.023:.017,b+side*.144);
