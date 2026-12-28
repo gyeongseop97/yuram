@@ -4,6 +4,7 @@ import {createTraffic,styles} from "./daegu-traffic.js";
 import {rollAngle,rollLift} from "./daegu-roll.js";
 import {addWalkers,walkingBody} from "./daegu-pedestrians.js";
 import {roadUsers} from "./daegu-contact.js";
+import {skidMarks} from "./daegu-skid-marks.js";
 import {tyreSmoke} from "./daegu-car-smoke.js";
 import {carShadows} from "./daegu-car-shadows.js";
 import {makeRentalCar} from "./daegu-car-model.js";
@@ -24,7 +25,7 @@ const colours=new Map(carRentals.map(({id},i)=>[id,paint[i%paint.length]]));
 const clampSlope=a=>Math.max(-.32,Math.min(.32,a));
 
 // Sample the same terrain triangles as the wheels. Cache these samples for
-// stationary cars, including the displays at the hire points.
+// stationary cars between suspension updates.
 function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   const {group}=car,angle=heading*Math.PI/180;
   const sx=Math.sin(angle),cz=Math.cos(angle);
@@ -90,9 +91,9 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
 export function drawCars(parent,walkers,refreshShadows){
   const fx=carEffects(parent);
   const duty=buildDuty(parent,walkers);
-  const active=new Map(),spare=new Map(),claimed=new Set(),occupied=[];
+  const active=new Map(),spare=new Map(),occupied=[];
   const shadows=carShadows(parent);
-  const traffic=createTraffic(),draw=buildTraffic(parent,shadows,walkers),smoke=tyreSmoke(parent);
+  const traffic=createTraffic(),draw=buildTraffic(parent,shadows,walkers),smoke=tyreSmoke(parent),marks=skidMarks(parent);
   let previous;
   return (state,camera,night,quality,sun,intensity,residents,pedestrians=[],floor)=>{
     const eye=camera.position;
@@ -100,7 +101,7 @@ export function drawCars(parent,walkers,refreshShadows){
     const dt=Math.max(0,Math.min(.25,(state.clock-(previous??state.clock))/1000||0));
     previous=state.clock;
     shadows.begin(camera,night,quality,sun,intensity);
-    smoke.begin(state.clock,camera,quality);
+    smoke.begin(state.clock,camera,quality);marks.begin(state.clock,camera,quality);
     const range=quality==="low"?85:quality==="medium"?126:172;
     const near=(x,z)=>(x-eye.x)**2+(z-eye.z)**2<range**2;
     function show(key,id,x,z,heading,ride,model="suv",person){
@@ -129,15 +130,14 @@ export function drawCars(parent,walkers,refreshShadows){
         Math.hypot(person.vx||0,person.vy||0):null);
       fx.show(car,ride,state.clock,night,person===state.me||person?.id===state.me.daeguRide?.driver);
       duty.attach(car,person,model,state);
-      if(ride?.drift>0)smoke.emit(car,ride);
+      if(ride?.drift>0&&!roll){smoke.emit(car,ride);marks.emit(car,ride);}
     }
-    claimed.clear();
+
     duty.begin(state,camera);
     occupied.length=0;roadUsers.length=0;
     for(const car of active.values())car.group.visible=false;
     const players=[state.me,...state.peers];
-    // Draw occupied vehicles first. A driver leaving the rental bay must not
-    // see a second showroom car appear inside the one they are driving.
+    // Only rentals held by players have a physical car. A free rental bay stays empty.
     for(const driving of [true,false])for(const person of players){
       const ride=person.daeguRide?.kind==="car"?person.daeguRide:null;
       if(ride?.driver)continue;
@@ -145,7 +145,7 @@ export function drawCars(parent,walkers,refreshShadows){
       const pos=ride?person:person.parkedCar;
       if(!pos)continue;
       const id=(ride??pos).id;
-      if(person===state.me)claimed.add(id);
+
       const q=localDaegu(pos);
       if(!near(q.x,q.z))continue;
       const h=drivingHeight(q.x,q.z,ride?.h??pos.h)+.008;
@@ -158,16 +158,7 @@ export function drawCars(parent,walkers,refreshShadows){
       roadUsers.push(body);
       show(person.id+"/"+id,id,q.x,q.z,pos.heading??0,ride,(ride??pos).model,person);
     }
-    // The Arc parking court needs an unobstructed through lane at the hire sign.
-    for(const lot of carRentals){
-      if(lot.place==="gangjeong"||claimed.has(lot.id)||!near(lot.x,lot.z))continue;
-      const h=drivingHeight(lot.x,lot.z);
-      if(occupied.some(p=>(lot.x-p.x)**2+(lot.z-p.z)**2<3.9**2&&Math.abs(p.h-h)<2.25))continue;
-      const body={...lot,h,speed:0,spec:carSpec("suv")};
-      roadUsers.push(body);occupied.push(body);
-      show(lot.id,lot.id,lot.x,lot.z,lot.heading,null);
-    }
-    smoke.draw(camera,night);
+    marks.draw();smoke.draw(camera,night);
     addWalkers(pedestrians,state,occupied,floor);
     const covered=trafficLink.covered(state.clock,state.me);
     const simulated=covered?[]:traffic(state.clock,eye,dt,occupied,residents);

@@ -6,76 +6,24 @@ import {handwheel} from "./daegu-car.js";
 import {daeguPoint} from "./region-coordinates.js";
 import {profile} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
-import {addUnderbody} from "./daegu-car-model.js";
+import {trafficGeometry} from "./daegu-traffic-geometry.js";
 import {suspension} from "./daegu-car-road.js";
 
-// The traffic stream has its own compact, local-space meshes. Positive Z
-// points forward like the rental models. The taxi reuses the saloon shell.
-import {styles} from "./daegu-traffic.js";
+
 import {rollAngle,rollDuration,rollLift} from "./daegu-roll.js";
 import {sheen} from "./finish.js";
-const paints=[0xe4e5df,0x45525a,0xbcc2c0,0x39546e,0x973e39,0x33403e,0xbdd6dc,0xf8f5ec,0x716b69,0x282e3a];
-const dark=0x202731,metal=0xa5b5bb,rubber=0x24272c,white=0xffffff;
-const tyre=.303;
+const paints=[0xf4f5ef,0x40566a,0xcbd2d0,0x2c477a,0xb32d28,0x1c4d46,0x98cfdd,0xfff8e9,0x7c6962,0x202537,
+  0xe28a32,0x75866c,0x591e35,0xb2a0cc,0x626876,0xefe9d1,0x303238,0xa9b5b6,0xeceff3,0x31595d];
+const dark=0x202731,rubber=0x1b1e22,tyre=.303;
 const box=new T.BoxGeometry();
 const sides=[-1,1];
 
-function shell({width,length,axle,top,rear,back,nose}){
-  const body=parts(T),trim=parts(T),windows=parts(T),end=length*.5,base=.897;
-  const loft=(kit,lines,color)=>kit.add(profile(T,lines,{sides:16,power:.245}),color);
-  loft(body,[[.216,.786,end-.106],[.355,.856,end],[.627,.876,end-.015],
-    [.783,.859,end-.071],[base,.802,end-.195]],white);
-  // Dark lower sill, glass shoulders, roof, swept front and rear pillars.
-  loft(trim,[[.174,.793,end-.11],[.238,.823,end-.083]],dark);
-  addUnderbody(trim,width*.5,axle*.5,.174);
-  const cap=.402,h=top-base-.07;
-  const row=(y,w,a,b)=>[y,w,(b-a)*.5,0,(a+b)*.5];
-  loft(windows,[row(base-.024,.813,rear,nose),row(base+.058,.804,rear+.026,nose-.04),
-    row(top-.058,.673,back,cap)],0x354d5b);
-  loft(body,[row(top-.078,.689,back-.033,cap+.033),row(top-.015,.657,back,cap),
-    row(top,.557,back+.107,cap-.118)],white);
-  trim.add(box,dark,0,.524,end-.008,.862,.226,.052);
-  trim.add(box,metal,0,.633,end+.016,.888,.027,.028);
-  trim.add(box,dark,0,.326,end-.053,1.29,.092,.108);
-  trim.add(box,dark,0,.314,-end+.042,1.293,.078,.081);
-  for(const s of sides){
-    trim.add(box,0xfaf5da,s*.554,.633,end-.041,.252,.096,.062,0,s*.068);
-    trim.add(box,0xf3b84e,s*.723,.631,end-.091,.163,.077,.044,0,s*.821);
-    trim.add(box,dark,s*.749,base+h*.5,-.24,.054,h+.008,.067,0,0,s*.171);
-    trim.add(box,dark,s*.893,.912,nose-.267,.199,.087,.118);
-    trim.add(box,dark,s*.85,.245,0,.027,.067,1.651);
-    trim.add(box,metal,s*.861,.72,.004,.035,.028,.14);
-    trim.add(box,metal,s*.861,.72,-.963,.035,.028,.14);
-    for(const [a,b] of [[rear,back],[nose,cap]]){
-      body.add(box,white,s*.693,base+h*.5,(a+b)*.442,.083,Math.hypot(h,(a-b)*.896),.059,
-        Math.atan2((b-a)*.896,h),0,s*.219);
-    }
-    trim.add(box,0xe1e8e1,0,.456,s*(end+.012),.426,.112,.029);
-  }
-  // A rear bench and parcel shelf prevent the road showing through the cabin.
-  const bench=Math.max(rear+.33,back+.07);
-  trim.add(box,0x24323c,0,.904,bench,1.265,.35,.124,-.13);
-  trim.add(box,0x344550,0,.891,(bench+rear)*.5,1.33,.052,bench-rear);
-  for(const sign of sides)trim.add(box,0x344550,sign*.38,1.108,bench-.045,.257,.125,.092);
-  // Low backs leave the windscreen clear for the driver.
-  for(const sign of sides){
-    trim.add(box,0x283744,sign*.355,base+.045,-.21,.48,.39,.127,-.12);
-    trim.add(box,0x435464,sign*.355,base+.26,-.238,.28,.148,.114);
-  }
-  trim.add(box,dark,0,.898,.697,1.43,.09,.24);
-  trim.add(new T.TorusGeometry(.15,.022,5,14),dark,.355,top>1.6?1.061:.923,.453,1,1,1,-.22);
-  return [body.finish(),trim.finish(),windows.finish()];
-}
-
-function axle(){
+function wheel(){
   const wheels=parts(T);
-  const wheel=profile(T,[[-.094,.253],[-.071,tyre],[.071,tyre],[.094,.266]],{axis:"x",sides:12});
-  const rim=new T.CylinderGeometry(.183,.183,.014,10);
-  for(const s of sides){
-    wheels.add(wheel,rubber,s*.797);
-    wheels.add(rim,0x55616a,s*.89,0,0,1,1,1,0,0,Math.PI*.5);
-    for(let k=0;k<3;k++)wheels.add(box,metal,s*.9,0,0,.013,.316,.043,k*Math.PI/3);
-  }
+  const rubberBand=profile(T,[[-.096,.24],[-.086,tyre],[.086,tyre],[.096,.244]],{axis:"x",sides:16});
+  wheels.add(rubberBand,rubber);
+  wheels.add(new T.CylinderGeometry(.191,.191,.014,14),0x38404a,.098,0,0,1,1,1,0,0,Math.PI*.5);
+  for(let k=0;k<4;k++)wheels.add(box,0xbfc9d1,.108,0,0,.014,.383,.029,k*Math.PI/4);
   return wheels.finish();
 }
 
@@ -87,39 +35,52 @@ function taxiSign(){
   return sign.finish();
 }
 
-function brakes(){
-  const lamp=parts(T);
-  for(const s of sides){
-    lamp.add(box,white,s*.519,0,.039,.318,.103,.061,0,-s*.063);
-    lamp.add(box,white,s*.727,0,.095,.173,.085,.048,0,-s*.831);
-  }
-  lamp.add(box,white,0,.179,.089,.317,.033,.048);
-  return lamp.finish();
-}
-
 export function buildTraffic(group,shadows,walkers){
   const lit=new T.MeshLambertMaterial({vertexColors:true});
   // 차체 도장과 유리·몰딩에는 그날의 하늘이 비친다.
   const lacquer=sheen(new T.MeshStandardMaterial({vertexColors:true,roughness:.3,metalness:.2}),{strength:1,front:.1});
   weatherFinish(lacquer);
-  const fittings=sheen(new T.MeshStandardMaterial({vertexColors:true,roughness:.4,metalness:.12}),{strength:.85,front:.07});
-  const bulbs=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+  const nightLight={value:0},finish=lacquer.onBeforeCompile,key=lacquer.customProgramCacheKey();
+  lacquer.customProgramCacheKey=()=>key+"-traffic-panels";
+  lacquer.onBeforeCompile=function(shader,renderer){
+    finish.call(this,shader,renderer);
+    shader.uniforms.roadNight=nightLight;
+    shader.vertexShader="attribute float panel, brakeLamp; varying vec2 lamps;\n"+shader.vertexShader.replace(
+      "#include <color_vertex>",`vColor=color*mix(instanceColor,vec3(1.),step(.5,panel));
+       lamps=vec2(float(panel>1.5 && panel<2.5),panel>2.5?brakeLamp:0.);
+       if(panel>2.5)vColor*=vec3(.38,.008,.003);`);
+    shader.fragmentShader="uniform float roadNight; varying vec2 lamps;\n"+shader.fragmentShader.replace(
+      "#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+       totalEmissiveRadiance+=lamps.x*vec3(1.,.93,.76)*(.31+roadNight*2.8)
+        +lamps.y*vec3(1.,.036,.01)*(1.+roadNight);`);
+  };
   const sets=[];
   // Batches grow only when a denser street comes into view. No arbitrary
   // truncation, and no replacement mesh allocation in steady traffic.
   function batch(geometry,material,coloured=false,role){
-    let mesh,size=0;
+    let mesh,size=0,brakes;
+    if(role==="coachwork"){
+      const source=geometry;geometry=new T.BufferGeometry();
+      geometry.setIndex(source.index);
+      for(const [name,a] of Object.entries(source.attributes))geometry.setAttribute(name,a);
+    }
     function reserve(n){
       if(size>=n)return;
       size=Math.max(8,2**Math.ceil(Math.log2(n)));
+      if(role==="coachwork"){
+        const prev=brakes;
+        brakes=new T.InstancedBufferAttribute(new Float32Array(size),1).setUsage(T.DynamicDrawUsage);
+        if(prev)brakes.array.set(prev.array);
+        geometry.setAttribute("brakeLamp",brakes);
+      }
       const next=new T.InstancedMesh(geometry,material,size);
       next.instanceMatrix.setUsage(T.DynamicDrawUsage);
       next.name="대구 도로 교통";
       if(role)next.userData.trafficPart=role;
-      next.frustumCulled=false;
+      next.frustumCulled=true;
       // Instances move every frame. Use their current contact shadows
       // instead of baking obsolete silhouettes into the city sun map.
-      next.receiveShadow=material!==bulbs;
+      next.receiveShadow=true;
       if(coloured){
         next.setColorAt(0,color);
         next.instanceColor.setUsage(T.DynamicDrawUsage);
@@ -136,24 +97,35 @@ export function buildTraffic(group,shadows,walkers){
       if(!mesh)return;
       mesh.visible=mesh.count>0;
       if(!mesh.visible)return;
+      if(brakes)brakes.needsUpdate=true;
+      mesh.computeBoundingSphere();
       mesh.instanceMatrix.needsUpdate=true;
       if(coloured)mesh.instanceColor.needsUpdate=true;
     }});
-    return (m,c)=>{
+    return (m,c,brake)=>{
       reserve((mesh?.count??0)+1);
       const i=mesh.count++;
       mesh.setMatrixAt(i,m);
+      if(brakes)brakes.setX(i,brake);
       if(coloured)mesh.setColorAt(i,color.setHex(c));
     };
   }
   const color=new T.Color(),car=new T.Object3D(),part=new T.Matrix4();
-  const glass=new T.MeshPhongMaterial({vertexColors:true,transparent:true,opacity:.26,depthWrite:false,shininess:60});
-  const models=styles.map(style=>{
-    const [body,trim,windows]=shell(style);
-    return {paint:batch(body,lacquer,true),details:batch(trim,fittings),glass:batch(windows,glass,false,"windows")};
-  });
+  lacquer.side=T.DoubleSide;
+  const glass=new T.MeshPhongMaterial({color:0x95c0d7,transparent:true,side:T.DoubleSide,opacity:.22,depthWrite:false,shininess:60});
+  glass.forceSinglePass=true;
+  const models=new Map(),glazing=new Map();
+  function coachwork(model,distant){
+    const geometry=trafficGeometry(model,distant);
+    if(!models.has(geometry)){
+      const {body,windows,v}=geometry;
+      if(!glazing.has(model))glazing.set(model,batch(windows,glass,false,"windows"));
+      models.set(geometry,{v,paint:batch(body,lacquer,true,"coachwork"),glass:glazing.get(model)});
+    }
+    return models.get(geometry);
+  }
   const compact=driverLod(batch,lit);
-  const wheels=batch(axle(),lit),taxi=batch(taxiSign(),lit),lights=batch(brakes(),bulbs,true);
+  const wheels=batch(wheel(),lit),taxi=batch(taxiSign(),lit),hub=new T.Object3D();
   const tracked=new Map();
   let frame=0;
   const actors=new Map(),pool=[],grips=[new T.Vector3(),new T.Vector3()],mount=new T.Object3D();
@@ -172,7 +144,7 @@ export function buildTraffic(group,shadows,walkers){
       m.offset=walkerSeed(data.id);m.baseDye=data.coat;
       m.group.name="운전자 "+data.id;
     }
-    const walk=v.walk,chair={x:.355,y:v.type===1?.643:.505,z:.065};
+    const walk=v.walk,chair={x:v.spec.seatX,y:v.spec.seatY,z:v.spec.frontZ};
     if(time<actor.stamp||time-actor.stamp>=(walk||dist<10**2?32:105)){
       const delta=Math.min(.16,Math.max(.001,(time-actor.stamp)*.001));
       actor.stamp=time;
@@ -197,12 +169,19 @@ export function buildTraffic(group,shadows,walkers){
   }
   return (vehicles,camera,time,quality="high",night=0)=>{
     frame++;
-    bulbs.color.setScalar(1+night*3.2);
+    nightLight.value=night;
     for(const batch of sets)batch.clear();
     const eye=camera.position;
     // Only articulated rigs compete for a slot. Every other driver stays
     // visible in the same seat, including in low quality and reflections.
-    const near=walkers?vehicles.filter(v=>v.motorist&&((v.x-eye.x)**2+(v.z-eye.z)**2<(quality==="low"?14:29)**2||v.walk&&(v.x-eye.x)**2+(v.z-eye.z)**2<48**2)):[];
+    const range=quality==="low"?12:quality==="medium"?21:33;
+    const distance=v=>(v.x-eye.x)**2+(v.z-eye.z)**2;
+    const valid=v=>Number.isInteger(v.motorist?.serial)&&v.motorist.serial>=0&&v.spec?.model;
+    const close=vehicles.filter(v=>valid(v)&&distance(v)<(range+3)**2);
+    const detailScore=v=>distance(v)-(tracked.get(v.id)?.distant===false?18:0);
+    close.sort((a,b)=>detailScore(a)-detailScore(b));
+    const detailed=new Set(close.slice(0,quality==="low"?2:quality==="medium"?4:6));
+    const near=walkers?vehicles.filter(v=>valid(v)&&distance(v)<(v.walk?48:quality==="low"?14:29)**2):[];
     const score=v=>(v.x-eye.x)**2+(v.z-eye.z)**2-(actors.has(v.id)?20:0)-(v.walk?2400:0);
     near.sort((a,b)=>score(a)-score(b));
     const chosen=new Set(near.slice(0,quality==="low"?2:quality==="medium"?3:5).map(v=>v.id));
@@ -210,15 +189,18 @@ export function buildTraffic(group,shadows,walkers){
       actor.model.group.removeFromParent();pool.push(actor.model);actors.delete(id);
     }
     for(const vehicle of vehicles){
-      const {id,x,z,h,heading,braking,cab,type,paintIndex}=vehicle;
+      const {id,x,z,h,heading,braking,cab,paintIndex}=vehicle;
+      if(!valid(vehicle))continue;
       const rolling=vehicle.rollAt!=null&&time<vehicle.rollAt+rollDuration;
       if(!rolling&&(x-eye.x)**2+(z-eye.z)**2>140**2)continue;
+      const spec=vehicle.spec,d2=(x-eye.x)**2+(z-eye.z)**2;
       let p=tracked.get(id);
-      if(!p){
-        p={cab,type,paint:cab?0xe2e5e2:paints[paintIndex%paints.length],x,z,h,spin:0,pitch:0};
+      if(!p||p.model!==spec.model||p.seed!==paintIndex){
+        p={cab,model:spec.model,seed:paintIndex,paint:cab?0xf7f6ed:paints[(paintIndex>>>3)%paints.length],x,z,h,spin:0,pitch:0};
         tracked.set(id,p);
       }
-      const spec=styles[p.type],shape=models[p.type];
+      p.distant=!rolling&&d2>10**2&&(!detailed.has(vehicle)||d2>(range+(p.distant===false?3:0))**2);
+      const shape=coachwork(p.model,p.distant);
       const theta=heading*Math.PI/180;
       // Keep the contact samples local to nearby cars. Distant traffic
       // already follows the surface at its centre point.
@@ -230,7 +212,7 @@ export function buildTraffic(group,shadows,walkers){
       if(Math.abs(step)>.001){
         const slope=Math.max(-.19,Math.min(.19,-Math.atan((base-p.h)/step)));
         p.pitch+=Math.min(1,Math.abs(step)*.69)*(slope-p.pitch);
-        p.spin=(p.spin+step/tyre)%(2*Math.PI);
+        p.spin=(p.spin+step/shape.v.tyre)%(2*Math.PI);
       }
       p.x=x;p.z=z;p.h=base;p.frame=frame;
       // Keep the centre of the cabin over its collision footprint when the
@@ -241,23 +223,19 @@ export function buildTraffic(group,shadows,walkers){
       car.position.set(x-offset*c,base+.012+rollLift(angle,spec.width),z-offset*s);
       car.rotation.set(p.pitch,Math.PI-theta,angle+(axle?.bank??0),"YXZ");
       car.updateMatrix();
-      shape.paint(car.matrix,p.paint);
-      shape.details(car.matrix);
+      shape.paint(car.matrix,p.paint,vehicle.walk?0:braking?1.25:night>.4 ? .45:.1);
       shape.glass(car.matrix);
       if(chosen.has(id))driver(vehicle,base,time,(x-eye.x)**2+(z-eye.z)**2);
       else if(vehicle.motorist)compact(vehicle,car,time);
-      if(p.cab)taxi(car.matrix);
-      for(const s of sides){
-        part.makeRotationX(p.spin).setPosition(0,tyre,s*spec.axle*.5);
-        wheels(part.premultiply(car.matrix));
+      if(p.cab)taxi(part.makeTranslation(0,shape.v.roofY-1.45,-.22).premultiply(car.matrix));
+      const {track,tyre:r,axle:span}=shape.v;
+      hub.scale.set(1,r/tyre,r/tyre);
+      for(const side of sides)for(const end of sides){
+        hub.position.set(side*track,r,end*span);
+        hub.rotation.set(side*p.spin,(side>0?0:Math.PI)-(end>0?vehicle.turn||0:0),0,"YXZ");
+        hub.updateMatrix();wheels(part.multiplyMatrices(car.matrix,hub.matrix));
       }
-      if(night>.16&&!vehicle.walk){
-        // Front lamps and mirrors use the same body transform and light batch.
-        part.makeRotationY(Math.PI).setPosition(0,.638,spec.length*.5);
-        lights(part.premultiply(car.matrix),0xffefd1);
-      }
-      part.makeTranslation(0,.642,-spec.length*.5);
-      lights(part.premultiply(car.matrix),vehicle.walk?0x511b1c:braking?0xff5023:night>.4?0xe52b1d:0x9e1c26);
+
     }
     for(const [id,p] of tracked)if(p.frame!==frame)tracked.delete(id);
     for(const batch of sets)batch.finish();

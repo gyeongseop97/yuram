@@ -411,12 +411,13 @@ export function makeSound(){
     rubber.at=now;
     const {source,road,tire,scrub,squeal}=rubber;
     const pressure=(slip-.035)/.965,load=Math.sqrt(pace*pressure);
-    const chatter=Math.sin(now*38.3)+.58*Math.sin(now*67.1);
+    const tread=now+.004*Math.sin(now*11.1)*pace;
+    const chatter=Math.sin(tread*38.3)+.58*Math.sin(tread*67.1);
     source.playbackRate.setTargetAtTime(.71+.36*pace+.12*pressure+.018*chatter,now,.033);
     road.frequency.setTargetAtTime(740+1150*pace+320*pressure,now,.035);
     tire.frequency.setTargetAtTime(560+260*pace+355*pressure+34*chatter,now,.021);
-    scrub.gain.setTargetAtTime(.16*load,now,.019);
-    squeal.gain.setTargetAtTime(1.32*load*pressure*(1+.064*chatter),now,.029);
+    scrub.gain.setTargetAtTime((.12+.11*(1-pressure))*load,now,.029);
+    squeal.gain.setTargetAtTime(1.24*load*pressure*(.82+.18*pace)*(1+.064*chatter),now,.044);
   }
   function stopRain(){
     clearTimeout(rainStop);rainStop=null;

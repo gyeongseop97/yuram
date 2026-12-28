@@ -1,4 +1,4 @@
-import {substituteDriver} from "./traffic-link.js";
+import {fleetSpec} from "./daegu-fleet.js";
 import {overlap} from "./daegu-contact.js";
 import {drivingHeight} from "./daegu-car-motion.js";
 import {rollDuration} from "./daegu-roll.js";
@@ -39,7 +39,9 @@ function trip(index,row,bay){
   if(row>=0){
     const {x,z}=arcBay(row,bay),south=row===0,street=south?3170.5:3152.9;
     const aisle=street+(x+(south?11528.1:11525.3))*(south?.041:.063);
-    const west=south?[-11569.4,3168.8]:[-11588.3,3148.9];
+    // Join the westbound aisle downstream of the corner. A long vehicle
+    // can now complete its turn before sharing the same diagonal exit.
+    const west=south?[-11565.1,3169.15]:[-11588.3,3148.9];
     const east=south?[-11528.1,3170.5]:[-11525.3,3152.9];
     approach=[[x+4,aisle+.21],[x,aisle],[x,z]];
     // Back into the aisle facing west. Continue round the actual perimeter.
@@ -75,7 +77,7 @@ function walkOutside(p,t,stay){
   return {x,z,h:drivingHeight(x,z,p.h),progress:progress*progress*(3-2*progress),
     heading:p.heading+180*Math.max(0,Math.min(1,t-stay*.5+.5)),moving:d>0&&d<3.8};
 }
-export function parkingFleet(styles){
+export function parkingFleet(){
   const visits=[[0,2],[0,5],[1,3],[1,6],[1,9],[2,2],[2,6],[2,10],[-1,1],[-1,3]];
   // Alternate stalls are unassigned so a player's parked rental always wins.
   const alternatives=[1,6,2,7,10,1,7,11,0,2];
@@ -88,7 +90,7 @@ export function parkingFleet(styles){
       const {index:i,row,period}=options[0],centre=row<0?riverCafe:arcCentre;
       if(Math.abs(eye.x-centre.x)>220||Math.abs(eye.z-centre.z)>220){fleet.delete(i);continue;}
       let v=fleet.get(i),route=v?.route??options[0];
-      const id="traffic-"+(i+1),type=i%3,spec=styles[type];
+      const id="traffic-"+(i+1),type=i%3,spec=fleetSpec(type,i*13+3,false);
       const cursor=v?v.cursor:(time/1000+(row<0?i*37:i*16))%period;
       const next=(cursor+(v?dt:0))%period;
       if(!v&&occupied.length){
@@ -105,10 +107,9 @@ export function parkingFleet(styles){
         overheadClear(q,pose)&&overlap(pose,spec,q,q.spec,.08);
       if(!v){
         if(occupied.some(blocked)||[...fleet.values()].some(b=>blocked(b.car)))continue;
-        const person=residents?.driver(id,8108+i*89,time,eye);
-        if(residents&&!person)continue;
-        const motorist=person?{id:person.id,serial:person.serial,look:person.look,character:person.character,coat:person.coat}:
-          substituteDriver(id,i);
+        const person=residents.driver(id,8108+i*89,time,eye);
+        if(!person)continue;
+        const motorist={id:person.id,serial:person.serial,look:person.look,character:person.character,coat:person.coat};
         const car={id,ambient:true,parking:true,motorist,type,spec,cab:false,paintIndex:i*13+3,turn:0};
         v={car,cursor,wait:1,route};fleet.set(i,v);
       }
@@ -126,6 +127,8 @@ export function parkingFleet(styles){
         if(other.park!=null)return false;
         if(row<0)return pullingOut;
         if(pose.park!=null)return false;
+        if(row===0&&b.route.row>0&&pose.x< -11557&&pose.x> -11565&&pose.z<3172&&
+           b.x> -11579&&b.x< -11560&&b.z>3159&&b.z<3177)return true;
         if(pullingOut&&backing(other))return true;
         if(!pullingOut&&(backing(pose)||!backing(other)))return false;
         const bay=arcBay(pullingOut?row:b.route.row,pullingOut?route.bay:b.route.bay);

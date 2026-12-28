@@ -1,4 +1,6 @@
-import {substituteDriver} from "./traffic-link.js";
+import {fleetSpec,styles} from "./daegu-fleet.js";
+import {createResidentLife} from "./resident-life.js";
+import {residentStreets} from "./daegu-resident-streets.js";
 import {parkingFleet} from "./daegu-parking.js";
 import {roads,daeguWalkable} from "./daegu-layout.js";
 import {roadHeight} from "./daegu-overpass.js";
@@ -12,11 +14,7 @@ import {unjam,freeSpace,reverseSpeed} from "./daegu-avoid.js";
 
 // Distances are metres. Work on directed traffic lanes (never the pedestrian
 // navigation graph). Build once, then only visit nearby pieces when spawning.
-export const styles=[
-  {width:1.76,mass:1490,length:4.19,axle:2.52,top:1.46,rear:-1.46,back:-.78,nose:.99},
-  {width:1.76,mass:1810,length:4.27,axle:2.58,top:1.72,rear:-1.96,back:-1.55,nose:1.09},
-  {width:1.76,mass:1150,length:3.68,axle:2.25,top:1.49,rear:-1.72,back:-1.33,nose:.92}
-];
+export {styles};
 function stable(id){
   const key=String(id);
   let value=0x811c9dc5;
@@ -222,15 +220,13 @@ function addNearby(active,ids,time,observer,drivers,initial,residents){
     if(active.some(q=>separation(q,v)<8**2&&sameLevel(q,v))||
        drivers.some(q=>separation(q,v)<10**2&&sameLevel(q,v)))continue;
     const key=stable(v.id),cab=key%6===0,type=cab?0:(key>>>5)%3;
-    const spec=styles[type];
+    const spec=fleetSpec(type,key>>>10,cab);
     if(obstacleBox(v.x,v.z,v.heading,spec.width*.5,spec.length*.5,v.h))continue;
     v.car={id:v.id,ambient:true,type,cab,paintIndex:key>>>10,spec};
     v.key=key;
-    // In the game, a trip can only begin once a resident takes the wheel.
-    // The standalone lane simulator has no resident graph.
     v.roster=residents;
-    v.driver=residents?residents.driver(v.id,key,time,observer):substituteDriver(v.id,key);
-    if(!v.driver)continue;
+    v.driver=residents.driver(v.id,key,time,observer);
+    if(!v.driver)break;
     active.push(v);ids.add(v.id);
   }
 }
@@ -282,6 +278,8 @@ function planVisit(v,time,active,drivers){
     if(time<(v.tryVisit??0)||v.key%4!==0||v.pass||v.wait>.3||v.signal<52||v.speed<2||v.speed>13||
       e.lane!==0||e.layer||e.turn||e.road.bridge||e.len-v.at<42||v.at<4||Math.abs(v.shift||0)>.05)return;
     v.tryVisit=time+6000;
+    // Keep the Dasa slip-road throat and the merge taper clear of errands.
+    if(Math.abs(v.x+11401)<37&&Math.abs(v.z-1798)<74)return;
     const plan=lanePlan(e.road);
     if(plan.width>15||/motorway|trunk|primary/.test(plan.highway)||onOverpass(v.x,v.z,v.h))return;
     const park=plan.laneWidth*.5+1.17;
@@ -503,13 +501,17 @@ function finishSlide(v,time,dt){
 // and the road graph never enter the network snapshot.
 export function createTraffic(){
   trafficNetwork();
-  const active=[],ids=new Set(),visible=[],parking=parkingFleet(styles),reserved=new Set();
+  const active=[],ids=new Set(),visible=[],parking=parkingFleet(),reserved=new Set();
   let last=-Infinity,next=0,px=0,pz=0,roster;
   function suspend(){
     if(!roster&&!active.length)return;
     active.length=0;ids.clear();roster?.finishTrips(ids);roster=null;last=-Infinity;
   }
+  // A standalone simulation uses real residents too, with lane speed as
+  // its fixed baseline. Live worlds also enable individual pace and errands.
+  let standalone;
   function tick(time,observer,dt,drivers=[],residents){
+    residents??=standalone??=createResidentLife(residentStreets,"daegu","daegu");
     const reset=roster!==residents||time<last||time-last>3200||(observer.x-px)**2+(observer.z-pz)**2>120**2;
     if(reset){
       active.length=0;ids.clear();next=time;
@@ -539,8 +541,10 @@ export function createTraffic(){
     for(const v of active){
       if(!v.tempo){
         const seed=v.driver.seed??v.key;
-        v.tempo=residents ? .92+(seed%9)*.01:1;v.gap=residents?((seed>>>5)%7)*.085:0;
-        v.car.motorist={id:v.driver.id,serial:v.driver.serial,variant:v.driver.variant,look:v.driver.look,character:v.driver.character,coat:v.driver.coat};
+        const live=residents!==standalone;
+        v.tempo=live ? .92+(seed%9)*.01:1;v.gap=live?((seed>>>5)%7)*.085:0;
+        if(!live)v.roster=null;
+        v.car.motorist={id:v.driver.id,serial:v.driver.serial,look:v.driver.look,character:v.driver.character,coat:v.driver.coat};
       }
       if(seconds>0)v.signal=signalAhead(v,time);
     }

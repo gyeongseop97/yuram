@@ -103,7 +103,8 @@ export function tyreSmoke(parent){
           puff.x=blend(old.x,centre.x,s)+side*blend(other.x,axis.x,s);
           puff.y=blend(old.y,centre.y,s)+side*blend(other.y,axis.y,s);
           puff.z=blend(old.z,centre.z,s)+side*blend(other.z,axis.z,s);
-          const spread=side*(.5+random()*.68)+turn*.72;
+          // Roll away from the loaded tyre, then drift in the wake.
+          const spread=side*(.46+random()*.61)+turn*amount*(.65+speed*.017);
           const follow=.055+.088*random();
           puff.vx=dx/dt*follow+axis.x*spread;
           puff.vz=dz/dt*follow+axis.z*spread;
@@ -111,7 +112,7 @@ export function tyreSmoke(parent){
           puff.life=.43+random()*.19+amount*.3;
           puff.size=(.31+speed*.006+random()*.15)*(.81+amount*.31);
           puff.angle=random()*Math.PI*2;puff.roll=(random()-.5)*2.6;
-          puff.alpha=amount*(.45+random()*.16)*(.93+side*turn*.07);
+          puff.alpha=amount*(.45+random()*.16)*(.86+side*turn*.14);
           alive=true;
         }
       }

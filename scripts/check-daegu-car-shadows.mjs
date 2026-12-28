@@ -86,7 +86,7 @@ const sunBatch=group.getObjectByName("daegu-car-sun").geometry;
 assert(sunBatch.drawRange.count>=80*4*9);
 assert(sunBatch.index.array.subarray(0,sunBatch.drawRange.count).every(i=>i<sunBatch.attributes.position.count));
 
-// Local driver, passenger, parked peer, showroom and ambient traffic.
+// Local driver, passenger, parked peer, vacant rental bay and ambient traffic.
 let refreshes=0;
 const world=new Group(),render=drawCars(world,null,()=>refreshes++),lot=carRentals[6];
 camera.position.set(lot.x,4,lot.z);
@@ -100,7 +100,8 @@ for(const quality of ["low","medium","high"]){
   const p=geometry.attributes.position;
   const centres=Array.from({length:geometry.drawRange.count/96},(_,i)=>i*25+12);
   const close=(x,z)=>centres.filter(i=>Math.hypot(p.getX(i)-x,p.getZ(i)-z)<.003).length;
-  for(const offset of [12,-14,0])assert.equal(close(lot.x+offset,lot.z),1);
+  assert.equal(close(lot.x,lot.z),0,"no showroom car or ghost shadow");
+  for(const offset of [12,-14])assert.equal(close(lot.x+offset,lot.z),1);
   const traffic=roadUsers.filter(q=>q.ambient&&Math.hypot(q.x-lot.x,q.z-lot.z)<65);
   assert(traffic.length&&traffic.every(q=>close(q.x,q.z)===1));
   const shells=world.children.filter(n=>n.name==="대구 도로 교통"&&n.visible);

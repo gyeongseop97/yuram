@@ -148,10 +148,12 @@ for(const side of [-1,1]){
     let parts=0;
     for(const mesh of group.children)for(let i=0;i<mesh.count;i++){
       mesh.getMatrixAt(i,matrix);
-      assert(Math.abs(matrix.elements[1]-tilt)<1e-5,"roll every instanced part");
+      // Tyres have independent spin and steering. Test the shared body transform.
+      if(mesh.userData.trafficPart==="coachwork"||mesh.userData.trafficPart==="windows")
+        assert(Math.abs(matrix.elements[1]-tilt)<1e-5,"roll paint and glazing together");
       parts++;
     }
-    assert.equal(parts,11,"shell, trim, glass, four driver parts, taxi sign, both axles and lamps");
+    assert.equal(parts,11,"combined body and lamps, glass, four driver parts, taxi sign, four wheels");
     group.children[0].getMatrixAt(0,matrix);
     assert(Math.abs(matrix.elements[13]-car.h-.012-Math.abs(tilt)*car.spec.width/2)<1e-4);
   }

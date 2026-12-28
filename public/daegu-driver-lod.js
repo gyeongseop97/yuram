@@ -32,10 +32,10 @@ export function driverLod(batch,material){
   const pose=new T.Object3D(),dest=new T.Object3D(),world=new T.Matrix4();
   const tints=new WeakMap();
   return (vehicle,car,time)=>{
-    const {motorist,walk,type}=vehicle;
+    const {motorist,walk,spec}=vehicle;
     if(!tints.has(motorist))tints.set(motorist,walkerHairTint(walkerSeed(motorist.id)));
-    const y=type===1?1.317:1.175;
-    pose.position.set(.355,y,.108).applyMatrix4(car.matrix);
+    const y=spec.seatY+.671;
+    pose.position.set(spec.seatX,y,spec.frontZ+.045).applyMatrix4(car.matrix);
     pose.quaternion.copy(car.quaternion);
     if(walk){
       dest.position.set(walk.x,walk.h+1.158+(walk.moving ? .016*Math.sin(time*.012):0),walk.z);

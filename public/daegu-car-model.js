@@ -601,10 +601,36 @@ function camper(v,k){
     gate:k.hatch.finish().translate(0,-y,-z),gateGlass:k.hatchGlass.translate(0,-y,-z),y,z};
 }
 
-function build(model){
-  const v=design(model),k=shop();
+function exterior(v,k){
   if(v.touring)touringBody(k,v,strip,addUnderbody);
   else{bodyShell(k,v);glazing(k,v);fascia(k,v);}
+}
+
+// Road cars share the rental bodywork. Replace only the dashboard,
+// upholstery, folding bed and switches with a fixed cabin for instancing.
+export function trafficCoachwork(model){
+  const v=design(model),k=shop();
+  exterior(v,k);
+  if(v.suv){
+    k.detail.add(k.hatch.finish());k.glass.add(k.hatchGlass);
+  }
+  if(!v.sport)k.glass.add(k.windows.finish());
+  for(const sign of sides){
+    const x=sign*v.seatX;
+    for(const z of v.capacity===2?[v.frontZ]:[v.frontZ,v.rearZ]){
+      k.box(v.hide,x,v.seatY+.204,z-.277,.51,.622,.162,-.12);
+      k.box(v.hide,x,v.seatY+.558,z-.325,.296,.175,.146);
+    }
+  }
+  k.box(ink,0,v.belt-.082,v.frontZ+.65,v.width*.82,.166,.302);
+  k.detail.add(new T.TorusGeometry(handwheel.radius,.021,5,16),ink,v.seatX,v.seatY+handwheel.height,
+    v.frontZ+handwheel.depth,1,1,1,handwheel.tilt);
+  return {v,paint:k.paint.finish(),trim:k.detail.finish(),windows:k.glass.finish(),front:k.front.finish(),rear:k.rear.finish()};
+}
+
+function build(model){
+  const v=design(model),k=shop();
+  exterior(v,k);
   interior(k,v);
   return {v,paint:k.paint.finish(),details:k.detail.finish(),glass:k.glass.finish(),
     camper:v.suv?camper(v,k):null,

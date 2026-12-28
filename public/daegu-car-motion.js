@@ -182,7 +182,11 @@ function slipStep(car,spec,dt,input,held,brake,rough){
   const target=held&&!brake&&!car.braking&&!car.hit&&car.steer*turn>0?
     Math.sign(turn)*tire*rolling*lock*(1.13+.025*rough):0;
   const reversing=angle*turn<0;
-  const rate=car.braking?16:reversing?12:!target?9:10;
+  // Let the rear step out, then progressively hook up as the angle
+  // falls. Wet tyres recover later. Countersteer still catches a slide.
+  const load=Math.min(1,Math.abs(angle)/tire),wet=car.wet||0;
+  const recovery=(11.8-5.1*load)*(1-.19*wet);
+  const rate=car.braking?16:reversing?13.5:!target?recovery:10.6-.7*load;
   let next=angle+(target-angle)*(1-Math.exp(-dt*rate));
   if(Math.abs(next)<.002||speed<.6)next=0;
   car.slipAngle=next;

@@ -1,3 +1,4 @@
+import {residentAppearance} from "./resident-appearance.js";
 import {replyToWave} from "./resident-greeting.js";
 import {ALCOHOL_DURATION_MS} from "./avatar-gestures.js";
 import {residentProfile,residentSnack,STALL_SITES} from "./economy-residents.js";
@@ -15,7 +16,6 @@ let economy;
 export function setResidentEconomy(state){economy=state;}
 
 const period=600;
-const colours=[0x527c77,0xc76a59,0x6f78ac,0xa97d4b,0x6c864e,0xb67691,0x537d9b];
 const tastes=["photo","snack","water","drink","table","wander"];
 function generator(seed){
  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -145,8 +145,7 @@ export function createResidentLife(graph,room,city){
   const n=graph.nodes[home],board=n[4]==="surf"||random()<.38;
   const profile=visitor?null:residentProfile(city,serial);
   return {home,visitor,serial,profile,id:visitor?"rail-traveler-"+serial:"resident-"+city+"-"+i,seed:Math.floor(random()*4294967296),offset:random()*period,
-   board,taste:n[3]==="templeBow"||n[3]==="churchPrayer"?n[3]:tastes[Math.floor(random()*tastes.length)],coat:colours[serial%colours.length],character:serial%2?"woman":"man",
-   look:{hair:["short","part","bun","bob"][serial%4],outfit:["tee","puffer","coat","overalls","hanbok"][serial%5],eyes:serial%3?"soft":"round"}};
+   board,taste:n[3]==="templeBow"||n[3]==="churchPrayer"?n[3]:tastes[Math.floor(random()*tastes.length)],...residentAppearance(serial)};
  });
  let nearby=[],updated=-Infinity,lastAnchor={x:Infinity,y:Infinity},lastRoom,lastLimit;
  function sample(person,clock){
