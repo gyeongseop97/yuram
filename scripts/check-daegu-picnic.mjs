@@ -6,6 +6,7 @@ import {adaptDatabase} from "../server/database.mjs";
 import {getRoomWeather} from "../server/room-weather.mjs";
 import {api} from "../room.mjs";
 import {economyRequest} from "../server/economy.mjs";
+import {visitCounters} from "../public/daegu-food.js";
 import {counters} from "../public/daegu-counters.js";
 import {daeguWalkable} from "../public/daegu-layout.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
@@ -45,6 +46,16 @@ try{
   for(const cmd of [{type:"read"},...["friedChicken","cannedBeer"].map(kind=>({type:"buy",kind,qty:1}))]){
     const response=await economyRequest(db,{room,...host,economy:{request:token(),secret,revision,cmd}},Date.now());
     const data=await response.json();assert(!data.error,data.error);revision=data.revision;
+  }
+  let branch;
+  visitCounters(p=>{if(!branch&&p.name==="노을떡볶이")branch=p;});
+  assert(branch);
+  const shopper={id:token(),key:token()},shopSecret=token();
+  await post("rooms",{...shopper,view,avatar:{x:branch.x,y:branch.y,heading:0},action:"join",code,nickname:"포장"});
+  let rev=0;
+  for(const cmd of [{type:"read"},{type:"buy",kind:"spicyRice",qty:1},{type:"buy",kind:"flatMandu",qty:1}]){
+    const r=await economyRequest(db,{room,...shopper,economy:{request:token(),secret:shopSecret,revision:rev,cmd}},Date.now());
+    const d=await r.json();assert(!d.error,d.error);rev=d.revision;
   }
   const open=(p,id=token())=>({...p,action:"open",id});
   const sync=(who,p,picnic,expected=200)=>post("room",{room,...who,avatar:p,view,picnic},expected);

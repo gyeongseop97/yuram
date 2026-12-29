@@ -249,6 +249,29 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
       shape(pull,0xb0b8b3,.006,.09,0,parent).scale.x=1.5;
       shape(pull,0xe9e4d8,0,.087,0,parent).scale.set(5.69,.86,5.69);
     },
+    flatMandu(parent){
+      cylinder(0xe7e5da,0,.012,0,.115,.017,24,parent);
+      for(let i=0;i<5;i++){
+        berry(parent,0xc68334,0,.029+i*.005,(i-2)*.034,.078,.011,.036);
+        berry(parent,0xffce75,0,.033+i*.005,(i-2)*.034,.074,.009,.033);
+      }
+      for(let i=0;i<8;i++)box(i%2?0x598032:0xe3f0ba,.05*Math.sin(i),.067,.03*Math.cos(i),.008,.004,.043,parent).rotation.y=i*.53;
+    },
+    spicyRice(parent){
+      shape(cup,0xce4120,0,0,0,parent);
+      cylinder(0xb32a0c,0,.062,0,.08,.013,24,parent);
+      for(let i=0;i<6;i++)berry(parent,0xff641b,(i%3-1)*.034,.078,(i<3?1:-1)*.032,.014,.016,.036);
+      for(let i=0;i<9;i++)berry(parent,0x89ac4d,.043*Math.sin(i),.097,.043*Math.cos(i),.011,.005,.006);
+      shape(forms.stick,0xd7b07f,.024,.146,0,parent).rotation.z=-.26;
+    },
+    coldNoodles(parent){
+      shape(cup,0x98a7ad,0,0,0,parent);
+      cylinder(0xa27846,0,.06,0,.082,.012,24,parent);
+      for(let i=0;i<5;i++)shape(noodles,0x937455,0,.002*i,0,parent).rotation.y=i;
+      berry(parent,0xf4efdf,0,.081,0,.035,.02,.045);
+      berry(parent,0xffae23,0,.1,0,.018,.007,.019);
+      for(let i=0;i<4;i++)box(i%2?0x548937:0xbbcf6e,-.039+i*.006,.087,.005,.005,.006,.087,parent).rotation.y=.38;
+    },
     cupNoodles(parent){
       shape(cup,0xc3664f,0,0,0,parent);
       cylinder(0xe7b668,0,-.005,0,.065,.026,24,parent,1.10);
@@ -440,7 +463,7 @@ export function makeRegionalItemProps(T,{box,cylinder,shape}){
       const stir=box(0x374745,-.038,.073,-.029,.009,.165,.009,parent);stir.rotation.z=.18;
     }
   };
-  for(const kind of ["cannedBeer","cupNoodles","cheese","ssambap","hwangnamBread","sikhye","beopju","sashimi","grilledClam","friedChicken",
+  for(const kind of ["flatMandu","spicyRice","coldNoodles","cannedBeer","cupNoodles","cheese","ssambap","hwangnamBread","sikhye","beopju","sashimi","grilledClam","friedChicken",
     "yakgwa","cake","bingsu","triangleRice","fruitMochi","stationBurger","riceCake","makgeolli","fruitWine"]){
     const make=models[kind];
     models[kind]=parent=>{bakedFood(T,parent,"regional-"+kind,make);};

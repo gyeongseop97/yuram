@@ -10,11 +10,11 @@ export function instruments(host){
     dial.width=336;dial.height=116;
     host.append(screen,dial);
   }
-  function hide(){if(screen&&!dial.hidden){screen.hidden=dial.hidden=true;last=-Infinity;wet=false}}
+  function hide(){if(screen&&(!dial.hidden||!screen.hidden)){screen.hidden=dial.hidden=true;last=-Infinity;wet=false}}
   function draw(car,time,first,rain,mode){
     if(time>=last&&time-last<33)return;
     if(!screen)prepare();
-    last=time;dial.hidden=false;
+    last=time;dial.hidden=first;
     const speed=Math.abs(car.speed)*3.6,ev=isElectric(car.model),sport=["sport","coupe"].includes(car.model);
     const ratio=sport?1.17:1,gear=Math.min(7,1+Math.floor(speed*ratio/39));
     const rpm=ev?speed*65:Math.min(7800,Math.max(830,speed*ratio*121/(1+(gear-1)*.62)+Math.abs(car.throttle||0)*510));
@@ -36,12 +36,17 @@ export function instruments(host){
     for(const d of drops){
       if(!wet)d.at=0;
       if(time<d.at)continue;
+      // Beads run up the windscreen in the slipstream and sag at rest.
+      const wind=Math.min(1,Math.abs(car.speed)/36);
+      const delta=Math.min(.1,Math.max(0,t-(d.prev??t)));d.prev=t;
+      d.y=(1+d.y+delta*(.018-.192*wind)*d.r*.36)%1;
       const x=d.x*w,y=d.y*h+Math.sin(t+d.x*9)*2;
       if(moving&&[.15,.54].some(p=>{const dx=x-w*p,dy=y-pivot;
         const a=Math.atan2(dy,dx);return dx*dx+dy*dy<len*len&&a>=Math.min(pass,angle)-.02&&a<=Math.max(pass,angle)+.02})){
         d.at=time+380+Math.random()*1450;continue;
       }
-      g.beginPath();g.ellipse(x,y,d.r,d.r*1.35,0,0,Math.PI*2);g.fillStyle="#38698142";g.fill();g.strokeStyle="#e2faff80";g.stroke();
+      g.beginPath();g.ellipse(x,y,d.r,d.r*(1.35+wind*1.9),0,0,Math.PI*2);g.fillStyle="#38698142";g.fill();g.strokeStyle="#e2faff80";g.stroke();
+      g.beginPath();g.arc(x-d.r*.24,y-d.r*.63,d.r*.38,0,Math.PI*2);g.fillStyle="#f2fdffaf";g.fill();
     }
     if(moving)for(const p of [.15,.54]){
       g.save();g.translate(w*p,pivot);g.rotate(angle);g.lineCap="round";g.strokeStyle="#0b1728de";

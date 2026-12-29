@@ -7,7 +7,7 @@ const lot=name=>carRentals.find(s=>s.place===name);
 const stop=(name,p,action,radius=18,passengers=0)=>({name,...daeguPoint(p),action,radius,passengers,exact:true});
 const gate=lot("seomun");
 export const clientCar={model:"sedan",id:lot("park").id,x:393.7,z:153.6,heading:176};
-export const assignedCars={chauffeur:clientCar,bus:{...gate,model:"suv"}};
+export const assignedCars={chauffeur:clientCar,nightRide:clientCar,bus:{...gate,model:"suv"}};
 // The eastbound kerbs correspond to 유람 01 in daegu-transit.js. Use
 // the metre coordinates directly so the economy worker doesn't load
 // the elevation mesh or routing graph to process a check-in.
@@ -21,6 +21,12 @@ export const duties=[
     stops:[stop("서문시장",gate,"음식 싣기"),stop(westParking.name,westParking,"음식 전달",24)]},
   {id:"tow",title:"긴급 견인",pay:13400,description:"반월당에서 고장차를 연결하고 두류 정비소까지 견인하세요.",
     stops:[stop("반월당",lot("banwoldang"),"견인 연결"),stop("두류공원 정비소",lot("dureau"),"견인 해제")]},
+  {id:"riverTaxi",type:"taxi",title:"강변 장거리 택시",passenger:"민지",pay:28500,description:"반월당에서 손님을 태우고 두류공원에 들렀다가 강정보로 이동하세요.",
+    stops:[stop("반월당",lot("banwoldang"),"손님 태우기",18,1),stop("두류공원",lot("dureau"),"경유 확인",18,1),stop(westParking.name,westParking,"요금 받기",24)]},
+  {id:"coffeeRun",type:"delivery",title:"카페 정기 배송",pay:18600,description:"동대구역에서 원두를 싣고 동성로와 서문시장에 차례대로 배송하세요.",
+    stops:[stop("동대구역",lot("station"),"원두 싣기"),stop("2·28공원",lot("park"),"첫 배송"),stop("서문시장",gate,"남은 원두 전달")]},
+  {id:"nightRide",type:"chauffeur",title:"심야 대리운전",passenger:"소연",pay:15600,description:"클럽골목에서 손님의 차를 받아 두류공원까지 운전하세요.",
+    stops:[stop("클럽골목 · 공평로",clientCar,"손님 태우기",15,1),stop("두류공원",lot("dureau"),"키 돌려주기")]},
   {id:"bus",title:"시내 순환 셔틀",pay:16200,description:"서문시장에서 셔틀을 꺼내 6개 정류장마다 정차하세요.",
     stops:[shuttle("서문시장",-1475.68,-59.68,2),shuttle("서문시장역",-1187.9,-180.5,3),
       shuttle("중앙로역",-119.2,-223.03,2),shuttle("2·28공원",229.62,-169.95,3),
@@ -75,6 +81,8 @@ export function validDriveFields(a){
   const c=a.convoy;
   if(c==null)return true;
   if(typeof c.leader!=="string"||!/^[a-f0-9]{32}$/.test(c.leader)||!stamp(c.start))return false;
+  if(c.race&&(!stamp(c.race.at)||!inDaeguSpace(c.race)||!Number.isFinite(c.race.x)||!Number.isFinite(c.race.y)||!c.to))return false;
+  if(c.result&&(!stamp(c.result.at)||!stamp(c.result.ms)))return false;
   const p=c.to;
   return p==null||stamp(p.sent)&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&inDaeguSpace(p)&&
     typeof p.name==="string"&&p.name.length>0&&p.name.length<=48;

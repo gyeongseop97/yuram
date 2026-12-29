@@ -8,6 +8,7 @@ const currency=new Intl.NumberFormat("ko-KR");
 export const won=value=>currency.format(value)+"원";
 export const initialCash=30000;
 const prices={
+  flatMandu:2900,spicyRice:3400,coldNoodles:4800,
   coffee:1800,icedAmericano:2400,blueSlush:2200,greenLatte:3200,churros:2100,
   cheese:1700,friedChicken:4700,crepe:2700,parfait:2700,beer:3300,cannedBeer:2400,cupNoodles:1400,
   sparkler:1000,churu:900,yakgwa:1200,cake:3100,bingsu:3800,triangleRice:1200,

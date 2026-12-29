@@ -48,6 +48,7 @@ async function atCounter(p,city,kind){
     counters=(await import("../public/coast-shops.js")).coastCounters;
   }else if(city==="daegu"){
     if(kind==="coffee"&&p.daeguRide?.kind==="arc"&&Math.hypot(p.x-38488,p.y-43338.6)<3.2)return true;
+    if((await import("../public/daegu-food.js")).nearbyStock(p,kind))return true;
     counters=(await import("../public/daegu-counters.js")).counters;
   }else if(city==="gyeongju"){
     const {marketRooms,marketCounters}=await import("../public/gyeongju-market.js");

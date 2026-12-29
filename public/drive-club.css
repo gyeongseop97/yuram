@@ -46,7 +46,7 @@
 #drive-club .dc-models button{flex-direction:column;gap:6px;padding:10px 3px;overflow:hidden}
 #drive-club .dc-models strong,#drive-club .dc-models small{font-size:13px}
 #drive-club .dc-models svg{max-width:92%}
-#drive-club .dc-colours{grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
+#drive-club .dc-colours{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
 #drive-club .dc-colours button{position:relative;padding:0;background:transparent;border-width:2px}
 #drive-club .dc-colours button::before{content:"";width:min(69%,28px);aspect-ratio:1;border-radius:50%;background:var(--paint);box-shadow:inset 0 2px 4px #ffffff6e,0 1px 5px #0411255c}
 #drive-club .dc-colours [aria-pressed=true]::after{content:"";position:absolute;width:10px;height:5px;transform:rotate(-45deg);border-left:2px solid #fff;border-bottom:2px solid #fff;filter:drop-shadow(0 1px 1px #022949)}

@@ -1,3 +1,4 @@
+import {mountainAt,mountainZone} from "./palgong.js";
 import {stagePillars} from "./daegu-sites.js";
 import {bridgeLevel} from "./daegu-west-bridges.js";
 import {grade,lowerGrade} from "./daegu-grade.js";
@@ -15,6 +16,7 @@ export const inRange=(tile,x,z)=>Math.max(0,Math.abs(tile.x-x)-SIZE/2)**2+Math.m
 // Exactly the same triangle split used by the near terrain. No difference
 // between standing on a street, standing on a hillside, or dismounting.
 export function surfaceAt(x,z,hintY){
+  if(mountainZone(x,z))return mountainAt(x,z)?.h??0;
   if(x<-11000){
     const h=bridgeLevel(x,z);
     if(h!==undefined){

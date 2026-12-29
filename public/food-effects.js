@@ -3,6 +3,9 @@ import {ITEMS} from "./activities.js";
 export const foodStats={move:"이동 속도",swim:"수영 속도",cycle:"자전거 속도",bite:"물고기 접근 속도",reel:"릴 감는 속도"};
 const recipe=(name,seconds,bonus)=>({name,duration:seconds*1000,bonus});
 const recipes={
+  flatMandu:recipe("바삭한 한입",190,{cycle:11}),
+  spicyRice:recipe("매콤한 활력",175,{move:11}),
+  coldNoodles:recipe("시원한 육수",225,{move:8,cycle:8}),
   coffee:recipe("각성",180,{move:15}),
   icedAmericano:recipe("급속 각성",150,{move:18}),
   greenLatte:recipe("차분한 집중",240,{bite:20,reel:10}),

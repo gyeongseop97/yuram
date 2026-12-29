@@ -6,9 +6,9 @@ import {localDaegu} from "./region-coordinates.js";
 export const paints=[
   ["바다",0x2584dc],["진주",0xeaece4],["밤하늘",0x202939],["체리",0xea423a],
   ["귤",0xf98330],["민트",0x42c0a2],["연보라",0xa29bd4],["유채",0xffce48],
-  ["빙하",0xa9cde0],["세이지",0x81996c]
+  ["빙하",0xa9cde0],["세이지",0x81996c],["카본",0x333d43],["포레스트",0x16473e],["버건디",0x752335],["샌드",0xc3a984]
 ];
-export const rims=["기본","블랙 스포크","샴페인 메쉬"];
+export const rims=["기본","블랙 스포크","샴페인 메쉬","트랙 · 단조 7살","레인 · 터빈 15살"];
 export const listPrice={sedan:28000,suv:48000,sport:128000,box:108000,coupe:148000,mini:35000,gt:168000,cross:78000,evy:103000,peak:157000,wagon:65000,retro:92000};
 export const tunePrice=(old,style)=>(old.paint!==style.paint?1800:0)+(old.rim!==style.rim?2500:0);
 export const validStyle=s=>Boolean(s&&validCarModel(s.model)&&Number.isInteger(s.paint)&&s.paint>=0&&s.paint<paints.length&&

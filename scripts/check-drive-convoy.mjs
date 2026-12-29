@@ -143,6 +143,16 @@ try{
   await leader.click("운전 수첩");await leader.click("공유 ·");await leader.refresh();
   await a.refresh();a.tick();assert.equal(a.routes.length,2);
   assert.deepEqual(a.routes[1],{...second,exact:true,sent:leader.me.convoy.to.sent});
+  await leader.click("운전 수첩");await leader.click("자유 레이스");
+  const start=leader.me.convoy.race.at;
+  await leader.refresh();await a.refresh();
+  assert.equal(a.people.get(leader.info.id).avatar.convoy.race.at,start);
+  leader.tick();
+  time=start+6000;
+  Object.assign(leader.me,{x:second.x,y:second.y});leader.tick();
+  assert.equal(leader.me.convoy.result.at,start);
+  await leader.refresh();await a.refresh();
+  assert.equal(a.people.get(leader.info.id).avatar.convoy.result.at,start);
   await leader.click("운전 수첩");await leader.click("해산");await leader.refresh();
   await a.refresh();a.tick();
   assert(!a.me.convoy);assert.equal(a.$("world").children.length,0);
@@ -151,7 +161,7 @@ try{
   const driver=await traveler(7,lot);
   await driver.click("daegu-garage");await driver.click("운전 일거리");
   const controls=[...driver.root.all()].filter(n=>n.textContent==="맡기");
-  assert.equal(controls.length,5);
+  assert.equal(controls.length,8);
   await driver.click("맡기",-1);
   assert.equal(driver.wallet().driverJob.id,"bus");
   await driver.click("daegu-drive-task");

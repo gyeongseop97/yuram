@@ -1,5 +1,6 @@
 // Existing parcels on the Duryu–Seongseo corridor. Keep the measured
 // footprint and roofline; signs are fictional, selected by neighbourhood.
+import {menus} from "./daegu-food.js";
 import {roads} from "./daegu-layout.js";
 const bins=new Map(),profiles=new WeakMap();
 const key=x=>Math.floor(x/128);
@@ -121,6 +122,8 @@ function residential(f,w,h,seed,front,small){
 }
 function shop(f,x,w,tenant,n,small){
   const tint=tones[tenant[2]],door=Math.min(1.53,w*.29),u=x+(w-door)/2-.27;
+  if(f.tenant){f.tenant(u,tenant[0]);return;}
+  if(menus[tenant[0]])f.sign(u,1.87,.293,Math.min(.7,door-.12),.25,"영업 중","",3);
   f.panel(x,1.32,.077,w-.22,2.53,n%2?0xb2d4df:0x8b9eac,Math.max(2,Math.round(w/1.67)),1);
   f.mass(x,2.84,.274,w-.056,.17,.55,tint);
   f.mass(x-w*.5+.1,1.4,.125,.18,2.82,.214,metal);

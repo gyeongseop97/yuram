@@ -230,7 +230,7 @@ export function parcelBuilding(k,b,grid,mode,profile=avenueProfile(b)){
           continue;
         }
       }
-      if(span>=2.8&&b.h>=3.55&&(type===3||type===2&&(core||(!small&&b.kind!=="office"&&n%2)))){
+      if(span>=2.8&&b.h>=3.55&&(type===3||type===2&&(core||(b.kind!=="office"&&n%2)))){
         // Storeys share the roof line, while thresholds step down with
         // the pavement. Back the raised edge of each bay with a stone sill.
         const grade=surfaceAt(x,z),height=b.h+base-grade;

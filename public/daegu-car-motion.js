@@ -1,3 +1,4 @@
+import {mountainAt,mountainFits,mountainZone} from "./palgong.js";
 import {roads,daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {roadHeight} from "./daegu-overpass.js";
@@ -42,6 +43,7 @@ function streetIndex(){
 // Roads describe grip, not an invisible fence. Transition continuously
 // across the pavement and shoulder into loose ground.
 function roughness(x,z){
+  if(mountainZone(x,z))return 0;
   lanes??=streetIndex();
   const links=lanes.get(key(bin(x),bin(z)));
   let gap=7;
@@ -80,6 +82,7 @@ function drivableSlope(x,z,c,s,w,d){
 // The kerb is part of the ground, never a second traffic level. Decks
 // above that ground retain their own asphalt and guardrail heights.
 export function drivingHeight(x,z,hintY,road){
+  if(mountainZone(x,z))return mountainAt(x,z)?.h??0;
   const y=roadHeight(x,z,hintY,road),rise=pavementRise(x,z,y);
   return rise>0?Math.max(y,surfaceAt(x,z,y)+rise):y;
 }
@@ -97,6 +100,7 @@ function deckFits(x,z,h){
 export function carFits({x,z,heading,model,h,spec=carSpec(model)},blocked,level=Number.isFinite(h)?drivingHeight(x,z,h):null){
   const c=Math.cos(heading*rad),s=Math.sin(heading*rad);
   const w=spec.width*.5,d=spec.length*.5-.04;
+  if(mountainZone(x,z))return mountainFits(x,z,heading,w,d,blocked);
   // Test the entire bumper and both sides against thin rails and trunks.
   // The terrain probes below are too widely spaced to catch a narrow post.
   const obstacle=obstacleBox(x,z,heading,w,spec.length*.5,level??surfaceAt(x,z));
@@ -224,10 +228,14 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const urgency=clamp((speed-3)/4,0,1);
   const ramp=brake?.075-.04*urgency:.16-.09*urgency;
   car.pressure=pressure?approach(car.pressure||0,pressure,dt/ramp):0;
-  const grip=(1-.4*rough)*(1-.19*(car.wet||0)),dir=Math.sign(v)||Math.sign(pedal);
+  const tyre=car.tyres===3?1.045-.135*(car.wet||0):car.tyres===4?.986+.115*(car.wet||0):1;
+  const grip=tyre*(1-.4*rough)*(1-.19*(car.wet||0)),dir=Math.sign(v)||Math.sign(pedal);
   steerCar(car,spec,dt,turn,speed,grip);
   const load=Math.min(.94,Math.abs(Math.tan(car.steer))*speed*speed/(spec.axle*spec.brake*grip));
-  const available=grip*Math.sqrt(1-load*load);
+  // Longitudinal weight transfer at the contact patches. Rear-drive
+  // cars gain traction on exit. High bodies pitch more on the brakes.
+  const transfer=clamp((car.loadAccel||0)*(spec.seatY+.05)/(9.81*spec.axle),-.25,.21);
+  const available=grip*Math.sqrt(1-load*load)*(1+load*load*transfer*(spec.driftAngle>.51?.19:-.1));
   const power=dir<0?3.4:Math.min(spec.acceleration,spec.power/Math.max(1,speed));
   const drive=Math.abs(car.throttle)*power*available;
   const drag=.145+spec.drag*speed*speed+rough*(.48+Math.min(9,.021*speed*speed));
@@ -245,6 +253,7 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const bite=1+urgency*(brake?1.22:.91)*car.pressure;
   const braking=spec.brake*car.pressure*bite*Math.max(available,.89*grip);
   const force=drive-drag-coast-scrub-braking-dir*grade;
+  car.loadAccel=(car.loadAccel||0)+(force-(car.loadAccel||0))*(1-Math.exp(-dt*12));
   const cap=dir<0?Math.max(speed,6):spec.kph/3.6;
   car.speed=!v&&(!drive||waiting)?0:dir*clamp(speed+force*dt,0,cap);
   // Restore lateral traction after the tyres skid from a sideswipe.
@@ -299,7 +308,13 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
     }
     // Integrate short arcs even on a dropped frame. A bumper moves at
     // most 22 cm between collision checks, including sideways impacts.
-    const curvature=Math.tan(car.steer)/spec.axle;
+    const steering=Math.tan(car.steer)/spec.axle;
+    const lateralG=Math.abs(steering)*car.speed**2/9.81;
+    const push=clamp((lateralG-.7)*.145,0,.16)*(1+(car.wet||0)*.68)*clamp(.55+(car.loadAccel||0)*.068,.18,1);
+    const targetCurve=steering*(1-push*(1-(car.drift||0))*clamp((Math.abs(car.speed)-14)/8+(car.wet||0)*.64,0,1));
+    const response=Math.abs(car.speed)<15||angle||steering*(car.curve||0)<0?1:1-Math.exp(-step*38);
+    car.curve=(car.curve??targetCurve)+(targetCurve-(car.curve??targetCurve))*response;
+    const curvature=car.curve;
     // The rear pivots out faster than the nose on entry. While grip
     // returns, the travel direction smoothly catches up with the body.
     const kick=(angle-previous)*(Math.abs(angle)>Math.abs(previous)?1:.1);

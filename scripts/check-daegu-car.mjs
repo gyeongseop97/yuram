@@ -47,6 +47,19 @@ function driver(lot,model="suv",people=new Map(),id){
   };
   return {me,ctrl,buttons,step,press,enter};
 }
+// District transfers keep the same driver's seat, and support dismount and return.
+{
+  const d=driver(carRentals[0],"peak");
+  d.enter();
+  for(const i of [0,1,3]){
+    assert(d.ctrl.travelPass(i));
+    assert(localDaegu(d.me).z< -3100);
+    d.step(2);
+    d.press();assert(d.me.parkedCar);d.press();
+    assert(d.ctrl.travelPass(null));
+    assert.equal(d.me.daeguRide.model,"peak");
+  }
+}
 // Renting from the curb edge must still leave the same F action in reach.
 // Another player's stationary car may be beside the same stand.
 {

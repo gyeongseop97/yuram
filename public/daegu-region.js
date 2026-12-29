@@ -1,3 +1,4 @@
+import {mountainStops,mountainRoad,mountainZone} from "./palgong.js";
 import {addLandmarks,addZone} from "./layout.js";
 import {daeguPoint,inDaeguSpace,localDaegu} from "./region-coordinates.js";
 import {buildings,daeguWalkable,nearestPlace,parks,places,roads} from "./daegu-layout.js";
@@ -16,6 +17,8 @@ import {carRentals} from "./daegu-car.js";
 import {daeguBikeDocks} from "./daegu-bike.js";
 import {railStops} from "./daegu-sites.js";
 import {homeSites} from "./economy-trade.js";
+import {visitCounters} from "./daegu-food.js";
+export {closestMenu} from "./daegu-food.js";
 export {counters} from "./daegu-counters.js";
 export {daeguOrigin,localDaegu} from "./region-coordinates.js";
 export {createVenueClient} from "./daegu-venue-client.js";
@@ -104,7 +107,9 @@ function nearestSight(p,range){
   }
   return closest;
 }
-export const destinations=[...main,...walks,...shops.daegu.map(s=>({...s,district:"동성로",category:"shop"})),
+const pass=mountainStops.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading,district:"팔공산",priority:4,label:p.name,category:"activity",
+  guide:{title:p.name,description:"팔공산로 약 12.1km의 굽은 산길입니다.",directions:"차량을 세우고 운전 수첩에서 산길과 시내를 오갈 수 있어요."}}));
+export const destinations=[...main,...pass,...walks,...shops.daegu.map(s=>({...s,district:"동성로",category:"shop"})),
   {...homeSites.daegu,district:"동성로",category:"activity"},...food,...services,...rentals,...carStops];
 export const travelDistricts={};
 for(const p of destinations)(travelDistricts[p.district]??=[]).push(p);
@@ -112,7 +117,7 @@ function locate(p){
   const local=localDaegu(p),floor=venueFloor(local);
   return levels[floor]?.separate?places.club:floor>-1?places.venue:nearestPlace(local);
 }
-export const coastDistrict=p=>nearestSight(p,65)?.district??westDistrict(localDaegu(p))??byPlace.get(locate(p)).district;
+export const coastDistrict=p=>mountainZone(p.x-50000,p.y-40000)?"팔공산":nearestSight(p,65)?.district??westDistrict(localDaegu(p))??byPlace.get(locate(p)).district;
 // A nearby landmark can be a block away. Show the place the player is
 // actually facing at a shopfront, rack or stop instead of an unrelated mall.
 const doorstep=[...shops.daegu,homeSites.daegu,...food,...carStops,...rentals,...services];
@@ -130,6 +135,7 @@ export function coastName(p){
   if(gate?.exit&&(!closest||closest.category==="subway"))return gate.name+" "+gate.exit+"번 출구";
   if(closest)return closest.name.split(" · ")[0];
   const sight=nearestSight(p,58);if(sight)return sight.name;
+  if(mountainZone(p.x-50000,p.y-40000))return "팔공산로";
   const west=westDistrict(localDaegu(p));if(west)return west;
   const near=locate(p);
   if(["반짝상가","펄스 클럽","동성로28 아트스퀘어"].includes(near.name)&&
@@ -173,7 +179,7 @@ export function requestCoastWalkingRoute(a,b){
     worker.postMessage({start,end,id,obstacles},[obstacles.buffer]);
   });
 }
-export const mapGround="#dfd9c4",cityMapBox="37000 37000 19000 12000";
+export const mapGround="#dfd9c4",cityMapBox="37000 34900 19000 14100";
 const panes=[],width=256,cells=new Map();
 const key=(x,z)=>x*1024+z,bin=x=>Math.floor(x/width);
 function groupAt(p){
@@ -182,7 +188,7 @@ function groupAt(p){
   return cells.get(id);
 }
 // Keep each run in its own map cell. Long ways can span the entire city.
-for(const r of roads){
+for(const r of [...roads,mountainRoad]){
   let last,points;
   for(let i=1;i<r.points.length;i++){
     const a=r.points[i-1],b=r.points[i],dx=b.x-a.x,dz=b.z-a.z;
@@ -199,6 +205,10 @@ for(const r of roads){
   }
 }
 for(const b of buildings)groupAt(b).lots.push(b);
+visitCounters(s=>{
+  const p=localDaegu(s),cell=groupAt(p);
+  (cell.food??=[]).push(p);
+});
 const line=points=>"M"+points.map(p=>p.x+" "+p.z).join("L");
 function drawStreets(svg,g,paths,overview=false){
   const lines=new Map();
@@ -209,7 +219,7 @@ function drawStreets(svg,g,paths,overview=false){
   }
   for(const [w,d] of lines)svg(g,"path",{d,fill:"none",stroke:w>0?"#fff8dd":"#fbebc4","stroke-width":Math.abs(w),"stroke-linejoin":"round","stroke-linecap":"round"});
 }
-function drawBlock(svg,g,block){
+function drawBlock(svg,g,block,food){
   const shapes={};
   for(const b of block.lots){
     const color=b.kind==="venue"?"#b68493":b.kind==="market"?"#c89672":b.kind==="office"?"#aba69b":"#c6b69c";
@@ -219,6 +229,10 @@ function drawBlock(svg,g,block){
   }
   for(const [fill,d] of Object.entries(shapes))svg(g,"path",{d,fill});
   drawStreets(svg,g,block.roads);
+  if(food&&block.food){
+    const d=block.food.map(p=>"M"+p.x.toFixed(1)+" "+p.z.toFixed(1)+"h.01").join("");
+    svg(g,"path",{d,stroke:"#b44920","stroke-linecap":"round","stroke-width":1.52,"pointer-events":"none"});
+  }
 }
 export function refreshMap(self,view,open){
   for(const pane of panes){
@@ -226,7 +240,12 @@ export function refreshMap(self,view,open){
     const {x,y,w,h}=pane.mini?{x:self.x-55,y:self.y-55,w:110,h:110}:view;
     const left=bin(x-50000)-1,top=bin(y-40000)-1,right=bin(x+w-50000)+1,bottom=bin(y+h-40000)+1;
     const over=Math.max(w,h)>1500;
-    const stamp=[left,top,right,bottom,over].join("/");
+    const food=pane.mini||Math.max(w,h)<340;
+    if(food!==pane.food){
+      for(const g of pane.drawn.values())g.remove();
+      pane.drawn.clear();pane.food=food;
+    }
+    const stamp=[left,top,right,bottom,over,food].join("/");
     if(pane.current===stamp)continue;
     pane.current=stamp;
     pane.over.setAttribute("display",over?"inline":"none");
@@ -235,7 +254,7 @@ export function refreshMap(self,view,open){
       const id=key(i,j);if(!cells.has(id))continue;
       wanted.add(id);
       if(pane.drawn.has(id))continue;
-      const g=pane.svg(pane.detail,"g",{});drawBlock(pane.svg,g,cells.get(id));pane.drawn.set(id,g);
+      const g=pane.svg(pane.detail,"g",{});drawBlock(pane.svg,g,cells.get(id),food);pane.drawn.set(id,g);
     }
     for(const [id,g] of pane.drawn)if(!wanted.has(id)){g.remove();pane.drawn.delete(id);}
   }
@@ -251,7 +270,7 @@ export function drawCoastMap(base,svg,drawMarker,mini){
   }
   const over=svg(group,"g",{display:"none"}),detail=svg(group,"g",{});
   svg(group,"rect",{x:riverCafe.x-10,y:riverCafe.z-7,width:20,height:14,fill:"#b8a780"});
-  if(!mini)drawStreets(svg,over,roads,true);
+  if(!mini)drawStreets(svg,over,[...roads,mountainRoad],true);
   panes.push({mini,over,svg,detail,drawn:new Map()});
   for(const [id,color] of [["red","#d75c53"],["green","#329d78"]]){
     const stops=cityLines[id].map(key=>metroCentres[key]);

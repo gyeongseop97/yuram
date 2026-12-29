@@ -1,3 +1,4 @@
+import {mountainZone} from "./palgong.js";
 import {drivingRoute,drivingCue} from "./daegu-navigation.js";
 import {aboveCity} from "./daegu-apsan.js";
 import {localDaegu} from "./region-coordinates.js";
@@ -12,7 +13,7 @@ export function planDrive(guide,car,time){
   const path=drivingRoute(car,guide.site),end=path.at(-1);
   const target=localDaegu(guide.site);
   const walk=end?gap(end,guide.site):0;
-  const transfer=aboveCity(target.x,target.z)?"케이블카 환승":walk>18?"도보 약 "+metres(walk):"";
+  const transfer=mountainZone(target.x,target.z)&&!mountainZone(car.x-50000,car.y-40000)?"운전 수첩에서 팔공산 이동":aboveCity(target.x,target.z)?"케이블카 환승":walk>18?"도보 약 "+metres(walk):"";
   return {path,end,transfer,created:time,origin:{x:car.x,y:car.y},cue:null,updateAt:0};
 }
 export function followDrive(guide,car,time){
@@ -37,8 +38,10 @@ export function followDrive(guide,car,time){
   nav.summary="차량 "+metres(cue.remaining)+suffix;
   return true;
 }
+export let drivingGuide;
+export function clearDrivingGuide(){drivingGuide=null;}
 export function showDriveCard(card,guide){
-  const d=guide.drive;
+  const d=guide.drive;drivingGuide=guide;
   card.hidden=!d?.cue;
   if(card.hidden)return;
   const set=(el,s)=>{if(el.textContent!==s)el.textContent=s;};

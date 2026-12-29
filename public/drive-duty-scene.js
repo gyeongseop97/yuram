@@ -115,7 +115,7 @@ export function buildDuty(parent,walkers){
     detach,
     attach(car,person,model,state){
       passengers(car,person,model,state);
-      const duty=person?.driveDuty,id=duty?.id;
+      const duty=person?.driveDuty,id=contract(duty?.id)?.type??duty?.id;
       const tag=id==="bus"&&person.assignedDrive?"bus":id==="taxi"||id==="tow"?id:id==="delivery"&&duty.step?"delivery":"";
       if(car.dutyKey===tag)return;
       detach(car);if(!tag)return;

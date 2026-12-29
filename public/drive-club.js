@@ -1,3 +1,4 @@
+import {mountainZone} from "./palgong.js";
 import {carRentals,carSpec} from "./daegu-car.js";
 import {thumbnail} from "./daegu-car-choice.js";
 import {paints,rims,tunePrice,listPrice,nearbyGarage} from "./drive-garage.js";
@@ -102,7 +103,8 @@ export function createDriveClub({me,people,economy,daeguCar,gameTime,session,toa
       const b=button(name,()=>{style.rim=rim;render();});
       b.setAttribute("aria-pressed",rim===style.rim);rimsRow.append(b);
     });
-    body.append(choices,row(el("strong","","도색"),el("small","",paints[style.paint][0])),colours,el("strong","","휠"),rimsRow);
+    body.append(choices,row(el("strong","","도색"),el("small","",paints[style.paint][0])),colours,el("strong","","휠 · 타이어 세트"),rimsRow);
+    body.append(el("p","",style.rim===3?"트랙 타이어 · 마른 노면에서 접지력 +4.5%, 빗길에서는 최대 −9%":style.rim===4?"레인 타이어 · 빗길에서 접지력 최대 +10%, 마른 노면에서 −1.4%":"사계절 타이어 · 균형 잡힌 가속과 제동"));
     if(!lot||me.daeguRide){
       body.append(el("p","","모든 렌터카 지점에서 내려서 구입하거나 꾸밀 수 있어요."));
       if(!lot){
@@ -215,7 +217,7 @@ export function createDriveClub({me,people,economy,daeguCar,gameTime,session,toa
     for(const p of people.values()){
       const team=p.avatar?.convoy;
       if(!team||!inDaeguSpace(p.avatar))continue;
-      if(c?sameConvoy(c,team):team.leader===p.id)token+="|"+p.id+":"+team.start+":"+(team.to?.sent??0);
+      if(c?sameConvoy(c,team):team.leader===p.id)token+="|"+p.id+":"+team.start+":"+(team.to?.sent??0)+":"+(team.result?.ms??0)+":"+(team.race?.at??0);
     }
     return token;
   }
@@ -248,9 +250,26 @@ export function createDriveClub({me,people,economy,daeguCar,gameTime,session,toa
       const point=route();
       body.append(el("p","","지도에서 목적지를 찍은 뒤 여기서 공유하세요. 각자 현재 위치에서 출발하는 경로가 표시돼요."));
       const share=button(point?"공유 · "+point.name:"지도에서 먼저 목적지를 선택하세요",()=>{
-        c.to=convoyRoute(point,gameTime());wakeSync();go({...c.to,exact:true});toast("동호회에 목적지를 공유했어요.");
+        delete c.race;delete c.result;c.to=convoyRoute(point,gameTime());wakeSync();go({...c.to,exact:true});toast("동호회에 목적지를 공유했어요.");
       },"dc-primary");
       share.disabled=!point||!inDaeguSpace(point);body.append(share);
+    }
+    if(leading&&aim){
+      const race=button("자유 레이스 · 10초 후 출발",()=>{
+        if(!driver()||!stopped()||job()){toast("일거리를 마치고 운전석에서 정차해 주세요.");return;}
+        if(distance(me,aim)<180){toast("180m 이상 떨어진 목적지를 골라 주세요.");return;}
+        c.race={x:me.x,y:me.y,at:Math.floor(gameTime())+10000};
+        delete c.result;c.to={...aim,sent:Math.floor(gameTime())};
+        wakeSync();go({...aim,exact:true});
+      });
+      body.append(el("p","","출발 전 리더 차량에서 30m 이내에 정차하세요. 목적지 22m 안에 먼저 도착하면 승리해요."),race);
+      if(c.race)body.append(button("레이스 종료",()=>{delete c.race;wakeSync();render();}));
+    }
+    const run=leading?c.race:people.get(c.leader)?.avatar.convoy?.race;
+    if(run){
+      const results=[{nickname:"나",avatar:me},...team].filter(p=>p.avatar.convoy?.result?.at===run.at)
+        .sort((a,b)=>a.avatar.convoy.result.ms-b.avatar.convoy.result.ms);
+      results.forEach((p,i)=>body.append(row(el("b","",(i+1)+"위  "+p.nickname),el("span","",(p.avatar.convoy.result.ms/1000).toFixed(2)+"초"))));
     }
     if(aim)body.append(button("공동 목적지 · "+aim.name,()=>go({...aim,exact:true})));
     body.append(el("strong","","동행 위치"));
@@ -271,6 +290,14 @@ export function createDriveClub({me,people,economy,daeguCar,gameTime,session,toa
     for(const [id,label] of [["garage","내 차고"],["work","운전 일거리"],["club","동호회"]]){
       const b=button(label,()=>{page=id;body.scrollTop=0;render();});
       b.setAttribute("aria-pressed",id===page);tabs.append(b);
+    }
+    if(driver()&&!job()){
+      const travel=(label,end)=>button(label,()=>{
+        if((me.convoy&&raceInProgress())||!daeguCar.travelPass(end)){toast("레이스와 동승을 마치고 정차 후 다시 시도하세요.");return;}
+        dialog.close();
+      },"dc-primary");
+      if(mountainZone(me.x-50000,me.y-40000))body.append(row(el("strong","","팔공산로"),travel("시내 복귀 · 동대구역",null)));
+      else body.append(el("strong","","팔공산로 · 차량 이동"),row(travel("서쪽 진입",0),travel("파계사",1),travel("동화사 방면",3)));
     }
     if(page==="club")club();
     else if(!state)body.append(el("p","","지갑이 연결되면 이용할 수 있어요."),button("다시 연결",()=>void economy.send({type:"read"}).then(render)));
@@ -294,6 +321,35 @@ export function createDriveClub({me,people,economy,daeguCar,gameTime,session,toa
     if(!job()){go({...to,exact:true});toast("공동 목적지 · "+to.name);}
     else toast("공동 목적지 · "+to.name+" (운전 수첩에서 확인)");
   }
+  function raceInProgress(){
+    const c=me.convoy;
+    const race=c.leader===mine()?c.race:people.get(c.leader)?.avatar.convoy?.race;
+    return race&&gameTime()-race.at<1800000&&c.result?.at!==race.at;
+  }
+  let runAt=0,entered=false,rideStart=null;
+  function raceTick(c){
+    const leader=c&&(c.leader===mine()?c:people.get(c.leader)?.avatar.convoy);
+    const run=leader?.race,goal=leader?.to;
+    if(!run||!goal||!sameConvoy(c,leader)){runAt=0;return;}
+    const elapsed=gameTime()-run.at;
+    if(runAt!==run.at){runAt=run.at;entered=false;}
+    if(c.result?.at===run.at||elapsed>1800000)return;
+    if(elapsed<0){
+      entered=driver()&&distance(me,run)<=30&&stopped()&&!job();
+      rideStart=me.daeguRide?.start;
+      return (entered?"출발 대기":"리더 옆에 정차")+" · "+Math.ceil(-elapsed/1000)+"초";
+    }
+    if(!entered)return;
+    if(!driver()||rideStart!==me.daeguRide.start||job()){
+      entered=false;toast("운전이 중단되어 레이스를 종료했어요.");return;
+    }
+    const left=distance(me,goal);
+    if(left<=22){
+      c.result={at:run.at,ms:Math.round(elapsed)};wakeSync();render();
+      toast("완주 · "+(elapsed/1000).toFixed(2)+"초 · 동호회에서 순위 확인");return;
+    }
+    return (elapsed<1150?"출발!":(elapsed/1000).toFixed(1)+"초")+" · "+metres(left);
+  }
   function update(free,time){
     if(!session()||time>=last&&time-last<140)return;
     last=time;
@@ -311,7 +367,9 @@ export function createDriveClub({me,people,economy,daeguCar,gameTime,session,toa
     }
     garageAction(free&&!me.daeguRide&&!me.bus&&!me.groundSit&&nearbyGarage(me)?"차고 · 수첩":null);
     let action=null;
-    tracker.hidden=!active;
+    const raceLabel=raceTick(me.convoy);
+    tracker.hidden=!active&&!raceLabel;
+    if(raceLabel)tracker.textContent=raceLabel;
     if(active){
       const point=target(active),d=distance(me,point),take=needCompanyCar(active),offer=contract(active.id);
       if(take&&d<=6&&free&&!me.daeguRide&&!me.parkedCar)action=active.id==="bus"?"셔틀 꺼내기":"고객 차량 꺼내기";

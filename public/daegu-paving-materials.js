@@ -9,14 +9,14 @@ export function wetAsphalt(material,mask="1."){
   material.onBeforeCompile=function(shader,renderer){
     before.call(this,shader,renderer);
     const light=waterLight(T);
-    Object.assign(shader.uniforms,{streetMap:light.mirrorMap,streetMatrix:light.mirrorMatrix,streetPlane:light.mirrorPlane,roadTier:light.surfaceTier,roadRain:light.breeze,roadHorizon:light.skyLow,
+    Object.assign(shader.uniforms,{streetTime:light.streetTime,streetMap:light.mirrorMap,streetMatrix:light.mirrorMatrix,streetPlane:light.mirrorPlane,roadTier:light.surfaceTier,roadRain:light.breeze,roadHorizon:light.skyLow,
       roadZenith:light.skyHigh,roadLight:light.sunDir,roadTint:light.sunTint});
     shader.fragmentShader=`
       uniform vec4 roadRain;
       uniform sampler2D streetMap;
       uniform mat4 streetMatrix;
       uniform vec3 streetPlane;
-      uniform float roadTier;
+      uniform float roadTier,streetTime;
       uniform vec3 roadHorizon,roadZenith,roadLight,roadTint;
       `+shader.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
       float damp=roadRain.w*(${mask});
@@ -34,10 +34,21 @@ export function wetAsphalt(material,mask="1."){
       }`).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
       if(film>.001){
         vec3 ray=(vec4(reflect(-geometryViewDir,normal),0.)*viewMatrix).xyz;
+        // Subtle expanding rings in nearby puddles, anchored in world space.
+        if(roadTier>1.5&&film>.22&&length(vViewPosition)<23.){
+          vec2 tile=groundPoint.xz*2.6;
+          vec2 seed=fract(sin(mod(floor(tile),173.)*vec2(31.7,21.9)+floor(tile.yx)*.17)*143.71);
+          vec2 local=fract(tile)-.31-.38*seed;
+          float age=fract(streetTime*1.83+seed.x+seed.y);
+          float ring=1.-smoothstep(.008,.051,abs(length(local)-.29*age));
+          float fall=ring*(1.-age)*smoothstep(.22,.65,film)*(1.-smoothstep(10.,23.,length(vViewPosition)));
+          ray.xz+=local*fall*.84;
+          reflectedLight.indirectSpecular+=vec3(.17,.21,.25)*fall;
+        }
         float angle=1.-clamp(dot(geometryViewDir,normal),0.,1.);
         vec3 sky=mix(roadHorizon,roadZenith,smoothstep(.04,.67,ray.y));
         float highlight=pow(clamp(dot(ray,roadLight),0.,1.),72.);
-        reflectedLight.indirectSpecular+=film*(sky*(.02+.25*angle*angle*angle)+roadTint*highlight*.55);
+        reflectedLight.indirectSpecular+=film*(sky*(.02+.25*angle*angle*angle)+roadTint*highlight*.83);
         float weight=streetPlane.y*(1.-smoothstep(.18,1.4,abs(groundPoint.y-streetPlane.x)));
         if(roadTier>1.5&&weight>.001){
           vec4 projected=streetMatrix*vec4(groundPoint,1.);

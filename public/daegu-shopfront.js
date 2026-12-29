@@ -1,3 +1,4 @@
+import {menus} from "./daegu-food.js";
 import * as T from "three";
 import {drawSymbol,signSymbol} from "./sign-symbols.js";
 
@@ -217,6 +218,33 @@ function showcase(g,i){
     for(const x of [39,125]){
       fill(g,"#17171b",x,219,5,48);fill(g,"#1a1715",x+26,219,5,48);
       fill(g,"#b67340",x-4,213,40,9);
+    }
+  }else if(kind===2&&odd){
+    fill(g,"#603b27",8,52,176,96);
+    for(let x=14;x<180;x+=9)fill(g,"#31181088",x,52,2,96);
+    for(const x of [55,137]){
+      fill(g,"#271f17",x-38,65,76,57);
+      type(g,x===55?"차림표":"오늘의 추천",x,76,11,"#ffd48a",66);
+      for(let j=0;j<4;j++){
+        fill(g,"#eacda7",x-29,89+j*8,22+j%3*5,3);
+        fill(g,"#ead5c4",x+15,89+j*8,13,3);
+      }
+    }
+    for(const x of [31,158]){
+      fill(g,"#241611",x,0,2,40);
+      disk(g,"#ffe6ae",x,52,8);
+      path(g,"#ac3421",[x-17,52,x-6,36,x+6,36,x+17,52]);
+    }
+    fill(g,"#412b24",4,173,184,64);
+    for(let x=8;x<188;x+=7)fill(g,"#93522e",x,178,5,55);
+    fill(g,"#fae0b7",2,167,188,9);
+    for(const x of [12,99]){
+      fill(g,tint(g,143,168,"#eee4da","#716761"),x,143,80,24);
+      fill(g,x===12?"#b5381c":"#955934",x+3,145,74,11);
+      for(let j=0;j<10;j++)disk(g,x===12?"#ff9150":"#ffe0ae",x+8+j*7,146+j%3*3,4);
+      fill(g,"#271b1a",x+18,218,5,48);fill(g,"#271b1a",x+53,218,5,48);
+      fill(g,"#a52a1c",x+14,210,48,12);
+      fill(g,"#f29367",x+15,210,46,3);
     }
   }else if(kind===6){
     fill(g,odd?"#5ed4ef":"#fdaacf",16,54,160,153);
@@ -537,7 +565,7 @@ const sheets=new WeakMap();
 // The normal of f points out of a surveyed wall; u runs along the shopfront.
 export function shopfront(k,b,f,w,n,primary){
   if(w<2.7||b.h<2.8)return;
-  let sheet=sheets.get(k);
+  let sheet=f.tenant?{}:sheets.get(k);
   if(!sheet){sheet=makeSheet();sheets.set(k,sheet);}
   const {brands,tenants,blades,posters,glass,arches,plaques,outfits,material}=sheet;
   function stamp(uv,x,y,z,width,height,turn=0){
@@ -546,6 +574,7 @@ export function shopfront(k,b,f,w,n,primary){
   }
   const mid=f.at(0,0);
   if(b.footprint===1769&&mid.z> -60&&mid.x<40&&b.h>9.6){
+    if(f.tenant)return;
     departmentStore(f,w-.04,b.h,mid.x<15,stamp,arches);
     return;
   }
@@ -567,6 +596,18 @@ export function shopfront(k,b,f,w,n,primary){
   const span=width/suites,tenant=(seed>>>6)%upstairs.length;
   const first=jeweller?(isGlassJeweller?35:32+seed%6):
     anchor>=100?[0,10,43,41,42,38,39,40][anchor-100]:anchor??seed%32;
+  function unit(i){
+    const mix=lane==="gifts"?[9,21,13,16]:lane==="studio"?[28,10,22,17]:[9,2,24,11];
+    const brand=smallUnits?mix[i]:jeweller?32+(first-32+i*5)%6:i===0?first:(first+i*11)%32;
+    // Keep all special façades and the existing food signs. Fit more cafés
+    // and diners among the repeat tenants on ordinary ground floors.
+    return anchor==null&&![1,2].includes(shops[brand]?.[4])&&(n+i)%5<3?
+      [2,6,7,9,13,16,20,24,29][(seed+13*i)%9]:brand;
+  }
+  if(f.tenant){
+    for(let i=0;i<suites;i++)f.tenant((i-(suites-1)*.5)*span,shops[unit(i)][0]);
+    return;
+  }
   const tower=h-deck;
   const levels=Math.max(1,Math.round(tower/3.25));
   const glassTint=[0x7fa7bf,0xc0d3d5,0xa1adbd,0xced6e3,0x9aa6b3,0xbda596][style];
@@ -675,8 +716,7 @@ export function shopfront(k,b,f,w,n,primary){
   }
 
   for(let i=0;i<suites;i++){
-    const mix=lane==="gifts"?[9,21,13,16]:lane==="studio"?[28,10,22,17]:[9,2,24,11];
-    const brand=smallUnits?mix[i]:jeweller?32+(first-32+i*5)%6:i===0?first:(first+i*11)%32;
+    const brand=unit(i);
     const [,,bg,,trade]=shops[brand],u=(i-(suites-1)*.5)*span;
     const door=Math.min(span*.37,feature?2.06:1.66),bay=(span-door-.28)/2;
     const bar=lane==="bronze"||lane==="beauty"?ink:anchor===10||anchor===101?ink:feature?pearl:jeweller?brass:trade===1?0x5b453c:trim;
@@ -691,7 +731,7 @@ export function shopfront(k,b,f,w,n,primary){
         const a=u+s*(door*.5+.058+(j+.5)*pane);
         const alternate=(j+(s>0?1:0)+i)%2;
         const window=(seed+j+(s>0?parts:0))%6;
-        const stock=trade===0?(window<2?glass[window]:outfits[window-2]):glass[trade*2+alternate];
+        const stock=trade===0?(window<2?glass[window]:outfits[window-2]):trade===2?glass[brand===6?4:5]:glass[trade*2+alternate];
         stamp(stock,a,doorY+.028,.077,pane-.022,glassH-.25);
         if(main&&j>0)f.box(a-s*pane*.5,doorY,.092,.049,glassH,.074,nickel);
       }
@@ -703,6 +743,7 @@ export function shopfront(k,b,f,w,n,primary){
     }
     stamp(glass[14+(brand%2)],u,doorY,.076,door-.019,glassH-.076);
     f.mass(u,doorY,.099,.046,glassH,.097,bar);
+    if(menus[shops[brand][0]])f.sign(u,1.87,.196,Math.min(.7,door-.12),.25,"영업 중","",3);
     f.mass(u,.078,.086,span-.016,.155,.173,bar);
     f.mass(u,glassH+fasciaH/2,.11,span-.014,fasciaH,.224,bg);
     if(lane==="beauty"){
@@ -724,7 +765,7 @@ export function shopfront(k,b,f,w,n,primary){
         f.box(u,glassH-.081,.54,span-.14,.055,.715,shade,0,.21);
         f.box(u,glassH-.214,.877,span-.14,.132,.055,shade);
       }
-      if(bay>.99&&!jeweller&&lane!=="beauty"&&(i===1||seed%4===1||lane==="studio"||lane==="gifts"||lane==="coffee")){
+      if(trade!==2&&bay>.99&&!jeweller&&lane!=="beauty"&&(i===1||seed%4===1||lane==="studio"||lane==="gifts"||lane==="coffee")){
         const ad=trade===1?1:trade===6?2:0,x=u+(i%2?-1:1)*(span/2-.673);
         stamp(posters[ad],x,doorY+.025,.135,.73,1.5);
       }

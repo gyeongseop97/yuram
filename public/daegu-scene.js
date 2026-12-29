@@ -1,3 +1,4 @@
+import {mountainZone} from "./palgong.js";
 import * as T from "three";
 import * as layout from "./daegu-layout.js";
 import {avenueLot,parcelBuilding} from "./daegu-boulevard.js";
@@ -39,7 +40,7 @@ function inside(x,z,{b,c,s},pad){
   return Math.abs(dx*c-dz*s)<b.w*.5+pad&&Math.abs(dx*s+dz*c)<b.d*.5+pad;
 }
 
-function orientShop(b,{c,s},roads){
+export function orientShop(b,{c,s},roads){
   let best=Infinity;
   for(const {a,dx,dz,len,width,road} of roads){
     const t=Math.max(0,Math.min(1,((b.x-a.x)*dx+(b.z-a.z)*dz)/(len*len)));
@@ -228,7 +229,7 @@ export function createDaeguScene(outdoors,origin,kit={}){
     entryReady(){return true;},
     update(state,night,camera,quality="high",indoors=false){
       if(state.me)trackWalker(state.me.x-origin.x,state.me.y-origin.y,state.me.daeguRide?.h);
-      scenery.visible=!indoors&&camera.position.z>layout.bounds.minZ-480;
+      scenery.visible=!indoors&&!mountainZone(camera.position.x,camera.position.z)&&camera.position.z>layout.bounds.minZ-480;
       const ride=state.me?.daeguRide?.kind;
       const airborne=ride==="tower"||ride==="cable"||aboveCity(camera.position.x,camera.position.z);
       if(airborne&&!viewscape)viewscape=panorama(scenery,silhouette);

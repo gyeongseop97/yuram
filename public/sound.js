@@ -584,6 +584,21 @@ export function makeSound(){
       if(enabled!==(next>0))setEnabled(next>0);
       else{syncOutput();if(enabled)ready();}
     },
+    door(model,enter,passenger=false){
+      if(!playing())return;
+      const heavy=["suv","box","peak","wagon"].includes(model),pan=passenger?.52:-.52;
+      burst({type:"bandpass",frequency:2650,q:1.6,decay:.043,gain:.19,pan});
+      tone(340,137,{decay:.068,gain:.055,delay:.036,pan});
+      burst({frequency:530,q:1.7,decay:.22,gain:.16,delay:.08,pan});
+      const delay=enter?.843:.861;
+      burst({frequency:920,q:1.1,gain:.38,decay:.098,delay,pan});
+      tone(heavy?124:165,heavy?48:63,{decay:.202,gain:.168,delay,pan});
+      burst({type:"highpass",frequency:2600,decay:.035,gain:.038,delay:delay+.042,pan});
+      if(enter&&!passenger){
+        const electric=["evy","gt"].includes(model);
+        tone(electric?530:53,electric?792:108,{attack:.126,decay:.42,gain:electric?.018:.064,type:electric?"sine":"triangle",delay:.6});
+      }
+    },
     bus,plazaShow,rain,stream,preparePiano,pianoNote,parkRide,skid,car,carImpact,
     // A foot flicking the surface of the stream.
     washHands(){

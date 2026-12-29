@@ -52,6 +52,9 @@ const bungeoppang={name:"붕어빵",verb:"먹기",uses:3,duration:1300,snack:tru
 const hotteok={name:"호떡",verb:"먹기",uses:3,duration:1300,snack:true};
 const meal=(name,utensil="spoon")=>({name,verb:"먹기",uses:3,duration:1800,meal:true,utensil});
 export const ITEMS={
+  flatMandu:{name:"대구 납작만두",verb:"먹기",uses:4,duration:1310,snack:true},
+  spicyRice:{name:"가래떡 떡볶이",verb:"먹기",uses:3,duration:1260,snack:true},
+  coldNoodles:{name:"물냉면",verb:"먹기",uses:4,duration:1480,snack:true},
   ...plushItems,
   fishingRod:{name:"낚싯대",verb:"바다낚시",uses:1,duration:0},
   sparkler:{name:"스파클",verb:"사용하기",uses:1,duration:8000},

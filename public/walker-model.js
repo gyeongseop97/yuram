@@ -975,7 +975,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   const emoteAnchor = new T.Vector3(), chatAnchor = new T.Vector3();
   const pitch = new T.Quaternion(), inverseChest = new T.Quaternion(), palm = new T.Quaternion();
   const scooterGrips=SIDE.map(side=>new T.Vector3(side*scooterFit.gripX,scooterFit.gripY-scooterFit.deckTop,scooterFit.gripZ));
-  const xAxis = new T.Vector3(1,0,0);
+  const xAxis = new T.Vector3(1,0,0),wheelAxis=new T.Vector3(0,-.24,.971).normalize(),wristRoll=new T.Quaternion();
   const peaceWrist = new T.Euler(),barAngle=new T.Euler(0,0,0,"YXZ");
   const barPose=new T.Quaternion();
 
@@ -1649,6 +1649,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
           target.set(0,-.048,.067).applyQuaternion(pitch).multiplyScalar(BODY*HAND);
         }else{
           pitch.setFromAxisAngle(xAxis,seat?.chair||seat?.peg?-1.12:-.25);
+          if(seat?.driver)pitch.premultiply(wristRoll.setFromAxisAngle(wheelAxis,(seat.steer||0)*1.27));
           target.set(0,-.044,.024).applyQuaternion(pitch).multiplyScalar(scooting?BODY*HAND:BODY);
         }
         arm.target.copy(steeringGrips[i]).sub(target).multiplyScalar(1/BODY)

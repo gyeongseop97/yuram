@@ -1,3 +1,4 @@
+import {hingedPanels} from "./drive-doors.js";
 import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
 import {sheen,glazing as glassFinish} from "./finish.js";
@@ -418,8 +419,8 @@ function wheel(v,rim=0){
   kit.add(tire,rubber);
   kit.add(profile(T,[[.101,hub],[.114,hub+.007],[.123,hub-.004],[.119,hub-.015],[.111,hub-.023]],
     {axis:"x",sides:32,paint:j=>j<3?alloy:ink}));
-  const spoke=new T.BoxGeometry(),count=rim===1?5:rim===2?12:v.sport?5:v.suv?6:9;
-  const metal=rim===1?0x434857:rim===2?0xe6bd79:v.sport?bronze:alloy;
+  const spoke=new T.BoxGeometry(),count=rim===3?7:rim===4?15:rim===1?5:rim===2?12:v.sport?5:v.suv?6:9;
+  const metal=rim===3?0xf4943a:rim===4?0xbbdae7:rim===1?0x434857:rim===2?0xe6bd79:v.sport?bronze:alloy;
   if(v.touring&&!rim)touringSpokes(kit,v.gt,hub);
   else if(!rim&&!v.sport)factoryWheel(kit,v,hub);
   else for(let j=0;j<count;j++){
@@ -427,7 +428,7 @@ function wheel(v,rim=0){
     for(const side of sides){
       const t=a+side*(rim===1?.054:rim===2?.114:v.suv?.112:.143);
       kit.add(spoke,side===1?metal:rim===1?0x242934:rim===2?0xbe8e53:v.suv?chrome:steel,.124,.541*hub*Math.cos(t),.541*hub*Math.sin(t),
-        .016,hub*.81,rim===1?.035:rim===2?.014:v.suv?.03:.018,t+side*(rim===2?.235:.176));
+        .016,hub*.81,rim===1?.035:rim===2?.014:v.suv?.03:.018,t+side*(rim===4?.32:rim===2?.235:.176));
     }
     kit.add(spoke,alloy,.138,.038*Math.cos(a),.038*Math.sin(a),.008,.009,.009,a);
   }
@@ -441,6 +442,12 @@ function steering(sport){
   kit.add(new T.TorusGeometry(handwheel.radius,.018,8,32),ink);
   kit.add(new T.TorusGeometry(.131,.004,5,32),steel);
   for(const s of sides){
+    kit.add(cushion(T,"pad"),ink,s*.14,.043,-.006,.046,.081,.047,0,0,s*.33);
+    kit.add(block,steel,s*.105,.021,.035,.03,.094,.009);
+    for(let j=0;j<8;j++){
+      const a=.45+j*.088;
+      kit.add(block,sport?0xf68c50:steel,s*.151*Math.cos(a),.151*Math.sin(a),-.018,.006,.003,.002,0,0,s*a);
+    }
     kit.add(block,trim,s*.094,-.012,0,.125,.042,.029,0,0,s*.181);
     kit.add(block,sport?bronze:alloy,s*.041,-.098,0,.02,.102,.022,0,0,s*.372);
     for(let j=0;j<3;j++)kit.add(block,chrome,s*.099,-.015+.009*j,-.017,.02,.004,.006);
@@ -621,8 +628,8 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   // 도장과 유리에는 그날의 하늘이 비친다(finish.js).
   const palette=sheen(standard(.53,.19),{strength:.7,front:.05});
   const paint=sheen(standard(.225,.29,{color}),{strength:1.08,front:.115,coat:true});
-  mesh(geom.paint,weatherFinish(paint));
-  mesh(geom.details,palette);
+  const skin=mesh(geom.paint,weatherFinish(paint));
+  const trimMesh=mesh(geom.details,palette);
   const glass=standard(.139,.085,{color:v.line?0x213344:0x385669,transparent:true,
     opacity:v.line?.55:.425,depthWrite:false});
   glass.forceSinglePass=true;glassFinish(glass,{strength:1.07,front:.104,coat:true});
@@ -716,5 +723,5 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
     readout.visible=speed!=null;
     if(readout.visible)readout.geometry=speedDisplay(Math.min(v.kph,Math.round(Math.abs(speed)*3.6)));
   }:null;
-  return {group,update,meter,setParked};
+  return {group,update,meter,setParked,inside:value=>{glass.opacity=value?.18:v.line?.55:.425;},doors:hingedPanels(group,v,[skin,trimMesh,windows])};
 }

@@ -1,3 +1,4 @@
+import {mountainScene} from "./palgong-scene.js";
 import {insideChurch,churchCamera,church} from "./daegu-cathedral.js";
 import {createCathedral} from "./daegu-cathedral-scene.js";
 import {poseBusker,buildBandstand} from "./daegu-busking-scene.js";
@@ -28,6 +29,7 @@ import {suspension} from "./daegu-car-road.js";
 import {carSpec} from "./daegu-car.js";
 export {residentStreets} from "./daegu-resident-streets.js";
 export function createDaeguWorld(parent,origin,kit,walkerModels){
+  const pass=mountainScene(parent,kit.refreshShadows);
   const city=createDaeguScene(parent,origin,kit,walkerModels);
   const west=createWest(parent,kit),bandstand=buildBandstand(parent);
   const overpasses=createOverpasses(parent);
@@ -43,6 +45,12 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
   const cars=drawCars(parent,walkerModels,kit.refreshShadows),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
   return {
     riverSeat,
+    roadPitch(position){
+      const {x,z}=localDaegu(position),angle=position.heading*Math.PI/180;
+      const dx=1.35*Math.sin(angle),dz=-1.35*Math.cos(angle);
+      const h=position.daeguRide.h;
+      return Math.atan2(drivingHeight(x+dx,z+dz,h)-drivingHeight(x-dx,z-dz,h),2.7);
+    },
     poseSwimmer(p,m,t){poseSwimmer(p,m,t);poseBusker(p,m,t,walkerModels);},
     hideName:p=>venueInside(p)||p.daeguRide?.kind==="spark"||p.daeguRide?.kind==="busking"||p.daeguRide?.kind==="camp",
     benches:[...city.benches,...venueBenches,...riverCafeBenches(cafeY)],
@@ -90,6 +98,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       const inside=insideChurch(localDaegu(state.me));
       if(inside&&!cathedral)cathedral=createCathedral(parent,churchY);
       if(cathedral&&cathedral.visible!==inside){cathedral.visible=inside;kit.refreshShadows?.();}
+      pass(camera.position,quality);
       city.update(state,night,camera,quality,inside);
       west(camera,quality,night,state.clock);
       overpasses(camera,quality);

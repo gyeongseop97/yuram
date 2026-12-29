@@ -1,3 +1,4 @@
+import {doorTimeline} from "./drive-doors.js";
 import * as T from "three";
 import {eyeLead,makeEyeMask} from "./first-person-eyes.js";
 import {makeShoppingStreet} from "./shopping-scene.js";
@@ -227,6 +228,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   moonLight.position.set(-145,94,33);
   scene.add(hemi,sun,sun.target,moonLight);
   const origin=regional?.origin??{x:300,y:225};
+  const carDoors=doorTimeline();
   const wx=x=>x-origin.x,wz=y=>y-origin.y;
   const drawPalaceSky=regional?null:addPalaceSky(T,heavens,{
     sunDirection:sunDirection.clone().multiplyScalar(142),landscape:outdoors,
@@ -1070,8 +1072,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   function wheelGrips(seat){
     const roll=(seat.steer||0)*handwheel.ratio;
     for(let i=0;i<2;i++){
-      const r=(i?1:-1)*handwheel.radius, rise=r*Math.sin(roll);
-      carGrips[i].set(r*Math.cos(roll),handwheel.height-footBathSeatBase(0)+rise*Math.cos(handwheel.tilt),
+      // Relax the trailing arm at full lock, sliding the palm around the rim.
+      const angle=roll+(i?1:-1)*.19;
+      const r=(i?1:-1)*handwheel.radius, rise=r*Math.sin(angle);
+      carGrips[i].set(r*Math.cos(angle),handwheel.height-footBathSeatBase(0)+rise*Math.cos(handwheel.tilt),
         handwheel.depth+rise*Math.sin(handwheel.tilt));
     }
     return carGrips;
@@ -1282,6 +1286,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   }
   const coach=railRoomById["ktx-coach"];
   const driveLens={};
+  let cabinPitch=0;
   let cameraAnchor=null,cameraOnBridge=false,lowerStream=false,cameraDistance=0,prevTime=0,governedAt=0,cullAt=0;
   let visibleRoot=outdoors,visibleInterior=null;
   let shadowTime=-Infinity,shadowFrame=-Infinity,shadowX=Infinity,shadowY=Infinity;
@@ -1355,6 +1360,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(container.hidden)return;
     if(coastWildlife&&!coastWildlifeReady)coastWildlifeReady=coastWildlife.next().done;
     const {me,peers,view,fountainShow,parkedBikes=[],clock=Date.now()}=state;
+    if(daegu){carDoors.tick(state);state.doorActions=carDoors.vehicles;}
     const elapsedView=Math.max(0,Math.min(.25,(now-(prevTime||now))/1000)),delta=Math.min(.064,elapsedView);
     // An exterior recovery view keeps the horizon upright and the lens
     // out of the pavement. The player's own perspective resumes afterwards.
@@ -1408,6 +1414,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     waterSky.sunTint.value.copy(sunGlint).lerp(warmGlint,twilight*.6).lerp(moonGlint,night)
       .multiplyScalar((1-.65*night)*(1-cloud*.72)*(1-fog*.8));
     // The wind carries the ripples along; a calm day still leaves a slow drift.
+    waterSky.streetTime.value=(clock%3600000)*.001;
     const ripple=waterSky.breeze.value,windStep=Math.min(delta,.1);
     ripple.x=(ripple.x+(.30+atmosphere.windX*.45)*windStep)%8192;ripple.y=(ripple.y+(.21+atmosphere.windZ*.45)*windStep)%8192;
     ripple.z=Math.min(2.2,.72+Math.hypot(atmosphere.windX,atmosphere.windZ)*.5);ripple.w=atmosphere.rain;
@@ -1805,6 +1812,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       if(index<roster.length||Math.abs(player.x-anchor.x)+Math.abs(player.y-anchor.y)<35)
         joinPose(model,player,animationDelta,tableSeat,parkRiders.get(player.id));
       else if(model.motionBlend)model.motionBlend.key=null;
+      if(daegu)carDoors.pose(player,model,player===me&&firstPerson);
       // Show the other rider's name without covering it with the local tag.
       const sharedRide=tableSeat?.river&&player===me&&
         (player.daeguRide?.driver||state.peers.some(p=>p.daeguRide?.driver===me.id));
@@ -1873,7 +1881,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(worship)anchorPoint.y-=worship.kneel*(firstPerson?.24:.14)+worship.bow*(firstPerson?.67:.28);
     if(driving){
       const a=anchor.heading*Math.PI/180;
-      if(firstPerson)anchorPoint.set(wx(seat.x)+.08*Math.sin(a),seat.groundY+seat.chair.y+.79,wz(seat.y)-.08*Math.cos(a));
+      if(firstPerson)anchorPoint.set(wx(seat.x)-.026*Math.sin(a),seat.groundY+seat.chair.y+.78,wz(seat.y)+.026*Math.cos(a));
       else anchorPoint.set(wx(anchor.x),seat.groundY+1.47-.32*rush,wz(anchor.y));
     }
     if(riverView&&!firstPerson)anchorPoint.y-=.22*rush;
@@ -1900,7 +1908,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(shipOrbit)anchorPoint.set(coast.play.ship.x,5.1+watchLift,coast.play.ship.z);
     const anchorKey=bus?`${anchor.id}-${bus.index}-${firstPerson}`:anchor.bikeRide?.driver??anchor.id;
     const changed=cameraAnchor!==anchorKey||pivot.distanceToSquared(anchorPoint)>144;
-    if(changed||outsideRaft||metroCabin||stationLift||stationPlatform||bodyView||anchor.coast?.mode==="deck"||firstPerson&&(bus||isBikePassenger(anchor)))pivot.copy(anchorPoint);
+    if(changed||outsideRaft||metroCabin||stationLift||stationPlatform||bodyView||driving&&firstPerson||anchor.coast?.mode==="deck"||firstPerson&&(bus||isBikePassenger(anchor)))pivot.copy(anchorPoint);
     else pivot.lerp(anchorPoint,1-Math.exp(-delta*20));
     // Following a moving car via a positional lerp adds a frame-rate
     // dependent chase gap. Only soften vertical terrain changes.
@@ -1928,8 +1936,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       camera.fov+=(zoomFov-camera.fov)*(1-Math.exp(-lensDelta*12));
       camera.updateProjectionMatrix();
     }
+    const grade=firstPerson&&driving?daeguCity.roadPitch(anchor)*180/Math.PI:0;
+    cabinPitch=firstPerson&&driving?cabinPitch+(grade-cabinPitch)*(1-Math.exp(-delta*11)):0;
     const worshipPitch=worship?worship.weight*9+worship.bow*46:0;
-    const viewPitch=firstPerson?Math.max(-87,Math.min(65,view.tilt+(tavernView?15:0)+worshipPitch)):
+    const viewPitch=firstPerson?Math.max(-87,Math.min(65,view.tilt+(tavernView?15:driving?6-cabinPitch:0)+worshipPitch)):
       Math.max(-83,Math.min(62,(shipOrbit?24:busOrbit?23:outsideRaft?18:14)-rush*(riverView?16:9)+(view.tilt<0?view.tilt*1.22:view.tilt)));
     const bathView=!firstPerson&&seat?.footBath;
     const pitch=tightStreamView?Math.max(20,Math.min(41,viewPitch)):bathView?Math.max(23,viewPitch):viewPitch;

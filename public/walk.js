@@ -2969,7 +2969,7 @@ function nearbyStation(){
       best=station;range=distance;
     }
   }
-  return best;
+  return best??(inDaegu?region.closestMenu(me,clearSegment):null);
 }
 function sickLocked(time){
   return Boolean(me.sickAt&&time<me.sickAt+SICK_DURATION_MS||
@@ -5612,7 +5612,7 @@ const drivingCard=$("driving-guide");
 $("driving-guide-stop").addEventListener("click",()=>{clearMapRoute();focusGame();});
 function updateWalkingGuide(){
   if(mapRoute?.drive)navModule.showDriveCard(drivingCard,mapRoute);
-  else if(!drivingCard.hidden)drivingCard.hidden=true;
+  else if(!drivingCard.hidden){drivingCard.hidden=true;navModule?.clearDrivingGuide?.();}
   const guide=mapRoute,card=$("walking-guide");
   if(!guide?.walking||!course.length||course!==guide.steps){
     if(!card.hidden)card.hidden=true;

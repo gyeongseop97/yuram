@@ -1,3 +1,4 @@
+import {cockpitDisplays} from "./drive-cockpit.js";
 import {buildTraffic} from "./daegu-traffic-scene.js";
 import {trafficLink} from "./traffic-link.js";
 import {createTraffic,styles} from "./daegu-traffic.js";
@@ -92,12 +93,12 @@ export function drawCars(parent,walkers,refreshShadows){
   const fx=carEffects(parent);
   const duty=buildDuty(parent,walkers);
   const active=new Map(),spare=new Map(),occupied=[];
-  const shadows=carShadows(parent);
+  const displays=cockpitDisplays(),shadows=carShadows(parent);
   const traffic=createTraffic(),draw=buildTraffic(parent,shadows,walkers),smoke=tyreSmoke(parent),marks=skidMarks(parent);
   let previous;
   return (state,camera,night,quality,sun,intensity,residents,pedestrians=[],floor)=>{
     const eye=camera.position;
-    fx.begin(eye);
+    displays.hide();fx.begin(eye);
     const dt=Math.max(0,Math.min(.25,(state.clock-(previous??state.clock))/1000||0));
     previous=state.clock;
     shadows.begin(camera,night,quality,sun,intensity);
@@ -125,8 +126,12 @@ export function drawCars(parent,walkers,refreshShadows){
       // Invalidate just on a parking transition, including pooled shells.
       if(car.setParked(!ride))refreshShadows?.();
       const roll=align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
+      car.doors(state.doorActions?.get(person.id??"self"));
+      const onboard=ride&&state.firstPerson&&(person===state.me||person.id===state.me.daeguRide?.driver);
+      car.inside(onboard);
+      if(onboard)displays.show(car,person,state.clock,night);
       shadows.add(car,x,z,heading,car.ground-.008+car.contacts.lift,car.spec,roll,!!ride);
-      car.meter?.(ride&&eye.distanceToSquared(car.group.position)<7?
+      car.meter?.(!onboard&&ride&&eye.distanceToSquared(car.group.position)<7?
         Math.hypot(person.vx||0,person.vy||0):null);
       fx.show(car,ride,state.clock,night,person===state.me||person?.id===state.me.daeguRide?.driver);
       duty.attach(car,person,model,state);
@@ -175,7 +180,7 @@ export function drawCars(parent,walkers,refreshShadows){
     // remains live while a vehicle is visible elsewhere.
     for(const [key,car] of active){
       if(car.group.visible)continue;
-      active.delete(key);
+      active.delete(key);car.doors();
       car.group.removeFromParent();
       duty.detach(car);
       if(spare.size<12&&!spare.has(car.colour))spare.set(car.colour,car);
