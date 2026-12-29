@@ -4,6 +4,7 @@ import {doors,signNames} from "./daegu-shop-index.js";
 const coffee=["coffee","icedAmericano","greenLatte","cake"],bread=["cake","coffee","churros","crepe"];
 const snacks=["spicyRice","flatMandu","triangleRice","sikhye"];
 export const menus={
+  "하루마트":["triangleRice","cupNoodles","icedAmericano"],
   "ONDO²":coffee,"앞산커피":coffee,"이곡커피":coffee,"초록커피":coffee,
   "파도제과점":bread,"오월제과":bread,"아침카페":["icedAmericano","stationBurger","coffee","cake"],
   "달다방":["sikhye","bingsu","yakgwa","greenLatte"],"쌍화커피":["coffee","yakgwa","riceCake"],

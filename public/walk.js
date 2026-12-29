@@ -2991,6 +2991,7 @@ function openWish(){
 }
 $("wish").addEventListener("click",openWish);
 
+import {surveyMenu} from "./survey-food.js";
 function nearbyStation(){
   let best=null,range=2.55;
   for(const station of world?.stations??[]){
@@ -3001,7 +3002,7 @@ function nearbyStation(){
       best=station;range=distance;
     }
   }
-  return best??(inDaegu?region.closestMenu(me,clearSegment):null);
+  return best??(inDaegu?region.closestMenu(me,clearSegment):surveyMenu(me,clearSegment));
 }
 function sickLocked(time){
   return Boolean(me.sickAt&&time<me.sickAt+SICK_DURATION_MS||
@@ -3874,7 +3875,7 @@ $("daegu-church").addEventListener("click",()=>{
   focusGame();
 });
 function worshipPlace(){
-  if(inDaegu)return region.churchAction(me)==="pray"?region.altar:null;
+  if(inDaegu)return region.churchAction(me)==="pray"?region.altar:region.summitWorship(me);
   if(inGyeongju)return region.templeWorshipAt(me);
   if(onCoast)return null;
   const point=chapelById[interiorAt(me.x,me.y)]?.prayerPoint;
@@ -3891,7 +3892,7 @@ $("worship").addEventListener("click",()=>{
   const time=gameTime(),point=worshipPlace();
   if(!world||!point||!canWorship(time))return;
   resetInput();
-  Object.assign(me,{gesture:{kind:inGyeongju?"templeBow":"churchPrayer",at:time},wave:0,vx:0,vy:0,running:false,blocked:false,heading:point.heading});
+  Object.assign(me,{gesture:{kind:inGyeongju||point.bow?"templeBow":"churchPrayer",at:time},wave:0,vx:0,vy:0,running:false,blocked:false,heading:point.heading});
   if(firstPerson)ownView.pan=point.heading;
   dirty=true;wakeSync();focusGame();
 });
@@ -4493,7 +4494,7 @@ function updateActivities(time,guideNearby,coastMarkers){
   attr(venueDoorButton,"data-action-target",venueAction(portal));
   setActivity("venue-guestbook",eligible&&guestbookVenue()?"방명록":null);
   const worship=available&&worshipPlace();
-  setActivity("worship",worship?(inGyeongju?"절하기":"기도하기"):null,Boolean(worship&&!canWorship(time)));
+  setActivity("worship",worship?(inGyeongju||worship.bow?"절하기":"기도하기"):null,Boolean(worship&&!canWorship(time)));
   if(inGyeongju&&worship&&coastMarkers&&!worshipping(time))coastMarkers.set("worship",{
     x:worship.x-region.gyeongjuOrigin.x,z:worship.y-region.gyeongjuOrigin.y,h:worship.h,label:"절하기"
   });

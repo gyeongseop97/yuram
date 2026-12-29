@@ -1,3 +1,4 @@
+import {uses} from "./dongseong-tenants.js";
 import {menus} from "./daegu-food.js";
 import * as T from "three";
 import {drawSymbol,signSymbol} from "./sign-symbols.js";
@@ -50,8 +51,13 @@ const shops=[
   ["쌍화커피","COFFEE",0xf3dccc,0x482a21,1],
   ["세모살롱","BEAUTY",0xaf7643,0xffedc2,3],
   ["소담슈즈","SHOES",0xedeae5,0xb22b2d,0],
-  ["S:38","FASHION",0x9f2039,0xfdf6e9,0]
+  ["S:38","FASHION",0x9f2039,0xfdf6e9,0],
+  ["달빛포차","BEER   /   BAR",0x32273a,0xffe798,2],
+  ["골목식당","한상차림   ·   정식",0x674639,0xfff8dc,2],
+  ["청춘분식","떡볶이   ·   만두",0xd25532,0xffffff,2],
+  ["하루마트","DAILY   MARKET",0x225d72,0xeafdee,3]
 ];
+export const shopLabels=shops;
 const upstairs=[
   ["노래연습장","동성 코인노래",0x3a1f54,0xffe265],
   ["머리하는 날","미용실",0xfbf3e0,0x513126],
@@ -374,7 +380,7 @@ function fashion(g,i){
 
 function makeSheet(){
   const canvas=document.createElement("canvas");
-  canvas.width=1920;canvas.height=1792;
+  canvas.width=1920;canvas.height=1882;
   const g=canvas.getContext("2d",{alpha:false});
   const regions=(count,cols,top,w,h,draw,left=0)=>Array.from({length:count},(_,i)=>{
     const x=left+i%cols*w,y=top+Math.floor(i/cols)*h;
@@ -389,6 +395,7 @@ function makeSheet(){
   brands.push(...regions(12,2,0,192,72,(g,i)=>{
     g.scale(.5,.8);fascia(g,32+i);
   },1536));
+  brands.push(...regions(4,4,1792,384,90,(g,i)=>fascia(g,44+i)));
   glass.push(...regions(2,2,432,192,288,jewellery,1536));
   const arches=regions(2,2,720,192,288,arch,1536);
   const plaques=regions(2,2,1008,120,120,plaque,1536);
@@ -597,6 +604,9 @@ export function shopfront(k,b,f,w,n,primary){
   const first=jeweller?(isGlassJeweller?35:32+seed%6):
     anchor>=100?[0,10,43,41,42,38,39,40][anchor-100]:anchor??seed%32;
   function unit(i){
+    const loc=f.at((i-(suites-1)*.5)*span,0);
+    const use=uses[Math.round(loc.x*10)+":"+Math.round(loc.z*10)];
+    if(use!=null)return use;
     const mix=lane==="gifts"?[9,21,13,16]:lane==="studio"?[28,10,22,17]:[9,2,24,11];
     const brand=smallUnits?mix[i]:jeweller?32+(first-32+i*5)%6:i===0?first:(first+i*11)%32;
     // Keep all special façades and the existing food signs. Fit more cafés
@@ -605,7 +615,7 @@ export function shopfront(k,b,f,w,n,primary){
       [2,6,7,9,13,16,20,24,29][(seed+13*i)%9]:brand;
   }
   if(f.tenant){
-    for(let i=0;i<suites;i++)f.tenant((i-(suites-1)*.5)*span,shops[unit(i)][0]);
+    for(let i=0;i<suites;i++)f.tenant((i-(suites-1)*.5)*span,shops[unit(i)][0],b.footprint);
     return;
   }
   const tower=h-deck;

@@ -14,6 +14,13 @@ export const buskingSpot={...at(.32,4.5),heading,name:"김광석길 야외공연
 const mic=at(.39,.32),floor=lowerGrade(stage.x,stage.z)+.526;
 const street={name:"김광석길",heading,mic,floor,spot:buskingSpot};
 const river={name:"강정보",heading:0,mic:riverMic,floor:surfaceAt(riverStage.x,riverStage.z)+.24,spot:riverAudience};
+import {stage as square} from "./daegu-sites.js";
+export const squareAct={name:"동성로 아트스퀘어",mic:daeguPoint(square),floor:surfaceAt(square.x,square.z),
+  heading:-square.yaw*180/Math.PI,spot:daeguPoint({x:square.x+1.8,z:square.z+4.2})};
+export function squareShow(clock){
+  const age=clock%(songLength+3500);
+  return age<songLength?{kind:"busking",start:clock-age,h:squareAct.floor}:null;
+}
 const hearing=32,beat=300,duration=songLength;
 
 // An original ten-bar fingerpicked phrase. Indices run from bass to treble.
@@ -102,7 +109,7 @@ export function createBusking({me,people,sound,stereoPosition,viewYaw,look,eyes,
   const button=document.getElementById("daegu-busk"),end=document.getElementById("daegu-busk-end");
   const music=guitarSound(sound);
   let entry=null,free=false;
-  const venue=()=>entry?.venue??(riverDistance(me)<hearing?river:street);
+  const venue=()=>entry?.venue??(riverDistance(me)<hearing?river:Math.hypot(me.x-squareAct.mic.x,me.y-squareAct.mic.y)<hearing?squareAct:street);
   const gap=p=>Math.hypot(p.x-venue().mic.x,p.y-venue().mic.y);
   const tip=economy&&document.body?document.createElement("button"):null;
   if(tip){
@@ -213,7 +220,7 @@ export function createBusking({me,people,sound,stereoPosition,viewYaw,look,eyes,
     if(sound.enabled===false||document.hidden||gap(me)>=hearing){
       music.stop();return;
     }
-    const ride=entry&&valid()?me.daeguRide:performer(clock)?.avatar.daeguRide;
+    const ride=entry&&valid()?me.daeguRide:performer(clock)?.avatar.daeguRide??(venue()===squareAct?squareShow(clock):null);
     if(!ride){music.stop();return;}
     music.play(ride,clock,(1-gap(me)/hearing)**1.65,entry?0:stereoPosition(venue().mic,me,viewYaw()));
   }

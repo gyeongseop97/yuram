@@ -496,7 +496,10 @@ function blocked(tile,p){
   return false;
 }
 
+import {stalls} from "./dongseong-market.js";
+import {popups} from "./dongseong-stalls.js";
 export function dongseongFurniture(k,tile){
+  popups(k,tile);
   for(const b of tile.seats)if(b.teak)teakBench(k,k.frame(b.x,b.z,b.yaw));
   for(const source of props){
     if(source.x<tile.x-SIZE/2||source.x>=tile.x+SIZE/2||source.z<tile.z-SIZE/2||source.z>=tile.z+SIZE/2)continue;
@@ -507,6 +510,7 @@ export function dongseongFurniture(k,tile){
       if(!site)continue;
       p={...p,...site};
     }
+    if(stalls.some(t=>Math.hypot(t.x-p.x,t.z-p.z)<(p.kind==="tree"?3.6:2.27)))continue;
     if(blocked(tile,p))continue;
     const f=k.frame(p.x,p.z,p.yaw);
     switch(p.kind){

@@ -1610,6 +1610,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const passengers=seaside?.passengers(clock,anchor,roster,residentRoom,quality.sparse?2:4)??[];
     const guests=historicCity?.visitors(clock,anchor,quality.sparse?5:10,state.amusementSessions)??[];
     const locals=passengers.concat(guests,residents.visible(clock,anchor,insideId,roster,(quality.sparse?7:14)-passengers.length-guests.length,interiorAt,coast?.residentActivity,atmosphere));
+    if(daeguCity&&!insideId)locals.push(...daeguCity.marketPeople(clock,anchor,roster,quality.sparse));
     if(city==="daegu")for(let i=locals.length-1;i>=0;i--){
       const npc=locals[i];
       daeguCity?.avoidCars(npc,floorHeight);

@@ -1,5 +1,5 @@
 import {gearFor,engineRpm,localGear} from "./daegu-car.js";
-import {mountainZone,mountainRoad} from "./palgong.js";
+import {mountainZone,mountainRoad,gatRoad,gatTrail} from "./palgong.js";
 import * as T from "three";
 import {drivingGuide} from "./daegu-drive-guide.js";
 import {localDaegu} from "./region-coordinates.js";
@@ -118,7 +118,7 @@ export function cockpitDisplays(){
     const d=map.c,nav=drivingGuide?.drive,loc=localDaegu(p);
     if(Math.hypot(loc.x-cx,loc.z-cz)>155){
       cx=loc.x;cz=loc.z;near=[];
-      for(const r of cz< -3540?[mountainRoad]:cz< -2440?[...roads,mountainRoad]:roads){
+      for(const r of cz< -3540?[mountainRoad,gatRoad,gatTrail]:cz< -2440?[...roads,mountainRoad]:roads){
         const ps=r.points;
         for(let i=1;i<ps.length;i++){
           const b=ps[i],a=ps[i-1];

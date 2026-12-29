@@ -41,7 +41,9 @@ function starter(now){
   ledger(state,now).credit(initialCash,"첫 여행 지원금");
   return state;
 }
+import {surveyMenu} from "../public/survey-food.js";
 async function atCounter(p,city,kind){
+  if(city!=="daegu"&&surveyMenu(p,null,kind))return true;
   let counters=desktopCounters;
   if(city==="pohang"){
     if(kind==="coffee"&&(await import("../public/coast-cafe.js")).inCafeBounds(seaPoint(p)))return true;

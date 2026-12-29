@@ -1,9 +1,13 @@
+import {stationWalkable} from "./station-layout.js";
+import {uses} from "./seoul-uses.js";
+import {storefronts} from "./survey-frontages.js";
 import {groundMaterial} from "./ground-texture.js";
 import {profile,turned} from "./model-profiles.js";
 import {parts,stationSections} from "./travel-parts.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {stationFrontage,buildStationFront} from "./station-frontage.js";
 import {buildOldStation} from "./culture-station-exterior.js";
+import {surveyedBlock} from "./seoul-survey.js";
 import {stationSurfaces,stationBuildings,stationTrees,seoulloDeck,forecourtSurfaces} from "./station-survey.js";
 import {southWorldSurfaceHeight as ground,southWorldTerrainHeight,gradePalaceMeshes} from "./gyeongbok-terrain.js";
 import {standSign} from "./regional-stands.js";
@@ -105,7 +109,7 @@ export function* buildStationBand(T,root,kit,band){
       const a=ring[i],z=ring[(i+1)%ring.length],length=Math.hypot(z[0]-a[0],z[1]-a[1]);
       for(const [p,high,u] of [[a,false,0],[z,false,1],[z,true,1],[a,false,0],[z,true,1],[a,true,0]]){
         const h=high?ceiling:ground({x:p[0],y:p[1]})-2.6;
-        xyz.push(wx(p[0]),h,wz(p[1]));tex.push(u*length/3.35,(h-ceiling)/3.5);
+        xyz.push(wx(p[0]),h,wz(p[1]));tex.push(u*length/3.35,(h-ceiling)/(b.levels?height/b.levels:3.5));
       }
     }
     const geo=new T.BufferGeometry();geo.setAttribute("position",new T.Float32BufferAttribute(xyz,3));geo.setAttribute("uv",new T.Float32BufferAttribute(tex,2));geo.computeVertexNormals();
@@ -187,8 +191,9 @@ export function* buildStationBand(T,root,kit,band){
     mouldings.castShadow=mouldings.receiveShadow=true;g.add(mouldings);
     standSign(T,g,"崇禮門",null,3.5,0,14.7,5.1,"#312f27","#e8dcc0",1.05);
   }
-  const dressed=new Set();
-  for(const b of stationBuildings){
+  const dressed=new Set(),shops=storefronts(T,root,wx,wz,ground,stationWalkable);
+  for(const site of stationBuildings){
+    const b=surveyedBlock(site);
     const center=b.rings[0].reduce((p,[x,y],_,a)=>({x:p.x+x/a.length,y:p.y+y/a.length}),{x:0,y:0});
     if(bandOf(center.y)!==band)continue;
     if(b.kind==="gate"){if(!dressed.has(b.id))sungnyemun();}
@@ -199,9 +204,11 @@ export function* buildStationBand(T,root,kit,band){
       if(b.kind==="historic")buildOldStation(T,kit,{groupAt,beam,ground});
       else shell(b,wall,0x858984,b.height);
     }
+    if(b.kind==="block")shops.add(b.rings[0],uses[b.id],b.height);
     dressed.add(b.id);
     if(++count%6===0)yield;
   }
+  shops.finish();
   if(band===2){
     const section=stationSections(T);
     const planter=profile(T,[[-.5,.713],[-.422,.726],[-.343,.788],[.326,.955],[.372,.996],

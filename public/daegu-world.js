@@ -1,3 +1,4 @@
+import {marketPeople} from "./dongseong-people.js";
 import {mountainScene} from "./palgong-scene.js";
 import {insideChurch,churchCamera,church} from "./daegu-cathedral.js";
 import {createCathedral} from "./daegu-cathedral-scene.js";
@@ -44,7 +45,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
   const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
   const cars=drawCars(parent,walkerModels,kit.refreshShadows),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
   return {
-    riverSeat,
+    marketPeople,riverSeat,
     roadPitch(position){
       const {x,z}=localDaegu(position),angle=position.heading*Math.PI/180;
       const dx=1.35*Math.sin(angle),dz=-1.35*Math.cos(angle);

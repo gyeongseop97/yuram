@@ -1,5 +1,6 @@
 // North is -Z. Bearings follow the Jeongdong Observatory panorama and
 // Seoul's topographic visitor maps; distances and heights are compressed.
+import {skyline} from "./seoul-skyline.js";
 const centre={x:21,z:-14};
 const radians=Math.PI/180;
 const polar=(bearing,radius)=>({x:centre.x+Math.sin(bearing*radians)*radius,
@@ -70,8 +71,7 @@ function cityBackdrop(T,parent,sky,{origin,exclusions}={}){
   parent.add(city);
   let seed=78567;
   function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
-  function tower(bearing,distance,width,depth,height,color,angle=0){
-    const {x,z}=polar(bearing,distance);
+  function tower(x,z,width,depth,height,color,angle){
     // The low southeast skyline originally filled the blocks now modeled at
     // street level around Seoul Plaza, Hwangudan and the Sogong-dong hotels.
     const footprint=Math.hypot(width,depth)/2,mapX=x+city.position.x+300,mapY=z+city.position.z+225;
@@ -81,18 +81,12 @@ function cityBackdrop(T,parent,sky,{origin,exclusions}={}){
     buildings.push({x,z,width,depth,height,color,angle});
     if(height>35)roofPieces.push({x,z,y:height+1.2,width:width*.63,depth:depth*.61,height:2.6+rand()*2.1,color,angle});
   }
-  // The northeast office cluster, glass City Hall and hotel south of Seoul Plaza.
-  tower(39,408,45,33,100,0x88969e,.02);
-  tower(55,380,35,31,85,0xa4aaab,.04);
-  tower(76,355,37,33,59,0x829da5,-.05);
-  tower(88,356,49,35,45,0x7897a3,-.05);
-  tower(105,374,54,31,77,0xb2a6a2,-.13);
-  tower(117,445,39,26,99,0x8798a0,.17);
-  const sectors=[[15,73,8,84],[78,132,9,76],[133,206,9,54],[210,272,9,60],[276,338,10,58],[340,374,5,56]];
+  // Map metres relative to the camera-independent Seoul origin. Existing
+  // near districts always take precedence over distant building bounds.
   const colors=[0x9babb3,0x879ba8,0xa7adb1,0xa4a1a0,0x8d9c9f,0x9da7a6];
-  for(const [start,end,count,top] of sectors)for(let i=0;i<count;i++){
-    const bearing=start+(end-start)*(i+.34+rand()*.32)/count;
-    tower(bearing,378+rand()*117,19+rand()*25,17+rand()*21,17+rand()*top,colors[i%colors.length],(rand()-.5)*.5);
+  for(const [mx,my,w,d,h,yaw] of skyline){
+    const x=mx-300-city.position.x,z=my-225-city.position.z;
+    tower(x,z,w,d,h,colors[Math.floor(rand()*colors.length)],yaw);
   }
   const facade=gradientTexture(T,96,ctx=>{
     const light=ctx.createLinearGradient(0,0,0,96);

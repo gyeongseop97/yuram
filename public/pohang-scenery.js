@@ -1,3 +1,5 @@
+import {uses} from "./pohang-uses.js";
+import {storefronts,ringId} from "./survey-frontages.js";
 import {signCanvas} from "./scenery-sign.js";
 import {sheen} from "./finish.js";
 import * as T from "three";
@@ -22,7 +24,7 @@ import {coastDetail,roundPropDetail} from "./pohang-prop-lod.js";
 import {hill,hillFloor,parkRoad} from "./space-walk-layout.js";
 import {makeTreeBuilder,treePalettes} from "./lowpoly-trees.js";
 import {dressGround} from "./ground-texture.js";
-import {geo,shore,promenade,beachStop,boardRack,pier,pavilion,dock,mooring,segmentDistance} from "./pohang-layout.js";
+import {inBounds,geo,shore,promenade,beachStop,boardRack,pier,pavilion,dock,mooring,segmentDistance} from "./pohang-layout.js";
 const boxGeo=new T.BoxGeometry(),ovalGeo=new T.SphereGeometry(1,14,9),tubeGeo=new T.CylinderGeometry(1,1,1,12),coneGeo=new T.ConeGeometry(1,1,12),mats=new Map();
 function mat(color){if(!mats.has(color))mats.set(color,new T.MeshStandardMaterial({color,roughness:.76}));return mats.get(color);}
 export function part(parent,g,color,x,y,z,w,h,d){
@@ -144,14 +146,18 @@ function consolidate(root,paving,detail){
  }
 }
 function facades(root,detail){
+ const shops=storefronts(T,root,x=>x,z=>z,()=>1.85,(x,z)=>inBounds({x,z}));
+ const protectedLots=new Set([103,251,274,282,377,tavernBlockIndex].map(i=>geo.blocks[i]));
  const aluminum=new T.Color(0x43525c),cap=new T.Color(0xe9decf),sill=new T.Color(0x807d74);
  const panes=[0x47636f,0x7c999d,0x526977,0x62818a].map(hex=>new T.Color(hex));
  const chunks=new Map();
  for(const block of [...geo.blocks,cafeBackdrop]){const ring=block[1];
   const cx=ring.reduce((v,p)=>v+p[0],0)/ring.length,cz=ring.reduce((v,p)=>v+p[1],0)/ring.length;
   if(Math.hypot(cx-pavilion.x,cz-pavilion.z)<32||cx>shore(cz)-.5)continue;
+  if(!protectedLots.has(block))shops.add(ring,uses[ringId(ring)],block[0]);
   const key=Math.floor(ring[0][0]/250)+","+Math.floor(ring[0][1]/250);
   if(!chunks.has(key))chunks.set(key,[]);chunks.get(key).push(block);}
+ shops.finish();
  const surface=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
  // 창(푸른 기가 도는 칸)에는 그날의 하늘이 비친다. 벽과 창턱은 그대로 둔다.
  sheen(surface,{front:.24,ripple:.04,gloss:.14,depth:.82,mask:"sheenMask=smoothstep(1.4,1.62,vColor.b/max(vColor.r,.001));"});
@@ -167,7 +173,7 @@ function facades(root,detail){
  }
  function quad(a,b,c,d,col,indices){face([a,b,c,d],col,indices);}
  for(let j=0;j<blocks.length;j++){
-  const [h,ring]=blocks[j];if(ring.length<3)continue;const col=palette[j%5],top=1.85+h;
+  const [h,ring,levels]=blocks[j];if(ring.length<3)continue;const col=palette[j%5],top=1.85+h;
   const vs=ring.map(([x,z])=>new T.Vector2(x,z));
   const outward=T.ShapeUtils.isClockWise(vs)?-1:1;
   for(const [a,b,c] of T.ShapeUtils.triangulateShape(vs,[]))face([[vs[a].x,top,vs[a].y],[vs[b].x,top,vs[b].y],[vs[c].x,top,vs[c].y]],col);
@@ -181,7 +187,8 @@ function facades(root,detail){
     quad(at(0,top-.14,.019),at(1,top-.14,.019),at(1,top,.13),at(0,top,.13),cap);
     quad(at(0,top,.13),at(1,top,.13),at(1,top,0),at(0,top,0),sill);
    }
-   for(let y=groundOpening?6.65:3.3;y+1.45<top;y+=3.35)for(let k=0;k<n;k++){
+   const pitch=levels?h/levels:3.35;
+   for(let y=groundOpening?6.65:levels?1.85+pitch*.34:3.3;y+1.45<top;y+=pitch)for(let k=0;k<n;k++){
     const a=(k+.14)/n,b=(k+.84)/n,X=x+outward*(v-z)/len*.035,Z=z+outward*(x-u)/len*.035;
     quad([X+(u-x)*a,y,Z+(v-z)*a],[X+(u-x)*b,y,Z+(v-z)*b],[X+(u-x)*b,y+1.45,Z+(v-z)*b],[X+(u-x)*a,y+1.45,Z+(v-z)*a],frontage?panes[(j+i+k)%4]:glass);
     if(frontage&&y<10){

@@ -1,3 +1,4 @@
+import {tradeName} from "./survey-frontages.js";
 import {profile,turned} from "./model-profiles.js";
 import * as T from "three";
 import {localFrame,registerDistrictLod} from "./gyeongju-mesh.js";
@@ -81,25 +82,7 @@ export function buildingFrame(points){
  return {x:x*c+z*s,z:-x*s+z*c,width:xmax-xmin,depth:zmax-zmin,yaw,outward:twiceArea>0?-1:1,
   fill:Math.abs(twiceArea)/2/Math.max(.01,(xmax-xmin)*(zmax-zmin))};
 }
-export function drawBuilding(k,b,index,nearestRoad,insideBuilding,nearestPoseok){
- if(b.points.length<3)return;
- const r=buildingFrame(b.points),{x,z,width:w,depth:d,yaw}=r;
- if(w<1.15||d<1.15)return;
- const reach=Math.max(w,d)*.65+10,mainRoad=nearestPoseok?.(x,z);
- const hwangStreet=mainRoad&&mainRoad.gap<Math.min(reach,26);
- const road=hwangStreet?mainRoad:nearestRoad(x,z),shop=road&&road.gap<reach;
- const traditional=r.fill>.70&&w<33&&d<25&&index%5!==2;
- const stone=plaster[index%plaster.length],wood=0x765134;
- const h=traditional?2.6+(index%4)*.16:3.3+(w>15&&index%3===0?3.25:0);
- for(let i=0;i<b.points.length;i++){
-  const a=b.points[i],t=b.points[(i+1)%b.points.length];
-  if(a.x===t.x&&a.z===t.z)continue;
-  k.face([[a.x,.04,a.z],[t.x,.04,t.z],[t.x,h,t.z],[a.x,h,a.z]],[0,1,2,0,2,3],stone);
- }
- if(traditional){
-  roof(k,x,h,z,w+.75,Math.min(2.5,d*.22+.34),d+.80,yaw,roofColors[index%4]);
- }else{k.polygon(b.points,h,0xa4a199);}
- if(!shop)return;
+export function shopEdge(b,r,road,insideBuilding){
  // Doors and lattice windows face the closest street, not a common compass direction.
  let best=null;
  for(let i=0;i<b.points.length;i++){
@@ -112,6 +95,38 @@ export function drawBuilding(k,b,index,nearestRoad,insideBuilding,nearestPoseok)
   if(insideBuilding?.({x:px+nx*.30,z:pz+nz*.30}))continue;
   best={px,pz,score,len,nx,nz,facesStreet};
  }
+ return best;
+}
+export function drawBuilding(k,b,index,nearestRoad,insideBuilding,nearestPoseok){
+ if(b.points.length<3)return;
+ const r=buildingFrame(b.points),{x,z,width:w,depth:d,yaw}=r;
+ if(w<1.15||d<1.15)return;
+ const reach=Math.max(w,d)*.65+10,mainRoad=nearestPoseok?.(x,z);
+ const hwangStreet=mainRoad&&mainRoad.gap<Math.min(reach,26);
+ const road=hwangStreet?mainRoad:nearestRoad(x,z),shop=road&&road.gap<reach;
+ const levels=b.levels||Math.max(1,Math.round((b.roofHeight||3.3)/3.3));
+ const traditional=levels===1&&r.fill>.70&&w<33&&d<25&&index%5!==2;
+ const stone=plaster[index%plaster.length],wood=0x765134;
+ const h=b.roofHeight?(traditional?Math.max(2.65,b.roofHeight-Math.min(1.5,d*.15)):b.roofHeight):traditional?2.6+(index%4)*.16:3.3+(w>15&&index%3===0?3.25:0);
+ for(let i=0;i<b.points.length;i++){
+  const a=b.points[i],t=b.points[(i+1)%b.points.length];
+  if(a.x===t.x&&a.z===t.z)continue;
+  if(levels>1){
+   const dx=t.x-a.x,dz=t.z-a.z,L=Math.hypot(dx,dz);
+   const at=(u,y)=>[a.x+u*dx-r.outward*dz/L*.035,y,a.z+u*dz+r.outward*dx/L*.035];
+   const bays=Math.min(10,Math.floor(L/2.55)),pitch=h/levels;
+   for(let floor=1;floor<levels;floor++)for(let j=0;j<bays;j++){
+    const u=(j+.14)/bays,v=(j+.86)/bays,y=(floor+.26)*pitch,top=(floor+.77)*pitch;
+    k.face([at(u,y),at(v,y),at(v,top),at(u,top)],[0,1,2,0,2,3],0x5c747a);
+   }
+  }
+  k.face([[a.x,.04,a.z],[t.x,.04,t.z],[t.x,h,t.z],[a.x,h,a.z]],[0,1,2,0,2,3],stone);
+ }
+ if(traditional){
+  roof(k,x,h,z,w+.75,Math.min(2.5,d*.22+.34),d+.80,yaw,roofColors[index%4]);
+ }else{k.polygon(b.points,h,0xa4a199);}
+ if(!shop)return;
+ const best=shopEdge(b,r,road,insideBuilding);
  if(!best)return;
  const {px,pz,len,nx,nz}=best,angle=Math.atan2(nx,nz),at=localFrame(px,pz,angle);
  const piece=(u,y,v,w,h,d,color)=>{const p=at(u,v);k.piece(p.x,y,p.z,w,h,d,color,angle);};
@@ -135,11 +150,11 @@ export function drawBuilding(k,b,index,nearestRoad,insideBuilding,nearestPoseok)
    piece(u,h-.085,.20,spacing,.075,.145,0x433d32);
   }else piece(u-spacing*.5+.10,h*.52,.11,.17,h-.21,.20,wood);
  }
- if((hwangStreet||index%8===0)&&road.gap<22&&len>4){
-  const name=b.name||["차방","도자기 공방","쌀빛 다과","책방","소품 공방","다복달 제과","수제 아이스크림","사진관","별그릇 식당","찻집","모래알 잡화점"][index%11];
+ if((b.trade!=null||hwangStreet||index%8===0)&&road.gap<22&&len>4){
+  const name=tradeName(b.trade)||b.name||["차방","도자기 공방","쌀빛 다과","책방","소품 공방","다복달 제과","수제 아이스크림","사진관","별그릇 식당","찻집","모래알 잡화점"][index%11];
   const hasAwning=hwangStreet&&index%4===0;
   // On low shopfronts the cloth drops below the lintel. Mount its sign on the outer fascia.
-  const signY=hasAwning ? 2.29 : h-.29,signZ=hasAwning ? .87 : .23;
+  const signY=hasAwning ? 2.29 : Math.min(3.07,h-.29),signZ=hasAwning ? .87 : .23;
   const p=at(0,signZ+.05),signWidth=Math.min(3.15,len*.51);
   const paint=["#65513d","#516960","#78584b","#415659","#785335"][index%5];
   piece(0,signY,signZ,signWidth+.08,.54,.09,wood);

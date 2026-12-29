@@ -1,7 +1,8 @@
+import {gatLine,parkingIndex,templeIndex} from "./gatbawi-line.js";
 import {mountainLine} from "./palgong-line.js";
 import {daeguPoint} from "./region-coordinates.js";
 // Continue the clipped airport arterial without changing frames at the city edge.
-export const mountainZone=(x,z)=>z>=-15200&&x>=-500&&x<10100&&(z< -7500||x>3000)&&(z< -3100||z<=-2980&&x>3930&&x<4099&&(x-4083.76)*.51+(z+2990)*.86<=.01);
+export const mountainZone=(x,z)=>z>=-15200&&x>=-500&&x<13100&&(z< -7500||x>3000)&&(z< -3100||z<=-2980&&x>3930&&x<4099&&(x-4083.76)*.51+(z+2990)*.86<=.01);
 const points=[],cells=new Map(),key=(x,z)=>Math.floor(x/48)*1024+Math.floor(z/48);
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -50,6 +51,37 @@ for(const [i,a] of points.entries()){
       const k=x*1024+z;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(a);
     }
 }
+// The spur shares the exact junction vertex, spatial index and survey datum
+// with the drive across the mountain. Distance on the spur starts at zero.
+const spur=gatLine.map(([x,z,h],index)=>({x,z,h,index,spur:true}));
+const lot=spur[parkingIndex],temple=spur[templeIndex],peak=spur.at(-1);
+for(const [i,p] of spur.entries()){
+  const a=spur[i-1]??p,b=spur[i+1]??p;
+  p.s=i?a.s+a.len:0;
+  p.len=Math.hypot(b.x-p.x,b.z-p.z);
+  p.tx=(b.x-p.x)/(p.len||1);p.tz=(b.z-p.z)/(p.len||1);
+  p.heading=(Math.atan2(b.x-a.x,a.z-b.z)*180/Math.PI+360)%360;
+  p.dx=Math.sin(p.heading*Math.PI/180);p.dz=-Math.cos(p.heading*Math.PI/180);
+  p.walkOnly=i>parkingIndex;
+  p.street=i<=parkingIndex?(p.s<1910?"팔공로":"갓바위로"):i<=templeIndex?"관암사 숲길":"관봉 돌계단";
+  if(b===p)continue;
+  for(let x=Math.floor((Math.min(p.x,b.x)-21)/48);x<=Math.floor((Math.max(p.x,b.x)+21)/48);x++)
+    for(let z=Math.floor((Math.min(p.z,b.z)-21)/48);z<=Math.floor((Math.max(p.z,b.z)+21)/48);z++){
+      const k=x*1024+z;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);
+    }
+}
+for(const p of spur){
+  const walk=p.index>parkingIndex;
+  p.width=walk?(p.index>templeIndex?1.7:2.42):p.s<1900?6.65:4.03;
+  if(Math.abs(p.s-lot.s)<17)p.width=4;
+}
+export const gatRoad={kind:"street",width:8.1,name:"갓바위로",points:spur.slice(0,parkingIndex+1)};
+export const gatTrail={kind:"path",width:3.4,name:"관봉 등산로",points:spur.slice(parkingIndex)};
+export const gatbawi={spur,lot,temple,peak,join:points.reduce((a,b)=>Math.hypot(a.x-spur[0].x,a.z-spur[0].z)<Math.hypot(b.x-spur[0].x,b.z-spur[0].z)?a:b)};
+export function inParking(x,z,pad=0){
+  return Math.abs(x-lot.x)<11-pad&&Math.abs(z-lot.z)<14-pad;
+}
+export function atop(x,z){return x>=peak.x-4.8&&x<=peak.x+6.5&&Math.abs(z-peak.z)<5.2;}
 export function mountainAt(x,z){
   const list=cells.get(key(x,z));
   if(!list)return null;
@@ -59,8 +91,8 @@ export function mountainAt(x,z){
     const d=(u-t*a.tx)**2+(v-t*a.tz)**2;
     if(d<best){best=d;p=a;along=t;}
   }
-  const b=points[p.index+1],t=along/p.len;
-  return {p,d:Math.sqrt(best),s:p.s+along,h:p.h+(b.h-p.h)*t,width:p.width+(b.width-p.width)*t,
+  const b=(p.spur?spur:points)[p.index+1],t=along/p.len;
+  return {p,d:Math.sqrt(best),s:p.s+along,h:p.spur&&inParking(x,z)?lot.h:p.spur&&atop(x,z)?peak.h:p.h+(b.h-p.h)*t,width:p.width+(b.width-p.width)*t,
     side:Math.sign((z-p.z)*p.tx-(x-p.x)*p.tz)};
 }
 export const passMedian=s=>s>17140&&s<19690||s>20435&&s<23040;
@@ -70,6 +102,14 @@ export function mountainFits(x,z,heading,w,d,hit){
   for(const sign of [-1,1]){
     const r=mountainAt(x+sign*s*d,z-sign*c*d);
     if(!r)return false;
+    if(r.p.spur){
+      if(inParking(x+sign*s*d,z-sign*c*d,w))continue;
+      if(r.s>lot.s||r.d+w>r.width+.82){
+        if(hit){hit.nx=r.s>lot.s?r.p.tx:-r.side*r.p.tz;hit.nz=r.s>lot.s?r.p.tz:r.side*r.p.tx;}
+        return false;
+      }
+      continue;
+    }
     const centre=passMedian(r.p.s)?.47:passTunnel(r.p.s)?.268:0;
     const inner=centre>0&&r.d<w+centre;
     const rail=r.side===1&&r.width<4.2&&Math.sin(r.p.s*.015)>.02;
@@ -93,6 +133,11 @@ export const mountainStops=[
   ["백안삼거리",closestPass(8578,-9435)],["공산터널",closestPass(5863,-9870)],
   ["파군재삼거리",closestPass(4188,-7020)],["불로삼거리",closestPass(3570,-3440)]
 ].map(([name,p],i)=>({...p,name,heading:(p.heading+(i>=3?180:0))%360}));
+export const gatStops=[
+  {...lot,name:"갓바위 주차장",heading:spur[parkingIndex-1].heading},
+  {...temple,name:"관암사",heading:65},
+  {...peak,name:"갓바위 · 관봉",heading:270}
+];
 export function passRoute(a,b,cityRoute,driving=false){
   const north=mountainZone(a.x,a.z),south=mountainZone(b.x,b.z);
   if(north&&south)return mountainPath(a,b,driving);
@@ -105,6 +150,16 @@ export function passRoute(a,b,cityRoute,driving=false){
 export function mountainPath(a,b,driving=false){
   const r=mountainAt(a.x,a.z),q=mountainAt(b.x,b.z);
   if(!r||!q)return [];
+  if(r.p.spur||q.p.spur){
+    const index=v=>Math.min(driving?parkingIndex:spur.length-1,v.p.index+(v.s-v.p.s>v.p.len*.5?1:0));
+    const i=r.p.spur?index(r):0,j=q.p.spur?index(q):0;
+    const path=spur.slice(Math.min(i,j),Math.max(i,j)+1);
+    if(i>j)path.reverse();
+    const local=path.map(daeguPoint);
+    if(r.p.spur&&q.p.spur)return local;
+    const join=gatbawi.join;
+    return r.p.spur?[...local,...mountainPath(join,b,driving)]:[...mountainPath(a,join,driving),...local];
+  }
   const list=points.slice(Math.min(r.p.index,q.p.index),Math.max(r.p.index,q.p.index)+2);
   const sign=r.s<q.s?1:-1;
   if(sign<0)list.reverse();

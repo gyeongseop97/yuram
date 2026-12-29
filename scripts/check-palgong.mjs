@@ -34,7 +34,12 @@ for(const p of mountainRoad.points){
   for(const side of [-1,1]){
     const pos={x:p.x-side*1.8*p.dz,z:p.z+side*1.8*p.dx,heading:p.heading,model:"peak"};
     assert(carFits(pos),p.s+"m");
-    assert(!carFits({...pos,x:p.x-(p.width+1.86)*side*p.dz,z:p.z+(p.width+1.86)*side*p.dx}));
+    const edge={...pos,x:p.x-(p.width+1.86)*side*p.dz,z:p.z+(p.width+1.86)*side*p.dx};
+    if(carFits(edge)){
+      assert.equal(side,-1);
+      assert(Math.abs(p.s-mountainStops[4].s)<=12);
+      assert(mountainAt(edge.x,edge.z)?.p.spur);
+    }
   }
 }
 assert(grade<.16);

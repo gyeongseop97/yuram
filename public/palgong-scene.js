@@ -2,7 +2,8 @@ import * as T from "three";
 import {bindProp} from "./daegu-breakables.js";
 import {roadsideProp} from "./daegu-obstacles.js";
 import {passLots} from "./palgong-lots.js";
-import {mountainAt,mountainRoad,mountainStops,passMedian,passTunnel} from "./palgong.js";
+import {hikingSector,hikeStride} from "./gatbawi-scene.js";
+import {gatbawi,mountainAt,mountainRoad,mountainStops,passMedian,passTunnel} from "./palgong.js";
 import {kerbMesh} from "./street-kit-mesh.js";
 import {wetAsphalt,asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
 
@@ -21,6 +22,7 @@ function mapLots(){
       const p=line[k],r=(p.x-x/10)**2+(p.z-z/10)**2;
       if(r<best){best=r;chosen=p;}
     }
+    if(mountainAt(x/10,z/10)?.p.spur&&mountainAt(x/10,z/10).d<10+Math.hypot(w,d)/20)continue;
     const p=chosen,bin=segment*Math.floor(p.index/segment);
     if(!grid.has(bin))grid.set(bin,[]);
     grid.get(bin).push({x:x/10,z:z/10,w:w/10,d:d/10,h:h/10,levels,a:a/1000,p,dist:Math.sqrt(best)});
@@ -36,7 +38,9 @@ function pavement(first,end){
   for(const side of [-1,1]){
     let a;
     for(let j=first;j<=end;j++){
-      const p=line[j],nx=-side*p.dz,nz=side*p.dx;
+      const p=line[j];
+      if(side===-1&&Math.abs(p.s-gatbawi.join.s)<15){a=null;continue;}
+      const nx=-side*p.dz,nz=side*p.dx;
       const b={x:p.x+nx*p.width,z:p.z+nz*p.width,nx,nz,u:p.s,h:.15,width:1.86,roadY:p.h};
       if(a)sections.push({a,b,side});
       a=b;
@@ -117,6 +121,13 @@ function groupFor(first,assets){
   let prop=null;
   function put(type,xyz,size,color,yaw=0,roll=0,pitch=0){
     sets[type].push([xyz,size,color,yaw,roll,pitch,prop]);
+  }
+  // Fill the wedge below the two diverging road beds. Keep it below
+  // both drivable surfaces and out of the tyre and collision queries.
+  const fork=gatbawi.join;
+  if(first<=fork.index&&fork.index<end){
+    put(0,[fork.x,fork.h-2.85,fork.z],[104,4,95],0x758548);
+    put(0,[fork.x+151,fork.h-12,fork.z+5],[295,12,315],0x627b3e);
   }
   function rail(p,q,u,h,w,d,hex){
     const a=at(p,u,h),b=at(q,u,h),x=b[0]-a[0],z=b[2]-a[2],y=b[1]-a[1];
@@ -267,13 +278,18 @@ function groupFor(first,assets){
           prop=null;
         }
       }
+      // The survey runs *toward* town. The Gatbawi fork is on
+      // its negative offset; remove the same verge as the kerb cut.
+      if(s===-1&&Math.abs(p.s-gatbawi.join.s)<18)continue;
       bank.strip(p,q,off(-.58),off(-.46),.011,.011,0xf4bd42,a,b);
       const valley=s===1;
       if(tunnel)continue;
       const rise=v=>built?0:valley?-.28+.23*Math.sin(v.s*.007):.52+.29*Math.sin(v.s*.014);
+
       let last=.16;
       for(const [u,r,hex] of [[1.86,4,0x6d7944],[4,9,0x5c733a],[9,20,0x506938],[20,46,0x516f3d],[46,100,0x48633b],[100,230,0x526943]]){
         const y=v=>.16+(r-1.86)*rise(v)+(r>46&&(valley||built)?(r-46)*(built?.03:.6):0);
+        if(s===-1&&Math.abs(p.s-gatbawi.join.s)<270&&r>9)break;
         bank.strip(p,q,off(u),off(r),last,y,hex);last=y;
       }
       const edge=p.width;
@@ -310,7 +326,7 @@ function groupFor(first,assets){
           const close=u<edge+3,height=(close?6:8)+rand()*(close?4:9);
           const y=.13+Math.max(0,u-edge-1.86)*rise(p),x=s*u,t=rand()*3;
           const [tx,,tz]=at(p,x,y,t),check=mountainAt(tx,tz);
-          if(check&&check.d<check.width+1)continue;
+          if(check&&(check.p.spur||check.d<check.width+1))continue;
           const trunk=.064+height*.009;
           if(close)prop=roadsideProp("tree",tx,tz,p.h+y,trunk*.6,height*.55);
           if(close)for(const branch of [-1,1])put(1,at(p,x+branch*height*.088,y+height*.49,t),[.087,height*.32,.087],0x493824,yaw,-branch*.58);
@@ -343,20 +359,36 @@ function groupFor(first,assets){
 }
 export function mountainScene(parent,refresh){
   let assets,index=-100,tier;
+  let atFork=false;
   const live=new Map();
   const drop=(i,g)=>{parent.remove(g);for(const m of g.children)if(m.isInstancedMesh)m.dispose();else m.geometry.dispose();live.delete(i);};
   return (eye,quality)=>{
     const near=eye.z< -2540&&(mountainAt(eye.x,eye.z)??(eye.z> -3040&&Math.abs(eye.x-4084)<490?{p:line.at(-1)}:null));
     if(!near){if(live.size){for(const [i,g] of live)drop(i,g);index=-100;refresh?.();}return;}
-    const centre=Math.floor(near.p.index/segment);
-    if(index===centre&&tier===quality)return;
+    const hike=near.p.spur;
+    const centre=hike?10000+Math.floor(near.p.index/hikeStride):Math.floor(near.p.index/segment);
+    const junction=Math.hypot(eye.x-gatbawi.join.x,eye.z-gatbawi.join.z)<330;
+    if(index===centre&&tier===quality&&atFork===junction)return;
+    atFork=junction;
     index=centre;tier=quality;
     if(!assets)assets={signs:new Map(),surface:wetAsphalt(new T.MeshStandardMaterial({map:asphaltMap(),roughness:.95,vertexColors:true,side:T.DoubleSide})),land:new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),
-      foliage:leaves(),props:new T.MeshStandardMaterial({roughness:.94}),glow:new T.MeshBasicMaterial(),shape:[new T.BoxGeometry(),new T.CylinderGeometry(.69,1,1,7),crown(),new T.BoxGeometry()]};
+      foliage:leaves(),props:new T.MeshStandardMaterial({roughness:.94}),glow:new T.MeshBasicMaterial(),shape:[new T.BoxGeometry(),new T.CylinderGeometry(.69,1,1,7),crown(),new T.BoxGeometry(),new T.SphereGeometry(1,18,12),new T.IcosahedronGeometry(1,0)]};
     const radius=quality==="high"?3:2;
-    for(const [i,g] of live)if(Math.abs(i-index)>radius)drop(i,g);
-    for(let i=Math.max(0,index-radius);i<=index+radius&&i*segment<line.length-1;i++){
-      if(!live.has(i)){const g=groupFor(i*segment,assets);parent.add(g);live.set(i,g);}
+    const wanted=new Set();
+    if(!hike||junction){
+      const k=hike?Math.floor(gatbawi.join.index/segment):index;
+      for(let j=Math.max(0,k-radius);j<=k+radius&&j*segment<line.length-1;j++)wanted.add(j);
+    }
+    if(hike||junction){
+      const k=hike?index-10000:0;
+      for(let j=Math.max(0,k-radius);j<=k+radius&&j*hikeStride<gatbawi.spur.length-1;j++)wanted.add(10000+j);
+    }
+    for(const [i,g] of live)if(!wanted.has(i))drop(i,g);
+    for(const i of wanted){
+      if(!live.has(i)){
+        const g=i>=10000?hikingSector((i-10000)*hikeStride,assets,meshBuilder,roadSign):groupFor(i*segment,assets);
+        parent.add(g);live.set(i,g);
+      }
       for(const m of live.get(i).children)if(m.isInstancedMesh)m.castShadow=m.material!==assets.glow&&quality!=="low"&&Math.abs(i-index)<=1;
     }
     refresh?.();

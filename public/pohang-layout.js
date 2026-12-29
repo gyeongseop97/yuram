@@ -11,7 +11,11 @@ export {shore,promenade,canCrossBeachEdge} from "./pohang-beach-profile.js";
 export {busAt,busDwell,busTravel,busPeriod,busCount,routeLength,harborStops,stopById,arrivalsAt,busLine,busLines,transitRoads} from "./pohang-transit.js";
 import {stationFloor,stationAccess} from "./pohang-station-layout.js";
 export {arrival,stationHall,stationDoor,stationShop,beachShop,train,platformDoor,stationForecourt,hallAxes} from "./pohang-station-layout.js";
-export const geo={...geography,blocks:[...geography.blocks,...cityBlocks]};
+import {surveyAt} from "./pohang-survey.js";
+export const geo={...geography,blocks:[...geography.blocks,...cityBlocks].map(block=>{
+  const row=surveyAt(block[1]);
+  return row?[row[1]/10,block[1],row[0]]:block;
+})};
 export {headland};
 export const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

@@ -1,3 +1,5 @@
+import {uses} from "./gyeongju-uses.js";
+import {ringId} from "./survey-frontages.js";
 import {mappedRoads,mappedBuildings,mappedWalls,mappedMounds,mappedParks} from "./gyeongju-geography.js";
 import {southernRoads,southernBuildings,southernWalls,southernMounds,southernParks} from "./gyeongju-southern-geography.js";
 import {marketRooms,marketBuilding,marketRoomAt} from "./gyeongju-market.js";
@@ -49,7 +51,11 @@ export const places={
  woljeong:place(553.85,748.3,"월정교 누교",181),
  woljeongSouth:{...woljeongBridge.southPlaza,name:"월정교 남쪽 입구",heading:1},
 };
-export const buildings=[...mappedBuildings,...southernBuildings].map(([kind,name,ring])=>({kind,name,points:ring.map(point)}));
+import {surveyAt} from "./gyeongju-survey.js";
+export const buildings=[...mappedBuildings,...southernBuildings].map(([kind,name,ring])=>{
+ const row=kind==="building"&&surveyAt(ring);
+ return {kind,name,trade:kind==="building"?uses[ringId(ring)]?.[0]:undefined,points:ring.map(point),...(row?{levels:row[0],roofHeight:row[1]/10}:{})};
+});
 for(const building of buildings){
  const tenant=marketBuilding(building.points[0]);
  if(tenant){building.kind="market";building.name=tenant.name;}

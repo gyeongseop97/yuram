@@ -1,4 +1,4 @@
-import {mountainStops,mountainRoad,mountainZone,mountainAt} from "./palgong.js";
+import {gatRoad,gatTrail,gatStops,mountainStops,mountainRoad,mountainZone,mountainAt} from "./palgong.js";
 import {addLandmarks,addZone} from "./layout.js";
 import {daeguPoint,inDaeguSpace,localDaegu} from "./region-coordinates.js";
 import {buildings,daeguWalkable,nearestPlace,parks,places,roads} from "./daegu-layout.js";
@@ -28,7 +28,7 @@ import {insideChurch} from "./daegu-cathedral.js";
 export {churchAction,churchDoor,churchEntry,altar} from "./daegu-cathedral.js";
 export const enteringBikeInterior=(from,to)=>cafeInside(localDaegu(to))||insideChurch(localDaegu(to))||venueFloor(localDaegu(from))<0&&venueFloor(localDaegu(to))>=0;
 const notes={
- square:"옛 대구백화점 앞, 동성로와 동성로6길이 만나는 열린 무대예요. 기둥 사이를 걸어 보고 광장 남쪽에서 커피도 주문해 보세요.",
+ square:"옛 대구백화점 앞, 동성로와 동성로6길이 만나는 열린 무대예요. 무대 앞에서 기타 버스킹을 해 보세요. 남쪽 보행자 거리에서는 플리마켓이 열려요.",
  club:"동성로4길 클럽골목이에요. 펄스 클럽 안쪽 DJ 부스에서 음악을 고르고, 입구 옆 바에서 술을 주문해 보세요.",
  station:"동대구역 광장에서 여행을 시작해요. 역 앞 도시철도 표지에서 중앙로로 이동하면 동성로가 가까워요. 다른 도시로 갈 때는 이곳에서 KTX를 선택하세요.",
  jungang:"동쪽으로 한 블록만 걸으면 동성로예요. 남쪽 큰길은 반월당으로 이어집니다.",
@@ -95,13 +95,18 @@ const sights=(sites,district)=>sites.map(p=>({...daeguPoint(p),name:p.name,label
 import {sparkDoor} from "./daegu-spark.js";
 import {plaza,boulevard,westDistrict} from "./daegu-river.js";
 import {buskingSpot} from "./daegu-busking.js";
-const walks=[sparkDoor,{...buskingSpot,category:"activity",district:"김광석길·신천",priority:3,
+const walks=[
+  {...daeguPoint({x:-53.4,z:35.9}),heading:25,category:"shop",district:"동성로",priority:4,name:"동성로 플리마켓",label:"플리마켓",
+    guide:{title:"동성로 플리마켓",description:"줄무늬 천막 앞에서 커피와 간식을 고르세요. 북쪽 아트스퀘어에서는 공연에 참여할 수 있어요."}},
+  {...daeguPoint({x:-2.8,z:-27.4}),heading:345,category:"activity",district:"동성로",priority:3,name:"아트스퀘어 버스킹",
+    guide:{title:"동성로 버스킹",description:"무대 앞으로 다가가 기타 버스킹을 시작하세요. 연주를 마치면 거리 음악가가 이어서 공연합니다."}},
+  sparkDoor,{...buskingSpot,category:"activity",district:"김광석길·신천",priority:3,
   guide:{title:buskingSpot.name,description:"마이크 앞에 서서 기타 버스킹을 시작하세요. 연주 중에 기타 치기를 누르면 직접 코드를 울릴 수 있어요."}},
   ...sights(duryuLabels,"두류공원"),...sights(cableLabels.slice(1),"앞산"),
   ...sights(boulevard.filter(site=>!transitStops.some(q=>q.kind==="metro"&&q.name===site.name)),"달구벌대로·성서"),...sights(plaza,"강정보")];
 function nearestSight(p,range){
   let closest,limit=range*range;
-  for(const site of walks){
+  for(const site of guideSites){
     const d=(p.x-site.x)**2+(p.y-site.y)**2;
     if(d<limit){limit=d;closest=site;}
   }
@@ -109,7 +114,19 @@ function nearestSight(p,range){
 }
 const pass=mountainStops.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading,district:"팔공산",priority:4,label:p.name,category:"activity",
   guide:{title:p.name,description:"공항로부터 동화사·부인사·파계사로 이어지는 드라이브 코스입니다.",directions:"공항로에서 팔공로로 진입한 뒤 공산터널을 지나 백안삼거리에서 좌회전하세요."}}));
-export const destinations=[...main,...pass,...walks,...shops.daegu.map(s=>({...s,district:"동성로",category:"shop"})),
+const hike=gatStops.map((p,i)=>({...daeguPoint(p),name:p.name,heading:p.heading,district:"팔공산",priority:5,label:p.name,category:"activity",
+  guide:{title:p.name,description:[
+    "백안삼거리에서 팔공로와 갓바위로를 따라 올라온 등산로 입구입니다. 이곳에 차를 세우고 걸어서 관암사로 향하세요.",
+    "관봉 아래에 자리한 사찰입니다. 왼편 돌계단을 따라 숲을 오르면 갓바위에 닿습니다.",
+    "관봉 정상의 통일신라 석조여래좌상입니다. 머리 위 넓적한 판석이 갓을 닮아 갓바위라고 불립니다."
+  ][i],directions:i?"차량 안내는 갓바위 주차장에서 끝납니다. 하차 후 지도에서 목적지를 다시 선택하세요.":"백안삼거리에서 갓바위 방면으로 직진하세요."}}));
+const guideSites=[...walks,...hike,...pass];
+export function summitWorship(p){
+  const site=hike[2];
+  if(!p.daeguRide&&!p.bikeRide&&Math.hypot(p.x-site.x,p.y-site.y)<4.5)
+    return {...site,bow:true,heading:(Math.atan2(site.x-5.6-p.x,p.y-site.y)*180/Math.PI+360)%360};
+}
+export const destinations=[...main,...pass,...hike,...walks,...shops.daegu.map(s=>({...s,district:"동성로",category:"shop"})),
   {...homeSites.daegu,district:"동성로",category:"activity"},...food,...services,...rentals,...carStops];
 export const travelDistricts={};
 for(const p of destinations)(travelDistricts[p.district]??=[]).push(p);
@@ -179,7 +196,7 @@ export function requestCoastWalkingRoute(a,b){
     worker.postMessage({start,end,id,obstacles},[obstacles.buffer]);
   });
 }
-export const mapGround="#dfd9c4",cityMapBox="37000 24800 23100 24200";
+export const mapGround="#dfd9c4",cityMapBox="37000 24800 26100 24200";
 const panes=[],width=256,cells=new Map();
 const key=(x,z)=>x*1024+z,bin=x=>Math.floor(x/width);
 function groupAt(p){
@@ -188,7 +205,7 @@ function groupAt(p){
   return cells.get(id);
 }
 // Keep each run in its own map cell. Long ways can span the entire city.
-for(const r of [...roads,mountainRoad]){
+for(const r of [...roads,mountainRoad,gatRoad,gatTrail]){
   let last,points;
   for(let i=1;i<r.points.length;i++){
     const a=r.points[i-1],b=r.points[i],dx=b.x-a.x,dz=b.z-a.z;
@@ -270,7 +287,10 @@ export function drawCoastMap(base,svg,drawMarker,mini){
   }
   const over=svg(group,"g",{display:"none"}),detail=svg(group,"g",{});
   svg(group,"rect",{x:riverCafe.x-10,y:riverCafe.z-7,width:20,height:14,fill:"#b8a780"});
-  if(!mini)drawStreets(svg,over,[...roads,mountainRoad],true);
+  if(!mini)drawStreets(svg,over,[...roads,mountainRoad,gatRoad,gatTrail],true);
+  const lot=gatStops[0];
+  svg(group,"rect",{x:lot.x-11,y:lot.z-14,width:22,height:28,fill:"#7897a8",rx:2});
+  svg(group,"path",{d:line(gatTrail.points),stroke:"#9a6335","stroke-width":2.5,"stroke-dasharray":"5 3",fill:"none"});
   panes.push({mini,over,svg,detail,drawn:new Map()});
   for(const [id,color] of [["red","#d75c53"],["green","#329d78"]]){
     const stops=cityLines[id].map(key=>metroCentres[key]);

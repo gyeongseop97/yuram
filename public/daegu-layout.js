@@ -1,5 +1,5 @@
 import {matchStoreys} from "./daegu-storeys.js";
-import {mountainAt,mountainZone} from "./palgong.js";
+import {mountainAt,mountainZone,inParking,atop} from "./palgong.js";
 import {venueFloor,venueWalkable} from "./daegu-venue.js";
 import {cafeBlocked,cafeParcel} from "./daegu-river-cafe.js";
 import {apsanBarrier} from "./daegu-apsan.js";
@@ -148,6 +148,7 @@ function cover(index,item,x,z,w,d){
     index.get(k).push(item);
   }
 }
+import {stalls} from "./dongseong-market.js";
 function register(b){
   if(b.kind==="venue"||b.kind==="pavilion")return;
   if(b.kind==="stage"){
@@ -157,6 +158,7 @@ function register(b){
   const c=Math.cos(b.yaw??0),s=Math.sin(b.yaw??0);
   cover(cells,{b,c,s},b.x,b.z,(Math.abs(c*b.w)+Math.abs(s*b.d))/2+1,(Math.abs(s*b.w)+Math.abs(c*b.d))/2+1);
 }
+for(const b of stalls)register(b);
 function insideBox(p,b,c,s,r){
   const x=p.x-b.x,z=p.z-b.z;
   if(Math.abs(x*c-z*s)>b.w/2+r||Math.abs(x*s+z*c)>b.d/2+r)return false;
@@ -338,7 +340,9 @@ import {insideChurch,churchFloor} from "./daegu-cathedral.js";
 import {arcWall} from "./daegu-river.js";
 export function daeguWalkable(p){
   if(mountainZone(p.x,p.z)){
-    const r=mountainAt(p.x,p.z);return !!r&&r.d<r.width+1.22&&r.s>0;
+    const r=mountainAt(p.x,p.z);
+    if(r?.p.spur)return inParking(p.x,p.z)||atop(p.x,p.z)||r.d<r.width+(r.p.walkOnly?.06:.65);
+    return !!r&&r.d<r.width+1.22&&r.s>0;
   }
   if(p.x<-11976&&cafeBlocked(p))return false;
   if(p.x< -12174&&weirBarrier(p.x,p.z))return false;

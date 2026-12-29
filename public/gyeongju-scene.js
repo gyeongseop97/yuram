@@ -51,7 +51,7 @@ function* publishEntryFloor(district,k){
 }
 const footbridge=woljeongFooting(woljeongBridge);
 const grass=0x96a966;
-function roadIndex(lines){
+export function roadIndex(lines){
  const cells=new Map(),unit=46,key=(i,j)=>i+":"+j;
  for(const road of lines){
   if(!["street","lane","sidewalk","path"].includes(road.kind))continue;
@@ -317,7 +317,7 @@ function* streetFurniture(k,p,nearest,isStation,glowMat){
   k.staticModel(fixtures);fixtures.clear();
  }
 }
-function obstacleGrid(){
+export function obstacleGrid(){
  const cells=new Map(),size=32,tag=(x,z)=>Math.floor(x/size)+":"+Math.floor(z/size);
  for(const b of buildings){
   if(b.kind==="cafe"||b.kind==="market"||b.kind==="gate"||b.kind==="observatory")continue;

@@ -1,3 +1,8 @@
+import {roadProfile,roads as network} from "./daegu-layout.js";
+const directions=new WeakMap();
+// Follow the same surveyed one-way links as vehicle navigation.
+for(const [i,r] of network.entries())if(r.name?.startsWith("동성로")&&r.kind==="alley"&&roadProfile(i)?.oneway)
+  directions.set(r,roadProfile(i).oneway);
 // Street-specific finishes, in metres. Join the two parallel footways at
 // mitred corners, including where a street crosses the edge of a ground tile.
 export function downtown(tile){
@@ -38,6 +43,16 @@ export function paintDistrict(g,tile,u,v,scale){
   }
   for(const r of blocks){
     const pts=r.points,walk=r.kind==="walk",wide=walk||r.width>=7;
+    // OSM 32895730 is an asphalt pedestrian link. 32895616 and
+    // 886369026 are the paved 8 m shared street towards Daegu station.
+    if(pts[0].x===10.2&&pts.at(-1).z===-172.4){
+      ribbon(pts,r.width+.56,"#b8afa2");ribbon(pts,r.width,"#646669");continue;
+    }
+    if(!walk&&r.width===8){
+      ribbon(pts,10.6,"#b8afa2");ribbon(pts,8,"#747373");ribbon(pts,7.48,"#98938c");
+      for(const side of [-1,1])ribbon(pts,.12,"#d5c6b6",side*3.28);
+      continue;
+    }
     ribbon(pts,wide?13:6.4,walk?brick:"#ad8877");
     if(!wide)continue;
     for(const s of [-1,1]){
@@ -45,6 +60,15 @@ export function paintDistrict(g,tile,u,v,scale){
       ribbon(pts,.11,"#c69881",s*3.53);
     }
     if(walk&&pts[0].z>100){
+      // The market takes the inner strip. Keep continuous stone walks
+      // on both sides and a drainage channel along the shop edge.
+      for(const s of [-1,1]){
+        ribbon(pts,2.48,"#bcb1a1",s*4.88);
+        ribbon(pts,.23,"#69615b",s*3.76);
+        if(scale>3)ribbon(pts,.19,"#998f82",s*3.76,[.12,.1]);
+        ribbon(pts,.32,"#d4ac58",s*4.37);
+        ribbon(pts,.08,"#b58d49",s*4.37);
+      }
       const side=-1;
       ribbon(pts,.91,"#8e7367",side*1.85);
       ribbon(pts,.718,"#b99b87",side*1.85);
@@ -108,6 +132,29 @@ export function paintDistrict(g,tile,u,v,scale){
         }
       }
       g.restore();
+    }
+  }
+  for(const r of roads){
+    const pts=r.points,p=pts[0];
+    if(r.name==="동성로12길"&&p.x===18.9){
+      ribbon(pts,r.width+.4,"#aca9a3");ribbon(pts,r.width,"#65676a");
+    }
+    if(r.name==="동성로"&&r.kind==="trail"&&p.x===-102)ribbon(pts,r.width,"#b9aa98");
+    if(r.name==="동성로6길"&&p.x===1&&pts[1].x<0)ribbon(pts,r.width,"#bdaea1");
+    const dir=directions.get(r);
+    if(!dir||scale<2)continue;
+    // Flush directional arrows, away from junctions and zebra landings.
+    for(let i=1;i<pts.length;i++){
+      const a=pts[i-1],dx=pts[i].x-a.x,dz=pts[i].z-a.z,len=Math.hypot(dx,dz);
+      if(len<18)continue;
+      const n=Math.ceil(len/53);
+      for(let j=0;j<n;j++){
+        const t=(j+.5)/n;
+        g.save();g.translate(a.x+dx*t,a.z+dz*t);g.rotate(Math.atan2(dx*dir,-dz*dir));
+        g.fillStyle="#eee9d9";g.beginPath();g.moveTo(0,-1.46);
+        g.lineTo(.68,-.32);g.lineTo(.17,-.53);g.lineTo(.17,1.42);
+        g.lineTo(-.17,1.42);g.lineTo(-.17,-.53);g.lineTo(-.68,-.32);g.fill();g.restore();
+      }
     }
   }
   // Ground contact is baked only once. It follows every building recess

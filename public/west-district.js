@@ -1,5 +1,8 @@
+import {uses} from "./seoul-uses.js";
+import {storefronts} from "./survey-frontages.js";
 import {districtTile as tile} from "./district-material.js";
-import {westSurfaces,westBuildings,palaceRoof,westGround,WEST_PAVING_HEIGHT} from "./west-district-layout.js";
+import {surveyedBlock} from "./seoul-survey.js";
+import {westWalkable,westSurfaces,westBuildings,palaceRoof,westGround,WEST_PAVING_HEIGHT} from "./west-district-layout.js";
 import {gradePalaceMeshes,southWorldTerrainHeight,southWorldSurfaceHeight as elevation} from "./gyeongbok-terrain.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {westStreetTrees} from "./west-district-data.js";
@@ -82,6 +85,7 @@ export function* buildWestDistrict(T,root,kit,anisotropy){
   const walls=[tile(T,"#a69a88","windows"),tile(T,"#b39e8b","windows"),tile(T,"#aa8775","brick"),tile(T,"#afb8b4","windows")];
   const roofFinish=tile(T,"#394443","tiles");
   function shell(b,top,wall,cap){
+    const storey=b.levels?b.height/b.levels:3.45;
     const coords=[],uv=[];
     for(const ring of b.rings)for(const [i,[x,y]] of ring.entries()){
       const [xx,yy]=ring[(i+1)%ring.length],dx=xx-x,dy=yy-y;
@@ -91,7 +95,7 @@ export function* buildWestDistrict(T,root,kit,anisotropy){
         const a={x:x+t*dx,y:y+t*dy},b={x:x+next*dx,y:y+next*dy};
         const lowA=elevation(a)-1.0,lowB=elevation(b)-1.0;
         for(const [point,h,u] of [[a,lowA,t],[b,lowB,next],[b,top,next],[a,lowA,t],[b,top,next],[a,top,t]]){
-          coords.push(wx(point.x),h,wz(point.y));uv.push(u*length/3.1,(h-top)/3.45);
+          coords.push(wx(point.x),h,wz(point.y));uv.push(u*length/3.1,(h-top)/storey);
         }
       }
     }
@@ -199,7 +203,10 @@ export function* buildWestDistrict(T,root,kit,anisotropy){
     for(const y of [7.1,8.85,14.9,15.8])box(0xc2b8a6,0,y,.36,18.25,.24,.65,facade);
     standSign(T,facade,"SEOUL MUSEUM OF ART",null,10.9,0,7.9,.35,"#796f60","#f3d38f",.72);
   }
-  for(const [i,b] of westBuildings.entries()){
+  const shops=storefronts(T,root,wx,wz,elevation,westWalkable);
+  for(const [i,site] of westBuildings.entries()){
+    const b=surveyedBlock(site);
+    if(b.kind==="block")shops.add(b.rings[0],uses[b.id],b.height);
     if(b.kind==="gate"||b.kind==="hall")hall(b);
     else if(b.kind==="gallery")gallery(b);
     else{
@@ -209,6 +216,7 @@ export function* buildWestDistrict(T,root,kit,anisotropy){
     }
     if(i%6===0)yield;
   }
+  shops.finish();
   let seed=19287;
   const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const trees=makeTreeBuilder(T,root,{rand,clearance:{meshFits:()=>true,trim:()=>true}});
