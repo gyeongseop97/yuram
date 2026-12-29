@@ -122,6 +122,10 @@ export function contact(car,next,spec,others,time){
     const prior=overlap(car,spec,q,size);
     if(prior&&hit.depth<prior.depth-1e-6)continue;
     if(q.pedestrian){
+      if(q.onBump){
+        q.onBump(car,spec,velocity(car),time);
+        continue;
+      }
       car.speed=car.slide=0;car.braking=true;
       return true;
     }

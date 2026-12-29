@@ -92,12 +92,18 @@ export function steerResident(p,floor,walkable){
 export function walkingBody({x,z},h){
   return {x,z,h,pedestrian:true,heading:0,speed:0,spec:personSize};
 }
-export function addWalkers(walkers,state,occupied,floor){
+export function addWalkers(walkers,state,occupied,floor,bumps){
+  // Keep real people on the original braking path, even when the
+  // render roster contains interpolated copies of their poses.
+  const players=new Set([state.me.id,...(state.peers??[]).map(p=>p.id)]);
   for(const p of walkers){
-    if(p.daeguRide||p.bus||p.seat!=null||(p.x-state.me.x)**2+(p.y-state.me.y)**2>65**2)continue;
+    if(p.evading||p.daeguRide||p.bus||p.seat!=null||(p.x-state.me.x)**2+(p.y-state.me.y)**2>65**2)continue;
     const feet=worldJumpFeet(p,state.clock)??floor(p);
     if(!Number.isFinite(feet))continue;
     const body=walkingBody(localDaegu(p),feet);
+    if(bumps&&p.id!=null&&!players.has(p.id)){
+      body.onBump=(car,spec,v,time)=>bumps.strike(p,car,spec,v,time);
+    }
     occupied.push(body);
     if(p!==state.me&&(p.id==null||p.id!==state.me.id))roadUsers.push(body);
   }

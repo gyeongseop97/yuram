@@ -167,7 +167,15 @@ function faceTexture(T, eyes, blink, blushLevel, brows = "soft", mouth = "smile"
         ctx.quadraticCurveTo(x, browY - 4, x + 10, browY + 2 - side * .6);
       }
       ctx.stroke();
-      if (eyes === "sick") {
+      if (eyes === "crossed") {
+        ctx.lineCap="round";
+        for(const [width,colour] of [[8,"#fff3dd"],[5.6,"#382439"]]){
+          ctx.strokeStyle=colour;ctx.lineWidth=width;ctx.beginPath();
+          ctx.moveTo(x-9,eyeY-9);ctx.lineTo(x+9,eyeY+9);
+          ctx.moveTo(x+9,eyeY-9);ctx.lineTo(x-9,eyeY+9);
+          ctx.stroke();
+        }
+      } else if (eyes === "sick") {
         ctx.strokeStyle="#412723";ctx.lineWidth=4;
         ctx.beginPath();ctx.moveTo(x-11,eyeY-3);ctx.quadraticCurveTo(x-3,eyeY+5,x+1,eyeY+3);
         ctx.quadraticCurveTo(x+6,eyeY+2,x+12,eyeY-2);ctx.stroke();
@@ -264,7 +272,7 @@ function faceTexture(T, eyes, blink, blushLevel, brows = "soft", mouth = "smile"
       }
     }
     oval(ctx, 128,noseY-2.3,1.65,1,tinted("#c7786494",tone));
-    if(eyes==="sick"){oval(ctx,128,mouthY,4.4,5.4,"#6e3a35");return;}
+    if(eyes==="crossed"||eyes==="sick"){oval(ctx,128,mouthY,4.4,5.4,"#6e3a35");return;}
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = "#8a4a40";
     ctx.beginPath();
@@ -1155,7 +1163,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         }
       }
     }
-    const expression=sick?"sick":woozy?"woozy":eyes;
+    const expression=position.tumble?.crossed?"crossed":sick?"sick":woozy?"woozy":eyes;
     model.faceMesh.material = faceMaterial(expression,expression===eyes&&blink,blush,brows,mouth,tone);
     model.ears.material = model.skin.ears[blush];
   }
@@ -1588,6 +1596,10 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         leg.target.set(side*.32-pelvis.position.x,SOLE+.03-pelvis.position.y,.13);
         pole.set(side*.73,.05,1);
       }
+      if(position.tumble){
+        const {spread,air}=position.tumble;
+        leg.target.lerp(target.set(side*.23,-.63+air*(side>0?.32:.14),.2+air*.12),spread);
+      }
       solve(leg,leg.target,pole);
       pitch.setFromAxisAngle(xAxis,solePitch+seated*.06-Math.max(0,paddle)*.35+kneel*2.56);
       leg.end.quaternion.copy(globalLower).invert().multiply(pitch);
@@ -1767,6 +1779,11 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         pole.set(side*.92,-.29,up?.6:-.18);
       }
       const armEase = wasVisible && !clasping ? 1 - Math.exp(-delta*(prop||performanceHand?29:23)) : 1;
+      if(position.tumble){
+        const {spread,air}=position.tumble;
+        x=mix(x,side*.68,spread);y=mix(y,.12+air*.52,spread);z=mix(z,.13,spread);
+        pole.set(side*.87,-.18,-.3);
+      }
       if(position.rideHands){x=side*.34;y=.79;z=.11;pole.set(side*.80,.29,-.1);}
       arm.target.set(mix(arm.target.x,x,armEase),mix(arm.target.y,y,armEase),mix(arm.target.z,z,armEase));
       solve(arm,arm.target,pole);
@@ -1821,7 +1838,19 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       if([handGeometry[i],fistGeometry[i],peaceGeometry[i],openHand[i],handleHands[i]].includes(hand.geometry))
         hand.geometry=nearHand(hand.geometry,i);
     }
-    secondary.update(model,secondaryMotion&&!seat?.chair&&!position.preview&&!position.rideHands&&
+    if(position.tumble){
+      // Roll around the hips while the feet and contact shadow stay
+      // independent. Ease the head forward for the sit-up.
+      const {tilt,lift,roll,air}=position.tumble;
+      const pitch=-tilt*1.42;
+      body.rotation.x=pitch;body.rotation.z=roll;
+      body.position.y+=lift+.72*(1-Math.cos(pitch))-.39*tilt*tilt;
+      body.position.z-=Math.sin(pitch)*.72;
+      headJoint.rotation.x+=.39*tilt+.22*air;
+      chest.rotation.x+=.20*tilt;
+      model.shadow.material.opacity*=1-air*.66;
+    }
+    secondary.update(model,secondaryMotion&&!position.tumble&&!seat?.chair&&!position.preview&&!position.rideHands&&
       (!position.coast||position.coast.mode!=="swim")&&!["pool","car"].includes(position.daeguRide?.kind),
       delta,!wasVisible||delta>.15||travel>Math.max(.85,delta*15),gust);
     const reaction = position.emote, age = (clock-reaction?.at)/1000;

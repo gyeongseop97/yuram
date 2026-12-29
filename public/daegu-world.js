@@ -1,3 +1,5 @@
+import {cityVisitors} from "./daegu-strollers.js";
+import {createNpcBumps} from "./daegu-npc-bumps.js";
 import {marketPeople} from "./dongseong-people.js";
 import {mountainScene} from "./palgong-scene.js";
 import {insideChurch,churchCamera,church} from "./daegu-cathedral.js";
@@ -43,9 +45,10 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
   let cathedral,park;
   const venueInside=p=>venueFloor(localDaegu(p))>=0;
   const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
-  const cars=drawCars(parent,walkerModels,kit.refreshShadows),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
+  const bumps=createNpcBumps(streetWalkable);
+  const cars=drawCars(parent,walkerModels,kit.refreshShadows,bumps),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
   return {
-    marketPeople,riverSeat,
+    marketPeople,cityVisitors,riverSeat,reactToCars:bumps.update,
     roadPitch(position){
       const {x,z}=localDaegu(position),angle=position.heading*Math.PI/180;
       const dx=1.35*Math.sin(angle),dz=-1.35*Math.cos(angle);
@@ -105,7 +108,7 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
       overpasses(camera,quality);
       roadSigns(camera,quality,night);
       bandstand(camera);
-      rides(state,camera);
+      rides(state,camera,pedestrians);
       venue(state,night,camera,models,walkerModels);
       streetStaff(state,inside||venueInside(state.me)||state.me.daeguRide?.kind==="spark");venueStaff(state);
       const distance2=(camera.position.x-spark.x)**2+(camera.position.z-spark.z)**2;

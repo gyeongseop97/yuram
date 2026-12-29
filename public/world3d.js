@@ -1611,8 +1611,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const guests=historicCity?.visitors(clock,anchor,quality.sparse?5:10,state.amusementSessions)??[];
     const locals=passengers.concat(guests,residents.visible(clock,anchor,insideId,roster,(quality.sparse?7:14)-passengers.length-guests.length,interiorAt,coast?.residentActivity,atmosphere));
     if(daeguCity&&!insideId)locals.push(...daeguCity.marketPeople(clock,anchor,roster,quality.sparse));
+    if(daeguCity&&!insideId){
+      locals.push(...daeguCity.cityVisitors(clock,anchor,roster,quality.sparse,locals));
+      daeguCity.reactToCars(locals,clock,anchor);
+    }
     if(city==="daegu")for(let i=locals.length-1;i>=0;i--){
       const npc=locals[i];
+      if(npc.tumble||npc.daeguRide)continue;
       daeguCity?.avoidCars(npc,floorHeight);
       if((npc.x-me.x)**2+(npc.y-me.y)**2<.94**2)locals.splice(i,1);
     }
@@ -1704,7 +1709,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       model.streetVisitor=index>=roster.length&&daegu&&/^(duo|outing|shopping)-/.test(player.id);
       // Skip expensive floor, seating and water queries as well as posing distant walkers.
       // Active rides, chats, still photography and returning models must refresh immediately.
-      if(index>=roster.length&&!onRide&&!player.bus&&!player.sport&&!player.coast&&!player.daeguRide&&!player.chat&&
+      if(index>=roster.length&&!player.tumble&&!onRide&&!player.bus&&!player.sport&&!player.coast&&!player.daeguRide&&!player.chat&&
         model.group.visible&&model.lastResidentFrame!=null&&!state.photoCapture&&!model.ridePose){
         const gap=distanceSq>55*55?125:distanceSq>25*25?65:daegu&&distanceSq>14*14?40:0;
         if(now-model.lastResidentFrame<gap)return;

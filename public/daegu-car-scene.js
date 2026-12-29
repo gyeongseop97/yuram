@@ -5,7 +5,7 @@ import {createTraffic,styles} from "./daegu-traffic.js";
 import {rollAngle,rollLift} from "./daegu-roll.js";
 import {addWalkers,walkingBody} from "./daegu-pedestrians.js";
 import {animateProps} from "./daegu-breakables.js";
-import {roadUsers} from "./daegu-contact.js";
+import {roadUsers,overlap} from "./daegu-contact.js";
 import {skidMarks} from "./daegu-skid-marks.js";
 import {tyreSmoke} from "./daegu-car-smoke.js";
 import {carShadows} from "./daegu-car-shadows.js";
@@ -18,7 +18,7 @@ import {carRentals,carSpec} from "./daegu-car.js";
 import {drivingHeight} from "./daegu-car-motion.js";
 import {pavementRevision} from "./daegu-sidewalk.js";
 import {roadHeight} from "./daegu-overpass.js";
-import {localDaegu} from "./region-coordinates.js";
+import {localDaegu,daeguPoint} from "./region-coordinates.js";
 
 const paint=[0x2984c9,0x1b827d,0xe77537,0xe3b342,0xbe4252,0x6377bf];
 const defaults={sport:0xe74435,sedan:0x608eb4,box:0x415560,coupe:0xffc23e,mini:0x38bed1,
@@ -96,7 +96,7 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   return roll;
 }
 
-export function drawCars(parent,walkers,refreshShadows){
+export function drawCars(parent,walkers,refreshShadows,bumps){
   const fx=carEffects(parent);
   const duty=buildDuty(parent,walkers);
   const active=new Map(),spare=new Map(),occupied=[];
@@ -172,18 +172,42 @@ export function drawCars(parent,walkers,refreshShadows){
       show(person.id+"/"+id,id,q.x,q.z,pos.heading??0,ride,(ride??pos).model,person);
     }
     marks.draw();smoke.draw(camera,night);
-    addWalkers(pedestrians,state,occupied,floor);
+    addWalkers(pedestrians,state,occupied,floor,bumps);
     const covered=trafficLink.covered(state.clock,state.me);
     const simulated=covered?[]:traffic(state.clock,eye,dt,occupied,residents);
     if(covered)traffic.suspend();
     const vehicles=trafficLink.combine(simulated,state.clock,state.me,dt,styles,residents);
     residents?.reserveDrivers?.(vehicles);
-    draw(vehicles,camera,state.clock,quality,night,state.firstPerson&&state.me.daeguRide?.kind==="car");
-    shadows.finish();
-    for(const q of vehicles){
-      roadUsers.push(q);
-      if(q.walk&&q.walk.progress>.5)roadUsers.push(walkingBody(q.walk,q.walk.h));
+    let shown=vehicles;
+    for(const [index,q] of vehicles.entries()){
+      if(!q.walk||q.walk.progress<=.5)continue;
+      const p={id:"motorist-"+q.id,...daeguPoint(q.walk),heading:q.walk.heading,parkingDriver:true};
+      const actor=bumps?.sample(p,state.clock)??p;
+      if(actor.evading){
+        // Traffic objects can be shared with the network. Only offset
+        // the walking driver in this frame's visual copy.
+        if(shown===vehicles)shown=vehicles.slice();
+        const at=localDaegu(actor);
+        shown[index]={...q,walk:{...q.walk,...at,heading:actor.heading,moving:actor.stepping,
+          h:drivingHeight(at.x,at.z,q.walk.h),tumble:actor.tumble,progress:1}};
+      }else{
+        const body=walkingBody(q.walk,q.walk.h);
+        if(bumps)body.onBump=(car,spec,v,time)=>bumps.strike(p,car,spec,v,time);
+        roadUsers.push(body);
+      }
     }
+    // Contacts for the local driver use physics substeps. For other
+    // players sample their rendered body, never change their velocity.
+    for(const car of roadUsers){
+      if(!car.driver||car.ownVehicle||car.speed<.6)continue;
+      for(const q of roadUsers){
+        if(q.onBump&&Math.abs(car.h-q.h)<1.4&&(car.x-q.x)**2+(car.z-q.z)**2<16&&overlap(car,car.spec,q,q.spec))
+          q.onBump(car,car.spec,{x:car.vx,z:car.vz},state.clock);
+      }
+    }
+    draw(shown,camera,state.clock,quality,night,state.firstPerson&&state.me.daeguRide?.kind==="car");
+    shadows.finish();
+    for(const q of vehicles)roadUsers.push(q);
     animateProps(state,roadUsers,refreshShadows);
     // Retain at most one idle shell of each paint colour; shared geometry
     // remains live while a vehicle is visible elsewhere.

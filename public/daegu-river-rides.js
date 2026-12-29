@@ -145,7 +145,7 @@ export function drawRiverRides(parent){
       m.rotation.copy(tilt);parent.add(m);stands.push(m);
     }
   }
-  return (state,camera)=>{
+  return (state,camera,walkers=[])=>{
     if(camera.position.x> -10900&&!fleet.size)return;
     const near=(camera.position.x-riverHire.x)**2+(camera.position.z-riverHire.z)**2<145**2;
     const dt=clamp((state.clock-last)*.001||0,.12);last=state.clock;
@@ -171,6 +171,7 @@ export function drawRiverRides(parent){
       }
     }
     draw(state.me);for(const p of state.peers)draw(p);
+    for(const p of walkers)if(p.outing==="river")draw(p);
     for(const f of fleet.values())for(let i=f.used;i<f.active.length;i++)f.active[i].visible=false;
   };
 }

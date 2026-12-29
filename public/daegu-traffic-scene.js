@@ -172,7 +172,7 @@ export function buildTraffic(group,shadows,walkers){
       });
       const seat=walk?null:{...daeguPoint(v),heading:v.heading,chair,driver:true,steer:v.turn||0,base:footBathSeatBase(base+chair.y)};
       const look=v.motorist.action==="signal"?Math.sin(time*.0012)*.35:0;
-      walkers.update(m,{...data,...daeguPoint(walk??v),heading:walk?.heading??v.heading,stepping:!!walk?.moving,running:false},
+      walkers.update(m,{...data,...daeguPoint(walk??v),heading:walk?.heading??v.heading,stepping:!!walk?.moving,running:false,tumble:walk?.tumble},
         {now:time,clock:time,delta,floor:walk?.h??base,seat,turnEase:1,look,steeringGrips:walk?null:grips});
       walkers.setDistant?.(m,dist>14**2);
       if(m.plushBack)m.plushBack.visible=false;

@@ -54,7 +54,7 @@ export function autopilot(path,index=0){
     const nearby=[];
     let lead,clearance=Infinity;
     for(const q of traffic){
-      if(q.ownVehicle||Math.abs(q.h-car.h)>2.25)continue;
+      if(q.ownVehicle||q.onBump||Math.abs(q.h-car.h)>2.25)continue;
       const x=q.x-car.x,z=q.z-car.z;
       const forward=x*sin-z*cos,across=x*cos+z*sin+lateral;
       if(forward< -12||forward>look||Math.abs(across)>10)continue;

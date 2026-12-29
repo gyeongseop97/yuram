@@ -22,6 +22,21 @@ function goods(name){
  return catalog.filter(i=>i.price&&slots.includes(i.slot)).map(i=>({...i,action:"shop"}));
 }
 
+// Select two different storefronts that can be reached on foot.
+function reachable(a,shops){
+ const near=shops.filter(b=>dist(a,b)>22&&dist(a,b)<26**2).sort((b,c)=>dist(a,b)-dist(a,c));
+ const options=[];
+ for(const b of near){
+   if(lineOpen(a,b))options.push(b);
+   if(options.length>=4)break;
+ }
+ return options;
+}
+function visitor(a,options,n){
+ const period=82000+choose(n+7,19000);
+ return {id:"outing-"+n,...residentAppearance(n+75),a,options,n,period,offset:choose(n+1347,period)};
+}
+
 // A visit is reproducible from shared time, even after leaving the district.
 // Build only reachable shop pairs, never route the pedestrians through walls.
 export function outingPlan(){
@@ -34,17 +49,45 @@ export function outingPlan(){
  for(const s of stalls)shop(s.x+1.47*Math.sin(s.yaw),s.z+1.47*Math.cos(s.yaw),s.name,-s.yaw/rad);
  for(const [u,v,i,yaw] of doors)shop(u/10,v/10,signNames[i],yaw+180);
  for(const a of shops){
-   const near=shops.filter(b=>dist(a,b)>22&&dist(a,b)<26**2).sort((b,c)=>dist(a,b)-dist(a,c));
-   const options=[];
-   for(const b of near){
-     if(lineOpen(a,b))options.push(b);
-     if(options.length>=4)break;
-   }
-   if(!options.length)continue;
-   const n=walkers.length,period=82000+choose(n+7,19000);
-   walkers.push({id:"outing-"+n,...residentAppearance(n+75),a,options,n,period,offset:choose(n+1347,period)});
+   const options=reachable(a,shops);
+   if(options.length)walkers.push(visitor(a,options,walkers.length));
  }
  return walkers;
+}
+// Reuse those choices at mapped businesses outside the market. Only
+// the blocks visible from the current street need route checks.
+let districts;
+const block=(x,z)=>Math.floor(x/72)*2048+Math.floor(z/72);
+function cityDoors(){
+ const grid=new Map(),stock=signNames.map(goods);
+ for(const [index,[u,v,i,yaw]] of doors.entries()){
+   const x=u/10,z=v/10;
+   if(nearDongs(x,z)||!stock[i].length)continue;
+   const key=block(x,z);
+   if(!grid.has(key))grid.set(key,[]);
+   grid.get(key).push({x,z,name:signNames[i],stock:stock[i],heading:yaw+180,index});
+ }
+ return grid;
+}
+export function districtShoppers(p,clock,range){
+ districts??=cityDoors();
+ const result=[],key=block(p.x,p.z);
+ for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+   const k=key+a*2048+b;
+   for(const door of districts.get(k)??[]){
+     if(dist(p,door)>range*range)continue;
+     if(door.walker===undefined){
+       const nearby=[];
+       for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+         const group=districts.get(k+i*2048+j);if(group)nearby.push(...group);
+       }
+       const options=reachable(door,nearby);
+       door.walker=options.length?visitor(door,options,10000+door.index):null;
+     }
+     if(door.walker)result.push(shopper(door.walker,clock));
+   }
+ }
+ return result;
 }
 function visit(q,round){
  const {a,options,n,period}=q,seed=round*71+n*317;
