@@ -102,13 +102,16 @@ export function travelLight(renderer){
         // A short exposure only at the periphery. Project translation onto
         // the current view, so looking sideways streaks scenery laterally.
         // Exclude the cockpit, the player and the area used to read signs.
-        float edge=smoothstep(.245,.49,max(abs(st.x-.5),abs(st.y-.5)*.84));
+        float edge=smoothstep(.18,.49,length((st-.5)*vec2(1.,.84)));
         if(edge>0.&&z>2.25&&z<52.&&dot(travel,travel)>0.){
           vec2 flow=(travel.xy+(st-.5)*travel.z)/(pixel*z);
           float extent=length(flow);
-          vec2 tap=pixel*flow*(4./max(4.,extent));
-          vec3 streak=.5*(texture2D(colorMap,st+tap).rgb+texture2D(colorMap,st-tap).rgb);
-          float weight=.57*edge*smoothstep(.38,2.8,extent)*smoothstep(2.25,4.,z);
+          // Symmetric exposure along the projected motion. Distant scenery,
+          // instruments and the vanishing point retain the original sample.
+          vec2 tap=pixel*flow*(9./max(9.,extent));
+          vec3 streak=.36*(texture2D(colorMap,st+tap*.31).rgb+texture2D(colorMap,st-tap*.31).rgb)
+                     +.14*(texture2D(colorMap,st+tap*.85).rgb+texture2D(colorMap,st-tap*.85).rgb);
+          float weight=.82*edge*smoothstep(.6,4.,extent)*smoothstep(2.25,4.,z);
           color=mix(color,streak,weight);
         }
         vec3 ray=rays*vec3((st-.5)/(pixel*focal),-1.);
@@ -204,7 +207,7 @@ export function travelLight(renderer){
         const m=camera.matrixWorldInverse.elements,vx=vehicle.vx||0,vz=vehicle.vy||0;
         const focal=uniforms.focal.value;
         flow.set((m[0]*vx+m[8]*vz)*focal/width,(m[1]*vx+m[9]*vz)*focal/height,
-          m[2]*vx+m[10]*vz).multiplyScalar(rush/185);
+          m[2]*vx+m[10]*vz).multiplyScalar(rush/66);
       }else flow.set(0,0,0);
       uniforms.sun.value=1-night;
       uniforms.rays.value.setFromMatrix4(camera.matrixWorld);

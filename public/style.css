@@ -221,6 +221,10 @@ dialog input,dialog code{display:block;width:100%;padding:9px;border-radius:7px;
 #game-shell #driving-guide>svg{color:#72fff1;filter:drop-shadow(0 1px 2px #007f84)}
 #game-shell #driving-guide strong{font-size:15px;letter-spacing:-.02em;color:white;font-variant-numeric:tabular-nums}
 #game-shell #driving-guide small{color:#cef0ff}
+#game-shell .game-info #driving-guide:not([hidden]){flex-wrap:wrap}
+#game-shell #driving-guide>div{flex:1 1 84px}
+#game-shell #auto-drive{pointer-events:auto;min-height:38px;padding:3px 7px;color:#dbf7ff;font-size:12px;border-radius:10px;border:1px solid #bee8ff6b;background:#187da366}
+#game-shell #auto-drive[aria-pressed=true]{background:#80ffeb;color:#062a44}
 #driving-guide-stop{flex:none;pointer-events:auto;min-height:44px;min-width:44px;border:0;background:transparent;color:#e0f7ff;font-size:12px;padding:1px 3px}
 #mini-route-path.driving polyline{stroke:#4bfff6;stroke-width:3;filter:drop-shadow(0 0 1px #003750)}
 /* The compact toolbar occupies the second row of the mobile HUD. */

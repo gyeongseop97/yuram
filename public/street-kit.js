@@ -534,7 +534,8 @@ export function kerbContact(sections){
 export function sweepKerbs(sections,ground=()=>0,{flat=false}={}){
   const make=()=>({position:[],uv:[],color:[],index:[]});
   const stone=make(),walk=make(),rows=flat?1:3;
-  const base=(p,v)=>ground(p.x+p.nx*v,p.z+p.nz*v);
+  // An elevated route can cross another road at the same x,z.
+  const base=(p,v)=>p.roadY??ground(p.x+p.nx*v,p.z+p.nz*v);
   function row(target,p,v,h,shade,st,unit){
     const k=target.position.length/3;
     target.position.push(p.x+p.nx*v,h,p.z+p.nz*v);

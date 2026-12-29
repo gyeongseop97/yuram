@@ -1,13 +1,14 @@
 import * as T from "three";
 import {passLots} from "./palgong-lots.js";
 import {mountainAt,mountainRoad,mountainStops,passMedian,passTunnel} from "./palgong.js";
-import {wetAsphalt} from "./daegu-paving-materials.js";
+import {kerbMesh} from "./street-kit-mesh.js";
+import {wetAsphalt,asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
 
 const line=mountainRoad.points,segment=48;
 let buildings;
 function mapLots(){
   const grid=new Map();
-  for(const [x,z,w,d,h,a,distance] of passLots){
+  for(const [x,z,w,d,h,a,distance,levels] of passLots){
     let i=0,j=line.length-1;
     while(j-i>1){
       const m=(i+j)>>1;
@@ -20,25 +21,27 @@ function mapLots(){
     }
     const p=chosen,bin=segment*Math.floor(p.index/segment);
     if(!grid.has(bin))grid.set(bin,[]);
-    grid.get(bin).push({x:x/10,z:z/10,w:w/10,d:d/10,h:h/10,a:a/1000,p,dist:Math.sqrt(best)});
+    grid.get(bin).push({x:x/10,z:z/10,w:w/10,d:d/10,h:h/10,levels,a:a/1000,p,dist:Math.sqrt(best)});
   }
   return grid;
 }
 const at=(p,u,h=0,t=0)=>[p.x-p.dz*u+p.dx*t,p.h+h,p.z+p.dx*u+p.dz*t];
 const colour=new T.Color(),dummy=new T.Object3D();
-const asphaltMaterial=()=>{
-  let seed=213;
-  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-  const data=new Uint8Array(256*256*4);
-  for(let i=0;i<data.length;i+=4){
-    const n=213+35*rand()-32*rand()-(rand()<.04?39:0);
-    data.set([n,n,n,255],i);
+// Preserve the longitudinal texture phase across streamed chunks. The
+// original road samples define the bank height even on stacked crossings.
+function pavement(first,end){
+  const sections=[];
+  for(const side of [-1,1]){
+    let a;
+    for(let j=first;j<=end;j++){
+      const p=line[j],nx=-side*p.dz,nz=side*p.dx;
+      const b={x:p.x+nx*p.width,z:p.z+nz*p.width,nx,nz,u:p.s,h:.15,width:1.86,roadY:p.h};
+      if(a)sections.push({a,b,side});
+      a=b;
+    }
   }
-  const tex=new T.DataTexture(data,256,256);
-  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.generateMipmaps=true;
-  tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;tex.anisotropy=4;tex.needsUpdate=true;
-  return wetAsphalt(new T.MeshStandardMaterial({roughness:.87,vertexColors:true,map:tex,side:T.DoubleSide}));
-};
+  return kerbMesh(sections,undefined,{flat:true});
+}
 function meshBuilder(){
   const positions=[],colours=[],uv=[],indices=[];
   function strip(a,b,l,r,yl,yr,hex,shade=1,next=shade){
@@ -47,7 +50,7 @@ function meshBuilder(){
       const u=typeof x==="function"?x(p):x;
       positions.push(...at(p,u,typeof y==="function"?y(p):y));
       colour.setHex(hex).multiplyScalar(p===a?shade:next);
-      colours.push(colour.r,colour.g,colour.b);uv.push(u*.53,p.s*.53);
+      colours.push(colour.r,colour.g,colour.b);uv.push(u/pavingMeters.street,p.s/pavingMeters.street);
     }
     indices.push(i,i+1,i+2,i+1,i+3,i+2);
   }
@@ -129,8 +132,9 @@ function groupFor(first,assets){
   for(const lot of buildings.get(first)??[]){
     const {x,z,w,d,a,p,dist}=lot,s=Math.sin(a),c=Math.cos(a);
     const city=p.s>22800&&p.s<25280;
-    const floors=Math.min(18,Math.max(1,lot.h?Math.round(lot.h/3.25):city?(w*d>220?5:2)+Math.floor(rand()*4):1+Math.floor(rand()*(w*d>135?3:1.8))));
-    const h=floors*3.25,base=p.h+.21;
+    const floors=Math.min(18,Math.max(1,lot.levels??(lot.h?Math.round(lot.h/3.25):city?(w*d>220?5:2)+Math.floor(rand()*4):1+Math.floor(rand()*(w*d>135?3:1.8)))));
+    // Preserve surveyed heights. Storey count only sets window spacing.
+    const h=lot.h||floors*3.25,storey=h/floors,base=p.h+.21;
     function block(u,y,v,W,H,D,col){
       put(0,[x+u*c+v*s,base+y,z-u*s+v*c],[W,H,D],col,a);
     }
@@ -143,10 +147,10 @@ function groupFor(first,assets){
     for(const side of [0,1]){
       const W=side?d:w,D=side?w:d,dir=Math.sign(side?u:v)||1;
       const panel=(t,y,o,b,l,r,col)=>side?block(dir*(D/2+o),y,t,r,l,b,col):block(t,y,dir*(D/2+o),b,l,r,col);
-      const shop=dist<48;
+      const shop=dist<48&&h>=3.2;
       for(let f=0;f<floors;f++){
-        const y=f*3.25+1.61;
-        panel(0,y,.035,W*.93,f===0?2.84:city?2.32:1.68,.09,city?0x455e6c:0x3a454d);
+        const y=(f+.5)*storey;
+        panel(0,y,.035,W*.93,Math.min(storey*.89,f===0?2.84:city?2.32:1.68),.09,city?0x455e6c:0x3a454d);
         panel(0,y+.58,.092,W*.93,.35,.023,city?0x8296a2:0x67737c);
       }
       for(let j=-W*.46;j<=W*.46;j+=Math.max(2.19,W/10))panel(j,h/2,.112,.144,h,.135,wall);
@@ -234,33 +238,30 @@ function groupFor(first,assets){
         put(0,at(edge,u,.64),[.66,.37,.195],0xeba431,yaw);
       }
     }
-    road.strip(p,q,v=>-v.width,v=>v.width,0,0,0x67686c,a,b);
+    road.strip(p,q,v=>-v.width,v=>v.width,0,0,0xffffff,a,b);
     const divided=passMedian(p.s);
     if(divided){
-      road.strip(p,q,-.47,.47,.112,.112,0x819358);
+      bank.strip(p,q,-.47,.47,.112,.112,0x819358);
       if(Math.floor(p.s/19)!==Math.floor(q.s/19)){
         put(1,at(p,0,1.87),[.11,3.76,.11],0x47392d);
         put(2,at(p,0,4.18),[1.65,2.48,1.65],0x7aab56);
       }
-    }else if(!tunnel)road.strip(p,q,-.071,.071,.012,.012,0xffbf36,a,b);
+    }else if(!tunnel)bank.strip(p,q,-.071,.071,.012,.012,0xffbf36,a,b);
     for(const s of [-1,1]){
       const off=u=>v=>s*(v.width+u);
       if(wide){
         const n=p.width>9.9?3:2;
-        if(divided)road.strip(p,q,s*.47,s*.59,.015,.015,0xffbe34,a,b);
+        if(divided)bank.strip(p,q,s*.47,s*.59,.015,.015,0xffbe34,a,b);
         if(Math.floor((p.s+q.s)/14)%2===0)for(let k=1;k<n;k++)
-          road.strip(p,q,v=>s*v.width*k/n-.071,v=>s*v.width*k/n+.071,.016,.016,0xf5f3ed,a,b);
+          bank.strip(p,q,v=>s*v.width*k/n-.071,v=>s*v.width*k/n+.071,.016,.016,0xf5f3ed,a,b);
         if(city&&Math.floor(p.s/38)!==Math.floor(q.s/38)){
           put(1,at(p,s*(p.width+.74),4.12),[.118,8.32,.118],0x656a6c);
           put(0,at(p,s*p.width,8.36),[2.15,.129,.14],0x52565e,yaw);
           put(3,at(p,s*(p.width-.68),8.27),[.95,.067,.34],0xfffbdb,yaw);
         }
       }
-      road.strip(p,q,off(-.32),off(-.205),.011,.011,0xf4bd42,a,b);
+      bank.strip(p,q,off(-.58),off(-.46),.011,.011,0xf4bd42,a,b);
       const valley=s===1;
-      bank.strip(p,q,off(0),off(.03),0,.144,0xc6c4b8);
-      bank.strip(p,q,off(.03),off(.24),.144,.15,0xd8d6c9);
-      bank.strip(p,q,off(.24),off(1.86),.15,.16,0x917c69);
       if(tunnel)continue;
       const rise=v=>built?0:valley?-.28+.23*Math.sin(v.s*.007):.52+.29*Math.sin(v.s*.014);
       let last=.16;
@@ -319,7 +320,7 @@ function groupFor(first,assets){
       }
     }
   }
-  group.add(road.build(assets.surface),bank.build(assets.land));
+  group.add(road.build(assets.surface),bank.build(assets.land),pavement(first,end));
   sets.forEach((set,type)=>{
     const m=new T.InstancedMesh(assets.shape[type],type===2?assets.foliage:type===3?assets.glow:assets.props,set.length);
     for(const [i,[pos,size,color,yaw,roll,pitch]] of set.entries()){
@@ -340,7 +341,7 @@ export function mountainScene(parent,refresh){
     const centre=Math.floor(near.p.index/segment);
     if(index===centre&&tier===quality)return;
     index=centre;tier=quality;
-    if(!assets)assets={signs:new Map(),surface:asphaltMaterial(),land:new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),
+    if(!assets)assets={signs:new Map(),surface:wetAsphalt(new T.MeshStandardMaterial({map:asphaltMap(),roughness:.95,vertexColors:true,side:T.DoubleSide})),land:new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),
       foliage:leaves(),props:new T.MeshStandardMaterial({roughness:.94}),glow:new T.MeshBasicMaterial(),shape:[new T.BoxGeometry(),new T.CylinderGeometry(.69,1,1,7),crown(),new T.BoxGeometry()]};
     const radius=quality==="high"?3:2;
     for(const [i,g] of live)if(Math.abs(i-index)>radius)drop(i,g);

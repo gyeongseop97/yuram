@@ -7,8 +7,17 @@ import {humps,suspension,tyreRise} from "../public/daegu-car-road.js";
 import {carSpecs,carRentals,canCamp} from "../public/daegu-car.js";
 import {serviceStations} from "../public/daegu-west-service.js";
 
+import {cockpitLayout} from "../public/vehicle-cabins.js";
+const rims=new Set(),screens=new Set();
 for(const model of Object.keys(carSpecs)){
   const car=makeRentalCar(0x1778bb,model),part=name=>car.group.getObjectByName(name);
+  const wheel=part("steering-wheel").geometry;
+  const rim=JSON.stringify([wheel.attributes.position.array,wheel.attributes.color.array]);
+  assert(!rims.has(rim),model+" wheel");rims.add(rim);
+  const mounts=cockpitLayout(model,carSpecs[model]);
+  assert.equal(!mounts[0],model==="cross"||model==="evy");
+  const layout=JSON.stringify(mounts);
+  assert(!screens.has(layout),model+" displays");screens.add(layout);
   const update=(flags,t,hatch)=>car.update(2,.2,false,0,flags,t,2,null,0,0,hatch);
   if(model==="gt"||model==="cross"){
     const v=carSpecs[model],other=makeRentalCar(0xe34a36,model);

@@ -413,46 +413,6 @@ export function touringSpokes(kit,gt,r){
   fin.dispose();bolt.dispose();
 }
 
-export function touringConsole(k,v,y,z){
-  const {gt,seatX,frontZ,seatY}=v;
-  const accent=gt?0x57e0ea:0xffbd6c;
-  // The cowl closes the gap beneath the windscreen at driver eye level.
-  k.soft(rubber,0,v.belt-.082,v.front-.136,1.709,.148,.31,.046);
-  k.soft(ink,0,v.belt-.013,v.front-.071,1.338,.014,.094);
-  for(let j=-9;j<=9;j++)k.box(graphite,j*.063,v.belt-.004,v.front-.071,.007,.006,.082);
-  k.soft(black,seatX,y-.018,z+.037,.107,.106,.293,.16);
-  k.soft(ink,0,y-.027,z+.203,1.538,.113,.178);
-  k.soft(accent,0,y-.066,z+.11,1.43,.009,.009);
-  k.soft(ink,seatX,y+.057,z+.169,.446,.16,.078);
-  k.box(0x173144,seatX,y+.063,z+.128,.399,.128,.009);
-  for(const s of sides){
-    const x=seatX+.133*s;
-    k.detail.add(new T.TorusGeometry(.044,.002,4,24),accent,x,y+.061,z+.12);
-    for(let j=-5;j<=5;j++){
-      const angle=j*.444;
-      k.box(j===-5?bronze:silver,x+.034*Math.sin(angle),y+.061+.034*Math.cos(angle),z+.119,.002,.008,.002,0,0,-angle);
-    }
-    k.box(accent,x+.009*s,y+.065,z+.119,.031,.003,.003,0,0,s*.417);
-    for(let j=0;j<3;j++)k.box(steel,.634*s,y-.053+.016*j,z+.093,.141,.005,.021);
-  }
-  if(gt){
-    k.soft(ink,-.161,y+.036,z+.169,.583,.184,.055);
-    k.box(0x23455d,-.165,y+.035,z+.139,.554,.16,.01);
-    for(let i=0;i<5;i++)k.box(i?steel:accent,-.303,y+.089-.023*i,z+.13,.17,.007,.01);
-    k.soft(ink,0,seatY+.016,frontZ+.087,.224,.177,.59);
-    k.soft(graphite,0,seatY+.138,frontZ+.23,.172,.042,.211,-.33);
-  }else{
-    k.detail.add(profile(T,[[-.023,.121],[.011,.129],[.039,.126]],{axis:"z",sides:32}),ink,0,y+.04,z+.11);
-    k.detail.add(new T.TorusGeometry(.112,.006,5,32),bronze,0,y+.04,z+.084);
-    k.soft(ink,0,seatY+.014,frontZ+.152,.162,.157,.484);
-    for(let j=-2;j<=2;j++)k.soft(j?steel:bronze,j*.035,y-.109,z+.071,.021,.041,.027);
-  }
-  const screen=gt?z+.13:z+.079;
-  for(const s of sides)k.tube(0x557884,.002,[[.067*s,y-.018,screen],[.043*s,y+.047,screen],[.035*s,y+.101,screen]]);
-  k.tube(accent,.004,[[-.051,y-.017,screen],[-.031,y+.019,screen],[-.026,y+.087,screen],[.05,y+.094,screen]],10);
-  k.soft(ink,0,v.belt-.252,v.rear+.062,1.357,.53,.129);
-}
-
 // One unlit speed readout, only visible inside the moving car's cabin.
 // Cache the few quads for each integer speed, with no canvas texture upload.
 const readings=new Map();

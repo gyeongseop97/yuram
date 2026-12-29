@@ -8,7 +8,7 @@ import {seongdang} from "./daegu-duryu.js";
 import {parkCoords} from "./daegu-pools.js";
 import {river} from "./daegu-water.js";
 import {clearLanding} from "./daegu-pedestrians.js";
-import {contact,impulse,velocity,bump} from "./daegu-contact.js";
+import {contact,impulse,bump} from "./daegu-contact.js";
 import {venueFloor} from "./daegu-venue.js";
 import {insideChurch} from "./daegu-cathedral.js";
 import {cafeInside} from "./daegu-river-cafe.js";
@@ -274,23 +274,13 @@ export function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   car.speed/=scale;car.slide/=scale;
 }
 
-function wallContact(car,hit,time){
-  const v=velocity(car);
-  let nx=hit.nx??0,nz=hit.nz??0;
-  // Estimate the wall normal at the blocked bumper sample. If the driver
-  // clips a corner, keep the component parallel to the wall.
-  if(!nx&&!nz&&hit.x!=null)for(let i=0;i<12;i++){
-    const c=Math.cos(i*Math.PI/6),s=Math.sin(i*Math.PI/6);
-    const x=hit.x+.31*c,z=hit.z+.31*s;
-    if(hit.deck!=null?!deckFits(x,z,hit.deck):!safePatch(x,z,true)){nx+=c;nz+=s;}
-  }
-  if(!nx&&!nz){nx=v.x;nz=v.z;}
-  const norm=Math.hypot(nx,nz)||1;nx/=norm;nz/=norm;
-  const speed=Math.max(0,nx*v.x+nz*v.z);
-  const bounce=speed>3?1.12:1;
-  impulse(car,-nx*speed*bounce,-nz*speed*bounce);
+// A refused movement has no residual velocity. Vehicle-to-vehicle
+// contacts take the separate momentum transfer path in contact().
+function wallContact(car,time){
+  const impact=Math.hypot(car.speed,car.slide||0);
+  car.speed=car.slide=car.curve=car.turnHold=car.pressure=car.driveAccel=0;
   car.throttle=0;car.braking=true;car.hit=true;
-  bump(car,time,speed);
+  bump(car,time,impact);
 }
 
 export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=false){
@@ -346,7 +336,7 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
         hit.x=next.x;hit.z=next.z;hit.deck=car.h;
       }
       if(hit.deck!=null||!carFits(next,hit,level)){
-        endDrift(car);wallContact(car,hit,time);
+        endDrift(car);wallContact(car,time);
         return;
       }
       // A sharp kerb scrubs a little speed. Charge the change in step

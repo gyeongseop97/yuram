@@ -47,6 +47,48 @@ function driver(lot,model="suv",people=new Map(),id){
   };
   return {me,ctrl,buttons,step,press,enter};
 }
+import {rentalRecord} from "../public/daegu-car-resume.js";
+import {overlap} from "../public/daegu-contact.js";
+import {autopilot} from "../public/daegu-autodrive.js";
+import {mountainPath,mountainRoad} from "../public/palgong.js";
+{
+  const lot=carRentals[0],pilot=driver(lot,"bmw");
+  pilot.enter();pilot.step(60,["w"]);
+  const record=JSON.parse(JSON.stringify(rentalRecord(pilot.me)));
+  const loaded=driver(lot,"bmw");
+  assert(loaded.ctrl.restore(record));
+  assert.equal(loaded.me.x,record.x);assert.equal(loaded.me.y,record.y);
+  assert.equal(loaded.me.daeguRide.model,"bmw");assert.equal(loaded.me.vx,0);
+  assert(!rentalRecord({...pilot.me,daeguRide:{...pilot.me.daeguRide,driver:"other"}}));
+  const peers=new Map([["other",{avatar:pilot.me}]]);
+  const shifted=driver(lot,"bmw",peers);
+  assert(shifted.ctrl.restore(record));
+  const pose=p=>({...localDaegu(p),heading:p.heading});
+  assert(!overlap(pose(shifted.me),carSpec("bmw"),pose(pilot.me),carSpec("bmw"),.4));
+  assert(carFits({...pose(shifted.me),model:"bmw"}));
+  const parked=driver(lot,"bmw");assert(parked.ctrl.restore({...record,driving:false}));
+  assert.equal(parked.me.parkedCar.x,record.x);assert(!parked.ctrl.driving());
+  const path=[record,{x:record.x,y:record.y-100}];
+  loaded.ctrl.engage({path,cue:{index:0}});loaded.step(40);
+  assert(loaded.ctrl.automatic()&&loaded.me.vy<0);
+  loaded.step(1,["a"]);assert(!loaded.ctrl.automatic());
+  const local=localDaegu(record);
+  const test={...local,heading:0,model:"bmw",speed:12};
+  assert(autopilot(path)(test,[{...local,z:local.z-7}]).brake);
+}
+for(const at of [7400,17600,22500]){
+  const a=mountainRoad.points.find(p=>p.s>at),b=mountainRoad.points.find(p=>p.s>at+510);
+  const car={...a,x:a.x-a.dz*1.95,z:a.z+a.dx*1.95,model:"bmw",speed:0,steer:0};
+  const assist=autopilot(mountainPath(car,b,true));
+  let command;
+  for(let i=0;i<720;i++){
+    command=assist(car);if(command.reason)break;
+    driveCar(car,.08,command.pedal,command.turn,command.brake,[],80*i);
+    assert(!car.hit);
+  }
+  assert.match(command.reason,/도착/);
+  assert(car.speed<.4);
+}
 // District transfers keep the same driver's seat, and support dismount and return.
 {
   const d=driver(carRentals[0],"peak");
@@ -140,7 +182,7 @@ const shoulder={...carRentals[0],heading:95,speed:13,steer:0};
 driveCar(shoulder,.9,1,0,false);assert.ok(!shoulder.hit&&shoulder.x>carRentals[0].x+10);
 const facade={x:-5,z:20,heading:90,steer:0};
 const collision={...facade,speed:13};
-driveCar(collision,.9,1,0,false);assert.ok(collision.hit&&collision.speed<0&&carFits(collision));
+driveCar(collision,.9,1,0,false);assert.ok(collision.hit&&collision.speed===0&&collision.slide===0&&carFits(collision));
 for(const [model,spec] of Object.entries(carSpecs)){
   const pilot=driver(carRentals[2],model);
   pilot.enter();pilot.step(Math.max(408,Math.ceil(spec.hundred*45)),["ArrowUp"]);

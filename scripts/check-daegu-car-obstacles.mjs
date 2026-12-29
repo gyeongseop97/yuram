@@ -94,7 +94,7 @@ for(const stop of [19,42]){
   const c=pose(stop-12);
   assert(carFits(c));
   driveCar(c,.25,0,0,false);
-  assert(c.hit&&Math.abs(c.speed)<10&&carFits(c),"high speed impact "+JSON.stringify(c));
+  assert(c.hit&&c.speed===0&&c.slide===0&&carFits(c),"high speed impact "+JSON.stringify(c));
   const gap=distance(c,pose(stop))-spec.length/2;
   assert(gap>0&&gap<.4,"bumper gap "+gap);
   const before=distance(c,pose(stop));

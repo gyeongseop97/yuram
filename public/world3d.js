@@ -2097,7 +2097,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       cameraDistance=camera.position.distanceTo(anchorPoint);
       guideMarker.visible=false;showMarker.visible=false;
     }
-    if(cornerLean)camera.rotateZ(cornerLean*(firstPerson?.012:.026));
+    if(cornerLean)camera.rotateZ(cornerLean*(driving?(firstPerson?.002:.006):(firstPerson?.012:.026)));
+    if(driving&&roadView&&rush>.12){
+      // Pitch under load and small road vibration, without horizon roll.
+      const energy=rush*rush;
+      camera.rotateX(-surge*.016+energy*(.0013*Math.sin(clock*.071)+.0007*Math.sin(clock*.103)));
+      camera.translateY(energy*.009*Math.sin(clock*.061));
+    }
     if(driving&&!reducedMotion.matches&&anchor.daeguRide?.impactAt){
       const t=clock-anchor.daeguRide.impactAt;
       if(t>=0&&t<500){
@@ -2225,12 +2231,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         camera.position.distanceToSquared(model.group.position)>limit*limit);
     }
     const downhill=me.sport==="sled"||me.sport==="luge";
-    const windSpeed=windOff?0:roadView?groundSpeed:
+    const windSpeed=windOff||driving?0:roadView?groundSpeed:
       state.amusementRide?seatSpeed:gliding?glideWindSpeed(anchor.vx,anchor.vy):downhill||isCycling(me)||me.coast?.mode==="scooter"?Math.hypot(me.vx??0,me.vy??0):0;
     const rideId=state.amusementRide?.id;
     const waterRide=rideId==="splash"||Boolean(rideId?.startsWith("beach-"));
     if(windSpeed>0)rideWind??=createRideWind(T,scene);
-    rideWind?.(windSpeed,lensDelta,camera.aspect,waterRide,roadView?cornerLean*.58:anchorModel?.handle??0,windOff||onSide,roadView,riverView);
+    rideWind?.(windSpeed,lensDelta,camera.aspect,waterRide,roadView?cornerLean*.58:anchorModel?.handle??0,windOff||onSide||!!driving,roadView,riverView);
     if(waitingForEntryFloor){
       if(!historicCity.entryReady(camera))return false;
       waitingForEntryFloor=false;

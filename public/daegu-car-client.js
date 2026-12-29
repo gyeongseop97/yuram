@@ -1,3 +1,6 @@
+import {freeRentalPose} from "./daegu-car-resume.js";
+export {validRental,rentalRecord} from "./daegu-car-resume.js";
+import {autopilot} from "./daegu-autodrive.js";
 import {mountainStops,mountainZone} from "./palgong.js";
 import {carRentals,rentalById,carSpec,carBoardDistance,carBoardSpeed,canCamp,localGear} from "./daegu-car.js";
 export {clearCars,separateFromCars,slideByCar} from "./daegu-pedestrians.js";
@@ -56,7 +59,22 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
   function sync(){
     resetInput();focusGame();wakeSync();
   }
+  let assist=null;
+  function disengage(message,park=false){
+    if(!assist)return;
+    assist=null;
+    if(park)stop=true;
+    if(message)toast(message);
+  }
+  function engage(nav){
+    if(!car||!driving()||passenger()||tipped(gameTime())||!nav?.cue||tools?.busy)return;
+    const route=autopilot(nav.path,nav.cue.index);
+    if(!route)return;
+    assist={route,nav};stop=false;
+    toast("자율주행 시작 · 직접 조작하면 해제돼요.");
+  }
   function halt(){
+    disengage();
     tools?.stop();
     driftInputs.clear();
     car=pending=null;stop=brakeHeld=exitRequested=false;
@@ -211,6 +229,27 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     const guide=carTouch?.split?"왼쪽은 방향 · 오른쪽은 가속 · 가속에서 위로 밀면 드리프트":"커브에서 ‘드리프트’를 꾹 누르세요 · 브레이크로 정지";
     toast(touch?guide:"W 가속 · S 제동/후진 · 커브에서 Shift 꾹 눌러 드리프트 · Space 정지");
   }
+  function restore(r){
+    if(!session()||me.daeguRide||me.parkedCar||pending)return false;
+    const pose=freeRentalPose(r,roadUsers,people);
+    if(!pose){
+      toast("주변이 혼잡해 차량을 불러오지 못했어요.");
+      return false;
+    }
+    const point=daeguPoint(pose);
+    if(r.driving){
+      car={...pose,speed:0,slide:0,steer:0,hit:false,origin:null};
+      Object.assign(me,point,{heading:r.heading,vx:0,vy:0,up:false,jump:0,running:false,blocked:false});
+      me.daeguRide={kind:"car",model:r.model,id:r.id,start:Math.floor(gameTime()),steer:0,braking:false,h:pose.h};
+      tools?.begin(car,false);look(r.heading,3);
+    }else{
+      me.parkedCar={...point,id:r.id,model:r.model,heading:r.heading,h:pose.h};
+    }
+    sync();
+    toast(Math.hypot(point.x-r.x,point.y-r.y)>.1?"원래 자리가 차 있어 근처에 차량을 두었어요.":
+      r.driving?"마지막 운전 위치에서 이어갑니다.":"주차해 둔 차량을 불러왔어요.");
+    return true;
+  }
   function giveBack(){
     if(driving()){stepOut(true);return;}
     if(!available()||!me.parkedCar||!lotHere(6))return;
@@ -329,10 +368,22 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     // Button steering and throttle are independent, even at partial lock.
     let turn=(pad?.split?pad.turn:tx*scale)+key("d","ArrowRight")-key("a","ArrowLeft");
     const forward=key("w","ArrowUp"),back=key("s","ArrowDown");
-    const pedal=(pad?.split?pad.power:-ty*scale)+forward-back;
+    let pedal=(pad?.split?pad.power:-ty*scale)+forward-back;
     // Pressing the opposite key before releasing the throttle means
     // stop, not neutral. S alone retains brake-then-reverse behaviour.
-    const braking=brakeHeld||stop||!!pad?.brake||!!(forward&&back);
+    let braking=brakeHeld||stop||!!pad?.brake||!!(forward&&back);
+    if(assist){
+      if(braking||Math.abs(turn)>.04||Math.abs(pedal)>.04||driftInputs.size||pad?.drift||tipped(time)||tools?.busy){
+        disengage("자율주행을 해제했어요.");
+      }else{
+        const command=assist.route(car,roadUsers);
+        if(command.reason){
+          disengage(command.reason,true);braking=true;pedal=turn=0;
+        }else{
+          turn=command.turn;pedal=command.pedal;braking=command.brake;
+        }
+      }
+    }
     const heading=car.heading,wasMoving=!!car.speed||!!car.slide,prevSteer=car.steer,prevBrake=car.braking;
     // Ease across the parking shoulder on departure. Steering input takes
     // control immediately, even before the car clears the bay.
@@ -361,6 +412,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     tools?.instruments?.(time,first,car.wet);
     driveCar(car,Math.min(dt,maxDriveStep),onSide?0:pedal*(tools?.power??1),onSide?0:turn,onSide||tools?.busy||braking,roadUsers,time,
       !onSide&&(driftInputs.size>0||!!pad?.drift)&&!car.origin);
+    if(assist&&(car.hit||bump!==car.bumpAt))disengage("충돌로 자율주행을 중지했어요.",true);
     tools?.tick(time,Math.hypot(car.x-oldX,car.z-oldZ),pedal,bump!==car.bumpAt?car.force:0);
     if(tipped(time)&&me.daeguRide.rollAt!==car.rollAt){
       Object.assign(me.daeguRide,{rollAt:car.rollAt,rollSide:car.rollSide});
@@ -396,7 +448,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     if(driving()||camping())halt();
     delete me.autoStyle;delete me.assignedDrive;delete me.parkedCar;
   }
-  return {tick,driving,tipped,setDrift,cancel,update,receive,issueCar,finishDuty,travelPass,request:()=>pending,setBrake:value=>{brakeHeld=value;},
+  return {tick,restore,driving,engage,disengage,automatic:()=>assist?.nav,tipped,setDrift,cancel,update,receive,issueCar,finishDuty,travelPass,request:()=>pending,setBrake:value=>{brakeHeld=value;},
     title:()=>camping()?(me.daeguRide.sleep?"차박 · 낮잠":"차박 · 휴식"):driving()?(passenger()?"동승 ":car.speed<0?"후진 ":"")+Math.round(Math.hypot(me.vx,me.vy)*3.6)+
       " km/h · "+carSpec(me.daeguRide.model).name:null};
 }

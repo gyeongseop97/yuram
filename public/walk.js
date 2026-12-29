@@ -136,7 +136,7 @@ const recreationModule=inDaegu?await import("./daegu-recreation.js"):null;
 const navModule=inDaegu?await import("./daegu-drive-guide.js"):null;
 const carModule=inDaegu?await import("./daegu-car-client.js"):null;
 const driveModule=inDaegu?await import("./drive-club.js"):null;
-let daeguCar,carTouch,driveClub;
+let daeguCar,carTouch,driveClub,resumeRental;
 let driveResumedAt=0;
 const coastModule=onCoast?await import("./coast-play.js"):null;
 const gyeongjuModule=inGyeongju?await import("./gyeongju-activities.js"):null;
@@ -698,7 +698,7 @@ function labelPerspective(view=currentPerspective()){
   shownFirstPerson=firstPerson;
   const button=$("perspective");
   button.dataset.view=view.first?"first":"third";
-  button.title=view.after===undefined?view.label:view.label+" · "+view.after+(firstPerson?"3인칭":"1인칭")+"으로 전환";
+  button.title=view.after===undefined?view.label:view.label+" · "+view.after+(firstPerson?"3인칭":"1인칭")+"으로 전환 (P)";
   button.setAttribute("aria-label",button.title);
   button.disabled=Boolean(view.locked);
 }
@@ -1536,11 +1536,28 @@ function syncCadence(){
   for(const {avatar} of people.values())if(moving(avatar)||avatar.blocked)return 350;
   return 1400;
 }
-const backgroundCadence=()=>backgroundTrip?1150:4500;
+let hiddenDriveAt=0;
+const idleKeys=new Set();
+function advanceHiddenDrive(){
+  if(!hiddenDriveAt)return;
+  const now=performance.now(),dt=Math.max(0,now-hiddenDriveAt);
+  hiddenDriveAt=now;
+  if(!session||!world||!daeguCar?.driving()||me.daeguRide.driver||photoMode.camera||document.querySelector("dialog[open]:not(#food-effects-dialog)"))return;
+  // Use ordinary swept collisions during throttled timer updates. Keep a
+  // bounded backlog: don't simulate minutes against stale traffic after sleep.
+  for(let ms=Math.min(dt,5000);ms>0&&(daeguCar.automatic()||me.vx||me.vy);ms-=80){
+    const step=Math.min(80,ms);
+    daeguCar.tick(gameTime(now-ms+step),step/1000,idleKeys,[0,0],false,null,currentEnvironment.rain??0);
+    dirty=true;
+  }
+  rememberWalkPosition();
+}
+const backgroundCadence=()=>hiddenDriveAt&&(daeguCar?.automatic()||me.vx||me.vy)?850:backgroundTrip?1150:4500;
 async function sync(){
   const visit=session;
   if(!active||!visit||syncInFlight===visit)return;
   advanceBackgroundTrip();
+  if(document.hidden)advanceHiddenDrive();
   if(document.hidden)keepCrossingClear(gameTime());
   syncInFlight=visit;
   const sent=performance.now(),hand=queuedHand,claim=seatClaim,feed=queuedFeed,chat=queuedChat;
@@ -1679,6 +1696,7 @@ async function sync(){
     }
     homeVisit.outside(data);
     receivePeople(people,data.walkers.filter(p=>!p.insideHome),visit.id,data.serverTime);
+    if(resumeRental)resumeRental.synced=true;
     daeguCar?.receive(confirmed,carBoard);
     if(queuedPicnic===picnicCommand)queuedPicnic=null;
     picnic.receive(data.picnics??[],picnicCommand,data.picnicResult);
@@ -1751,14 +1769,16 @@ function walkPositionHeight(point){
   return walkable(point.x,point.y,height)?height:null;
 }
 function rememberWalkPosition(){
-  if(me.daeguRide)return;
+  if(resumeRental||awaitingMapFrame)return;
+  const rental=inDaegu?carModule.rentalRecord(me):null;
+  if(me.daeguRide&&!rental?.driving)return;
   if(!session||!world||riding||me.bus||isCycling(me)||me.seat!=null||
     jumpInProgress(gameTime()))return;
   const deck=coastPlay?.deckCheckpoint();
   if(!deck&&coastPlay?.atSea())return;
-  const {x,y,heading}=me,up=Boolean(me.up),height=deck?0:walkPositionHeight(me);
+  const {x,y,heading}=me,up=Boolean(me.up),height=rental?.driving?rental.h:deck?0:walkPositionHeight(me);
   if(height===null)return;
-  const record=JSON.stringify({x,y,heading,up,height,layout:onCoast?5:4,...(inGyeongju&&me.parkStair?{parkStair:me.parkStair}:{}),...(ktxTrack?{ktxTrack}:{}),
+  const record=JSON.stringify({x,y,heading,up,height,...(rental?{rental}:{}),layout:onCoast?5:4,...(inGyeongju&&me.parkStair?{parkStair:me.parkStair}:{}),...(ktxTrack?{ktxTrack}:{}),
     ...(inGyeongju&&me.beachGear?{beachGear:me.beachGear}:{}),
     ...(deck?{deck}:onCoast?{track:me.coast?.track,cafeFloor:me.coast?.cafeFloor}:{})});
   if(record===lastWalkPosition)return;
@@ -1798,6 +1818,7 @@ function showProfile(){
 }
 function returnToLobby(message=""){
   seaFishing.stop();
+  resumeRental=null;
   awaitingMapFrame=false;inviteAfterArrival=false;leavingByKtx=false;delete document.documentElement.dataset.ktxTransfer;
   studioMonitor?.close();
   saveBag();bagCommand=null;quickUseId=null;walkBag.close();
@@ -1886,7 +1907,9 @@ async function enterRoom(action,code,choice){
     if(saved&&!world)await loadWorld();
     if(!active||navigation!==pageVersion)return;
     const deck=resumeRegion&&onCoast&&saved&&inCoastSpace(saved)?coastModule.restoredDeckSpot(saved.deck):null;
-    const height=deck?0:saved&&world&&pointCity(saved)===activeCity?walkPositionHeight(saved):null;
+    const rental=inDaegu&&carModule.validRental(saved?.rental)&&pointCity(saved)===activeCity&&
+      (!saved.rental.driving||(saved.rental.x===saved.x&&saved.rental.y===saved.y))?saved.rental:null;
+    const height=rental?.driving?rental.h:deck?0:saved&&world&&pointCity(saved)===activeCity?walkPositionHeight(saved):null;
     const resumed=height!==null&&Math.abs(height-saved.height)<.05;
     if(resumed){
       const {x,y,heading,up}=saved;
@@ -1961,6 +1984,7 @@ async function enterRoom(action,code,choice){
     environment.liveWeather=data.weather??null;passport.setRoom(session.room);
     Object.assign(me,avatar,{nickname:session.nickname,coat:session.coat});
     ownView=view;dirty=true;lastWishSynced=0;lastArcadePost="";lastPost=Date.now();
+    resumeRental=resumed&&rental?{rental,synced:false,since:performance.now()}:null;
     lastWalkPosition=null;walkPositionAt=0;
     updateChatSend();
     syncStarted=-Infinity;syncFailures=0;
@@ -1979,7 +2003,7 @@ async function enterRoom(action,code,choice){
     world?.birds.setSeed(session.room);
     if(!saved)loadWorld();
     focusGame();
-    if(resumed)toast("마지막으로 걷던 곳에서 이어 걸어요.");
+    if(resumed&&!resumeRental)toast("마지막으로 걷던 곳에서 이어 걸어요.");
     scheduleSync(0);
   }catch(error){
     delete document.documentElement.dataset.ktxTransfer;showServers();
@@ -2090,7 +2114,10 @@ window.addEventListener("pagehide",()=>{
   active=false;pageVersion++;clearSyncTimer();sound.bus(null);sound.car(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);if(!leavingByKtx&&!awaitingMapFrame&&!regional)leaveBeacon();
 });
 document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden&&inDaegu)driveResumedAt=performance.now();
+  if(inDaegu){
+    if(document.hidden)hiddenDriveAt=daeguCar?.driving()&&!me.daeguRide.driver?performance.now():0;
+    else{advanceHiddenDrive();hiddenDriveAt=0;driveResumedAt=performance.now();}
+  }
   if(document.hidden)seaFishing.neutral();
   if(document.hidden){beginBackgroundTrip();rememberWalkPosition();clearManualInput();exitPress=null;sound.bus(null);sound.car(null);sound.plazaShow(null);sound.rain(0);sound.stream(0);}
   else finishBackgroundTrip();
@@ -2557,7 +2584,7 @@ function pcPlayShortcut(event){
   if(event.defaultPrevented||event.repeat||event.isComposing||event.keyCode===229||
      event.altKey||event.ctrlKey||event.metaKey||touchControls.matches)return "";
   const code=event.code||("Key"+event.key.toUpperCase());
-  if(!["KeyQ","KeyE","KeyF","KeyG","KeyR","KeyT","KeyI","KeyM","KeyB"].includes(code)||
+  if(!["KeyQ","KeyE","KeyF","KeyG","KeyR","KeyT","KeyI","KeyM","KeyB","KeyP"].includes(code)||
      event.target.closest("input,textarea,select,[contenteditable]:not([contenteditable=false])"))return "";
   return code;
 }
@@ -2577,6 +2604,9 @@ window.addEventListener("keydown",event=>{
     return;
   }
   const shortcut=pcPlayShortcut(event);
+  if(shortcut==="KeyP"&&nearbyKeyboardAvailable()){
+    event.preventDefault();$("perspective").click();return;
+  }
   if(shortcut==="KeyT"&&nearbyKeyboardAvailable()&&!event.target.closest("#map-panel,#mobile-settings")){
     event.preventDefault();expressionWheel.open(undefined,true);return;
   }
@@ -4886,9 +4916,11 @@ function frame(now){
   const carStep=carPaused||!carModule?0:carModule.driveElapsed(Math.min(frameMs,now-driveResumedAt));
   const pad=carTouch?.sample((riverMotor||driving&&!daeguCar.tipped(time))&&!me.daeguRide.driver&&!carPaused&&!riding&&session&&world,
     carStep,driving||riverMotor?Math.hypot(me.vx,me.vy):0,!riverMotor);
-  const traveling=me.daeguRide?.kind==="camp"?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad,currentEnvironment.rain??0,currentPerspective().first&&!photoMode.camera):
+  if(daeguCar?.automatic()&&daeguCar.automatic()!==mapRoute?.drive)daeguCar.disengage(null,true);
+  const traveling=me.daeguRide?.kind==="camp"?true:driving&&document.hidden&&hiddenDriveAt?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad,currentEnvironment.rain??0,currentPerspective().first&&!photoMode.camera):
     roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,riverMotor?carStep:stepTime,keys,thumb,pad):daeguTravel?.tick(time,stepTime,keys,thumb);
   if(streetMusic&&session&&world&&!document.hidden)streetMusic.listen(time);
+  if(driving)updateAutoDrive();
   if(traveling)dirty=true;
   const stepping=roofVisit?.active()?roofVisit.walking():traveling&&(recreation?.walking()||daeguTravel?.walking())?true:driving||daeguCar?.request()||traveling||studioMonitor?.active||amusement.active||seaFishing.active?false:backgroundTrip?advanceBackgroundTrip():motion(now,stepTime);
   foodHud.update(time);
@@ -5009,7 +5041,14 @@ function frame(now){
   else{
     const drawn=world?.render(lastScene,now);
     if(fpsToggle.checked&&drawn&&!photoMode.camera&&!document.hidden)countFrame(now);
-    if(awaitingMapFrame&&(worldFailed||drawn&&(now>=waitForShipUntil||coastPlay?.harborReady))){
+    // Wait for both the initial room snapshot and a rendered traffic
+    // frame. Until then no car is published at an unverified position.
+    if(resumeRental&&drawn&&(resumeRental.synced||now-resumeRental.since>5500)){
+      const pending=resumeRental;resumeRental=null;
+      if(pending.synced)daeguCar.restore(pending.rental);
+      else toast("교통 상황을 확인하지 못해 차량 복원을 보류했어요.");
+    }
+    if(awaitingMapFrame&&(worldFailed||drawn&&!resumeRental&&(now>=waitForShipUntil||coastPlay?.harborReady))){
       awaitingMapFrame=false;
       storeArrivedTicket();
       delete document.documentElement.dataset.ktxTransfer;focusGame();
@@ -5610,7 +5649,20 @@ function fitMapRoute(points){
 function walkingDistance(meters){
   return meters>=1000?(meters/1000).toFixed(1)+"km":Math.ceil(meters)+"m";
 }
-const drivingCard=$("driving-guide");
+const drivingCard=$("driving-guide"),autoDrive=$("auto-drive");
+function updateAutoDrive(){
+  if(autoDrive.hidden!==!!me.daeguRide?.driver)autoDrive.hidden=!!me.daeguRide?.driver;
+  const active=!!daeguCar?.automatic();
+  if(autoDrive.getAttribute("aria-pressed")!==String(active)){
+    autoDrive.setAttribute("aria-pressed",String(active));
+    autoDrive.textContent=active?"직접 운전":"자율주행";
+  }
+}
+autoDrive.addEventListener("click",()=>{
+  if(daeguCar?.automatic())daeguCar.disengage("직접 운전으로 전환했어요.");
+  else daeguCar?.engage(mapRoute?.drive);
+  updateAutoDrive();focusGame();
+});
 $("driving-guide-stop").addEventListener("click",()=>{clearMapRoute();focusGame();});
 function updateWalkingGuide(){
   if(mapRoute?.drive)navModule.showDriveCard(drivingCard,mapRoute);
@@ -5661,6 +5713,7 @@ function drawMapRoute(){
   attr(miniEnd,"cx",destination.x);attr(miniEnd,"cy",destination.y);attr(miniEnd,"r",indoors?1:2.6);
 }
 function clearMapRoute(){
+  daeguCar?.disengage(null,true);
   if(mapRoute?.walking&&course===mapRoute.steps)course=[];
   mapRoute=null;mapRoutePanel.hidden=true;mapRouteWalk.disabled=true;drawMapRoute();updateWalkingGuide();
 }

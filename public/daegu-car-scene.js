@@ -27,6 +27,8 @@ const clampSlope=a=>Math.max(-.32,Math.min(.32,a));
 
 // Sample the same terrain triangles as the wheels. Cache these samples for
 // stationary cars between suspension updates.
+const rollTravel={sport:.009,coupe:.011,gt:.01,retro:.015,peak:.016,bmw:.014,wagon:.016,g80:.018,
+  sedan:.019,evy:.017,cross:.021,mini:.014,box:.027,suv:.029};
 function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   const {group}=car,angle=heading*Math.PI/180;
   const sx=Math.sin(angle),cz=Math.cos(angle);
@@ -75,10 +77,14 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   car.rollingSpeed=fresh||roll||!ride?0:previous+(speed-previous)*smooth;
   const accel=(car.rollingSpeed-previous)/Math.max(.01,dt);
   const softness=car.spec.width>1.95?.85:1;
-  const lean=Math.max(-.054,Math.min(.054,(ride?.steer||0)*car.rollingSpeed**2*.0012));
+  // Saturate suspension travel by body style, independently of road
+  // camber, ramp crossings and an actual collision rollover.
+  const limit=rollTravel[ride?.model]??.018;
+  const lateral=Math.tan(ride?.steer||0)*car.rollingSpeed**2/car.spec.axle;
+  const lean=limit*Math.tanh(lateral/12);
   const dive=Math.max(-.039,Math.min(.054,-accel*.0034))*softness;
   car.dive=fresh||roll?0:(car.dive||0)+(dive-(car.dive||0))*smooth;
-  car.lean=fresh||roll?0:(car.lean||0)+(lean-(car.lean||0))*smooth;
+  car.lean=fresh||roll?0:(car.lean||0)+(lean-(car.lean||0))*(-Math.expm1(-dt*5.8));
   group.rotation.set(pitch+flex+car.dive+.07*kick,Math.PI-angle,bank+(axle?.bank??0)+roll+car.lean+.036*kick,"YXZ");
   // Use the interpolated world position, even between remote snapshots.
   group.position.set(x,car.ground+rollLift(roll,car.spec.width)+rise,z);

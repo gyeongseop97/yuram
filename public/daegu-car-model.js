@@ -4,7 +4,8 @@ import * as T from "three";
 import {sheen,glazing as glassFinish} from "./finish.js";
 import {profile,cushion} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
-import {touringBody,touringSpokes,touringConsole,speedDisplay} from "./daegu-touring-model.js";
+import {steeringGeometry,buildDashboard} from "./vehicle-cabins.js";
+import {touringBody,touringSpokes,speedDisplay} from "./daegu-touring-model.js";
 import {carSpecs,validCarModel,handwheel,wheelTurn} from "./daegu-car.js";
 
 // Local +Z is forward, +X driver's side. All hard points use the dimensions
@@ -439,28 +440,7 @@ function wheel(v,rim=0){
   return kit.finish();
 }
 
-function steering(sport){
-  const kit=parts(T),block=new T.BoxGeometry();
-  kit.add(new T.TorusGeometry(handwheel.radius,.018,8,32),ink);
-  kit.add(new T.TorusGeometry(.131,.004,5,32),steel);
-  for(const s of sides){
-    kit.add(cushion(T,"pad"),ink,s*.14,.043,-.006,.046,.081,.047,0,0,s*.33);
-    kit.add(block,steel,s*.105,.021,.035,.03,.094,.009);
-    for(let j=0;j<8;j++){
-      const a=.45+j*.088;
-      kit.add(block,sport?0xf68c50:steel,s*.151*Math.cos(a),.151*Math.sin(a),-.018,.006,.003,.002,0,0,s*a);
-    }
-    kit.add(block,trim,s*.094,-.012,0,.125,.042,.029,0,0,s*.181);
-    kit.add(block,sport?bronze:alloy,s*.041,-.098,0,.02,.102,.022,0,0,s*.372);
-    for(let j=0;j<3;j++)kit.add(block,chrome,s*.099,-.015+.009*j,-.017,.02,.004,.006);
-  }
-  kit.add(cushion(T,"pad"),grain,0,0,-.009,.138,.118,.072);
-  kit.add(block,alloy,0,.013,-.043,.046,.012,.006);
-  kit.add(block,sport?0xf85731:chrome,0,.151,-.001,.026,.038,.038);
-  return kit.finish();
-}
-
-function interior(k,v){
+function interior(k,v,model){
   const {seatX,seatY,frontZ,rearZ,W,belt,hide,sport,suv}=v;
   if(suv)k.bench=shop();
   const seat=cushion(T),back=cushion(T,"back"),accent=sport?0xd76042:ivory;
@@ -487,29 +467,7 @@ function interior(k,v){
     k.soft(trim,side*(W-(v.line?.19:.156)),seatY+.089,frontZ-.011,.124,.079,.393);
     k.soft(chrome,side*(W-.163),seatY+.209,frontZ+.121,.035,.03,.138);
   }
-  const y=seatY+.435,z=frontZ+.5;
-  k.soft(trim,0,y-.184,z+.329,Math.min(1.62,v.width-.238),.365,.376);
-  k.soft(grain,0,y-.094,z+.195,Math.min(1.53,v.width-.241),.133,.169);
-  k.soft(sport?bronze:chrome,0,y-.11,z+.102,1.453,.02,.026);
-  if(v.touring)return touringConsole(k,v,y,z);
-  k.soft(ink,seatX,y+.042,z+.207,.415,.184,.141);
-  for(const s of sides){
-    const x=seatX+s*.095;
-    k.detail.add(new T.TorusGeometry(.053,.004,5,18),s>0?0x50c9ce:0xdbad65,x,y+.06,z+.131);
-    k.box(ivory,x,y+.06,z+.128,.044,.005,.005,0,0,.52*s);
-    k.soft(ink,s*.25,y-.084,z+.092,.206,.057,.041);
-    for(let i=0;i<3;i++)k.box(chrome,s*.25,y-.095+.014*i,z+.069,.177,.004,.007);
-  }
-  k.soft(ink,-.033,y+.041,z+.16,.301,.199,.047);
-  k.box(0x1d435e,-.033,y+.044,z+.135,.267,.163,.008);
-  for(let i=0;i<4;i++)k.box(0x59bdca,-.117,y+.087-.022*i,z+.129,.063,.006,.005);
-  k.tube(0x74e1d1,.006,[[.004,y-.018,z+.13],[.041,y+.038,z+.13],[.036,y+.09,z+.13],[.079,y+.102,z+.13]],7);
-  k.soft(trim,0,seatY+.001,frontZ+.077,.171,.216,.636);
-  k.soft(ink,0,seatY+.092,frontZ+.185,.119,.092,.171);
-  k.soft(steel,0,seatY+.139,frontZ+.195,.071,.112,.062,-.244);
-  k.soft(ink,0,seatY+.195,frontZ+.17,.086,.065,.088);
-  k.soft(ink,seatX,y-.023,z+.041,.106,.104,.284,.16);
-  k.soft(ink,0,belt-.247,v.rear+.037,1.392,.542,.147);
+  buildDashboard(k,v,model);
 }
 
 function signals(v){
@@ -592,11 +550,11 @@ export function trafficCoachwork(model){
 function build(model){
   const v=design(model),k=shop();
   exterior(v,k);
-  interior(k,v);
+  interior(k,v,model);
   return {v,paint:k.paint.finish(),details:k.detail.finish(),glass:k.glass.finish(),
     camper:v.suv?camper(v,k):null,
     windows:k.windows.finish().translate(0,-v.belt,0),signals:k.indicators??signals(v),canopy:v.sport?canopy(v):null,
-    rear:k.rear.finish(),front:k.front.finish(),wheel:wheel(v),handWheel:steering(v.sport)};
+    rear:k.rear.finish(),front:k.front.finish(),wheel:wheel(v),handWheel:steeringGeometry(model)};
 }
 
 // One set of indexed buffers per design. Materials and running lights are
@@ -646,7 +604,7 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   }),false):null;
   if(readout){
     readout.name="speed-kph";readout.visible=false;
-    readout.position.set(v.seatX,v.seatY+.522,v.frontZ+.617);
+    readout.position.set(v.gt?v.seatX:0,v.seatY+.566,v.frontZ+(v.gt?.561:.499));
   }
   hand.position.set(v.seatX,v.seatY+handwheel.height,v.frontZ+handwheel.depth);
   hand.rotation.x=handwheel.tilt;hand.name="steering-wheel";
