@@ -512,11 +512,14 @@ function seomun(k){
 
 function streetLamp(k,x,z,yaw){
   const f=k.frame(x,z,yaw);
-  f.pole(0,.28,0,.129,.56,ink);
-  f.pole(0,2.23,0,.061,4.49,0x45494a);
-  f.beam([0,4.05,0],[.68,4.56,0],.041,0x45494a);
-  f.box(.783,4.633,0,.537,.112,.226,ink,0,0,.218);
-  f.lamp(.802,4.591,0,.381,.08,.179,0xfff0be,.048,true);
+  const build=()=>{
+    f.pole(0,.28,0,.129,.56,ink);
+    f.pole(0,2.23,0,.061,4.49,0x45494a);
+    f.beam([0,4.05,0],[.68,4.56,0],.041,0x45494a);
+    f.box(.783,4.633,0,.537,.112,.226,ink,0,0,.218);
+    f.lamp(.802,4.591,0,.381,.08,.179,0xfff0be,.048,true);
+  };
+  if(f.lampPost)f.lampPost(0,4.6,build);else build();
 }
 function gyesan(k){
   const p=places.gyesan,atlas=sheet(k);

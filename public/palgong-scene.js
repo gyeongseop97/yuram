@@ -1,4 +1,6 @@
 import * as T from "three";
+import {bindProp} from "./daegu-breakables.js";
+import {roadsideProp} from "./daegu-obstacles.js";
 import {passLots} from "./palgong-lots.js";
 import {mountainAt,mountainRoad,mountainStops,passMedian,passTunnel} from "./palgong.js";
 import {kerbMesh} from "./street-kit-mesh.js";
@@ -112,8 +114,9 @@ function groupFor(first,assets){
   let seed=first+784;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const sets=[[],[],[],[]];
+  let prop=null;
   function put(type,xyz,size,color,yaw=0,roll=0,pitch=0){
-    sets[type].push([xyz,size,color,yaw,roll,pitch]);
+    sets[type].push([xyz,size,color,yaw,roll,pitch,prop]);
   }
   function rail(p,q,u,h,w,d,hex){
     const a=at(p,u,h),b=at(q,u,h),x=b[0]-a[0],z=b[2]-a[2],y=b[1]-a[1];
@@ -132,8 +135,9 @@ function groupFor(first,assets){
   for(const lot of buildings.get(first)??[]){
     const {x,z,w,d,a,p,dist}=lot,s=Math.sin(a),c=Math.cos(a);
     const city=p.s>22800&&p.s<25280;
-    const floors=Math.min(18,Math.max(1,lot.levels??(lot.h?Math.round(lot.h/3.25):city?(w*d>220?5:2)+Math.floor(rand()*4):1+Math.floor(rand()*(w*d>135?3:1.8)))));
-    // Preserve surveyed heights. Storey count only sets window spacing.
+    const fallback=Math.min(18,Math.max(1,(lot.h?Math.round(lot.h/3.25):city?(w*d>220?5:2)+Math.floor(rand()*4):1+Math.floor(rand()*(w*d>135?3:1.8)))));
+    const floors=lot.levels??fallback;
+    // Preserve estimated heights. Storey count only sets window spacing.
     const h=lot.h||floors*3.25,storey=h/floors,base=p.h+.21;
     function block(u,y,v,W,H,D,col){
       put(0,[x+u*c+v*s,base+y,z-u*s+v*c],[W,H,D],col,a);
@@ -255,9 +259,12 @@ function groupFor(first,assets){
         if(Math.floor((p.s+q.s)/14)%2===0)for(let k=1;k<n;k++)
           bank.strip(p,q,v=>s*v.width*k/n-.071,v=>s*v.width*k/n+.071,.016,.016,0xf5f3ed,a,b);
         if(city&&Math.floor(p.s/38)!==Math.floor(q.s/38)){
+          const [lx,ly,lz]=at(p,s*(p.width+.74));
+          prop=roadsideProp("lamp",lx,lz,ly,.1,8);
           put(1,at(p,s*(p.width+.74),4.12),[.118,8.32,.118],0x656a6c);
           put(0,at(p,s*p.width,8.36),[2.15,.129,.14],0x52565e,yaw);
           put(3,at(p,s*(p.width-.68),8.27),[.95,.067,.34],0xfffbdb,yaw);
+          prop=null;
         }
       }
       bank.strip(p,q,off(-.58),off(-.46),.011,.011,0xf4bd42,a,b);
@@ -305,6 +312,7 @@ function groupFor(first,assets){
           const [tx,,tz]=at(p,x,y,t),check=mountainAt(tx,tz);
           if(check&&check.d<check.width+1)continue;
           const trunk=.064+height*.009;
+          if(close)prop=roadsideProp("tree",tx,tz,p.h+y,trunk*.6,height*.55);
           if(close)for(const branch of [-1,1])put(1,at(p,x+branch*height*.088,y+height*.49,t),[.087,height*.32,.087],0x493824,yaw,-branch*.58);
           put(1,at(p,x,y+height*.32-.5,t),[trunk,height*.72+1,trunk],0x4e4034,yaw);
           const canopy=height*(close?.293:.35);
@@ -315,6 +323,7 @@ function groupFor(first,assets){
             const color=[0x609544,0x538e49,0x9fb936,0x86ab38,0xafbf57,0x47855d][Math.floor(rand()*6)];
             put(2,at(p,x+Math.cos(dir)*canopy*.55,h,t+Math.sin(dir)*canopy*.56),[size,size*(.87+rand()*.44),size*.91],color,dir,rand()*.35);
           }
+          prop=null;
           if(u<edge+8)for(let j=0;j<3;j++)put(2,at(p,x+s*rand(),y+.27,t+j*.98),[1.24,.48+rand(),1.05],j===1?0x687e39:0x45592e,rand());
         }
       }
@@ -323,7 +332,8 @@ function groupFor(first,assets){
   group.add(road.build(assets.surface),bank.build(assets.land),pavement(first,end));
   sets.forEach((set,type)=>{
     const m=new T.InstancedMesh(assets.shape[type],type===2?assets.foliage:type===3?assets.glow:assets.props,set.length);
-    for(const [i,[pos,size,color,yaw,roll,pitch]] of set.entries()){
+    for(const [i,[pos,size,color,yaw,roll,pitch,owner]] of set.entries()){
+      if(owner)bindProp(owner,m,i);
       dummy.position.set(...pos);dummy.rotation.set(pitch,yaw,roll,"YXZ");dummy.scale.set(...size);
       dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);m.setColorAt(i,colour.setHex(color));
     }

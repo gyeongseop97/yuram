@@ -4,6 +4,7 @@ import {trafficLink} from "./traffic-link.js";
 import {createTraffic,styles} from "./daegu-traffic.js";
 import {rollAngle,rollLift} from "./daegu-roll.js";
 import {addWalkers,walkingBody} from "./daegu-pedestrians.js";
+import {animateProps} from "./daegu-breakables.js";
 import {roadUsers} from "./daegu-contact.js";
 import {skidMarks} from "./daegu-skid-marks.js";
 import {tyreSmoke} from "./daegu-car-smoke.js";
@@ -183,6 +184,7 @@ export function drawCars(parent,walkers,refreshShadows){
       roadUsers.push(q);
       if(q.walk&&q.walk.progress>.5)roadUsers.push(walkingBody(q.walk,q.walk.h));
     }
+    animateProps(state,roadUsers,refreshShadows);
     // Retain at most one idle shell of each paint colour; shared geometry
     // remains live while a vehicle is visible elsewhere.
     for(const [key,car] of active){

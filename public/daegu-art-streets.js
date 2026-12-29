@@ -129,7 +129,7 @@ export function upperShop(b,f,w,d){
 function block(k,b,f,w,d,n){
   const h=b.h,office=b.kind==="office",mall=b.kind==="mall",facade=walls[n%walls.length];
   const fill=mall?0xc8b097:office?[0xd7dbd8,0xb3b8b7,0x75858d,0xc1ad9b][n%4]:facade;
-  const deck=office?3.8:3.58,floors=Math.max(1,Math.round((h-deck)/3.1)),height=(h-deck)/floors;
+  const deck=office?3.8:3.58,floors=Math.max(1,b.levels?Math.min(b.levels-1,Math.floor((h-deck)/2.5)):Math.round((h-deck)/3.1)),height=(h-deck)/floors;
   f.mass(0,h*.5,0,w,h,d,fill);
   f.mass(0,h-.091,0,w+.26,.179,d+.26,n%3?ink:ivory);
   if(h>6){
@@ -311,7 +311,7 @@ function kiosk(k,b,f,w,d,n){
 const streetsWithStores=["station","marketRail","seomun","gyesan","samdeok","kim",
   "myeongdeok","namsan","cheongna","daebong","beom","geondeul","suseong"].map(id=>places[id]);
 function neighborhood(k,b,f,w,d,n,base,market=false){
-  const h=Math.max(2.71,b.h),levels=Math.max(1,Math.floor(h/3));
+  const h=Math.max(2.71,b.h),levels=Math.max(1,b.levels?Math.min(b.levels,Math.floor(h/2.5)):Math.floor(h/3));
   f.mass(0,(h-base)/2,0,w,h+base,d,walls[n%walls.length]);
   f.mass(0,h-.133,0,w+.123,.259,d+.123,n%4===0?metal:ivory);
   if(h>9&&Math.min(w,d)>5)f.mass(w*.142,h+.67,-d*.117,w*.34,1.37,d*.24,0x958b7e);

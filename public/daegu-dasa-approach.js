@@ -143,11 +143,14 @@ export function approachLights(k,roads){
     const f=k.frame(p.x,p.z,Math.atan2(-p.nz,p.nx));
     for(const side of n?[-1,1]:[-1]){
       const u=side*(n?5.81:4.41);
-      f.pole(u,4.24,0,.084,8.84,0x667076);
-      f.beam([u,8.59,0],[u-1.92*side,8.79,0],.047,silver);
-      f.beam([u,8.19,0],[u-1.02*side,8.71,0],.032,silver);
-      f.mass(u-2.13*side,8.79,0,.74,.11,.27,0x646c70);
-      f.lamp(u-2.13*side,8.719,0,.62,.05,.225,0xfff4ce);
+      const build=()=>{
+        f.pole(u,4.24,0,.084,8.84,0x667076);
+        f.beam([u,8.59,0],[u-1.92*side,8.79,0],.047,silver);
+        f.beam([u,8.19,0],[u-1.02*side,8.71,0],.032,silver);
+        f.mass(u-2.13*side,8.79,0,.74,.11,.27,0x646c70);
+        f.lamp(u-2.13*side,8.719,0,.62,.05,.225,0xfff4ce);
+      };
+      if(f.lampPost)f.lampPost(u,8.8,build);else build();
     }
   }
 }

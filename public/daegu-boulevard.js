@@ -183,7 +183,7 @@ export function parcelBuilding(k,b,grid,mode,profile=avenueProfile(b)){
     const nx=dz/w,nz=-dx/w,yaw=Math.atan2(nx,nz);
     if(college){
       const f=k.frame((a.x+q.x)/2,(a.z+q.z)/2,yaw,base);
-      const floors=Math.max(2,Math.round(b.h/3.88)),span=w/Math.max(1,Math.round(w/3.6));
+      const floors=b.levels?Math.min(b.levels,Math.max(1,Math.floor(b.h/2.65))):Math.max(2,Math.round(b.h/3.88)),span=w/Math.max(1,Math.round(w/3.6));
       f.mass(0,b.h-.13,.12,w,.32,.46,0xe5dac0);
       f.mass(0,.51,.07,w,.98,.23,0xb29e86);
       if(w>2.5){

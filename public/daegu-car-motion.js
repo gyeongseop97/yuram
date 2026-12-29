@@ -3,12 +3,12 @@ import {roads,daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {roadHeight} from "./daegu-overpass.js";
 import {pavementRise} from "./daegu-sidewalk.js";
-import {obstacleBox,obstacleAt} from "./daegu-obstacles.js";
+import {obstacleBox,obstacleAt,smash} from "./daegu-obstacles.js";
 import {seongdang} from "./daegu-duryu.js";
 import {parkCoords} from "./daegu-pools.js";
 import {river} from "./daegu-water.js";
 import {clearLanding} from "./daegu-pedestrians.js";
-import {contact,impulse,bump} from "./daegu-contact.js";
+import {contact,impulse,bump,velocity} from "./daegu-contact.js";
 import {venueFloor} from "./daegu-venue.js";
 import {insideChurch} from "./daegu-cathedral.js";
 import {cafeInside} from "./daegu-river-cafe.js";
@@ -100,7 +100,6 @@ function deckFits(x,z,h){
 export function carFits({x,z,heading,model,h,spec=carSpec(model)},blocked,level=Number.isFinite(h)?drivingHeight(x,z,h):null){
   const c=Math.cos(heading*rad),s=Math.sin(heading*rad);
   const w=spec.width*.5,d=spec.length*.5-.04;
-  if(mountainZone(x,z))return mountainFits(x,z,heading,w,d,blocked);
   // Test the entire bumper and both sides against thin rails and trunks.
   // The terrain probes below are too widely spaced to catch a narrow post.
   const obstacle=obstacleBox(x,z,heading,w,spec.length*.5,level??surfaceAt(x,z));
@@ -108,6 +107,7 @@ export function carFits({x,z,heading,model,h,spec=carSpec(model)},blocked,level=
     if(blocked)Object.assign(blocked,obstacle);
     return false;
   }
+  if(mountainZone(x,z))return mountainFits(x,z,heading,w,d,blocked);
   // Steering and sideswipe probes carry the previous position's height.
   // Descending a slope is not evidence of a deck at the new position.
   const elevated=onOverpass(x,z,level),unsealed=!elevated&&roughness(x,z)>0;
@@ -247,7 +247,11 @@ export function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const cut=car.cut&&spec.shiftTime?Math.sin(Math.PI*car.cut/spec.shiftTime)*(spec.cylinders?.77:.28):0;
   const launch=spec.launch?Math.max(0,1-speed/14)*spec.launch:0;
   const power=dir<0?3.4:Math.min((spec.acceleration+launch)*band,spec.power/Math.max(1,speed));
-  const drive=Math.abs(car.throttle)*power*available*(1-cut);
+  // Digital steering reaches full lock even during a brief lane change.
+  // Preserve rolling drive without changing brake traction or slide physics.
+  const rolling=brake||opposite||car.drift>0?0:1;
+  const traction=available+(grip-available)*rolling*.73;
+  const drive=Math.abs(car.throttle)*power*traction*(1-cut);
   const drag=.145+spec.drag*speed*speed+rough*(.48+Math.min(9,.021*speed*speed));
   car.driveAccel=dir*Math.max(0,drive-drag);
   // In a coupled pair the pushed wheels roll freely unless the driver
@@ -257,7 +261,7 @@ export function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const coast=!pedal&&!brake ? (pushed ? .06 : spec.cylinders?.14+.58*rev:.1+regen)+.011*speed : 0;
   // Preserve useful braking while carving a tight bend. Tyre scrub
   // bleeds speed under full lock without penalising straight-line driving.
-  const scrub=load*load*Math.min(2.3,speed*.13)+(car.drift||0)*Math.min(8,speed*.25);
+  const scrub=load*load*Math.min(2.3,speed*.13)*(1-.84*rolling)+(car.drift||0)*Math.min(8,speed*.25);
   // Separate the service brake from the tyre rating used for normal
   // steering. Keep pedal travel for parking and part-pressure stick input.
   // No double-counted brake assist. Full pressure already reaches the
@@ -274,15 +278,72 @@ export function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   car.speed/=scale;car.slide/=scale;
 }
 
-// A refused movement has no residual velocity. Vehicle-to-vehicle
-// contacts take the separate momentum transfer path in contact().
-function wallContact(car,time){
-  const impact=Math.hypot(car.speed,car.slide||0);
-  car.speed=car.slide=car.curve=car.turnHold=car.pressure=car.driveAccel=0;
-  car.throttle=0;car.braking=true;car.hit=true;
-  bump(car,time,impact);
+// Sample the facade only on contact. Rails and mountain walls already
+// provide normals. All normals point from the car into the solid.
+function contactNormal(car,hit,v){
+  let x=hit.nx||0,z=hit.nz||0;
+  if(!x&&!z&&Number.isFinite(hit.x)){
+    const open=(x,z)=>hit.deck!=null?deckFits(x,z,hit.deck):safePatch(x,z,true);
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8,c=Math.cos(a),s=Math.sin(a);
+      if(!open(hit.x+c*.5,hit.z+s*.5)){x+=c;z+=s;}
+    }
+  }
+  let len=Math.hypot(x,z);
+  if(len<.01){x=v.x;z=v.z;len=Math.hypot(x,z)||1;}
+  return {x:x/len,z:z/len};
 }
+function wallContact(car,hit,time,remaining,others){
+  const v=velocity(car),n=contactNormal(car,hit,v);
+  const dot=v.x*n.x+v.z*n.z,impact=Math.max(0,dot);
+  const tangent=v.z*n.x-v.x*n.z;
+  const speed=Math.hypot(v.x,v.z);
+  const glancing=Math.abs(tangent)>speed*.32&&Math.abs(tangent)>.15;
+  const bounce=Math.min(7,Math.max(0,impact-15)*.23);
+  const along=glancing?tangent*Math.max(.56,1-.34*impact/speed-.014):0;
+  const away=bounce+Math.max(0,-dot);
+  const vx=-n.z*along-n.x*away,vz=n.x*along-n.z*away;
+  car.curve=car.turnHold=car.pressure=car.driveAccel=0;
+  car.hit=!glancing;
+  if(!glancing){car.throttle=0;car.braking=true;}
+  bump(car,time,impact);
 
+  // Move off the surface before turning the tyres back into it. Every
+  // candidate still has to clear both corners, including at concave joins.
+  const dir=car.speed<0?-1:1;
+  const ideal=Math.atan2(-n.z*Math.sign(along)*dir,-n.x*Math.sign(along)*dir);
+  const angle=ideal-car.heading*rad;
+  const yaw=glancing?clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-.105,.105):0;
+  const slide=clamp(along*remaining,-.2,.2);
+  const gap=glancing?.085:.045;
+  const clear=(x,z)=>!others.some(q=>!q.ownVehicle&&Math.abs(q.h-car.h)<2.25&&
+    Math.hypot(q.x-x,q.z-z)<(q.spec?.width??1.9)+.18);
+  let moved=false;
+  for(const [step,push,spin] of [[slide,gap,yaw],[slide,gap,0],[0,gap,0],[0,.018,0]]){
+    const x=car.x-n.x*push-n.z*step,z=car.z-n.z*push+n.x*step;
+    const heading=(car.heading+spin/rad+360)%360;
+    if(!carFits({x,z,heading,model:car.model,h:car.h})||!clear(x,z))continue;
+    Object.assign(car,{x,z,heading,h:drivingHeight(x,z,car.h)+.008});
+    moved=true;break;
+  }
+  // A newly streamed wall can overlap a parked car. Only in that case
+  // search for the nearest free pose on this side of the contact.
+  if(!moved&&!carFits(car)){
+    release:for(const d of [.14,.28,.48,.72,.96,1.25]){
+      for(const angle of [0,.56,-.56,1.1,-1.1]){
+        const c=Math.cos(angle),s=Math.sin(angle);
+        const x=car.x-d*(n.x*c-n.z*s),z=car.z-d*(n.z*c+n.x*s);
+        const h=drivingHeight(x,z,car.h)+.008;
+        if(Math.abs(h-car.h)>.35||!clear(x,z)||!carFits({...car,x,z,h}))continue;
+        Object.assign(car,{x,z,h});
+        break release;
+      }
+    }
+  }
+  car.speed=car.slide=0;
+  if(moved)impulse(car,vx,vz);
+  else car.hit=true;
+}
 export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=false){
   if(!(dt>0))return;
   const spec=carSpec(car.model);
@@ -335,8 +396,20 @@ export function driveCar(car,dt,pedal,turn,brake,others=[],time=0,driftHeld=fals
       if(car.h-next.h>=1&&onOverpass(car.x,car.z,car.h)){
         hit.x=next.x;hit.z=next.z;hit.deck=car.h;
       }
-      if(hit.deck!=null||!carFits(next,hit,level)){
-        endDrift(car);wallContact(car,time);
+      let blocked=hit.deck!=null||!carFits(next,hit,level);
+      if(blocked&&hit.prop){
+        const p=hit.prop,v=velocity(car);
+        if(smash(p,v.x,v.z,Math.floor(time))){
+          car.propHit={x:p.x,z:p.z,...p.broken};
+          bump(car,time,Math.hypot(v.x,v.z)*.45);
+          const drag=p.kind==="tree"?.72:.88;
+          car.speed*=drag;car.slide*=drag;
+          delete hit.prop;delete hit.nx;delete hit.nz;
+          blocked=!carFits(next,hit,level);
+        }
+      }
+      if(blocked){
+        endDrift(car);wallContact(car,hit,time,step*(steps-i)/steps,others);
         return;
       }
       // A sharp kerb scrubs a little speed. Charge the change in step

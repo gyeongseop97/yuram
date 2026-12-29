@@ -6,7 +6,8 @@ import {surfaceAt} from "./daegu-art-grid.js";
 import {roads} from "./daegu-layout.js";
 import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
 import {deckAbove} from "./daegu-overpass.js";
-import {registerTrunk} from "./daegu-obstacles.js";
+import {bindProp} from "./daegu-breakables.js";
+import {roadsideProp} from "./daegu-obstacles.js";
 import {districtMeshes,localFrame,registerDistrictLod,updateDistrictBatches,randomSeed} from "./gyeongju-mesh.js";
 import {makeTreeBuilder} from "./lowpoly-trees.js";
 
@@ -179,6 +180,11 @@ function signAtlas(batch,atlases){
 export const frontAngle={s:0,n:Math.PI,e:Math.PI/2,w:-Math.PI/2};
 export function artKit(root,kit){
   const far=districtMeshes(root,{lod:true}),close=districtMeshes(root,{lod:true});
+  function breakable(kind,x,z,y,r,h,build){
+    const p=roadsideProp(kind,x,z,y,r,h);
+    const bind=(mesh,i)=>bindProp(p,mesh,i);
+    return far.bindInstances(bind,()=>close.bindInstances(bind,build));
+  }
   const stamps=panels(root),glass=windows(),atlases=[],letter=signAtlas(stamps,atlases);
   const bulb=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});
   const softBox=new T.BoxGeometry(),ball=new T.IcosahedronGeometry(1,0);
@@ -217,8 +223,8 @@ export function artKit(root,kit){
     }
     ground=surfaceAt(x,z)-.039;
     rand=randomSeed(1+Math.abs(Math.round(x*113+z*711)));
-    registerTrunk(x,z,ground,h*(style==="column"?.028:style==="cone"?.035:.04),h*.55);
-    treeKit.grow(x,z,{height:h,style,palette,spread});
+    breakable("tree",x,z,ground,h*(style==="column"?.028:style==="cone"?.035:.04),h*.55,
+      ()=>treeKit.grow(x,z,{height:h,style,palette,spread}));
   };
   function frame(x,z,yaw=0,base=surfaceAt(x,z)){
     const at=localFrame(x,z,yaw);
@@ -248,7 +254,11 @@ export function artKit(root,kit){
     function shape(g,u,y,v,w,h,d,c,turn=0){
       const p=at(u,v);far.geo(g,p.x,base+y,p.z,w,h,d,c,yaw+turn,steel);
     }
-    return {at,base,yaw,point,box,mass,lamp,beam,pole,panel,sign,shape};
+    function lampPost(u,h,build){
+      const p=at(u,0);
+      return breakable("lamp",p.x,p.z,base,.11,h,build);
+    }
+    return {lampPost,at,base,yaw,point,box,mass,lamp,beam,pole,panel,sign,shape};
   }
   const ready=[];
   function flush(range=345){

@@ -73,6 +73,8 @@ function validDaeguRide(r){
   if(r.kind==="pool")return ["lanes","lagoon"].includes(r.pool)&&validTime(r.splash)&&
     (r.slide===undefined&&r.side===undefined||r.pool==="lagoon"&&validTime(r.slide)&&[1,-1].includes(r.side));
   if(r.kind==="car")return rentalById.has(r.id)&&finite(r.steer,-.61,.61)&&typeof r.braking==="boolean"&&
+    (r.propHit===undefined||r.propHit&&validTime(r.propHit.at)&&finite(r.propHit.x,-30000,30000)&&
+      finite(r.propHit.z,-30000,30000)&&finite(r.propHit.vx,-120,120)&&finite(r.propHit.vz,-120,120))&&
     (r.controls===undefined||Number.isInteger(r.controls)&&r.controls>=0&&r.controls<=63)&&
     (r.hornAt===undefined||validTime(r.hornAt))&&(r.washAt===undefined||validTime(r.washAt))&&
     (r.drift===undefined||finite(r.drift,0,1))&&

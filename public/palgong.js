@@ -72,7 +72,9 @@ export function mountainFits(x,z,heading,w,d,hit){
     if(!r)return false;
     const centre=passMedian(r.p.s)?.47:passTunnel(r.p.s)?.268:0;
     const inner=centre>0&&r.d<w+centre;
-    if(inner||r.d+w>r.width||r.s<.3||r.s>mountainLength-.3&&z< -3005){
+    const rail=r.side===1&&r.width<4.2&&Math.sin(r.p.s*.015)>.02;
+    const edge=passTunnel(r.p.s)?r.width:rail?4.54:r.width+1.86;
+    if(inner||r.d+w>edge||r.s<.3||r.s>mountainLength-.3&&z< -3005){
       if(hit){
         const dir=r.s<.3?1:r.s>mountainLength-.3?-1:0;
         const normal=inner?-r.side:r.side;

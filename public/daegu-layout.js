@@ -1,3 +1,4 @@
+import {matchStoreys} from "./daegu-storeys.js";
 import {mountainAt,mountainZone} from "./palgong.js";
 import {venueFloor,venueWalkable} from "./daegu-venue.js";
 import {cafeBlocked,cafeParcel} from "./daegu-river-cafe.js";
@@ -332,6 +333,7 @@ for(const [i,source] of districtLots.entries()){
   }else peripheralLot(source,footprints.length+i);
 }
 frontages.clear();
+matchStoreys(buildings);
 import {insideChurch,churchFloor} from "./daegu-cathedral.js";
 import {arcWall} from "./daegu-river.js";
 export function daeguWalkable(p){

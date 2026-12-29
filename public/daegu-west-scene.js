@@ -17,12 +17,15 @@ import {dasaObjects,flyover} from "./daegu-dasa-scene.js";
 import {approachLights} from "./daegu-dasa-approach.js";
 const steel=0x84989c,ivory=0xe2e7e6,teal=0x608485;
 function lamps(f,u,s){
-  f.mass(u,4.97,0,.17,10.1,.17,steel);
-  f.box(u,1.6,0,.23,3.2,.23,0x233a50);
-  f.beam([u,9.82,0],[u,.8+9.82,s*.66],.095,steel);
-  f.beam([u,10.62,s*.66],[u,10.88,s*3.55],.089,steel);
-  f.mass(u,10.89,s*3.6,.48,.17,1.2,0x486c7b);
-  f.lamp(u,10.786,s*3.6,.4,.05,1.14,0xffecd6);
+  const build=()=>{
+    f.mass(u,4.97,0,.17,10.1,.17,steel);
+    f.box(u,1.6,0,.23,3.2,.23,0x233a50);
+    f.beam([u,9.82,0],[u,.8+9.82,s*.66],.095,steel);
+    f.beam([u,10.62,s*.66],[u,10.88,s*3.55],.089,steel);
+    f.mass(u,10.89,s*3.6,.48,.17,1.2,0x486c7b);
+    f.lamp(u,10.786,s*3.6,.4,.05,1.14,0xffecd6);
+  };
+  if(f.lampPost)f.lampPost(u,10.8,build);else build();
 }
 function bridge(k){
   flyover(k);

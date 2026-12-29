@@ -119,6 +119,11 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   return value;
  }
  // Objects standing on a raised footway are built at street level, then lifted as a whole.
+ let binding;
+ function bindInstances(callback,build){
+  const prior=binding;binding=callback;
+  try{return build();}finally{binding=prior;}
+ }
  let lift=0;
  function lifted(height,build){
   const before=lift;lift=before+height;
@@ -133,6 +138,7 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   o.updateMatrix();
   if(pavingIndex&&geo===box&&h<.17&&w>.2&&d>.2&&Math.abs(pitch)+Math.abs(roll)<.1)
     pavingIndex.mesh(geo,o.matrix);
+  if(binding)(b.bindings??=[]).push([b.matrices.length/16,binding]);
   o.matrix.toArray(b.matrices,b.matrices.length);
   tint.set(color).toArray(b.colors,b.colors.length);
  }
@@ -268,7 +274,7 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   mesh=new T.Mesh(g,b.mat);mesh.matrixAutoUpdate=false;mesh.receiveShadow=true;mesh.castShadow=b.shadow;
   mesh.userData.viewRange=Infinity;root.add(mesh);return mesh;
  }
- function instanceMesh({geo,mat,matrices,colors},mesh){
+ function instanceMesh({geo,mat,matrices,colors,bindings},mesh){
   if(mesh&&geo.userData.districtRoof)allRoofs(mesh);
   const fresh=!mesh,offset=mesh?.count??0,count=offset+colors.length/3;
   if(!mesh){
@@ -292,6 +298,7 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   mesh.instanceMatrix.array.set(matrices,offset*16);mesh.instanceColor.array.set(colors,offset*3);mesh.count=count;
   // Culling uses the original geometry even if the current camera selected its distant level.
   const shown=mesh.geometry;mesh.geometry=geo;mesh.boundingBox=null;mesh.computeBoundingSphere();mesh.geometry=shown;
+  if(bindings)for(const [index,bind] of bindings)bind(mesh,offset+index);
   if(fresh)root.add(mesh);
   return mesh;
  }
@@ -315,5 +322,5 @@ export function districtMeshes(root,{lod=false,streaming=false,pavingIndex=null}
   const steps=finishSteps();
   while(!steps.next().done){} // Small models are ready for use as soon as finish returns.
  }
- return {piece,column,crown,geo,beam,face,floorboard,polygon,strip,sign,treePart,staticModel,lifted,finish,finishSteps};
+ return {bindInstances,piece,column,crown,geo,beam,face,floorboard,polygon,strip,sign,treePart,staticModel,lifted,finish,finishSteps};
 }

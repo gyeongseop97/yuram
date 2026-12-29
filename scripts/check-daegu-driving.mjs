@@ -8,6 +8,17 @@ import {parkPoint} from "../public/daegu-pools.js";
 import {church} from "../public/daegu-cathedral.js";
 import {localDaegu} from "../public/region-coordinates.js";
 
+// A held accelerator through a two-second left/right weave must not
+// become a stronger brake than coasting on the same flat road.
+for(const [model,spec] of Object.entries(carSpecs)){
+  function weave(throttle,steering){
+    const car={speed:100/3.6,steer:0,throttle};
+    for(let i=0;i<120;i++)pedalStep(car,spec,1/60,throttle,steering*(i%60<30?-1:1),false,0,0);
+    return car.speed*3.6;
+  }
+  assert(weave(0,0)-weave(0,1)<3,model+" steering scrub");
+  assert(weave(1,1)>99,model+" retains speed");
+}
 const terminal=buildings.find(b=>b.kind==="station");
 assert.equal(terminal.points,footprints[0].points);
 const [a,b]=terminal.points.slice(3,5);

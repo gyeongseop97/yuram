@@ -8,7 +8,6 @@ import {buildBikeDocks} from "./sejong-bike-model.js";
 import {SIZE,contains,surfaceAt} from "./daegu-art-grid.js";
 import {roads} from "./daegu-layout.js";
 import {seongseoSidewalk,laneGeometry,lanePlan} from "./daegu-lanes.js";
-import {registerTrunk} from "./daegu-obstacles.js";
 import {createDaeguRoadClearance,expressRoad,roadHalfWidth} from "./daegu-road-clearance.js";
 import {nearStationFurniture} from "./daegu-dalgu-stops.js";
 import {subwayEntrances} from "./daegu-dalgu-scene.js";
@@ -69,15 +68,17 @@ function bikeRacks(k,tile){
 
 function streetLight(k,x,z,yaw){
   const f=k.frame(x,z,yaw);
-  registerTrunk(x,z,f.base,.102,3.9);
-  f.pole(0,.32,0,.124,.61,dark);
-  f.pole(0,1.984,0,.069,3.918,dark);
-  f.beam([0,3.82,0],[.73,4.07,0],.054,dark);
-  f.box(.77,4.038,0,.638,.097,.36,dark);
-  f.lamp(.792,3.974,0,.533,.075,.266,0xffe3a3);
-  f.box(0,2.873,0,.186,.175,.19,gold);
-  f.box(-.334,2.436,0,.589,.919,.069,0x1a7280);
-  for(const s of [-1,1])f.lamp(-.337,2.381+s*.144,0,.345,.09,.071,pale,0);
+  const build=()=>{
+    f.pole(0,.32,0,.124,.61,dark);
+    f.pole(0,1.984,0,.069,3.918,dark);
+    f.beam([0,3.82,0],[.73,4.07,0],.054,dark);
+    f.box(.77,4.038,0,.638,.097,.36,dark);
+    f.lamp(.792,3.974,0,.533,.075,.266,0xffe3a3);
+    f.box(0,2.873,0,.186,.175,.19,gold);
+    f.box(-.334,2.436,0,.589,.919,.069,0x1a7280);
+    for(const s of [-1,1])f.lamp(-.337,2.381+s*.144,0,.345,.09,.071,pale,0);
+  };
+  if(f.lampPost)f.lampPost(0,4,build);else build();
 }
 
 export function streetPlanting(k,tile){

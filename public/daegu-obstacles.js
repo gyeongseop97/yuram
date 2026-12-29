@@ -6,7 +6,8 @@ function add(x,z,y,X,Z,Y,r,h){
   if(!Number.isFinite(x+z+y+X+Z+Y+r+h)||r<=0||h<=0)return;
   const first=key(bin(Math.min(x,X)-r),bin(Math.min(z,Z)-r));
   const prior=cells.get(first);
-  if(prior?.some(p=>p.x===x&&p.z===z&&p.X===X&&p.Z===Z&&p.y===y&&p.Y===Y&&p.r===r&&p.h===h))return;
+  const existing=prior?.find(p=>p.x===x&&p.z===z&&p.X===X&&p.Z===Z&&p.y===y&&p.Y===Y&&p.r===r&&p.h===h);
+  if(existing)return existing;
   const dx=X-x,dz=Z-z;
   const p={x,z,y,X,Z,Y,r,h,dx,dz,inv:1/(dx*dx+dz*dz||1),low:Math.min(y,Y)-.12,high:Math.max(y,Y)+h};
   items.push(p);
@@ -17,9 +18,30 @@ function add(x,z,y,X,Z,Y,r,h){
       cells.get(k).push(p);
     }
   }
+  return p;
 }
 export function registerRail(x,z,y,X,Z,Y,radius=.07,height=1.04){
   add(x,z,y,X,Z,Y,radius,height);
+}
+const props=new Map();
+export const propKey=(x,z)=>Math.round(x*100)+"/"+Math.round(z*100);
+export function propAt(x,z){return props.get(propKey(x,z));}
+export function roadsideProp(kind,x,z,y,r,h){
+  const p=add(x,z,y,x,z,y,r,h);
+  if(p&&!p.kind){
+    p.kind=kind;
+    props.set(propKey(x,z),p);
+  }
+  return p;
+}
+export const fallen=new Set();
+export function smash(p,vx,vz,at){
+  if(!p?.kind||p.broken||!Number.isFinite(vx+vz+at))return false;
+  const strength=p.kind==="tree"?Math.min(23,13+p.r*25):6;
+  if(Math.hypot(vx,vz)<strength)return false;
+  p.broken={at,vx,vz};
+  fallen.add(p);
+  return true;
 }
 export function registerTrunk(x,z,y,radius,height){
   add(x,z,y,x,z,y,radius,height);
@@ -35,6 +57,7 @@ export function obstacleAt(x,z,r,y){
     const list=cells.get(key(i,j));
     if(!list)continue;
     for(const p of list){
+      if(p.broken)continue;
       const dx=x-p.x,dz=z-p.z,t=clamp((dx*p.dx+dz*p.dz)*p.inv,0,1);
       if((dx-t*p.dx)**2+(dz-t*p.dz)**2>=(r+p.r)**2)continue;
       if(typeof y==="function")y=y(x,z);
@@ -54,7 +77,7 @@ export function obstacleBox(x,z,heading,w,d,y){
     const list=cells.get(key(i,j));
     if(!list)continue;
     for(const p of list){
-      if(y>=p.high||y+1.5<=p.low)continue;
+      if(p.broken||y>=p.high||y+1.5<=p.low)continue;
       const dx=p.x-x,dz=p.z-z,u=dx*c+dz*s,v=dx*s-dz*c,du=p.dx*c+p.dz*s,dv=p.dx*s-p.dz*c;
       if(Math.min(u,u+du)>w+p.r||Math.max(u,u+du)<-w-p.r||
         Math.min(v,v+dv)>d+p.r||Math.max(v,v+dv)<-d-p.r)continue;
@@ -80,7 +103,7 @@ export function obstacleBox(x,z,heading,w,d,y){
         nx=dx+q*p.dx;nz=dz+q*p.dz;
       }
       const norm=Math.hypot(nx,nz)||1;
-      return {x:p.x+t*p.dx,z:p.z+t*p.dz,nx:nx/norm,nz:nz/norm};
+      return {x:p.x+t*p.dx,z:p.z+t*p.dz,nx:nx/norm,nz:nz/norm,...(p.kind?{prop:p}:{})};
     }
   }
   return null;

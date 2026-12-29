@@ -376,7 +376,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       if(braking||Math.abs(turn)>.04||Math.abs(pedal)>.04||driftInputs.size||pad?.drift||tipped(time)||tools?.busy){
         disengage("자율주행을 해제했어요.");
       }else{
-        const command=assist.route(car,roadUsers);
+        const command=assist.route(car,roadUsers,dt);
         if(command.reason){
           disengage(command.reason,true);braking=true;pedal=turn=0;
         }else{
@@ -412,7 +412,10 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     tools?.instruments?.(time,first,car.wet);
     driveCar(car,Math.min(dt,maxDriveStep),onSide?0:pedal*(tools?.power??1),onSide?0:turn,onSide||tools?.busy||braking,roadUsers,time,
       !onSide&&(driftInputs.size>0||!!pad?.drift)&&!car.origin);
-    if(assist&&(car.hit||bump!==car.bumpAt))disengage("충돌로 자율주행을 중지했어요.",true);
+    if(car.propHit){
+      me.daeguRide.propHit=car.propHit;delete car.propHit;wakeSync();
+    }else if(time-me.daeguRide.propHit?.at>2600)delete me.daeguRide.propHit;
+    if(assist&&(car.hit||bump!==car.bumpAt&&car.force>.48))disengage("충돌로 자율주행을 중지했어요.",true);
     tools?.tick(time,Math.hypot(car.x-oldX,car.z-oldZ),pedal,bump!==car.bumpAt?car.force:0);
     if(tipped(time)&&me.daeguRide.rollAt!==car.rollAt){
       Object.assign(me.daeguRide,{rollAt:car.rollAt,rollSide:car.rollSide});
@@ -433,7 +436,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       wakeSync();
     }
     if(!car.speed&&!car.slide)stop=false;
-    if(car.hit&&time-lastBump>4000){
+    if(car.hit&&Math.hypot(car.speed,car.slide)<.4&&time-lastBump>4000){
       lastBump=time;toast("앞이 막혔어요. 후진하거나 ‘차량 구조’를 이용하세요.");
     }
     const v=velocity(car);
