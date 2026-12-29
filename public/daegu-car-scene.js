@@ -21,7 +21,7 @@ import {localDaegu} from "./region-coordinates.js";
 
 const paint=[0x2984c9,0x1b827d,0xe77537,0xe3b342,0xbe4252,0x6377bf];
 const defaults={sport:0xe74435,sedan:0x608eb4,box:0x415560,coupe:0xffc23e,mini:0x38bed1,
-  gt:0xa9cde0,cross:0x81996c,evy:0xeaece4,peak:0x254560,wagon:0x288b80,retro:0xe47733};
+  gt:0xa9cde0,cross:0x81996c,evy:0xeaece4,peak:0x254560,wagon:0x288b80,retro:0xe47733,bmw:0x24599e,g80:0x482d40};
 const colours=new Map(carRentals.map(({id},i)=>[id,paint[i%paint.length]]));
 const clampSlope=a=>Math.max(-.32,Math.min(.32,a));
 
@@ -126,6 +126,7 @@ export function drawCars(parent,walkers,refreshShadows){
       // Invalidate just on a parking transition, including pooled shells.
       if(car.setParked(!ride))refreshShadows?.();
       const roll=align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
+      if(ride)state.cabinFrames?.set(person.id??"self",car.group);
       car.doors(state.doorActions?.get(person.id??"self"));
       const onboard=ride&&state.firstPerson&&(person===state.me||person.id===state.me.daeguRide?.driver);
       car.inside(onboard);

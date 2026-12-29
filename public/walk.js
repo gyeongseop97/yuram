@@ -1846,7 +1846,8 @@ function returnToLobby(message=""){
   hideCatRunTip();showServers();
   setPresence("방을 선택해 주세요");
 }
-async function enterRoom(action,code){
+const spawnCity=()=>$("spawn-city").querySelector("input:checked")?.value;
+async function enterRoom(action,code,choice){
   if(joining)return;
   const name=nickname.value.trim();
   if(!name||[...name].length>16){
@@ -1858,11 +1859,12 @@ async function enterRoom(action,code){
   try{ticket=JSON.parse(sessionStorage.getItem("palace-coast-ticket"));}catch{}
   const returning=ticket&&ticket.nickname===name&&(action==="open"?ticket.mode==="open":action==="join"&&ticket.code===code);
   const transferring=Boolean(arrivalRegion&&returning&&ticket.region===(regional?"boarding":"returning"));
-  const destinationCity=action==="create"?"seoul":returning&&["pohang","gyeongju","daegu"].includes(ticket.region)?ticket.region:savedRegion(localStorage,name,code);
+  const chosen=!transferring&&["seoul","daegu","pohang","gyeongju"].includes(choice);
+  const destinationCity=chosen?choice:action==="create"?"seoul":returning&&["pohang","gyeongju","daegu"].includes(ticket.region)?ticket.region:savedRegion(localStorage,name,code);
   const resumeRegion=!transferring&&destinationCity!=="seoul";
   if(!transferring&&destinationCity!==activeCity){
-    sessionStorage.setItem("palace-map-entry",JSON.stringify({name,action,code}));
-    if(!returning)sessionStorage.removeItem("palace-coast-ticket");
+    sessionStorage.setItem("palace-map-entry",JSON.stringify({name,action,code,choice}));
+    if(!returning||chosen)sessionStorage.removeItem("palace-coast-ticket");
     const url=new URL(location.href);
     document.documentElement.dataset.ktxTransfer=destinationCity;
     if(resumeRegion)url.searchParams.set("region",destinationCity);
@@ -1878,7 +1880,7 @@ async function enterRoom(action,code){
   const offset=.38+parseInt(id.slice(8,12),16)/0x10000*.67;
   avatar.x+=Math.cos(angle)*offset;avatar.y+=Math.sin(angle)*offset;
   const navigation=pageVersion;
-  const saved=action==="create"||transferring?null:readWalkPosition(name,code);
+  const saved=chosen||action==="create"||transferring?null:readWalkPosition(name,code);
   try{
     // Complete collision registration before announcing a restored position to the room.
     if(saved&&!world)await loadWorld();
@@ -1891,10 +1893,10 @@ async function enterRoom(action,code){
       Object.assign(avatar,{x,y,heading,up});
       view.pan=heading;
     }
-    if(returning||regional){
-      if(returning&&ticket.avatar&&!(regional&&ticket.region===activeCity))for(const field of ["character","look","blushLevel","blushUntil","alcoholGlasses","sickAt","umbrella","umbrellaReady","item","secondItem"])
+    if(transferring||regional){
+      if(returning&&!chosen&&ticket.avatar&&!(regional&&ticket.region===activeCity))for(const field of ["character","look","blushLevel","blushUntil","alcoholGlasses","sickAt","umbrella","umbrellaReady","item","secondItem"])
         if(Object.hasOwn(ticket.avatar,field))avatar[field]=ticket.avatar[field];
-      if(returning&&ticket.view)Object.assign(view,ticket.view);
+      if(returning&&!chosen&&ticket.view)Object.assign(view,ticket.view);
       const destination=regional?(resumeRegion&&resumed?saved:region.platformArrival):ktxCoach.insideSpawn;
       Object.assign(avatar,{x:destination.x,y:destination.y,heading:destination.heading,up:Boolean(destination.up)});view.pan=destination.heading;
       if(inGyeongju&&destination===saved){
@@ -1949,7 +1951,7 @@ async function enterRoom(action,code){
       setPresence(data.walkers.length+"명 접속 중",data.walkers.length);
     }else session={room:data.room,code:data.code,mode:data.mode??"private",id,key,...data.profile};
     economy.start();foodEffects.load(session.nickname,gameTime());
-    ktxTrack=(returning?ticket.ktxTrack:resumed?saved.ktxTrack:null)??null;
+    ktxTrack=(returning&&!chosen?ticket.ktxTrack:resumed?saved.ktxTrack:null)??null;
     awaitingMapFrame=true;
     inviteAfterArrival=action==="create";
     waitForShipUntil=deck&&resumed?performance.now()+5000:0;
@@ -2002,16 +2004,16 @@ $("profile-form").addEventListener("submit",event=>{
   chooseCharacter(character);
   showServers(Boolean(joinCode.value));
 });
-$("open-server").addEventListener("click",()=>enterRoom("open"));
+$("open-server").addEventListener("click",()=>enterRoom("open",undefined,spawnCity()));
 $("resume-coast").addEventListener("click",()=>{
   const name=nickname.value.trim(),room=lastCoastRoom(localStorage,name,true,suppliedCode);
   if(room){rememberRegion(localStorage,name,room.code,room.region??"pohang");enterRoom(room.code?"join":"open",room.code);}
 });
-$("create-room").addEventListener("click",()=>enterRoom("create"));
+$("create-room").addEventListener("click",()=>enterRoom("create",undefined,spawnCity()));
 $("server-back").addEventListener("click",showProfile);
 $("invite-toggle").addEventListener("click",()=>toggleInviteForm($("invite-form").hidden));
 $("invite-form").addEventListener("submit",event=>{
-  event.preventDefault();enterRoom("join",joinCode.value.trim().toUpperCase());
+  event.preventDefault();enterRoom("join",joinCode.value.trim().toUpperCase(),spawnCity());
 });
 joinCode.addEventListener("input",()=>{joinCode.value=joinCode.value.toUpperCase();});
 function openInvite(){
@@ -5829,6 +5831,8 @@ const stampPins=new Map((regional?[]:passportStamps).map(stamp=>{
   mapLabels.add(mark,stamp,"stamp");setMarkerFilter(mark);
   return [stamp.id,pin];
 }));
+if(requestedCity===activeCity)$("spawn-city").querySelector('input[value="'+activeCity+'"]').checked=true;
+else if(!nickname.value)$("spawn-city").querySelector('input[value="seoul"]').checked=true;
 const savedCode=sessionStorage.getItem("jeongdong-room-code");
 const savedOpen=sessionStorage.getItem("jeongdong-room-mode")==="open";
 let mapEntry=null;
@@ -5839,11 +5843,15 @@ if(arrivalRegion){
   nickname.value=travelTicket.nickname;
   enterRoom(travelTicket.mode==="open"?"open":"join",travelTicket.code);
 }else if(mapEntry&&["create","open","join"].includes(mapEntry.action)&&mapEntry.name===nickname.value.trim()&&(!suppliedCode||suppliedCode===mapEntry.code)){
-  enterRoom(mapEntry.action,mapEntry.code);
+  enterRoom(mapEntry.action,mapEntry.code,mapEntry.choice);
 }else if(nickname.value&&(savedCode&&(!suppliedCode||suppliedCode===savedCode)||savedOpen&&!suppliedCode)){
-  showServers();enterRoom(savedOpen&&!suppliedCode?"open":"join",savedCode);
+  delete document.documentElement.dataset.ktxTransfer;
+  if(savedCode&&!savedOpen)joinCode.value=savedCode;
+  showServers(Boolean(suppliedCode||savedCode&&!savedOpen));
 }else if(lastRoom&&!sessionStorage.getItem("palace-show-lobby")&&(!suppliedCode||suppliedCode===lastRoom.code)){
-  enterRoom(lastRoom.code?"join":"open",lastRoom.code);
+  delete document.documentElement.dataset.ktxTransfer;
+  if(lastRoom.code)joinCode.value=lastRoom.code;
+  showServers(Boolean(suppliedCode));
 }else if(document.documentElement.dataset.ktxTransfer)delete document.documentElement.dataset.ktxTransfer;
 const daeguHooks={viewYaw:()=>ownView.pan,me,movePlayerTo,toast,focusGame,resetInput,gameTime,session:()=>session,world:()=>world,lastScene:()=>lastScene,
   savePhoto,openWardrobe:()=>openShop(null),wakeSync:()=>{dirty=true;wakeSync();},soundEnabled:()=>sound.volume,

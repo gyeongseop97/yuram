@@ -9,7 +9,7 @@ export const paints=[
   ["빙하",0xa9cde0],["세이지",0x81996c],["카본",0x333d43],["포레스트",0x16473e],["버건디",0x752335],["샌드",0xc3a984]
 ];
 export const rims=["기본","블랙 스포크","샴페인 메쉬","트랙 · 단조 7살","레인 · 터빈 15살"];
-export const listPrice={sedan:28000,suv:48000,sport:128000,box:108000,coupe:148000,mini:35000,gt:168000,cross:78000,evy:103000,peak:157000,wagon:65000,retro:92000};
+export const listPrice={sedan:28000,suv:48000,sport:128000,box:108000,coupe:148000,mini:35000,gt:168000,cross:78000,evy:103000,peak:157000,wagon:65000,retro:92000,bmw:76000,g80:98000};
 export const tunePrice=(old,style)=>(old.paint!==style.paint?1800:0)+(old.rim!==style.rim?2500:0);
 export const validStyle=s=>Boolean(s&&validCarModel(s.model)&&Number.isInteger(s.paint)&&s.paint>=0&&s.paint<paints.length&&
   Number.isInteger(s.rim)&&s.rim>=0&&s.rim<rims.length);

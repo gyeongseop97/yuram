@@ -79,7 +79,7 @@ function lower(k,v,strip,under,frame,arch){
     const ledge=rows.filter(r=>r.z>=rear&&r.z<=front);
     k.paint.add(strip(ledge.map(({deck,z})=>[deck.at(-1),deck.at(-2),
       [inner,frame(z).sill,z]])),white,0,0,0,s);
-    const rim=p?.arch??(gt?.028:.078),painted=gt||v.coupe||v.line==="retro"||v.line==="sedan"||v.line==="peak";
+    const rim=p?.arch??(gt?.028:.078),painted=gt||v.coupe||v.line==="retro"||["sedan","g80","bmw"].includes(v.line)||v.line==="peak";
     for(const end of sides){
       const curve=range(lipSteps,t=>{
         const a=Math.PI*t;

@@ -1,3 +1,4 @@
+import {Group} from "three";
 import assert from "node:assert/strict";
 import {mountainRoad,mountainAt,mountainZone,mountainStops,mountainLength} from "../public/palgong.js";
 import {daeguPoint,localDaegu,inDaeguSpace} from "../public/region-coordinates.js";
@@ -37,8 +38,28 @@ for(const p of mountainRoad.points){
   }
 }
 assert(grade<.16);
+for(const s of [18160,19970,21100]){
+  const p=mountainRoad.points.find(v=>v.s>s);
+  assert(!carFits({...p,model:"bmw"}),"centre barrier "+s);
+}
 const path=drivingRoute(daeguPoint(mountainStops[0]),daeguPoint(mountainStops.at(-1)));
 assert(path.length>2000);
+const city=daeguPoint({x:2863.1,z:-1104}),summit=daeguPoint(mountainStops[2]);
+for(const [a,b] of [[city,summit],[summit,city]]){
+  const route=drivingRoute(a,b);
+  assert(route.length>4000);
+  let joins=0;
+  for(let i=1;i<route.length;i++){
+    const p=localDaegu(route[i-1]),q=localDaegu(route[i]);
+    if(mountainZone(p.x,p.z)===mountainZone(q.x,q.z))continue;
+    joins++;
+    const dx=q.x-p.x,dz=q.z-p.z,heading=Math.atan2(dx,-dz)*180/Math.PI;
+    assert(Math.hypot(dx,dz)<26);
+    for(let j=0;j<=60;j++)for(const model of Object.keys(carSpecs))
+      assert(carFits({x:p.x+dx*j/60,z:p.z+dz*j/60,heading,model}),model+" airport ramp");
+  }
+  assert.equal(joins,1);
+}
 for(const model of Object.keys(carSpecs)){
   const car=makeRentalCar(0x45788a,model,3);
   for(const p of mountainStops)assert(carFits({...p,model})&&carExit(p));
@@ -52,5 +73,11 @@ for(const model of Object.keys(carSpecs)){
 const t=doorTimeline(),me={id:"self",x:50000,y:40000,heading:0};
 const frame=clock=>t.tick({me,peers:[],clock});
 frame(0);me.daeguRide={kind:"car",model:"sedan"};frame(5);frame(405);
+const model={group:new Group()};
+for(let i=0;i<120;i++){
+  model.group.rotation.y=0;
+  t.pose(me,model,false);
+  assert(Math.abs(model.group.rotation.x)<=.14);
+}
 assert(t.vehicles.get("self")[0].open>.9);frame(1000);assert.equal(t.vehicles.size,0);
 console.log(shopCount,"shops,",mountainLength.toFixed(1),"metres, max grade",grade.toFixed(3),"all doors and lanes passed");

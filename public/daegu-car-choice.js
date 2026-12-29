@@ -3,6 +3,8 @@ import {carSpecs} from "./daegu-car.js";
 // Side silhouettes in the same scale as the actual fleet. Reuse the normal
 // in-game dialog instead of allocating another 3D renderer for the chooser.
 const outlines={
+  bmw:["#337cda","M2 23L19 20L36 10H57L77 21L104 24L108 30V38H2Z","M24 21L38 13H46V21ZM49 13H57L71 21H49Z",[20,87]],
+  g80:["#76405d","M1 25Q14 23 31 13Q51 5 77 21L104 24L108 29V38H1Z","M20 22Q31 13 44 13V22ZM47 13Q58 12 72 22Z",[21,86],'<path stroke="#eee" stroke-width="2" d="M94 26H106M94 29H106M7 35H102"/><path stroke="#ff6558" stroke-width="2" d="M2 26H16M2 29H16"/>'],
   suv:["#54c6f8","M4 30 7 11Q8 7 15 7H58Q64 7 68 12L79 22 94 24Q99 25 99 32V39H4Z",
     "M11 11H29V22H9ZM32 11H48V22H32ZM51 11H61L74 22H51Z",[20,80]],
   sedan:["#c5d7ef","M2 32 4 24 19 22 37 12Q42 10 59 10Q64 10 79 22L99 25Q105 26 106 33V38H2Z",
@@ -58,7 +60,7 @@ export function thumbnail(model,colour,rim=0){
 }
 export function chooseCar(done,focusGame){
   chooseRental({id:"daegu-car-choice",tag:"대구 · 무료 대여",title:"렌터카 선택",
-    description:"친구는 정차한 차 옆에서 ‘동승하기’를 누르면 돼요.",
+    description:"출력과 가속은 대표 트림을 참고한 게임 수치예요. 정차하면 친구도 동승할 수 있어요.",
     fleet:carSpecs,icon:thumbnail},done,focusGame);
 }
 export function chooseRental({id,tag,title,description,fleet,icon},done,focusGame){
@@ -72,7 +74,8 @@ export function chooseRental({id,tag,title,description,fleet,icon},done,focusGam
   for(const [model,spec] of Object.entries(fleet)){
     const b=document.createElement("button");b.className="dv-action";b.type="button";b.dataset.model=model;
     b.style.cssText="width:100%;justify-content:flex-start;text-align:left;white-space:normal;min-height:68px";
-    b.innerHTML=icon(model)+`<span>${spec.name}<small style="display:block;margin:4px 0 0">${spec.capacity??spec.seats.length}인승 · ${spec.kph} km/h</small></span>`;
+    const detail=spec.gears?`<br>${spec.engine} ${spec.gears.length}단<br>${spec.ps} PS · 0–100 ${spec.hundred}초`:"";
+    b.innerHTML=icon(model)+`<span>${spec.name}<small style="display:block;margin:4px 0 0">${spec.capacity??spec.seats.length}인승 · ${spec.kph} km/h${detail}</small></span>`;
     b.onclick=()=>{dialog.close();done(model);};
     dialog.querySelector(".dv-list").append(b);
   }

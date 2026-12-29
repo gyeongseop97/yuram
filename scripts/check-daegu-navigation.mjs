@@ -1,3 +1,4 @@
+import {mountainAt,mountainZone} from "../public/palgong.js";
 import assert from "node:assert/strict";
 import {drivingRoute,drivingCue} from "../public/daegu-navigation.js";
 import {planDrive,followDrive,showDriveCard} from "../public/daegu-drive-guide.js";
@@ -62,7 +63,13 @@ function check(a,b){
   if(tested.has(id)||dist(a,b)<.001)return;
   tested.add(id);
   const fits=({u,v})=>Math.abs(dist(u,a)+dist(a,b)+dist(b,v)-dist(u,v))<1e-5;
-  assert.ok(outgoing.get(key(a))?.some(fits)||edges.some(fits),"non-road segment "+id);
+  const onPass=p=>mountainZone(p.x-50000,p.y-40000);
+  if(onPass(a)&&onPass(b)){
+    for(const p of [a,b])assert(mountainAt(p.x-50000,p.y-40000)?.d<2.1);
+    assert(dist(a,b)<10);
+  }else if(onPass(a)||onPass(b)){
+    assert(dist(a,b)<26&&Math.abs(a.x-54090)<12,"airport junction");
+  }else assert.ok(outgoing.get(key(a))?.some(fits)||edges.some(fits),"non-road segment "+id);
   const q=localDaegu(a),dx=b.x-a.x,dz=b.y-a.y,n=Math.ceil(dist(a,b)/1.5);
   const heading=Math.atan2(dx,-dz)*180/Math.PI;
   for(let i=0;i<=n;i++){

@@ -83,10 +83,10 @@ for(const keys of [["w","s"],["ArrowUp","ArrowDown"]]){
   const car=driver(parkLot,"sport");car.enter();
   car.step(103,[keys[0]]);
   assert(Math.hypot(car.me.vx,car.me.vy)>12);
-  car.step(65,keys);
+  car.step(118,keys);
   assert(car.me.daeguRide.braking&&Math.hypot(car.me.vx,car.me.vy)===0,"opposing keys stop the car");
 }
-for(const [model,target] of [["sport",2.93],["gt",2.72],["cross",5.17]])for(const rate of [10,20,60,120]){
+for(const [model,target] of [["sport",3],["gt",2.4],["cross",7.1]])for(const rate of [10,20,60,120]){
   const keyboard=driver(parkLot,model),mobile=driver(parkLot,model);
   const gas={split:true,turn:0,power:1,brake:false,drift:false};
   const w=new Set(["w"]),empty=new Set(),start=Date.now();
@@ -143,12 +143,12 @@ const collision={...facade,speed:13};
 driveCar(collision,.9,1,0,false);assert.ok(collision.hit&&collision.speed<0&&carFits(collision));
 for(const [model,spec] of Object.entries(carSpecs)){
   const pilot=driver(carRentals[2],model);
-  pilot.enter();pilot.step(408,["ArrowUp"]);
+  pilot.enter();pilot.step(Math.max(408,Math.ceil(spec.hundred*45)),["ArrowUp"]);
   assert.ok(Math.hypot(pilot.me.vx,pilot.me.vy)*3.6>70); // Top speed is covered in check-daegu-driving.
   const crash={...facade,model,speed:spec.kph/3.6};
   driveCar(crash,.9,1,0,false);assert.ok(crash.hit&&carFits(crash));
   for(const lot of carRentals){
-    const car=driver(lot,model);car.enter();car.step(140,[],[0,-1]);assert.ok(Math.hypot(car.me.vx,car.me.vy)>6);
+    const car=driver(lot,model);car.enter();car.step(spec.hundred>10?192:140,[],[0,-1]);assert.ok(Math.hypot(car.me.vx,car.me.vy)>6,lot.id+" "+model);
   }
 }
 
@@ -249,7 +249,7 @@ try{
   await initializeDatabase(client);
   await getRoomWeather(db,Date.now(),async()=>new Response(null,{status:503}));
   const view={pan:0,tilt:0,zoom:0},owner={id:"e".repeat(32),key:"1".repeat(32)},guest={id:"b".repeat(32),key:"2".repeat(32)};
-  const {me,enter,step,ctrl,press}=driver(carRentals[0]);
+  const {me,enter,step,ctrl,press}=driver(carRentals[0],"bmw");
   async function post(path,body,status=200){
     const reply=await api(new Request("http://localhost/api/"+path,{method:"POST",body:JSON.stringify(body)}),{DB:db});
     const data=await reply.json();assert.equal(reply.status,status,JSON.stringify(data));return data;

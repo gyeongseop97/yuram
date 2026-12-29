@@ -1,4 +1,4 @@
-import {mountainPath,mountainZone} from "./palgong.js";
+import {passRoute,mountainZone} from "./palgong.js";
 import {bounds,roads,daeguWalkable,roadProfile as laneData} from "./daegu-layout.js";
 import {aboveCity} from "./daegu-apsan.js";
 import {cableBase} from "./daegu-sites.js";
@@ -185,10 +185,7 @@ import {westParking} from "./daegu-west-service.js";
 export function drivingRoute(from,to){
   if(!from||!to)return [];
   const a=localDaegu(from),target=localDaegu(to);
-  if(mountainZone(a.x,a.z)&&mountainZone(target.x,target.z))return mountainPath(a,target);
-  if(mountainZone(a.x,a.z))return [];
-  // From the city, follow the road to the station transfer point.
-  if(mountainZone(target.x,target.z))return drivingRoute(from,daeguPoint({x:2863.1,z:-1104}));
+  if(mountainZone(a.x,a.z)||mountainZone(target.x,target.z))return passRoute(a,target,drivingRoute,true);
   if(!inside(a)||!inside(target))return [];
   // The ridge has a walking trail but no road connection. Take the driver
   // to the lower station, keeping the selected summit pin for the transfer.

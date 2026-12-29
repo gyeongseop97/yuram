@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {bounds,buildings,roads,places,daeguWalkable} from "../public/daegu-layout.js";
 import {footprints} from "../public/daegu-geography.js";
-import {carFits,driveCar,carExit} from "../public/daegu-car-motion.js";
+import {carFits,driveCar,carExit,pedalStep} from "../public/daegu-car-motion.js";
 import {lineOpen} from "../public/daegu-path.js";
-import {carRentals,carSpecs} from "../public/daegu-car.js";
+import {carRentals,carSpecs,gearFor,engineRpm} from "../public/daegu-car.js";
 import {parkPoint} from "../public/daegu-pools.js";
 import {church} from "../public/daegu-cathedral.js";
 import {localDaegu} from "../public/region-coordinates.js";
@@ -74,28 +74,36 @@ for(const p of [parkPoint(0,0),parkPoint(50,28),{x:-3100,z:2788},{x:1230,z:760}]
 // Real road coordinates on the straight segment of the expressway.
 const start={x:-5298.1,z:-2854.7,heading:252.522188,speed:0,steer:0};
 // 0–100 time (s), then full emergency pedal 100–0 distance (m).
-const expected={suv:[8.85,17.69],sedan:[7.4,16.67],sport:[2.9,15.70],
-  box:[4.83,17.49],coupe:[3.18,15.38],mini:[5.97,16.82],gt:[2.7,15.52],cross:[5.17,16.44],
-  evy:[3.53,15.84],peak:[3.32,15.31],wagon:[4.9,16.46],retro:[4.6,16.59]};
+const expected={suv:[15,36.99,4],sedan:[11.6,34.91,6],sport:[3,32.88,7],
+  box:[4.4,36.52,9],coupe:[3.5,32.25,8],mini:[6.7,35.2,7],gt:[2.4,32.54,2],cross:[7.1,34.45,7],
+  evy:[4.8,33.2,1],peak:[3.3,32.06,8],wagon:[5.8,34.49,8],retro:[6.1,34.71,5],
+  bmw:[5.8,33.19,8],g80:[5.1,34.04,8]};
 for(const rate of [20,60,120])for(const [model,spec] of Object.entries(carSpecs)){
   const car={...start,model},stop={...start,model,speed:100/3.6};
-  let hundred,top;
-  for(let i=1;i<=rate*18;i++){
+  let hundred;
+  // Use a level rolling road for Vmax. The highest gears need kilometres
+  // of run-up and the city streets have corners, grades and junctions.
+  const bench={speed:0,steer:0},used=new Set();
+  for(let i=0;i<rate*95&&bench.speed*3.6<spec.kph-.001;i++){
+    pedalStep(bench,spec,1/rate,1,0,false,0,0);
+    used.add(bench.gear);
+    if(bench.speed*3.6>=100)hundred??=(i+1)/rate;
+  }
+  assert.equal(used.size,expected[model][2],model+" all gears");
+  assert(Math.abs(hundred-expected[model][0])<=.08&&Math.abs(bench.speed*3.6-spec.kph)<.01,model+" acceleration "+hundred);
+  for(let i=1;i<=(spec.hundred+1)*rate&&car.speed*3.6<100;i++){
     driveCar(car,1/rate,1,0,false);
     assert(!car.hit);
-    if(car.speed*3.6>=100)hundred??=i/rate;
-    if(car.speed*3.6>=spec.kph-.001){top=i/rate;break;}
   }
-  assert(Math.abs(hundred-expected[model][0])<=.08&&Math.abs(car.speed*3.6-spec.kph)<.01,model+" acceleration");
-  if(model==="sport"){
-    assert.equal(spec.kph,200);
-    assert(Math.abs(top-7.6)<=.08,"sport 0–200 km/h at "+rate+" Hz");
-    if(rate===60)console.log("sport",top.toFixed(2)+" s to 200 km/h");
-  }
+  assert(car.speed*3.6>=100,model+" rolling start");
   for(let i=0;i<rate*4&&stop.speed;i++)driveCar(stop,1/rate,0,0,true);
   const distance=Math.hypot(stop.x-start.x,stop.z-start.z);
   assert(stop.speed===0&&Math.abs(distance-expected[model][1])<.35,model+" braking");
   if(rate===60)console.log(model,hundred.toFixed(2)+" s to 100 km/h",distance.toFixed(2)+" m braking",spec.kph+" km/h max");
+}
+for(const model of ["bmw","g80"]){
+  const spec=carSpecs[model],cruise=gearFor(spec,70,2,.15),kickdown=gearFor(spec,70,cruise,1);
+  assert(kickdown<cruise&&engineRpm(spec,70,kickdown)>engineRpm(spec,70,cruise));
 }
 const coasting={...start,speed:16};
 for(let i=0;i<60;i++)driveCar(coasting,1/60,0,0,false);

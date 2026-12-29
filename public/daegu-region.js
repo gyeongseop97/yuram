@@ -1,4 +1,4 @@
-import {mountainStops,mountainRoad,mountainZone} from "./palgong.js";
+import {mountainStops,mountainRoad,mountainZone,mountainAt} from "./palgong.js";
 import {addLandmarks,addZone} from "./layout.js";
 import {daeguPoint,inDaeguSpace,localDaegu} from "./region-coordinates.js";
 import {buildings,daeguWalkable,nearestPlace,parks,places,roads} from "./daegu-layout.js";
@@ -108,7 +108,7 @@ function nearestSight(p,range){
   return closest;
 }
 const pass=mountainStops.map(p=>({...daeguPoint(p),name:p.name,heading:p.heading,district:"팔공산",priority:4,label:p.name,category:"activity",
-  guide:{title:p.name,description:"팔공산로 약 12.1km의 굽은 산길입니다.",directions:"차량을 세우고 운전 수첩에서 산길과 시내를 오갈 수 있어요."}}));
+  guide:{title:p.name,description:"공항로부터 동화사·부인사·파계사로 이어지는 드라이브 코스입니다.",directions:"공항로에서 팔공로로 진입한 뒤 공산터널을 지나 백안삼거리에서 좌회전하세요."}}));
 export const destinations=[...main,...pass,...walks,...shops.daegu.map(s=>({...s,district:"동성로",category:"shop"})),
   {...homeSites.daegu,district:"동성로",category:"activity"},...food,...services,...rentals,...carStops];
 export const travelDistricts={};
@@ -135,7 +135,7 @@ export function coastName(p){
   if(gate?.exit&&(!closest||closest.category==="subway"))return gate.name+" "+gate.exit+"번 출구";
   if(closest)return closest.name.split(" · ")[0];
   const sight=nearestSight(p,58);if(sight)return sight.name;
-  if(mountainZone(p.x-50000,p.y-40000))return "팔공산로";
+  if(mountainZone(p.x-50000,p.y-40000))return mountainAt(p.x-50000,p.y-40000)?.p.street??"팔공산로";
   const west=westDistrict(localDaegu(p));if(west)return west;
   const near=locate(p);
   if(["반짝상가","펄스 클럽","동성로28 아트스퀘어"].includes(near.name)&&
@@ -179,7 +179,7 @@ export function requestCoastWalkingRoute(a,b){
     worker.postMessage({start,end,id,obstacles},[obstacles.buffer]);
   });
 }
-export const mapGround="#dfd9c4",cityMapBox="37000 34900 19000 14100";
+export const mapGround="#dfd9c4",cityMapBox="37000 24800 23100 24200";
 const panes=[],width=256,cells=new Map();
 const key=(x,z)=>x*1024+z,bin=x=>Math.floor(x/width);
 function groupAt(p){

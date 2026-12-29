@@ -1,8 +1,29 @@
 import * as T from "three";
-import {mountainAt,mountainRoad,mountainZone,mountainStops} from "./palgong.js";
+import {passLots} from "./palgong-lots.js";
+import {mountainAt,mountainRoad,mountainStops,passMedian,passTunnel} from "./palgong.js";
 import {wetAsphalt} from "./daegu-paving-materials.js";
 
 const line=mountainRoad.points,segment=48;
+let buildings;
+function mapLots(){
+  const grid=new Map();
+  for(const [x,z,w,d,h,a,distance] of passLots){
+    let i=0,j=line.length-1;
+    while(j-i>1){
+      const m=(i+j)>>1;
+      if(line[m].s<distance-53*distance/27930)i=m;else j=m;
+    }
+    let best=Infinity,chosen;
+    for(let k=Math.max(0,i-40);k<=Math.min(line.length-1,i+40);k++){
+      const p=line[k],r=(p.x-x/10)**2+(p.z-z/10)**2;
+      if(r<best){best=r;chosen=p;}
+    }
+    const p=chosen,bin=segment*Math.floor(p.index/segment);
+    if(!grid.has(bin))grid.set(bin,[]);
+    grid.get(bin).push({x:x/10,z:z/10,w:w/10,d:d/10,h:h/10,a:a/1000,p,dist:Math.sqrt(best)});
+  }
+  return grid;
+}
 const at=(p,u,h=0,t=0)=>[p.x-p.dz*u+p.dx*t,p.h+h,p.z+p.dx*u+p.dz*t];
 const colour=new T.Color(),dummy=new T.Object3D();
 const asphaltMaterial=()=>{
@@ -73,17 +94,21 @@ function roadSign(text,assets){
   c.fillStyle="#076a50";c.fillRect(0,0,512,176);c.lineWidth=6;c.strokeStyle="white";
   c.strokeRect(6,6,500,164);c.fillStyle="white";c.textAlign="center";
   c.font="bold 56px sans-serif";c.fillText(text,256,84,464);
-  c.font="bold 30px sans-serif";c.fillText("팔공산로   Palgongsan-ro",256,140,446);
+  if(!/삼거리|구간|입구|방면|터널/.test(text)){
+    c.fillStyle="#293238";c.fillRect(0,0,512,176);
+    c.fillStyle="white";c.font="bold 82px sans-serif";c.fillText(text,256,116,468);
+  }else{c.font="bold 30px sans-serif";c.fillText("팔공산   Palgongsan",256,140,446);}
   const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const m=new T.MeshBasicMaterial({map,toneMapped:false});
   assets.signs.set(text,m);return m;
 }
 function groupFor(first,assets){
+  buildings??=mapLots();
   const end=Math.min(first+segment,line.length-1);
   const group=new T.Group(),road=meshBuilder(),bank=meshBuilder();
   let seed=first+784;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const sets=[[],[],[]];
+  const sets=[[],[],[],[]];
   function put(type,xyz,size,color,yaw=0,roll=0,pitch=0){
     sets[type].push([xyz,size,color,yaw,roll,pitch]);
   }
@@ -100,17 +125,101 @@ function groupFor(first,assets){
     group.add(m);put(0,at(p,u,3.14),[2.98,1.04,.085],0x53615b,angle);
     put(1,at(p,u,1.5),[.07,3,.07],0x858681);
   }
+  // A single instanced kit per streamed sector, arranged on surveyed footprints.
+  for(const lot of buildings.get(first)??[]){
+    const {x,z,w,d,a,p,dist}=lot,s=Math.sin(a),c=Math.cos(a);
+    const city=p.s>22800&&p.s<25280;
+    const floors=Math.min(18,Math.max(1,lot.h?Math.round(lot.h/3.25):city?(w*d>220?5:2)+Math.floor(rand()*4):1+Math.floor(rand()*(w*d>135?3:1.8))));
+    const h=floors*3.25,base=p.h+.21;
+    function block(u,y,v,W,H,D,col){
+      put(0,[x+u*c+v*s,base+y,z-u*s+v*c],[W,H,D],col,a);
+    }
+    const wall=[0xb7aea2,0xd2c8b8,0x94685b,0xcccfd1,0x928679,0xe2dcd0][Math.floor(rand()*6)];
+    block(0,h/2-1,0,w,h+2,d,wall);
+    block(0,h,0,w+.42,.27,d+.42,city?0x676a70:0x575453);
+    if(dist>81)continue;
+    block(0,h+.59,0,w*.39,1.25,d*.31,0xb4ae9f);
+    const u=(p.x-x)*c-(p.z-z)*s,v=(p.x-x)*s+(p.z-z)*c;
+    for(const side of [0,1]){
+      const W=side?d:w,D=side?w:d,dir=Math.sign(side?u:v)||1;
+      const panel=(t,y,o,b,l,r,col)=>side?block(dir*(D/2+o),y,t,r,l,b,col):block(t,y,dir*(D/2+o),b,l,r,col);
+      const shop=dist<48;
+      for(let f=0;f<floors;f++){
+        const y=f*3.25+1.61;
+        panel(0,y,.035,W*.93,f===0?2.84:city?2.32:1.68,.09,city?0x455e6c:0x3a454d);
+        panel(0,y+.58,.092,W*.93,.35,.023,city?0x8296a2:0x67737c);
+      }
+      for(let j=-W*.46;j<=W*.46;j+=Math.max(2.19,W/10))panel(j,h/2,.112,.144,h,.135,wall);
+      if(shop){
+        const accent=[0x9c4032,0x305660,0x2a343a,0xf0d3a5,0x384d35][Math.floor(rand()*5)];
+        panel(0,2.81,.27,W*.96,.83,.51,accent);
+        panel(0,2.34,.54,W*.96,.1,.74,0xe9c894);
+        if(dist<30&&W>5&&Math.abs(side?u:v)>Math.abs(side?v:u)){
+          const name=city?["봉무 커피","팔공 메디컬","유람 스튜디오"]:p.s>25450?["불로 화원","다육 식물","공항 식당"]:["산채 정식","우리 순두부","산길 카페"];
+          const label=new T.Mesh(new T.PlaneGeometry(Math.min(W*.8,4.5),.82),roadSign(name[Math.floor(rand()*3)],assets));
+          const rot=a+(side?dir*Math.PI/2:dir<0?Math.PI:0);
+          label.position.set(x+Math.sin(rot)*(D/2+.54),base+2.81,z+Math.cos(rot)*(D/2+.54));
+          label.rotation.y=rot;group.add(label);
+        }
+      }
+    }
+  }
   const shade=p=>.81+.105*Math.sin(p.s*.28)+.076*Math.sin(p.s*.86);
   for(let i=first;i<end;i++){
     const p=line[i],q=line[i+1],yaw=Math.atan2(p.dx,p.dz);
     const bend=p.dx*q.dz-p.dz*q.dx;
-    const a=shade(p),b=shade(q);
+    const tunnel=passTunnel(p.s),wide=p.width>6,city=p.s>21800;
+    const built=city||p.s>16400&&p.s<17300||p.s>11320&&p.s<12350||p.s<1650||Math.abs(p.s-5149)<480;
+    const a=tunnel?.21:built?.97:shade(p),b=tunnel?.21:built?.97:shade(q);
+    if(tunnel){
+      for(const s of [-1,1]){
+        const span=p.width;
+        bank.strip(p,q,0,s*.268,6.2,6.2,0x303434);
+        for(const side of [0,1]){
+          const u=side?span+.28:.268;
+          bank.strip(p,q,s*u,s*u,0,3.88,0x868882,.44);
+          for(let k=1;k<12;k++)bank.strip(p,q,s*(u+(side?-.013:.013)),s*(u+(side?-.013:.013)),k*.315,k*.315+.016,0x292e31);
+          if(Math.floor(p.s/11)!==Math.floor(q.s/11))put(3,at(p,s*(side?span-.66:1.13),5.26),[.31,.123,1.27],0xfff8df,yaw);
+        }
+        for(let j=0;j<12;j++){
+          const curve=k=>[s*(.268+span*.5*(1-Math.cos(k*Math.PI/12))),3.85+2.56*Math.sin(k*Math.PI/12)];
+          const [l,h]=curve(j),[r,y]=curve(j+1);
+          bank.strip(p,q,l,r,h,y,0x494b4a,.52);
+        }
+        if(line[i-1]?.s<=19776||q.s>=20282){
+          put(0,at(p,s*(span+3),2.7),[5.35,8,.84],0x8c9296,yaw);
+          put(0,at(p,s*span/2,7.49),[span+2,2.2,.84],0xb1b2ad,yaw);
+        }
+      }
+    }
+    for(const chain of [23200,24990]){
+      if(p.s<=chain&&q.s>chain){
+        for(const side of [-1,1]){
+          put(0,at(p,0,8.2,side*6.5),[149,1.54,12.8],0x868e8d,yaw);
+          put(0,at(p,0,9.4,side*12.87),[149,1.09,.27],0x9faeb3,yaw);
+          put(0,at(p,side*20,3.7),[2.6,8.4,21],0x979487,yaw);
+        }
+      }
+    }
+    for(const cross of [5149,12138,16910,23240,24320,24650,27176]){
+      if(p.s<=cross&&q.s>cross){
+        for(const s of [-1,1]){
+          const t=s*9;
+          for(let j=-p.width+.65;j<p.width-.4;j+=.92)
+            put(0,at(p,j,.032,t),[.47,.038,3.72],0xf4f0e3,yaw);
+          put(1,at(p,s*(p.width+.57),3,t),[.112,6.1,.112],0x747876);
+          put(0,at(p,s*(p.width/2+.2),5.9,t),[p.width+.83,.122,.113],0x555c64,yaw);
+          put(0,at(p,s*2.5,5.49,t),[2.1,.54,.25],0x191f27,yaw);
+          put(3,at(p,s*2.1,5.49,t-s*.14),[.285,.269,.08],0x35f591,yaw);
+        }
+      }
+    }
     for(const [j,stop] of mountainStops.entries()){
       const direction=j===0?-1:1;
-      if(stop.index===i)sign(p,direction,j===0||j===3?"↶  회차 구간":stop.name);
-      if(j>0&&j<3&&stop.index===i+1)sign(p,-1,stop.name);
+      if(stop.index===i)sign(p,direction,j===0?"↶  회차 구간":stop.name);
+      if(j>0&&stop.index===i+1)sign(p,-1,stop.name);
     }
-    for(const [edge,s] of [[i===0?p:null,-1],[i===line.length-2?q:null,1]])if(edge){
+    for(const [edge,s] of [[i===0?p:null,-1]])if(edge){
       // Let the forest continue past the playable turnaround.
       put(0,at(edge,0,-2.5,s*60),[260,4.96,120],0x58743a,yaw);
       for(let n=0;n<40;n++){
@@ -126,18 +235,37 @@ function groupFor(first,assets){
       }
     }
     road.strip(p,q,v=>-v.width,v=>v.width,0,0,0x67686c,a,b);
-    road.strip(p,q,-.071,.071,.012,.012,0xffbf36,a,b);
+    const divided=passMedian(p.s);
+    if(divided){
+      road.strip(p,q,-.47,.47,.112,.112,0x819358);
+      if(Math.floor(p.s/19)!==Math.floor(q.s/19)){
+        put(1,at(p,0,1.87),[.11,3.76,.11],0x47392d);
+        put(2,at(p,0,4.18),[1.65,2.48,1.65],0x7aab56);
+      }
+    }else if(!tunnel)road.strip(p,q,-.071,.071,.012,.012,0xffbf36,a,b);
     for(const s of [-1,1]){
       const off=u=>v=>s*(v.width+u);
+      if(wide){
+        const n=p.width>9.9?3:2;
+        if(divided)road.strip(p,q,s*.47,s*.59,.015,.015,0xffbe34,a,b);
+        if(Math.floor((p.s+q.s)/14)%2===0)for(let k=1;k<n;k++)
+          road.strip(p,q,v=>s*v.width*k/n-.071,v=>s*v.width*k/n+.071,.016,.016,0xf5f3ed,a,b);
+        if(city&&Math.floor(p.s/38)!==Math.floor(q.s/38)){
+          put(1,at(p,s*(p.width+.74),4.12),[.118,8.32,.118],0x656a6c);
+          put(0,at(p,s*p.width,8.36),[2.15,.129,.14],0x52565e,yaw);
+          put(3,at(p,s*(p.width-.68),8.27),[.95,.067,.34],0xfffbdb,yaw);
+        }
+      }
       road.strip(p,q,off(-.32),off(-.205),.011,.011,0xf4bd42,a,b);
       const valley=s===1;
       bank.strip(p,q,off(0),off(.03),0,.144,0xc6c4b8);
       bank.strip(p,q,off(.03),off(.24),.144,.15,0xd8d6c9);
       bank.strip(p,q,off(.24),off(1.86),.15,.16,0x917c69);
-      const rise=v=>valley?-.28+.23*Math.sin(v.s*.007):.52+.29*Math.sin(v.s*.014);
+      if(tunnel)continue;
+      const rise=v=>built?0:valley?-.28+.23*Math.sin(v.s*.007):.52+.29*Math.sin(v.s*.014);
       let last=.16;
       for(const [u,r,hex] of [[1.86,4,0x6d7944],[4,9,0x5c733a],[9,20,0x506938],[20,46,0x516f3d],[46,100,0x48633b],[100,230,0x526943]]){
-        const y=v=>.16+(r-1.86)*rise(v)+(r>46&&valley?(r-46)*.6:0);
+        const y=v=>.16+(r-1.86)*rise(v)+(r>46&&(valley||built)?(r-46)*(built?.03:.6):0);
         bank.strip(p,q,off(u),off(r),last,y,hex);last=y;
       }
       const edge=p.width;
@@ -168,13 +296,15 @@ function groupFor(first,assets){
       }
       const k0=Math.floor(p.s/5),k1=Math.floor(q.s/5);
       for(let k=k0;k<k1;k++){
+        if(built&&k%3)continue;
         for(const u of [edge+1.27+rand()*.5,edge+4+rand()*3,edge+10+rand()*7,edge+20+rand()*24]){
+          if(built&&u>=edge+3)continue;
           const close=u<edge+3,height=(close?6:8)+rand()*(close?4:9);
           const y=.13+Math.max(0,u-edge-1.86)*rise(p),x=s*u,t=rand()*3;
           const [tx,,tz]=at(p,x,y,t),check=mountainAt(tx,tz);
           if(check&&check.d<check.width+1)continue;
           const trunk=.064+height*.009;
-          if(close)for(const branch of [-1,1])put(1,at(p,x+branch*.67,y+height*.49,t),[.087,height*.32,.087],0x493824,0,-branch*.58);
+          if(close)for(const branch of [-1,1])put(1,at(p,x+branch*height*.088,y+height*.49,t),[.087,height*.32,.087],0x493824,yaw,-branch*.58);
           put(1,at(p,x,y+height*.32-.5,t),[trunk,height*.72+1,trunk],0x4e4034,yaw);
           const canopy=height*(close?.293:.35);
           for(let l=0;l<(close?5:3);l++){
@@ -191,7 +321,7 @@ function groupFor(first,assets){
   }
   group.add(road.build(assets.surface),bank.build(assets.land));
   sets.forEach((set,type)=>{
-    const m=new T.InstancedMesh(assets.shape[type],type===2?assets.foliage:assets.props,set.length);
+    const m=new T.InstancedMesh(assets.shape[type],type===2?assets.foliage:type===3?assets.glow:assets.props,set.length);
     for(const [i,[pos,size,color,yaw,roll,pitch]] of set.entries()){
       dummy.position.set(...pos);dummy.rotation.set(pitch,yaw,roll,"YXZ");dummy.scale.set(...size);
       dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);m.setColorAt(i,colour.setHex(color));
@@ -205,18 +335,18 @@ export function mountainScene(parent,refresh){
   const live=new Map();
   const drop=(i,g)=>{parent.remove(g);for(const m of g.children)if(m.isInstancedMesh)m.dispose();else m.geometry.dispose();live.delete(i);};
   return (eye,quality)=>{
-    const near=mountainZone(eye.x,eye.z)&&mountainAt(eye.x,eye.z);
+    const near=eye.z< -2540&&(mountainAt(eye.x,eye.z)??(eye.z> -3040&&Math.abs(eye.x-4084)<490?{p:line.at(-1)}:null));
     if(!near){if(live.size){for(const [i,g] of live)drop(i,g);index=-100;refresh?.();}return;}
     const centre=Math.floor(near.p.index/segment);
     if(index===centre&&tier===quality)return;
     index=centre;tier=quality;
     if(!assets)assets={signs:new Map(),surface:asphaltMaterial(),land:new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),
-      foliage:leaves(),props:new T.MeshStandardMaterial({roughness:.94}),shape:[new T.BoxGeometry(),new T.CylinderGeometry(.69,1,1,7),crown()]};
+      foliage:leaves(),props:new T.MeshStandardMaterial({roughness:.94}),glow:new T.MeshBasicMaterial(),shape:[new T.BoxGeometry(),new T.CylinderGeometry(.69,1,1,7),crown(),new T.BoxGeometry()]};
     const radius=quality==="high"?3:2;
     for(const [i,g] of live)if(Math.abs(i-index)>radius)drop(i,g);
     for(let i=Math.max(0,index-radius);i<=index+radius&&i*segment<line.length-1;i++){
       if(!live.has(i)){const g=groupFor(i*segment,assets);parent.add(g);live.set(i,g);}
-      for(const m of live.get(i).children)if(m.isInstancedMesh)m.castShadow=quality!=="low"&&Math.abs(i-index)<=1;
+      for(const m of live.get(i).children)if(m.isInstancedMesh)m.castShadow=m.material!==assets.glow&&quality!=="low"&&Math.abs(i-index)<=1;
     }
     refresh?.();
   };

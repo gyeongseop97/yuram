@@ -1,5 +1,5 @@
 // Local instruments. Keep the windscreen separate from scene captures and remote poses.
-import {isElectric} from "./daegu-car.js";
+import {isElectric,carSpec,gearFor,engineRpm} from "./daegu-car.js";
 export function instruments(host){
   let screen,dial,last=-Infinity,pass=0,wet=false;
   const drops=Array.from({length:210},()=>({x:Math.random(),y:Math.random()*.68,r:.55+Math.random()*1.6,at:0}));
@@ -16,14 +16,14 @@ export function instruments(host){
     if(!screen)prepare();
     last=time;dial.hidden=first;
     const speed=Math.abs(car.speed)*3.6,ev=isElectric(car.model),sport=["sport","coupe"].includes(car.model);
-    const ratio=sport?1.17:1,gear=Math.min(7,1+Math.floor(speed*ratio/39));
-    const rpm=ev?speed*65:Math.min(7800,Math.max(830,speed*ratio*121/(1+(gear-1)*.62)+Math.abs(car.throttle||0)*510));
+    const spec=carSpec(car.model),gear=car.gear??gearFor(spec,speed);
+    const rpm=engineRpm(spec,speed,gear);
     const c=dial.getContext("2d"),accent=ev?"#51ecd8":sport?"#ffbb68":"#73d5ff";
     c.clearRect(0,0,336,116);c.fillStyle="#071e32ce";c.beginPath();c.roundRect(0,0,336,116,28);c.fill();
-    c.fillStyle=accent;c.font="bold 34px system-ui";c.fillText(car.speed<-.1?"R":speed<.4?"N":ev?"D":"D"+gear,18,56);
+    c.fillStyle=accent;c.font="bold 34px system-ui";c.fillText(car.speed<-.1?"R":speed<.4?"N":ev&&spec.gears.length===1?"D":"D"+gear,18,56);
     c.fillStyle="white";c.font="bold 54px system-ui";c.fillText(String(Math.round(speed)),86,61);
     c.font="bold 20px system-ui";c.fillText("km/h",218,34);c.fillText(Math.round(rpm/50)*50+" rpm",218,62);
-    for(let i=0;i<25;i++){c.fillStyle=i<rpm/(ev?16000:8000)*25?(i>20?"#ff7359":accent):"#ffffff35";c.fillRect(19+12*i,82,9,13)}
+    for(let i=0;i<25;i++){c.fillStyle=i<rpm/spec.redline*25?(i>20?"#ff7359":accent):"#ffffff35";c.fillRect(19+12*i,82,9,13)}
     screen.hidden=!first||rain<.02;
     if(screen.hidden){if(wet)screen.width=1;wet=false;return}
     const w=Math.min(1100,host.clientWidth),h=Math.round(w*host.clientHeight/Math.max(1,host.clientWidth));

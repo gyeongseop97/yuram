@@ -1649,7 +1649,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
           target.set(0,-.048,.067).applyQuaternion(pitch).multiplyScalar(BODY*HAND);
         }else{
           pitch.setFromAxisAngle(xAxis,seat?.chair||seat?.peg?-1.12:-.25);
-          if(seat?.driver)pitch.premultiply(wristRoll.setFromAxisAngle(wheelAxis,(seat.steer||0)*1.27));
+          if(seat?.driver)pitch.premultiply(wristRoll.setFromAxisAngle(wheelAxis,seat.wheelTurn??0));
           target.set(0,-.044,.024).applyQuaternion(pitch).multiplyScalar(scooting?BODY*HAND:BODY);
         }
         arm.target.copy(steeringGrips[i]).sub(target).multiplyScalar(1/BODY)

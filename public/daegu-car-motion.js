@@ -12,7 +12,7 @@ import {contact,impulse,velocity,bump} from "./daegu-contact.js";
 import {venueFloor} from "./daegu-venue.js";
 import {insideChurch} from "./daegu-cathedral.js";
 import {cafeInside} from "./daegu-river-cafe.js";
-import {carSpec,carRentals} from "./daegu-car.js";
+import {carSpec,carRentals,gearFor,engineRpm} from "./daegu-car.js";
 
 const rad=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const outdoor=p=>venueFloor(p)<0&&!insideChurch(p)&&!cafeInside(p)&&daeguWalkable(p);
@@ -214,7 +214,7 @@ function driftArc(car,spec,turn,angle,rough,distance,dt,arc){
 }
 // Longitudinal and lateral speeds are local to the chassis. Integrate drive
 // force, tyre grip, slope, coast drag and service brake independently.
-function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
+export function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const pushed=car.pressX||car.pressZ;
   if(pushed)impulse(car,car.pressX*dt,car.pressZ*dt);
   const v=car.speed,speed=Math.abs(v),opposite=v*pedal<0;
@@ -236,21 +236,33 @@ function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   // cars gain traction on exit. High bodies pitch more on the brakes.
   const transfer=clamp((car.loadAccel||0)*(spec.seatY+.05)/(9.81*spec.axle),-.25,.21);
   const available=grip*Math.sqrt(1-load*load)*(1+load*load*transfer*(spec.driftAngle>.51?.19:-.1));
-  const power=dir<0?3.4:Math.min(spec.acceleration,spec.power/Math.max(1,speed));
-  const drive=Math.abs(car.throttle)*power*available;
+  const old=car.gear,gear=dir<0?1:gearFor(spec,speed*3.6,old,Math.abs(pedal));
+  car.gear=gear;
+  if(old&&gear>old&&pedal>.25)car.cut=spec.shiftTime;
+  car.cut=Math.max(0,(car.cut||0)-dt);
+  const rev=engineRpm(spec,speed*3.6,gear)/spec.redline;
+  // Torque-converter launch, broad midrange, then a brief unload on upshift.
+  // The front motor keeps pulling during the GT's rear gearbox change.
+  const band=spec.cylinders&&gear===1?1-.21*Math.max(0,1-rev*1.8)**2:1;
+  const cut=car.cut&&spec.shiftTime?Math.sin(Math.PI*car.cut/spec.shiftTime)*(spec.cylinders?.77:.28):0;
+  const launch=spec.launch?Math.max(0,1-speed/14)*spec.launch:0;
+  const power=dir<0?3.4:Math.min((spec.acceleration+launch)*band,spec.power/Math.max(1,speed));
+  const drive=Math.abs(car.throttle)*power*available*(1-cut);
   const drag=.145+spec.drag*speed*speed+rough*(.48+Math.min(9,.021*speed*speed));
   car.driveAccel=dir*Math.max(0,drive-drag);
   // In a coupled pair the pushed wheels roll freely unless the driver
   // applies the brakes. A small throttle input can still move both cars.
   // Regenerative braking fades out near walking pace for gentle parking.
   const regen=(spec.regen??0)*clamp(v/3,0,1);
-  const coast=!pedal&&!brake ? (pushed ? .06 : .33+regen)+.011*speed : 0;
+  const coast=!pedal&&!brake ? (pushed ? .06 : spec.cylinders?.14+.58*rev:.1+regen)+.011*speed : 0;
   // Preserve useful braking while carving a tight bend. Tyre scrub
   // bleeds speed under full lock without penalising straight-line driving.
   const scrub=load*load*Math.min(2.3,speed*.13)+(car.drift||0)*Math.min(8,speed*.25);
   // Separate the service brake from the tyre rating used for normal
   // steering. Keep pedal travel for parking and part-pressure stick input.
-  const bite=1+urgency*(brake?1.22:.91)*car.pressure;
+  // No double-counted brake assist. Full pressure already reaches the
+  // vehicle's dry-road limit (about 1.0–1.2 g).
+  const bite=brake?1:.94;
   const braking=spec.brake*car.pressure*bite*Math.max(available,.89*grip);
   const force=drive-drag-coast-scrub-braking-dir*grade;
   car.loadAccel=(car.loadAccel||0)+(force-(car.loadAccel||0))*(1-Math.exp(-dt*12));

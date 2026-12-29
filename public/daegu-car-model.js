@@ -5,7 +5,7 @@ import {sheen,glazing as glassFinish} from "./finish.js";
 import {profile,cushion} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
 import {touringBody,touringSpokes,touringConsole,speedDisplay} from "./daegu-touring-model.js";
-import {carSpecs,validCarModel,handwheel} from "./daegu-car.js";
+import {carSpecs,validCarModel,handwheel,wheelTurn} from "./daegu-car.js";
 
 // Local +Z is forward, +X driver's side. All hard points use the dimensions
 // shared by vehicle physics, seated characters and the first-person camera.
@@ -18,6 +18,8 @@ const ink=0x18222a,rubber=0x1b1e22,trim=0x293540,grain=0x455763,alloy=0xcdd5dc,
 // The axle centres and occupant hard points come from physics. The crease,
 // window and roof lines are independent coachwork for each silhouette.
 const bodyDesigns={
+  bmw:{line:"bmw",belt:.919,tyre:.334,front:1.08,rear:-1.78,roofY:1.494,roofFront:.29,roofRear:-1.05,hide:0x8a4029,lip:.143,up:.67},
+  g80:{line:"g80",belt:.957,tyre:.358,front:1.13,rear:-2.04,roofY:1.534,roofFront:.31,roofRear:-1.17,hide:0xceae87,lip:.146,up:.696},
   sedan:{line:"sedan",belt:.941,tyre:.315,roofY:1.537,roofFront:.298,roofRear:-.975,lip:.142},
   suv:{line:"suv",belt:1.052,tyre:.331,roofY:1.748,lip:.207},
   evy:{line:"evy",suv:true,belt:1.048,tyre:.373,front:1.254,rear:-2.118,roofY:1.68,roofFront:.204,roofRear:-.774,hide:0xe8e4dc,lip:.192,up:.706},
@@ -387,7 +389,7 @@ function factoryWheel(kit,v,r){
   const id=v.box?"box":v.line;
   const [count,width,offset,metal]={
     evy:[9,.187,.114,0x8b9aa9],peak:[5,.056,.181,alloy],wagon:[5,.127,.106,chrome],
-    retro:[12,.031,.034,alloy],sedan:[8,.086,.075,steel],suv:[5,.156,0,steel],
+    bmw:[5,.067,.077,alloy],g80:[15,.029,.025,chrome],retro:[12,.031,.034,alloy],sedan:[8,.086,.075,steel],suv:[5,.156,0,steel],
     coupe:[5,.093,.146,0xd2c3a6],mini:[7,.154,.037,ivory],box:[8,.082,.081,0x515d64]
   }[id];
   kit.add(new T.CircleGeometry(r*.985,24),0x10151d,.114,0,0,1,1,1,0,pi/2);
@@ -647,7 +649,7 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
     readout.position.set(v.seatX,v.seatY+.522,v.frontZ+.617);
   }
   hand.position.set(v.seatX,v.seatY+handwheel.height,v.frontZ+handwheel.depth);
-  hand.rotation.x=handwheel.tilt;
+  hand.rotation.x=handwheel.tilt;hand.name="steering-wheel";
   const windows=mesh(geom.windows,glass,false);
   windows.position.y=v.belt;windows.name="door-glass";
   const roof=geom.canopy?mesh(geom.canopy,palette):null;
@@ -688,7 +690,7 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
     spin=(spin+distanceMetres/v.tyre)%(pi*2);
     // The tyre yaw uses local +Y. The top of the rim moves right on
     // positive local Z rotation, opposite the sign of that yaw.
-    hand.rotation.z=-steerRadians*handwheel.ratio;
+    hand.rotation.z=wheelTurn(-steerRadians);
     for(const {m,side,front} of tyres){
       const contact=axle&&(front?(side>0?axle.fl:axle.fr):(side>0?axle.rl:axle.rr));
       m.position.y=v.tyre+(axle?contact-rise+flex*m.position.z-axle.bank*m.position.x:0);

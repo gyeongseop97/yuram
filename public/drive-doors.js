@@ -48,8 +48,9 @@ export function doorTimeline(){
     g.position.x=T.MathUtils.lerp(ox,x-chair.x*c+chair.z*s,travel);
     g.position.z=T.MathUtils.lerp(oz,z-chair.x*s-chair.z*c,travel);
     g.position.y+=.067*Math.sin(travel*Math.PI);
-    g.rotation.y-=side*1.18*approach*(1-travel);
-    g.rotation.x-=.14*Math.sin(travel*Math.PI);
+    // A root tilt is transient. Never integrate it into the next walking frame.
+    model.doorYaw=g.rotation.y;
+    g.rotation.set(-.14*Math.sin(travel*Math.PI),model.doorYaw-side*1.18*approach*(1-travel),0,"YXZ");
   }
   return {tick,pose,vehicles};
 }

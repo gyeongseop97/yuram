@@ -1,3 +1,4 @@
+import {carSpec,gearFor,engineRpm,localGear} from "./daegu-car.js";
 import {PLAZA_SHOW_BEAT_MS,PLAZA_SHOW_BEATS,PLAZA_SHOW_DURATION_MS,PLAZA_SHOW_HEARING_METRES,plazaShowNotes} from "./plaza-show.js";
 
 import {makeRideAudio} from "./gyeongju-world-audio.js";
@@ -239,21 +240,23 @@ export function makeSound(){
     for(const cue of busCues(busTrack,{id:source.id,moving,speed,remaining:source.remaining,proximity,inside},now))
       foley(cue.name,cue.gain,1,cue.delay,pan);
   }
-  // Shift speeds are in km/h. loadAt sets full engine sound in m/s².
+  // The dominant harmonic follows the four-stroke firing frequency. loadAt sets full engine sound in m/s².
   // One oscillator and one noise source serve the cabin.
   const engines={
-    suv:{rpm:4900,gears:[38,66,96,134],harmonics:[0,.52,1,.23,.41,.14,.18,.05,.09]},
-    sedan:{rpm:6100,gears:[47,78,109,151],harmonics:[0,.27,1,.14,.49,.13,.21,.07,.11]},
-    sport:{rpm:8100,loadAt:6,gears:[63,101,139,177,214],harmonics:[0,.39,.25,1,.18,.23,.55,.11,.15,.31,.07,.06,.16]},
-    box:{rpm:5400,gears:[43,76,111,141,175],harmonics:[0,.66,1,.33,.6,.13,.31,.09,.16]},
-    coupe:{rpm:7600,loadAt:6,gears:[55,91,124,154,187,226],harmonics:[0,.31,.4,1,.17,.33,.46,.07,.21,.23,.1,.05,.08]},
-    mini:{rpm:6500,gears:[39,68,97,126,162],harmonics:[0,.47,1,.1,.27,.22,.39,.11,.16]},
-    evy:{electric:true,kph:205,loadAt:5.8,harmonics:[0,1,.23,.12,.07]},
-    peak:{turbo:true,rpm:6800,loadAt:6,gears:[54,88,126,163,198,236],harmonics:[0,.54,1,.22,.63,.15,.39,.12,.22]},
-    wagon:{rpm:6300,loadAt:5,gears:[42,73,105,132,161,187],harmonics:[0,.44,1,.25,.47,.1,.23]},
-    retro:{rpm:7200,loadAt:5,gears:[49,84,116,151,184],harmonics:[0,.65,1,.38,.71,.26,.52,.16,.26]},
-    gt:{electric:true,kph:235,loadAt:6,harmonics:[0,1,.32,.08,.12]},
-    cross:{turbo:true,rpm:6700,loadAt:5,gears:[46,77,108,139,168,202],harmonics:[0,.38,1,.14,.68,.12,.27,.05,.14]}
+    bmw:{turbo:true,loadAt:5,harmonics:[0,.34,1,.21,.58,.17,.23,.11,.06]},
+    g80:{turbo:true,loadAt:5,harmonics:[0,.25,.36,1,.15,.13,.45,.09,.05,.17]},
+    suv:{harmonics:[0,.52,1,.23,.41,.14,.18,.05,.09]},
+    sedan:{harmonics:[0,.27,1,.14,.49,.13,.21,.07,.11]},
+    sport:{loadAt:6,harmonics:[0,.39,.25,1,.18,.23,.55,.11,.15,.31,.07,.06,.16]},
+    box:{harmonics:[0,.66,1,.33,.6,.13,.31,.09,.16]},
+    coupe:{loadAt:6,harmonics:[0,.31,.4,1,.17,.33,.46,.07,.21,.23,.1,.05,.08]},
+    mini:{harmonics:[0,.47,1,.1,.27,.22,.39,.11,.16]},
+    evy:{electric:true,loadAt:5.8,harmonics:[0,1,.23,.12,.07]},
+    peak:{turbo:true,loadAt:6,harmonics:[0,.54,1,.22,.63,.15,.39,.12,.22]},
+    wagon:{loadAt:5,harmonics:[0,.44,1,.25,.47,.1,.23]},
+    retro:{loadAt:5,harmonics:[0,.65,1,.38,.71,.26,.52,.16,.26]},
+    gt:{electric:true,loadAt:6,harmonics:[0,1,.32,.08,.12]},
+    cross:{turbo:true,loadAt:5,harmonics:[0,.38,1,.14,.68,.12,.27,.05,.14]}
   };
   let cabin=null,cabinStop=null,passengerImpact=0;
   function stopCabin(){
@@ -349,21 +352,18 @@ export function makeSound(){
     // Remote velocities can arrive in small steps. Let revs decay between packets.
     c.load=ride.braking?0:Math.max(demand,c.load*Math.exp(-dt/.12));
     c.speed=speed;c.at=now;
+    const spec=carSpec(ride.model),previous=c.gear;
+    c.gear=localGear.get(ride)??gearFor(spec,kph,previous);
+    const rpm=engineRpm(spec,kph,c.gear);
     if(tune.electric){
-      // Fixed reduction: speed sets pitch, torque brings out the upper harmonics.
-      const hz=62+226*fraction(kph/tune.kph);
+      const hz=62+226*rpm/spec.redline;
       c.motor.frequency.setTargetAtTime(hz,now,.065);
       c.exhaust.frequency.setTargetAtTime(hz*(1.55+2.2*c.load),now,.085);
       c.rev.gain.setTargetAtTime(moving*(.006+.03*c.load),now,.065);
     }else{
-      // Separate up/down thresholds avoid searching for a gear at a steady speed.
-      const previous=c.gear;
-      while(c.gear<tune.gears.length-1&&kph>tune.gears[c.gear])c.gear++;
-      while(c.gear&&kph<tune.gears[c.gear-1]*.8)c.gear--;
-      if(c.gear>previous&&dt<.3)c.shift=now;
-      const rpm=1100+(tune.rpm-1100)*fraction(kph/tune.gears[c.gear]);
-      const cut=1-.76*fraction(1-(now-c.shift)/.115);
-      c.motor.frequency.setTargetAtTime(rpm/60*(1+.003*Math.sin(now*25)),now,.043);
+      if(previous&&c.gear>previous&&dt<.3)c.shift=now;
+      const cut=now-c.shift>=spec.shiftTime?1:.38+.62*fraction((now-c.shift)/spec.shiftTime);
+      c.motor.frequency.setTargetAtTime(rpm/60*(spec.cylinders/2/tune.harmonics.indexOf(1))*(1+.003*Math.sin(now*25)),now,.043);
       c.exhaust.frequency.setTargetAtTime(260+rpm*.063+c.load*640,now,.056);
       c.turbo?.frequency.setTargetAtTime(520+rpm*.11+c.load*780,now,.14);
       c.rev.gain.setTargetAtTime(moving*(.013+.072*c.load)*cut,now,.033);

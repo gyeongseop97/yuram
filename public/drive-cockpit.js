@@ -1,3 +1,4 @@
+import {gearFor,engineRpm,localGear} from "./daegu-car.js";
 import {mountainZone,mountainRoad} from "./palgong.js";
 import * as T from "three";
 import {drivingGuide} from "./daegu-drive-guide.js";
@@ -22,7 +23,7 @@ export function cockpitDisplays(){
     const v=car.spec;
     if(panel.parent!==car.group){
       car.group.add(panel);previous=-Infinity;
-      gauge.m.position.set(v.seatX,v.seatY+.559,v.frontZ+.585);gauge.m.scale.set(.386,.155,1);
+      gauge.m.position.set(v.seatX,v.seatY+.595,v.frontZ+.585);gauge.m.scale.set(.386,.155,1);
       map.m.position.set(-.033,v.seatY+.484,v.frontZ+.573);map.m.scale.set(.304,.182,1);
     }
     panel.visible=true;
@@ -32,8 +33,9 @@ export function cockpitDisplays(){
     const speed=Math.round(Math.hypot(p.vx||0,p.vy||0)*3.6),a=p.heading*Math.PI/180;
     const reverse=p.vx*Math.sin(a)-p.vy*Math.cos(a)<-.1;
     const accent=ev?"#4df3f5":sport?"#ff7541":"#8dc7ff";
-    const gear=Math.min(7,Math.floor(speed/39)+1);
-    const rpm=ev?speed/v.kph:Math.min(1,(850+speed*118/(1+(gear-1)*.62))/8000);
+    const gear=localGear.get(p.daeguRide)??gearFor(v,speed,car.displayGear);
+    car.displayGear=gear;
+    const rpm=engineRpm(v,speed,gear)/v.redline;
     const c=gauge.c;c.textAlign="center";
     const gradient=c.createLinearGradient(0,0,0,256);
     gradient.addColorStop(0,"#050e19");gradient.addColorStop(.66,"#183749");gradient.addColorStop(1,"#02070c");
@@ -53,14 +55,14 @@ export function cockpitDisplays(){
       c.fillStyle="white";c.font="bold 24px sans-serif";c.fillText(x===126?"km/h":ev?"EV":"RPM",x,209);
     }
     c.fillStyle="white";c.font="bold 82px sans-serif";c.fillText(speed,320,132);
-    c.font="bold 35px sans-serif";c.fillStyle=accent;c.fillText(reverse?"R":!speed?"N":ev?"D":"D"+gear,320,55);
+    c.font="bold 35px sans-serif";c.fillStyle=accent;c.fillText(reverse?"R":!speed?"N":ev&&v.gears.length===1?"D":"D"+gear,320,55);
     c.fillStyle=p.daeguRide.braking?"#ff7766":"#bbdcf9";c.font="bold 22px sans-serif";
-    c.fillText(p.daeguRide.braking?"BRAKE":v.name,320,222);
+    c.fillText(p.daeguRide.braking?"BRAKE":v.name,320,222,214);
     gauge.tex.needsUpdate=true;
     const d=map.c,nav=drivingGuide?.drive,loc=localDaegu(p);
     if(Math.hypot(loc.x-cx,loc.z-cz)>155){
       cx=loc.x;cz=loc.z;near=[];
-      for(const r of mountainZone(cx,cz)?[mountainRoad]:roads){
+      for(const r of cz< -3540?[mountainRoad]:cz< -2440?[...roads,mountainRoad]:roads){
         const ps=r.points;
         for(let i=1;i<ps.length;i++){
           const b=ps[i],a=ps[i-1];

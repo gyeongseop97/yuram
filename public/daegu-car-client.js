@@ -1,5 +1,5 @@
 import {mountainStops,mountainZone} from "./palgong.js";
-import {carRentals,rentalById,carSpec,carBoardDistance,carBoardSpeed,canCamp} from "./daegu-car.js";
+import {carRentals,rentalById,carSpec,carBoardDistance,carBoardSpeed,canCamp,localGear} from "./daegu-car.js";
 export {clearCars,separateFromCars,slideByCar} from "./daegu-pedestrians.js";
 import {roadUsers,velocity,receiveImpact} from "./daegu-contact.js";
 import {rollDuration} from "./daegu-roll.js";
@@ -350,7 +350,12 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     const onSide=tipped(time);
     // Let the collision momentum run out without allowing throttle or steer
     // to drag the car away while its wheels are off the ground.
-    if(onSide){car.steer=0;endDrift(car);}
+    if(onSide){
+      car.steer=0;endDrift(car);
+      // Bodywork scraping the road also dissipates lateral impact energy.
+      const friction=Math.exp(-Math.min(dt,maxDriveStep)*1.65);
+      car.speed*=friction;car.slide=(car.slide||0)*friction;
+    }
     const oldX=car.x,oldZ=car.z;
     car.wet=Math.max(0,Math.min(1,rain));
     tools?.instruments?.(time,first,car.wet);
@@ -381,6 +386,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     }
     const v=velocity(car);
     Object.assign(me,daeguPoint(car),{heading:car.heading,vx:v.x,vy:v.z});
+    localGear.set(me.daeguRide,car.gear);
     Object.assign(me.daeguRide,{steer:car.steer,drift:Math.round((car.drift||0)*100)/100,braking:car.braking,h:car.h});
     turnView((car.heading-heading+540)%360-180);
     return wasMoving||!!car.speed||!!car.slide||prevBrake!==car.braking||Math.abs(prevSteer-car.steer)>.002;

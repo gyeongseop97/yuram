@@ -81,7 +81,7 @@ const [tyres,airflow]=road.outputs.map(filter=>filter.outputs[0].gain);
 for(let kph=11;kph<=235;kph++){
   const pitch=electric.frequency.value;
   drive(kph,gt);
-  assert(electric.frequency.value>pitch,"the GT has no gear changes");
+  assert(kph===89?electric.frequency.value<pitch:electric.frequency.value>pitch,"GT rear gearbox shifts once at 89 km/h");
 }
 const top=electric.frequency.value,pull=hum.value;
 assert(pull>0&&pull<loud*.5&&tyres.value>0&&airflow.value>0);
@@ -98,7 +98,7 @@ const low=turbo.frequency.value;
 drive(46,cross);
 const boost=turbo.frequency.value,beforeShift=four.frequency.value;
 assert(boost>low);
-drive(47,cross);
+drive(50,cross);
 assert(four.frequency.value<beforeShift,"the crossover shifts under load");
 drive(42,{...cross,braking:true});
 assert(turbo.frequency.value<boost);

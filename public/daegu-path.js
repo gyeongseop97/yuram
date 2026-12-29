@@ -1,4 +1,4 @@
-import {mountainPath,mountainZone} from "./palgong.js";
+import {passRoute,mountainZone} from "./palgong.js";
 import {daeguWalkable as terrainWalkable,roads} from "./daegu-layout.js";
 import {walkClear} from "./daegu-footing.js";
 import {obstacleCount} from "./daegu-obstacles.js";
@@ -325,7 +325,7 @@ export function route(start,end){
   if(![start?.x,start?.y,end?.x,end?.y].every(Number.isFinite))return [];
   const a=localDaegu(start),b=localDaegu(end),fa=venueFloor(a),fb=venueFloor(b);
   if(!daeguWalkable(a)||!daeguWalkable(b))return [];
-  if(mountainZone(a.x,a.z)||mountainZone(b.x,b.z))return mountainPath(a,b);
+  if(mountainZone(a.x,a.z)||mountainZone(b.x,b.z))return passRoute(a,b,route);
   if((fa>0||fb>0)&&fa!==fb)return [];
   let path;
   if(insideChurch(a)!==insideChurch(b))return [];

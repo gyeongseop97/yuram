@@ -29,23 +29,71 @@ export const rentalById=new Map(carRentals.map(r=>[r.id,r]));
 // Game tuning in SI units. Drive force is traction-limited at launch and
 // power-limited at speed. Power is wheel watts per kilogram, drag is per m.
 export const carSpecs={
-  suv:{name:"SUV",width:1.69,length:3.65,seatX:.34,seatY:.58,frontZ:.035,rearZ:-.76,capacity:4,kph:125,mass:1740,acceleration:4.15,power:63,drag:.00034,brake:10.2,axle:2.21,driftAngle:.45},
-  sedan:{name:"세단",width:1.78,length:4.16,seatX:.36,seatY:.45,frontZ:.09,rearZ:-.81,capacity:4,kph:145,mass:1510,acceleration:4.8,power:75,drag:.00029,brake:10.85,axle:2.57,driftAngle:.52},
-  sport:{name:"오픈 스포츠카",width:1.84,length:4.09,seatX:.385,seatY:.445,frontZ:-.15,rearZ:null,capacity:2,kph:200,mass:1350,acceleration:10.2,power:277,drag:.00027,brake:11.55,axle:2.48,driftAngle:.59},
-  box:{name:"오프로더",width:1.94,length:4.82,seatX:.405,seatY:.655,frontZ:.145,rearZ:-.83,capacity:4,kph:165,mass:2430,acceleration:6.25,power:149,drag:.00043,brake:10.3,axle:2.87,driftAngle:.427,roughFactor:.54},
-  coupe:{name:"스포츠 쿠페",width:1.86,length:4.52,seatX:.377,seatY:.419,frontZ:-.134,rearZ:null,capacity:2,kph:215,mass:1440,acceleration:9.3,power:259,drag:.00023,brake:11.8,axle:2.46,driftAngle:.554,roughFactor:1.18},
-  mini:{name:"미니 해치백",width:1.76,length:3.94,seatX:.344,seatY:.508,frontZ:.083,rearZ:-.727,capacity:4,kph:150,mass:1190,acceleration:5.7,power:95,drag:.00031,brake:10.75,axle:2.56,driftAngle:.504},
-  gt:{name:"전기 GT",width:1.96,length:4.96,seatX:.39,seatY:.408,frontZ:.015,rearZ:-.925,capacity:4,kph:235,mass:2230,acceleration:10.6,power:309,drag:.000205,brake:11.7,axle:2.9,driftAngle:.522,roughFactor:1.13,throttleTime:.055,regen:.95},
-  cross:{name:"크로스오버",width:1.84,length:4.44,seatX:.37,seatY:.571,frontZ:.11,rearZ:-.795,capacity:4,kph:190,mass:1685,acceleration:5.98,power:127,drag:.00035,brake:11,axle:2.69,driftAngle:.481,roughFactor:.77},
-  evy:{name:"에어 Y",width:1.92,length:4.79,seatX:.389,seatY:.535,frontZ:.097,rearZ:-.86,capacity:4,kph:205,mass:2005,acceleration:8.15,power:224,drag:.000235,brake:11.45,axle:2.89,driftAngle:.49,roughFactor:.87,throttleTime:.066,regen:.85},
-  peak:{name:"피크 터보",width:1.96,length:4.93,seatX:.4,seatY:.582,frontZ:.134,rearZ:-.855,capacity:4,kph:228,mass:2170,acceleration:8.9,power:266,drag:.00029,brake:11.85,axle:2.89,driftAngle:.512,roughFactor:.72},
-  wagon:{name:"투어링 왜건",width:1.86,length:4.77,seatX:.373,seatY:.477,frontZ:.067,rearZ:-.863,capacity:4,kph:181,mass:1620,acceleration:6.12,power:146,drag:.00028,brake:11,axle:2.81,driftAngle:.505},
-  retro:{name:"클래식 GT",width:1.78,length:4.33,seatX:.36,seatY:.435,frontZ:-.113,rearZ:null,capacity:2,kph:176,mass:1290,acceleration:6.75,power:139,drag:.00033,brake:10.9,axle:2.5,driftAngle:.552}
+  suv:{name:"SUV",width:1.69,length:3.65,seatX:.34,seatY:.58,frontZ:.035,rearZ:-.76,capacity:4,drag:.00034,brake:10.2,axle:2.21,driftAngle:.45,roughFactor:.9},
+  sedan:{name:"세단",width:1.78,length:4.16,seatX:.36,seatY:.45,frontZ:.09,rearZ:-.81,capacity:4,drag:.00029,brake:10.85,axle:2.57,driftAngle:.52},
+  sport:{name:"오픈 스포츠카",width:1.84,length:4.09,seatX:.385,seatY:.445,frontZ:-.15,rearZ:null,capacity:2,drag:.00027,brake:11.55,axle:2.48,driftAngle:.59},
+  box:{name:"오프로더",width:1.94,length:4.82,seatX:.405,seatY:.655,frontZ:.145,rearZ:-.83,capacity:4,drag:.00043,brake:10.3,axle:2.87,driftAngle:.427,roughFactor:.54},
+  coupe:{name:"스포츠 쿠페",width:1.86,length:4.52,seatX:.377,seatY:.419,frontZ:-.134,rearZ:null,capacity:2,drag:.00023,brake:11.8,axle:2.46,driftAngle:.554,roughFactor:1.18},
+  mini:{name:"미니 해치백",width:1.76,length:3.94,seatX:.344,seatY:.508,frontZ:.083,rearZ:-.727,capacity:4,drag:.00031,brake:10.75,axle:2.56,driftAngle:.504},
+  gt:{name:"전기 GT",width:1.96,length:4.96,seatX:.39,seatY:.408,frontZ:.015,rearZ:-.925,capacity:4,drag:.000205,brake:11.7,axle:2.9,driftAngle:.522,roughFactor:1.13},
+  cross:{name:"크로스오버",width:1.84,length:4.44,seatX:.37,seatY:.571,frontZ:.11,rearZ:-.795,capacity:4,drag:.000287,brake:11,axle:2.69,driftAngle:.481,roughFactor:.77},
+  evy:{name:"에어 Y",width:1.92,length:4.79,seatX:.389,seatY:.535,frontZ:.097,rearZ:-.86,capacity:4,drag:.000235,brake:11.45,axle:2.89,driftAngle:.49,roughFactor:.87},
+  peak:{name:"피크 터보",width:1.96,length:4.93,seatX:.4,seatY:.582,frontZ:.134,rearZ:-.855,capacity:4,drag:.00029,brake:11.85,axle:2.89,driftAngle:.512,roughFactor:.72},
+  wagon:{name:"투어링 왜건",width:1.86,length:4.77,seatX:.373,seatY:.477,frontZ:.067,rearZ:-.863,capacity:4,drag:.000256,brake:11,axle:2.81,driftAngle:.505},
+  retro:{name:"클래식 GT",width:1.78,length:4.33,seatX:.36,seatY:.435,frontZ:-.113,rearZ:null,capacity:2,drag:.00033,brake:10.9,axle:2.5,driftAngle:.552},
+  bmw:{name:"BMW 3시리즈 · 330i",width:1.827,length:4.709,seatX:.376,seatY:.445,frontZ:.02,rearZ:-.91,capacity:4,drag:.000244,brake:11.45,axle:2.851,driftAngle:.548},
+  g80:{name:"제네시스 G80 · 3.5T",width:1.925,length:5.005,seatX:.389,seatY:.475,frontZ:.057,rearZ:-.945,capacity:4,drag:.000227,brake:11.16,axle:3.01,driftAngle:.489}
 };
+
+// Representative trims, not a factory ECU map. Per-gear full-load shift
+// speeds (km/h) include the final ratio. EV output is peak, not continuous.
+function tune(id,engine,cylinders,ps,mass,kph,hundred,redline,gears,acceleration,shiftTime,regen=0){
+  const electric=!cylinders;
+  Object.assign(carSpecs[id],{engine,cylinders,ps,mass,kph,hundred,redline,gears,acceleration,shiftTime,regen,
+    power:ps*735.5*(electric?.94:.89)/mass,throttleTime:electric?.048:shiftTime>.2?.26:.171});
+}
+tune("suv","직렬 4기통 1.5",4,102,1110,140,15,6300,[47,86,127,163],1.738,.29);
+tune("sedan","직렬 4기통 1.6",4,127,1250,195,11.6,6500,[51,88,125,158,184,219],2.411,.21);
+tune("sport","V8 3.9 터보",8,670,1525,325,3,8000,[63,107,144,184,230,284,342],10.085,.065);
+tune("box","V8 4.0 터보",8,585,2560,220,4.4,6500,[44,73,102,134,158,182,201,217,257],7.367,.13);
+tune("coupe","수평대향 6기통 3.0",6,450,1515,308,3.5,7500,[65,111,151,187,224,269,299,352],8.876,.072);
+tune("mini","직렬 4기통 2.0 터보",4,192,1280,233,6.7,6600,[50,88,119,157,189,217,251],4.806,.105);
+tune("gt","듀얼 모터 · 후륜",0,952,2295,260,2.4,16000,[89,260],12.086,.076,1.35);
+tune("cross","직렬 4기통 2.0 터보",4,218,1660,228,7.1,6500,[49,83,119,151,178,207,245],4.74,.112);
+tune("evy","듀얼 모터",0,514,1997,201,4.8,17500,[201],6.018,0,1.61);
+tune("peak","V8 4.0 터보",8,659,2220,305,3.3,6800,[58,99,132,169,205,245,284,338],9.946,.11);
+tune("wagon","직렬 4기통 2.0 터보",4,258,1660,250,5.8,6800,[53,85,126,158,186,214,237,285],5.962,.135);
+tune("retro","수평대향 6기통 3.2",6,231,1210,245,6.1,6500,[65,108,153,199,256],5.185,.31);
+tune("bmw","직렬 4기통 2.0 터보",4,258,1545,250,5.8,6800,[54,88,129,162,190,219,241,290],5.622,.115);
+tune("g80","V6 3.5 터보 AWD",6,380,1960,250,5.1,6500,[57,94,135,164,195,220,242,294],6.404,.158);
+
+// Short first ratios give the two low-output engines more initial wheel torque.
+carSpecs.suv.launch=3.28;
+carSpecs.sedan.launch=1.73;
+
+// A shared one-based gear index and revs for physics, sound and both dials.
+// Weak keys keep transient drivetrain telemetry out of player network snapshots.
+export const localGear=new WeakMap();
+export function gearFor(spec,kph,prev=1,load=1){
+  // Light throttle upshifts sooner. Full throttle kicks down without
+  // exceeding the redline. The two-speed rear drive uses a fixed schedule.
+  if(spec.cylinders)kph/=.56+.44*load*load;
+  const a=spec.gears;
+  let gear=Math.min(a.length,Math.max(1,prev));
+  while(gear<a.length&&kph>=a[gear-1])gear++;
+  while(gear>1&&kph<a[gear-2]*.83)gear--;
+  return gear;
+}
+export function engineRpm(spec,kph,gear){
+  const ratio=kph/spec.gears[gear-1];
+  return Math.min(spec.redline,Math.max(spec.cylinders?815:0,spec.redline*ratio));
+}
 export const validCarModel=model=>typeof model==="string"&&Object.hasOwn(carSpecs,model);
 export const carSpec=model=>validCarModel(model)?carSpecs[model]:carSpecs.suv;
 // The visible rim and the driver's arm targets share one steering column.
-export const handwheel={height:.418,depth:.395,tilt:.24,radius:.153,ratio:2.21};
+export const handwheel={height:.438,depth:.395,tilt:.24,radius:.153,ratio:2.21};
+// More readable small steering corrections at speed, limited by arm reach at lock.
+export const wheelTurn=steer=>1.26*Math.tanh((steer||0)*4.8);
 export const maxCarSpeed=Math.max(...Object.values(carSpecs).map(s=>s.kph))/3.6;
 export const canCamp=model=>model==="suv"||model==="box"||model==="cross"||model==="evy"||model==="peak"||model==="wagon";
 export const isElectric=model=>model==="gt"||model==="evy";

@@ -1,4 +1,4 @@
-import {mountainAt,mountainZone,mountainLength} from "./palgong.js";
+import {mountainAt,mountainZone} from "./palgong.js";
 import {venueFloor,venueWalkable} from "./daegu-venue.js";
 import {cafeBlocked,cafeParcel} from "./daegu-river-cafe.js";
 import {apsanBarrier} from "./daegu-apsan.js";
@@ -336,7 +336,7 @@ import {insideChurch,churchFloor} from "./daegu-cathedral.js";
 import {arcWall} from "./daegu-river.js";
 export function daeguWalkable(p){
   if(mountainZone(p.x,p.z)){
-    const r=mountainAt(p.x,p.z);return !!r&&r.d<r.width+1.22&&r.s>0&&r.s<mountainLength;
+    const r=mountainAt(p.x,p.z);return !!r&&r.d<r.width+1.22&&r.s>0;
   }
   if(p.x<-11976&&cafeBlocked(p))return false;
   if(p.x< -12174&&weirBarrier(p.x,p.z))return false;

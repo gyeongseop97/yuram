@@ -48,7 +48,7 @@ for(const car of [true,false])for(const fps of rates){
     toast:noop,turnView:noop,cancelTravel:noop};
   let ctrl,board;
   if(car){
-    me.parkedCar={id:"car-park",model:start.model,x:me.x,y:me.y,heading:start.heading};
+    me.parkedCar={id:"car-park",model:'gt',x:me.x,y:me.y,heading:start.heading};
     const buttons={};
     globalThis.document={createElement:()=>({dataset:{}}),getElementById:()=>({append:b=>buttons[b.id]=b})};
     try{ctrl=createCarClient(hooks);ctrl.update(true);board=buttons["daegu-car"].onclick;}
@@ -59,7 +59,7 @@ for(const car of [true,false])for(const fps of rates){
     ctrl.update(true);
   }
   board();
-  const kph=car?200:72,launch=car?8:3,pad=rates.indexOf(fps)%2?gas:null;
+  const kph=car?260:72,launch=car?13:3,pad=rates.indexOf(fps)%2?gas:null;
   let x,y;
   for(let i=1;i<=(launch+5)*fps;i++){
     const args=[1000+1000*i/fps,driveElapsed(1000/fps),pad?empty:forward,[0,0]];

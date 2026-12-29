@@ -55,7 +55,7 @@ import { bikeFallAt } from "./avatar-gestures.js";
 import {eyeContact} from "./life-actions.js";
 import {footWeather,strideSlope} from "./life-weather.js";
 import { FOOT_BATH_PERIOD,footBathSeatBase,footKickAge,makeWalkerModels } from "./walker-model.js";
-import {cabinSeat,carSpec,handwheel} from "./daegu-car.js";
+import {cabinSeat,carSpec,handwheel,wheelTurn} from "./daegu-car.js";
 import {makeCarMirrors} from "./daegu-car-mirrors.js";
 import {rollAngle,rollDuration,rollLift} from "./daegu-roll.js";
 import { addMinigameMarkers, registerMinigameProps } from "./minigame-markers.js";
@@ -1070,10 +1070,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   // Targets in the rig's local frame, shared across the two seated IK solves.
   const carGrips=[new T.Vector3(),new T.Vector3()];
   function wheelGrips(seat){
-    const roll=(seat.steer||0)*handwheel.ratio;
+    const roll=wheelTurn(seat.steer);
     for(let i=0;i<2;i++){
       // Relax the trailing arm at full lock, sliding the palm around the rim.
-      const angle=roll+(i?1:-1)*.19;
+      const angle=roll+(i?1:-1)*.38;
       const r=(i?1:-1)*handwheel.radius, rise=r*Math.sin(angle);
       carGrips[i].set(r*Math.cos(angle),handwheel.height-footBathSeatBase(0)+rise*Math.cos(handwheel.tilt),
         handwheel.depth+rise*Math.sin(handwheel.tilt));
@@ -1099,7 +1099,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       const base=ground+y*Math.cos(bank)+chair.x*Math.sin(bank)+rollLift(bank,carSpec(ride.model).width);
       return {x:position.x-side*c+chair.z*s,y:position.y-side*s-chair.z*c,heading:position.heading,
         base,bank,driver:!ride.driver,chair,
-        steer:position.daeguRide.steer,groundY:ground};
+        steer:ride.steer,wheelTurn:wheelTurn(ride.steer),groundY:ground};
     }
     if(daegu&&position.daeguRide?.cabin&&position.daeguRide.chair!=null){
       const ride=position.daeguRide;
@@ -1286,7 +1286,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   }
   const coach=railRoomById["ktx-coach"];
   const driveLens={};
-  let cabinPitch=0;
+  const cabinFrames=new Map(),cabinUp=new T.Vector3(0,1,0),unYaw=new T.Quaternion(),cabinDelta=new T.Quaternion();
   let cameraAnchor=null,cameraOnBridge=false,lowerStream=false,cameraDistance=0,prevTime=0,governedAt=0,cullAt=0;
   let visibleRoot=outdoors,visibleInterior=null;
   let shadowTime=-Infinity,shadowFrame=-Infinity,shadowX=Infinity,shadowY=Infinity;
@@ -1360,7 +1360,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(container.hidden)return;
     if(coastWildlife&&!coastWildlifeReady)coastWildlifeReady=coastWildlife.next().done;
     const {me,peers,view,fountainShow,parkedBikes=[],clock=Date.now()}=state;
-    if(daegu){carDoors.tick(state);state.doorActions=carDoors.vehicles;}
+    if(daegu){cabinFrames.clear();state.cabinFrames=cabinFrames;carDoors.tick(state);state.doorActions=carDoors.vehicles;}
     const elapsedView=Math.max(0,Math.min(.25,(now-(prevTime||now))/1000)),delta=Math.min(.064,elapsedView);
     // An exterior recovery view keeps the horizon upright and the lens
     // out of the pavement. The player's own perspective resumes afterwards.
@@ -1701,6 +1701,10 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       }
       model.headJoint.visible=true;
       for(const skin of model.skinParts)skin.visible=true;
+      if(model.doorYaw!=null||model.inCabin){
+        model.group.rotation.set(0,model.doorYaw??model.group.rotation.y,0,"YXZ");
+        model.doorYaw=null;model.inCabin=false;
+      }
       if(model.ridePose){if(model.label)model.label.visible=true;model.group.rotation.set(0,0,0);model.ridePose=false;}
       const floor=footing(player.bikeDriverPosition??player);
       const camping=player.daeguRide?.kind==="camp",sleeping=camping&&player.daeguRide.sleep;
@@ -1881,7 +1885,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(worship)anchorPoint.y-=worship.kneel*(firstPerson?.24:.14)+worship.bow*(firstPerson?.67:.28);
     if(driving){
       const a=anchor.heading*Math.PI/180;
-      if(firstPerson)anchorPoint.set(wx(seat.x)-.026*Math.sin(a),seat.groundY+seat.chair.y+.78,wz(seat.y)+.026*Math.cos(a));
+      if(firstPerson)anchorPoint.set(wx(seat.x)-.026*Math.sin(a),seat.groundY+seat.chair.y+.705,wz(seat.y)+.026*Math.cos(a));
       else anchorPoint.set(wx(anchor.x),seat.groundY+1.47-.32*rush,wz(anchor.y));
     }
     if(riverView&&!firstPerson)anchorPoint.y-=.22*rush;
@@ -1936,10 +1940,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       camera.fov+=(zoomFov-camera.fov)*(1-Math.exp(-lensDelta*12));
       camera.updateProjectionMatrix();
     }
-    const grade=firstPerson&&driving?daeguCity.roadPitch(anchor)*180/Math.PI:0;
-    cabinPitch=firstPerson&&driving?cabinPitch+(grade-cabinPitch)*(1-Math.exp(-delta*11)):0;
     const worshipPitch=worship?worship.weight*9+worship.bow*46:0;
-    const viewPitch=firstPerson?Math.max(-87,Math.min(65,view.tilt+(tavernView?15:driving?6-cabinPitch:0)+worshipPitch)):
+    const viewPitch=firstPerson?Math.max(-87,Math.min(65,view.tilt+(tavernView?15:driving?8:0)+worshipPitch)):
       Math.max(-83,Math.min(62,(shipOrbit?24:busOrbit?23:outsideRaft?18:14)-rush*(riverView?16:9)+(view.tilt<0?view.tilt*1.22:view.tilt)));
     const bathView=!firstPerson&&seat?.footBath;
     const pitch=tightStreamView?Math.max(20,Math.min(41,viewPitch)):bathView?Math.max(23,viewPitch):viewPitch;
@@ -2193,6 +2195,23 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     drawFootWeather(anchor,anchorModel,indoors,clock,atmosphere,quality.sparse||quality.mode==="low"||reducedMotion.matches);
     const effects=quality.sparse?"low":quality.mode;
     daeguCity?.update(state,night,camera,effects,models,sunDirection,sun.intensity,residents,visibleWalkers,floorHeight);
+    // Place people and the driver's eyes on the SAME sprung frame as the wheel.
+    // Positions are presentation only. Do not feed suspension back into physics.
+    if(daegu&&cabinFrames.size)for(const rider of roster){
+      const r=rider.daeguRide;if(r?.kind!=="car")continue;
+      const mount=cabinFrames.get(r.driver||rider.id||"self"),rig=models.get(rider.id);
+      if(!mount||!rig||rig.doorYaw!=null)continue;
+      const ch=cabinSeat(r),g=rig.group;
+      g.position.set(ch.x,footBathSeatBase(ch.y),ch.z).applyQuaternion(mount.quaternion).add(mount.position);
+      g.quaternion.copy(mount.quaternion);rig.inCabin=true;
+      if(rider===anchor&&firstPerson&&driving&&!onSide){
+        camera.position.set(ch.x,ch.y+.705,ch.z-.026).applyQuaternion(mount.quaternion).add(mount.position);
+        unYaw.setFromAxisAngle(cabinUp,-mount.rotation.y);
+        cabinDelta.copy(mount.quaternion).multiply(unYaw);
+        camera.quaternion.premultiply(cabinDelta);
+        camera.updateMatrixWorld();
+      }
+    }
     seaside?.update(state,night,camera,renderer.domElement.height,effects==="low"||quality.ratio<.8,locals,effects);
     const seatSpeed=historicCity?.update(state,night,camera,raft,rowing,models,season,fog,effects)??0;
     // A ride camera and its seats move after the regular walker pass. Use

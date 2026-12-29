@@ -293,7 +293,7 @@ export function terrain(tile,step){
   const pos=new Float32Array((count+4*n)*3),uv=new Float32Array((count+4*n)*2),idx=[];
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
     const x=worldU+i*step,z=worldV+j*step,a=j*s+i;
-    pos[a*3]=x;pos[a*3+1]=grade(x,z);pos[a*3+2]=z;
+    pos[a*3]=x;pos[a*3+1]=grade(x,z)-(x>3420&&x<4220&&z< -2990?Math.min(4,(-2990-z)*.18):0);pos[a*3+2]=z;
     uv[a*2]=i/n;uv[a*2+1]=1-j/n;
     if(i<n&&j<n)idx.push(a,a+s,a+s+1,a,a+s+1,a+1);
   }

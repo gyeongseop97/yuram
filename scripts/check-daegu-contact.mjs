@@ -51,7 +51,7 @@ function rearEnd(speed,model){
   assert(Math.abs(a.push.impactX)<.01&&a.push.impactZ<0);
   return a;
 }
-const heavy=rearEnd(16,"suv"),light=rearEnd(16,"sport"),slow=rearEnd(6,"sport");
+const heavy=rearEnd(16,"box"),light=rearEnd(16,"sport"),slow=rearEnd(6,"sport");
 assert(heavy.speed<light.speed&&Math.abs(heavy.push.impactZ)<Math.abs(light.push.impactZ));
 assert(Math.abs(slow.push.impactZ)<Math.abs(light.push.impactZ));
 const report={kind:"car",impactAt:7000,h:3,...light.push};

@@ -35,7 +35,7 @@ for(const model of Object.keys(carSpecs))for(const dir of [-1,1]){
   const c={...start,model,speed:60/3.6};
   driveCar(c,.35,1,dir,false,[],0,true);
   const startSpeed=Math.hypot(c.speed,c.slide);
-  for(let i=0;i<75;i++)driveCar(c,1/60,1,dir,true,[],0,true);
+  for(let i=0;i<Math.ceil(60*(startSpeed/carSpecs[model].brake+.38));i++)driveCar(c,1/60,1,dir,true,[],0,true);
   assert(startSpeed>12&&!c.hit&&!c.drift&&!c.slide&&!c.speed,"brake wins over a powered slide");
 }
 function run(model,hz,dir){

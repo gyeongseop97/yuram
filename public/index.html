@@ -202,6 +202,7 @@
   <link rel="modulepreload" href="./context-action-layout.js">
   <link rel="modulepreload" href="./context-action-keys.js">
   <link rel="modulepreload" href="./outdoor-sports.js">
+  <link rel="modulepreload" href="./daegu-car.js">
   <link rel="modulepreload" href="./gyeongju-world-audio.js">
   <link rel="modulepreload" href="./sound-foley.js">
   <link rel="modulepreload" href="./pohang-layout.js">
@@ -260,7 +261,6 @@
   <link rel="modulepreload" href="./guestbook-data.js">
   <link rel="modulepreload" href="./traffic-link.js">
   <link rel="modulepreload" href="./glide-pose.js">
-  <link rel="modulepreload" href="./daegu-car.js">
   <link rel="modulepreload" href="./passport-state.js">
   <link rel="modulepreload" href="./passport-stamp.js">
   <link rel="modulepreload" href="./profile-transfer.js">
@@ -371,6 +371,14 @@
           <h1 id="server-title" tabindex="-1">서버 선택</h1>
           <p id="server-profile" hidden></p>
         </div>
+        <fieldset id="spawn-city">
+          <legend>시작 위치</legend>
+          <label><input type="radio" name="spawn" value="seoul"><span>서울</span></label>
+          <label><input type="radio" name="spawn" value="daegu"><span>대구</span></label>
+          <label><input type="radio" name="spawn" value="pohang"><span>포항</span></label>
+          <label><input type="radio" name="spawn" value="gyeongju"><span>경주</span></label>
+          <label><input type="radio" name="spawn" value="resume" checked><span>이어서 하기</span></label>
+        </fieldset>
         <div class="entry-server-options" role="group" aria-label="산책방 입장 방법">
           <button id="resume-coast" class="entry-server-option" type="button" hidden>포항에서 이어하기</button>
           <button id="open-server" class="entry-server-option entry-server-open" type="button">
@@ -1166,6 +1174,7 @@
   <dialog id="credits-dialog" aria-labelledby="credits-title">
     <div class="dialog-top"><span class="tag" lang="en">Yuram</span><button type="button" class="quiet close" aria-label="닫기">×</button></div>
     <h2 id="credits-title">자료 출처</h2>
+    <p>팔공산 연결 도로는 OpenStreetMap과 Copernicus DEM을 사용했습니다. Overture Maps 건물 윤곽을 단순화했으며 높이와 외관은 대부분 추정했습니다. <a href="./palgong-line.js" download>길과 고도</a> · <a href="./palgong-lots.js" download>도로변 건물 (ODbL 1.0)</a></p>
     <p>대구 서부 확장 구간은 OpenStreetMap, Overture Maps Foundation의 건물 윤곽과 Copernicus DEM을 사용했습니다. <a href="./daegu-west-geometry.js" download>서부 지리 데이터 (ODbL 1.0)</a> · <a href="./daegu-west-elevations.js" download>서부 지형 데이터</a></p>
     <p>대구 도로·건물·수계 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://download.geofabrik.de/asia/south-korea.html" target="_blank" rel="noopener">Geofabrik</a> · <a href="./daegu-geography.js" download>대구 지리 데이터 (ODbL 1.0)</a> · <a href="./daegu-lane-data.js" download>차로 자료 (ODbL 1.0)</a></p>
     <p>대구 3호선 지상 승강기 위치 · <a href="https://www.data.go.kr/data/15152978/fileData.do" target="_blank" rel="noopener">대구교통공사</a> · 역 내부 동선과 배차 간격은 게임에 맞춰 조정했습니다.</p>
