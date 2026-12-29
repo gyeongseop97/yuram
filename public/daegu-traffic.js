@@ -185,7 +185,7 @@ function pose(v){
   v.ux=n>.01?dx/n:e.ux;v.uz=n>.01?dz/n:e.uz;
   v.heading=(360+Math.atan2(v.ux,-v.uz)/rad)%360;
 }
-function addNearby(active,ids,time,observer,drivers,initial,residents){
+function addNearby(active,ids,time,observer,drivers,initial,residents,capacity){
   const candidates=[],seen=new Set(),stalled=new Set();
   // Keep a stationary queue from consuming the entire vehicle budget. A
   // dead-end route entering the visible area would have no safe exit.
@@ -216,7 +216,7 @@ function addNearby(active,ids,time,observer,drivers,initial,residents){
   }
   candidates.sort((a,b)=>a.distance-b.distance);
   for(const v of candidates){
-    if(active.length>=limit)break;
+    if(active.length>=capacity)break;
     if(active.some(q=>separation(q,v)<8**2&&sameLevel(q,v))||
        drivers.some(q=>separation(q,v)<10**2&&sameLevel(q,v)))continue;
     const key=stable(v.id),cab=key%6===0,type=cab?0:(key>>>5)%3;
@@ -530,11 +530,22 @@ export function createTraffic(){
         ids.delete(v.id);active.splice(i,1);
       }
     }
+    const lots=parking(time,observer,seconds,drivers,residents,reserved,reset);
+    const capacity=limit-lots.length;
+    // On entering a new parking catchment release distant traffic first.
+    while(active.length>capacity){
+      let far=-1,range=95**2;
+      for(let i=0;i<active.length;i++){
+        const d=separation(active[i],observer);
+        if(d>range&&!active[i].rolling){far=i;range=d;}
+      }
+      if(far<0)break;
+      ids.delete(active[far].id);active.splice(far,1);
+    }
     if(time>=next){
-      if(active.length<limit)addNearby(active,ids,time,observer,drivers,reset,residents);
+      if(active.length<capacity)addNearby(active,ids,time,observer,drivers,reset,residents,capacity);
       next=time+420;
     }
-    const lots=parking(time,observer,seconds,drivers,residents,reserved,reset);
     for(const id of ids)reserved.add(id);
     residents?.finishTrips(reserved);reserved.clear();
     const obstacles=lots.length?drivers.concat(lots.map(v=>v.car)):drivers;

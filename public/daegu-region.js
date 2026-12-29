@@ -1,3 +1,4 @@
+import {visitorLots} from "./daegu-city-parks.js";
 import {gatRoad,gatTrail,gatStops,mountainStops,mountainRoad,mountainZone,mountainAt} from "./palgong.js";
 import {addLandmarks,addZone} from "./layout.js";
 import {daeguPoint,inDaeguSpace,localDaegu} from "./region-coordinates.js";
@@ -96,6 +97,8 @@ import {sparkDoor} from "./daegu-spark.js";
 import {plaza,boulevard,westDistrict} from "./daegu-river.js";
 import {buskingSpot} from "./daegu-busking.js";
 const walks=[
+  ...visitorLots.map(l=>({...daeguPoint(l.pin),heading:l.angle,category:"activity",district:"주차장",priority:4,name:l.name,label:"P · "+l.label,
+    guide:{title:l.name,description:"흰 선 안에 차를 세우고 내려 보세요. 지도에 남은 차량 표시를 찾아 돌아오면 다시 탈 수 있어요."}})),
   {...daeguPoint({x:-53.4,z:35.9}),heading:25,category:"shop",district:"동성로",priority:4,name:"동성로 플리마켓",label:"플리마켓",
     guide:{title:"동성로 플리마켓",description:"줄무늬 천막 앞에서 커피와 간식을 고르세요. 북쪽 아트스퀘어에서는 공연에 참여할 수 있어요."}},
   {...daeguPoint({x:-2.8,z:-27.4}),heading:345,category:"activity",district:"동성로",priority:3,name:"아트스퀘어 버스킹",
@@ -288,6 +291,11 @@ export function drawCoastMap(base,svg,drawMarker,mini){
   const over=svg(group,"g",{display:"none"}),detail=svg(group,"g",{});
   svg(group,"rect",{x:riverCafe.x-10,y:riverCafe.z-7,width:20,height:14,fill:"#b8a780"});
   if(!mini)drawStreets(svg,over,[...roads,mountainRoad,gatRoad,gatTrail],true);
+  for(const l of visitorLots){
+    const left=l.bays.some(b=>b.side<0)?-9:-3,right=l.bays.some(b=>b.side>0)?9:3;
+    svg(group,"path",{d:line([l.at(left,0),l.at(right,0),l.at(right,l.end),l.at(left,l.end)])+"Z",fill:"#688ca1"});
+    svg(group,"path",{d:line([l.at(-1,9),l.at(-1,4),l.at(1,4),l.at(1,6.5),l.at(-1,6.5)]),stroke:"#fff","stroke-width":.8,fill:"none"});
+  }
   const lot=gatStops[0];
   svg(group,"rect",{x:lot.x-11,y:lot.z-14,width:22,height:28,fill:"#7897a8",rx:2});
   svg(group,"path",{d:line(gatTrail.points),stroke:"#9a6335","stroke-width":2.5,"stroke-dasharray":"5 3",fill:"none"});

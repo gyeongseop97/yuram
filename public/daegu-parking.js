@@ -1,3 +1,4 @@
+import {visitorLots} from "./daegu-city-parks.js";
 import {fleetSpec} from "./daegu-fleet.js";
 import {overlap} from "./daegu-contact.js";
 import {drivingHeight} from "./daegu-car-motion.js";
@@ -68,39 +69,59 @@ function trip(index,row,bay){
   }};
 }
 
-function walkOutside(p,t,stay){
+// Compact courts share the entrance for arrival and departure. Back out
+// along the same arc and stop before selecting forward gear again.
+function cityVisit(index,centre,bay){
+  const points=[[0,.8],[0,bay.v],[6.33*bay.side,bay.v]].map(([u,v])=>{
+    const {x,z}=centre.at(u,v);return [x,z];
+  });
+  const enter=lane(points,Math.max(1.5,(bay.v+6.33)/10)),leave=lane(points.reverse(),1.8,true);
+  const period=61+index%5*7,stay=period-enter.duration-leave.duration-1.5;
+  return {index,centre,row:3,bay,period,at(t){
+    if(t<enter.duration)return enter.at(t);
+    t-=enter.duration;
+    if(t<stay)return {...enter.at(enter.duration),park:t,stay};
+    return leave.at(Math.min(leave.duration,t-stay));
+  }};
+}
+function walkOutside(p,t,stay,court){
   const age=Math.min(t,stay-t);
   if(age<.7)return null;
   const a=p.heading*rad,s=Math.sin(a),c=Math.cos(a),progress=Math.min(1,(age-.7)/.65);
   const d=Math.min(3.8,Math.max(0,age-1.35)*1.12);
-  const x=p.x-1.33*c+d*s,z=p.z-1.33*s-d*c;
+  const travel=court?-d:d,x=p.x-1.33*c+travel*s,z=p.z-1.33*s-travel*c;
   return {x,z,h:drivingHeight(x,z,p.h),progress:progress*progress*(3-2*progress),
-    heading:p.heading+180*Math.max(0,Math.min(1,t-stay*.5+.5)),moving:d>0&&d<3.8};
+    heading:p.heading+(court?180:0)+180*Math.max(0,Math.min(1,t-stay*.5+.5)),moving:d>0&&d<3.8};
 }
 export function parkingFleet(){
   const visits=[[0,2],[0,5],[1,3],[1,6],[1,9],[2,2],[2,6],[2,10],[-1,1],[-1,3]];
   // Alternate stalls are unassigned so a player's parked rental always wins.
   const alternatives=[1,6,2,7,10,1,7,11,0,2];
   const plans=visits.map(([row,bay],i)=>[trip(i,row,bay),trip(i,row,alternatives[i])]);
+  for(const lot of visitorLots){
+    const choices=lot.bays.filter(b=>b.v>=4.7&&b.v<=lot.end-3).slice(-2);
+    if(choices.length===2)plans.push(choices.map(b=>cityVisit(plans.length,lot,b)));
+  }
   const fleet=new Map(),live=[],arcCentre=arcBay(1,6);
   return (time,eye,dt,occupied,residents,ids,reset)=>{
     live.length=0;
     if(reset)fleet.clear();
     for(const options of plans){
-      const {index:i,row,period}=options[0],centre=row<0?riverCafe:arcCentre;
-      if(Math.abs(eye.x-centre.x)>220||Math.abs(eye.z-centre.z)>220){fleet.delete(i);continue;}
+      const {index:i,row,period}=options[0],centre=options[0].centre??(row<0?riverCafe:arcCentre);
+      const range=row===3?150:220;
+      if(Math.abs(eye.x-centre.x)>range||Math.abs(eye.z-centre.z)>range){fleet.delete(i);continue;}
       let v=fleet.get(i),route=v?.route??options[0];
       const id="traffic-"+(i+1),type=i%3,spec=fleetSpec(type,i*13+3,false);
       const cursor=v?v.cursor:(time/1000+(row<0?i*37:i*16))%period;
       const next=(cursor+(v?dt:0))%period;
-      if(!v&&occupied.length){
+      if((!v||row===3&&next<cursor)&&occupied.length){
         const free=options.find(option=>{
           const slot=option.at(11);
           return !occupied.some(q=>q.spec&&Math.abs(slot.x-q.x)<6&&Math.abs(slot.z-q.z)<6&&
             overheadClear(q,slot)&&overlap(slot,spec,q,q.spec,.18));
         });
-        if(!free)continue;
-        route=free;
+        if(!free){if(!v)continue;route=v.route;}
+        else route=free;
       }
       const pose=route.at(next);
       const blocked=q=>q!==v?.car&&Math.abs(q.x-pose.x)<6&&Math.abs(q.z-pose.z)<6&&q.spec&&
@@ -122,7 +143,7 @@ export function parkingFleet(){
       const backing=a=>a.speed<0;
       const pullingOut=backing(pose)&&!backing(route.at(cursor));
       function reservedBy(b){
-        if(b===v)return false;
+        if(b===v||row===3||b.route.row===3)return false;
         const other=b.route.at(b.cursor);
         if(other.park!=null)return false;
         if(row<0)return pullingOut;
@@ -138,7 +159,7 @@ export function parkingFleet(){
       }
       let wait=v.rolling||p.impactUntil>time||occupied.some(blocked);
       if(!wait)for(const b of peers)if(reservedBy(b)||blocked(b.car)){wait=true;break;}
-      if(!wait)v.cursor=next;
+      if(!wait){v.cursor=next;v.route=route;}
       const a=wait?route.at(cursor):pose;
       const speed=wait?0:a.speed,theta=a.heading*rad;
       v.x=a.x;v.z=a.z;v.speed=Math.abs(speed);
@@ -147,7 +168,7 @@ export function parkingFleet(){
       const yaw=Math.max(-dt*98,Math.min(dt*98,change))*rad;
       p.turn+=((speed?Math.max(-.56,Math.min(.56,yaw*spec.axle/(dt*speed||1))):0)-p.turn)*Math.min(1,dt*9);
       p.heading=((p.heading??a.heading)+yaw/rad+360)%360;p.vx=Math.sin(theta)*speed;p.vz=-Math.cos(theta)*speed;p.speed=v.speed;
-      p.walk=a.park!=null?walkOutside(p,a.park,a.stay):null;
+      p.walk=a.park!=null?walkOutside(p,a.park,a.stay,row===3):null;
       p.braking=!p.walk&&(wait||v.speed<.65);
       p.motorist.action=p.walk?"walk":v.rolling||time<p.impactUntil?"impact":a.park!=null?"park":speed<0?"reverse":"drive";
       live.push(v);

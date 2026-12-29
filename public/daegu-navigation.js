@@ -1,3 +1,4 @@
+import {lotAt} from "./daegu-city-parks.js";
 import {passRoute,mountainZone} from "./palgong.js";
 import {bounds,roads,daeguWalkable,roadProfile as laneData} from "./daegu-layout.js";
 import {aboveCity} from "./daegu-apsan.js";
@@ -193,11 +194,16 @@ export function drivingRoute(from,to){
   const plaza=target.z>=3220&&target.z<3525&&target.x> -11710&&target.x< -11310;
   const b=plaza?westParking:aboveCity(target.x,target.z)?cableBase:target;
   graph??=network();
-  const starts=projections(a,true),goals=projections(b,false);
+  const origin=lotAt(a.x,a.z),destination=lotAt(b.x,b.z);
+  const aisle=(l,p)=>l.at(0,Math.max(0,l.local(p.x,p.z).v));
+  if(origin&&origin===destination)return [from,daeguPoint(aisle(origin,a)),daeguPoint(aisle(destination,b))];
+  // A nearby parallel street must not win over the actual driveway.
+  const starts=projections(origin?.entry??a,true).filter(p=>!origin||p.gap<.25);
+  const goals=projections(destination?.entry??b,false).filter(p=>!destination||p.gap<.25);
   if(!starts.length||!goals.length)return [];
   const {clear,nodes,dest}=graph;
   for(let trial=0;trial<28;trial++){
-    const route=solve(starts,goals,b);if(!route)return [];
+    const route=solve(starts,goals,destination?.entry??b);if(!route)return [];
     const {points,links}=route;
     let ok=true;
     for(let j=0;j<links.length;j++){
@@ -208,6 +214,8 @@ export function drivingRoute(from,to){
     if(ok){
       const result=[daeguPoint(points[0])];
       for(let j=1;j<points.length;j++)if(distance(points[j-1],points[j])>.001)result.push(daeguPoint(points[j]));
+      if(origin)result.unshift(daeguPoint(aisle(origin,a)),daeguPoint(origin.at(0,0)));
+      if(destination)result.push(daeguPoint(destination.at(0,0)),daeguPoint(aisle(destination,b)));
       if(result.length===1)result.push({...result[0]});
       return result;
     }

@@ -26,7 +26,7 @@ for(const [x,z] of [[-131.8,176.2],[106.3,148.5],[-264.6,54],[-309.08,307.4],[-2
 const clock=1795724489000;
 for(const sparse of [true,false]){
  const list=marketPeople(clock,squareAct.spot,[],sparse);
- assert(list.length<=(sparse?14:32)&&list.length>=12);
+ assert(list.length<=(sparse?20:44)&&list.length>=12);
  assert(list.some(p=>p.audience)&&list.some(p=>p.daeguRide?.kind==="busking"));
  assert(!marketPeople(clock,squareAct.spot,[{...squareAct.mic,daeguRide:{kind:"busking"}}],sparse).some(p=>p.daeguRide));
  assert(marketPeople(clock,daeguPoint(stalls[1]),[],sparse).some(p=>p.vendor));

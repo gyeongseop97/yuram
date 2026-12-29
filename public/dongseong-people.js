@@ -1,3 +1,4 @@
+import {outingPlan,shopper,pairPlan,encounter} from "./dongseong-outings.js";
 import {residentAppearance} from "./resident-appearance.js";
 import {daeguWalkable,roads} from "./daegu-layout.js";
 import {squareAct,squareShow} from "./daegu-busking.js";
@@ -32,23 +33,23 @@ function plan(){
   for(let j=1;j<road.points.length;j++){
     const a=road.points[j-1],b=road.points[j],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz);
     if(l<9)continue;
-    for(const side of [-1,1]){
-      const offset=side*(main?2.35:1.34),at=d=>({x:a.x+(dx*d-dz*offset)/l,z:a.z+(dz*d+dx*offset)/l});
+    for(const offset of main?[-3.38,-2.24,-.35,.79,2.24,3.38]:[-1.34,1.34]){
+      const side=Math.sign(offset),at=d=>({x:a.x+(dx*d-dz*offset)/l,z:a.z+(dz*d+dx*offset)/l});
       let start=1;
       for(let d=1;d<l;d+=.55){
         if(d<l-.6&&daeguWalkable(at(d)))continue;
         const length=d-start-.6;
         if(length>=6){
           const p=daeguPoint(at(start));
-          for(let i=0,n=Math.ceil(length/(main?3.8:8));i<n;i++)routes.push({...profile(),...p,dx:dx/l,dz:dz/l,
-            heading:Math.atan2(dx,-dz)/rad,len:length,phase:(i+.13*side+.08*j)/n,speed:1.12+.09*(j%5)});
+          for(let i=0,n=Math.ceil(length/(main?3.45:7));i<n;i++)routes.push({...profile(),...p,dx:dx/l,dz:dz/l,
+            heading:Math.atan2(dx,-dz)/rad,len:length,phase:(i+.13*side+.08*j+.7*offset+n*3)/n%1,speed:1.12+.09*(j%5)});
         }
         start=d+.55;
       }
     }
   }
  }
- return {fixed,routes,player:profile()};
+ return {fixed,routes,player:profile(),pairs:pairPlan(routes),outings:outingPlan()};
 }
 export function marketPeople(clock,anchor,players,sparse){
  if(!nearDongs(anchor.x-50000,anchor.y-40000))return [];
@@ -58,6 +59,15 @@ export function marketPeople(clock,anchor,players,sparse){
    const d=(anchor.x-q.x)**2+(anchor.y-q.y)**2;
    if(d<(sparse?38:66)**2)list.push({q,cost:d+priority});
  };
+ const here=(x,z,reach)=>(x-anchor.x)**2+(z-anchor.y)**2<reach*reach;
+ for(const q of plans.outings)if(here(50000+q.a.x,40000+q.a.z,sparse?64:92))add(shopper(q,clock),-58);
+ for(const q of plans.pairs){
+   const p=q.point(0,0);
+   if(!here(50000+p.x,40000+p.z,66+q.len))continue;
+   const [a,b]=encounter(q,clock);
+   const d=(a.x-anchor.x)**2+(a.y-anchor.y)**2;
+   if(d<(sparse?34:56)**2)list.push({q:a,partner:b,cost:d-(a.stepping?30:140)});
+ }
  const ride=squareShow(clock);
  if(ride&&!players.some(q=>q.daeguRide?.kind==="busking"&&Math.hypot(q.x-squareAct.mic.x,q.y-squareAct.mic.y)<2))
    add({...player,...squareAct.mic,heading:squareAct.heading+180,daeguRide:ride},-5000);
@@ -73,10 +83,19 @@ export function marketPeople(clock,anchor,players,sparse){
    add({...q,x:q.x+q.dx*d,y:q.y+q.dz*d,heading:q.heading+(back?180:0),stepping:true});
  }
  list.sort((a,b)=>a.cost-b.cost);
- const out=[];
- for(const {q} of list){
-  if(out.some(p=>(p.x-q.x)**2+(p.y-q.y)**2<.76**2))continue;
-  out.push(q);if(out.length>=(sparse?14:32))break;
+ const out=[],limit=sparse?20:44;
+ let speech=false;
+ const fits=q=>!out.some(p=>(p.x-q.x)**2+(p.y-q.y)**2<.76**2);
+ for(const {q,partner} of list){
+   if(!fits(q)||partner&&(!fits(partner)||out.length+2>limit))continue;
+   for(const p of partner?[q,partner]:[q]){
+     if(p.chat){
+       if(speech||!here(p.x,p.y,11))delete p.chat;
+       else speech=true;
+     }
+     out.push(p);
+   }
+   if(out.length>=limit)break;
  }
  return out;
 }

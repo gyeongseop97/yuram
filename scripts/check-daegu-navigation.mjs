@@ -1,3 +1,4 @@
+import {visitorLots} from "../public/daegu-city-parks.js";
 import {mountainAt,mountainZone} from "../public/palgong.js";
 import assert from "node:assert/strict";
 import {drivingRoute,drivingCue} from "../public/daegu-navigation.js";
@@ -69,6 +70,11 @@ function check(a,b){
     assert(dist(a,b)<10);
   }else if(onPass(a)||onPass(b)){
     assert(dist(a,b)<26&&Math.abs(a.x-54090)<12,"airport junction");
+  }else if(visitorLots.some(l=>[a,b].some(p=>dist(p,daeguPoint(l))<.01)&&[a,b].every(p=>{
+    const {u,v}=l.local(p.x-50000,p.y-40000);
+    return Math.abs(u)<.1&&v>=-l.gap-.1&&v<=l.end+.01;
+  }))){
+    assert(dist(a,b)<=11,"parking entrance "+id+" "+dist(a,b));
   }else assert.ok(outgoing.get(key(a))?.some(fits)||edges.some(fits),"non-road segment "+id);
   const q=localDaegu(a),dx=b.x-a.x,dz=b.y-a.y,n=Math.ceil(dist(a,b)/1.5);
   const heading=Math.atan2(dx,-dz)*180/Math.PI;

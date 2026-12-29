@@ -1,3 +1,4 @@
+import {visitorLots} from "./daegu-city-parks.js";
 import {matchStoreys} from "./daegu-storeys.js";
 import {mountainAt,mountainZone,inParking,atop} from "./palgong.js";
 import {venueFloor,venueWalkable} from "./daegu-venue.js";
@@ -159,6 +160,7 @@ function register(b){
   cover(cells,{b,c,s},b.x,b.z,(Math.abs(c*b.w)+Math.abs(s*b.d))/2+1,(Math.abs(s*b.w)+Math.abs(c*b.d))/2+1);
 }
 for(const b of stalls)register(b);
+for(const lot of visitorLots)for(const post of lot.posts)register(post);
 function insideBox(p,b,c,s,r){
   const x=p.x-b.x,z=p.z-b.z;
   if(Math.abs(x*c-z*s)>b.w/2+r||Math.abs(x*s+z*c)>b.d/2+r)return false;
@@ -315,7 +317,8 @@ for(const {start,len} of musicSegments){
   marketLots.push({...musicPoint(start+len/2,.72),w:len+1.2,d:8.26});
 }
 for(const [i,source] of footprints.entries()){
-  if(source.points===stationRing)continue;
+  // Sa-il-dong parking structure has a traversable ground floor.
+  if(source.points===stationRing||i===2212)continue;
   // The summit station and Bipasan pavilion are built with the cableway.
   if(source.points.some(p=>p.x===-1481.9&&p.z===5163.7||p.x===-1452.4&&p.z===4979.3))continue;
   if(i>=coreLots.length){

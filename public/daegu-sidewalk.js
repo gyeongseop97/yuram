@@ -1,5 +1,6 @@
 // Shared sections for the visible walkway and ground contact. In local
 // road coordinates u runs along the street, v outwards from the kerb.
+import {visitorLots} from "./daegu-city-parks.js";
 import {roads} from "./daegu-layout.js";
 import {lanePlan,laneGeometry,seongseoSidewalk} from "./daegu-lanes.js";
 import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
@@ -102,6 +103,7 @@ function corner(pts,i,nx,nz){
 // Only the parent terrain tile owns a section. Adjacent pieces reuse the
 // exact miter and same crossfall even if streamed independently.
 export function sidewalkSections(tile){
+  const driveways=visitorLots.filter(l=>Math.abs(l.x-tile.x)<SIZE/2+40&&Math.abs(l.z-tile.z)<SIZE/2+40);
   clearance??=createDaeguRoadClearance(roads);
   elevated??=raisedRoads();
   const sections=[],ruled=new Set();
@@ -169,6 +171,10 @@ export function sidewalkSections(tile){
           // Southbound, leave the striped island and its flexible posts
           // flush until the planted divider begins (buildDasaEdges).
           if(side===-1&&r===roads[14632]||side===1&&r===roads[14653])gap=Math.min(gap,cz-1861);
+          for(const l of driveways){
+            const {u,v}=l.local(x,z);
+            if(v>=-l.gap-.2&&v<=l.end)gap=Math.min(gap,Math.abs(u)-3.55);
+          }
           const h=curbHeight*clamp(gap/1.58);
           const next={x,z,u,nx,nz,h,width};
           if(prev&&Math.min(width,prev.width)>(verge?.55:1.06)&&(h||prev.h)){

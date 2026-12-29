@@ -1,3 +1,5 @@
+import {lotAt} from "./daegu-city-parks.js";
+import {buildLots} from "./daegu-park-art.js";
 import * as T from "three";
 import {randomSeed,localFrame,registerDistrictLod} from "./gyeongju-mesh.js";
 import {daeguBikeDocks} from "./daegu-bike.js";
@@ -101,6 +103,7 @@ export function streetPlanting(k,tile){
   const stops=transitStops.filter(q=>Math.abs(q.x-tile.x)<SIZE/2+5&&Math.abs(q.z-tile.z)<SIZE/2+5);
   const inTile=p=>Math.abs(p.x-tile.x)<SIZE/2&&Math.abs(p.z-tile.z)<SIZE/2;
   function blocked(p,opts){
+    if(lotAt(p.x,p.z))return true;
     if(!inTile(p)||!lanes.plantingFits(p.x,p.z,opts))return true;
     if(p.z>1655&&p.z<2008){
       const x=p.x+.127*(p.z-1679.6);
@@ -201,6 +204,7 @@ export function groundDetails(k,tile){
   duryuDetails(k,tile);
   bikeRacks(k,tile);
   carBays(k,tile);
+  buildLots(k,tile);
   subwayEntrances(k,tile);
   dongseongFurniture(k,tile);
   outdoorDetails(k,tile);

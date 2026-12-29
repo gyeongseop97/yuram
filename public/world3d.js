@@ -1645,8 +1645,16 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(!regional)palacePeople.update(clock,now,delta,indoors?null:anchor,roster,Boolean(quality.sparse));
     if(!regional)streetPeople.update(clock,now,delta,indoors?null:anchor,Boolean(quality.sparse));
     if(!gyeongju&&!daegu)cityVisitors.update(clock,now,delta,anchor,insideId,roster,Boolean(quality.sparse));
+    let held=0;
     for(const [id,model] of models){
       if(present.has(id))continue;
+      // Briefly reuse rigs when passing shoppers obscure one another.
+      if(daegu&&!insideId&&model.streetVisitor&&now-model.lastResidentFrame<900&&held<(quality.sparse?5:10)){
+        model.group.visible=false;
+        model.group.removeFromParent();
+        walkerModels.clearChat(model);
+        held++;continue;
+      }
       minigameWorld.remove(model);
       walkerModels.dispose(model);
       models.delete(id);
@@ -1693,11 +1701,12 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         updateTableTray(player,null,clock);return;}
       if(!model){model=walkerModels.create(player.coat??0xab5947,player.nickname,labelSprite,player.nickname??player.id);models.set(player.id,model);}
       else if(!model.group.parent)scene.add(model.group);
+      model.streetVisitor=index>=roster.length&&daegu&&/^(duo|outing|shopping)-/.test(player.id);
       // Skip expensive floor, seating and water queries as well as posing distant walkers.
       // Active rides, chats, still photography and returning models must refresh immediately.
       if(index>=roster.length&&!onRide&&!player.bus&&!player.sport&&!player.coast&&!player.daeguRide&&!player.chat&&
         model.group.visible&&model.lastResidentFrame!=null&&!state.photoCapture&&!model.ridePose){
-        const gap=distanceSq>55*55?125:distanceSq>25*25?65:0;
+        const gap=distanceSq>55*55?125:distanceSq>25*25?65:daegu&&distanceSq>14*14?40:0;
         if(now-model.lastResidentFrame<gap)return;
       }
       model.headJoint.visible=true;

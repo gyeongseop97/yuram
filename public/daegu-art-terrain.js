@@ -1,3 +1,4 @@
+import {paintLots} from "./daegu-park-art.js";
 import * as T from "three";
 import {transitStops} from "./daegu-transit.js";
 import {clearRidge} from "./daegu-apsan.js";
@@ -242,6 +243,7 @@ function pavement(tile,px,samples){
   paintRail(g,tile,u,v,scale);
   paintCulture(g,tile,u,v,scale);
   paintStreets(g,tile,u,v,scale);
+  paintLots(g,tile,u,v,scale);
   // Bake shelter paving into the ground, so it follows the road grade.
   for(const q of transitStops){
     if(q.kind!=="bus"||Math.abs(tile.x-q.x)>SIZE/2+6||Math.abs(tile.z-q.z)>SIZE/2+6)continue;

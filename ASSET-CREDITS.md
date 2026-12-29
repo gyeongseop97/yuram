@@ -1,5 +1,9 @@
 # 유람 자료 출처
 
+## 대구 주차 구역
+
+[© OpenStreetMap 기여자](https://www.openstreetmap.org/copyright) · ODbL. [사일동 주차 건물](https://www.openstreetmap.org/way/886869391)을 포함한 12곳의 부지와 연결 도로를 참고했습니다. [위치와 원본 식별자 목록](public/daegu-city-parks.js)에 기록한 명칭은 게임 안의 지역 안내용입니다. 주차선과 통로, 주차 가능한 면수와 건물 외형은 플레이에 맞춰 재구성했습니다.
+
 ## 실내 가구와 캐릭터 움직임
 
 - [KayKit Furniture Bits 1.0](https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0) · Kay Lousberg · [CC0](https://kaylousberg.itch.io/furniture-bits). 집, 가구점과 카페에 쓰는 모델 9종을 골라 색상과 크기를 조정했습니다. [데이터 변환 도구](scripts/bake-kaykit-furniture.mjs)

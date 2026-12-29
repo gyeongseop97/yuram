@@ -1,3 +1,4 @@
+import {lotAt} from "./daegu-city-parks.js";
 import {mountainAt,mountainFits,mountainZone} from "./palgong.js";
 import {roads,daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
@@ -43,7 +44,7 @@ function streetIndex(){
 // Roads describe grip, not an invisible fence. Transition continuously
 // across the pavement and shoulder into loose ground.
 function roughness(x,z){
-  if(mountainZone(x,z))return 0;
+  if(mountainZone(x,z)||lotAt(x,z))return 0;
   lanes??=streetIndex();
   const links=lanes.get(key(bin(x),bin(z)));
   let gap=7;

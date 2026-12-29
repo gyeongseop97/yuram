@@ -1,3 +1,4 @@
+import {parkedBay} from "./daegu-city-parks.js";
 import {freeRentalPose} from "./daegu-car-resume.js";
 export {validRental,rentalRecord} from "./daegu-car-resume.js";
 import {autopilot} from "./daegu-autodrive.js";
@@ -88,7 +89,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       toast("고가도로에서는 내릴 수 없어요. 지상 도로에서 정차해 주세요.");return;
     }
     if(Math.hypot(car.speed,car.slide??0)>.45){stop=true;toast("정차한 뒤 다시 눌러 주세요.");return;}
-    const exit=carExit(car),lot=lotHere(9);
+    const exit=carExit(car),lot=lotHere(9),bay=parkedBay(car);
     if(giveBack&&!lot&&!dutyEnd)return;
     if(!exit&&!lot){rescue();return;}
     if(exit)trackWalker(exit.x,exit.z,car.h);
@@ -96,7 +97,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     sound?.door?.(car.model,false);lastParked=me.parkedCar;
     halt();
     Object.assign(me,exit?daeguPoint(exit):lot.access);
-    if(!dutyEnd)toast(giveBack?me.autoStyle?"차고에 보관했어요.":lot.name+"에 반납했어요.":"주차했어요. 차 옆에서 다시 탈 수 있어요.");
+    if(!dutyEnd)toast(giveBack?me.autoStyle?"차고에 보관했어요.":lot.name+"에 반납했어요.":(bay?bay.name+"에 ":"")+"주차했어요. 차 옆에서 다시 탈 수 있어요.");
     if(giveBack){delete me.autoStyle;delete me.assignedDrive;}
     sync();
   }
