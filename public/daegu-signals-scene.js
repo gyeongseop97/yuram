@@ -1,5 +1,6 @@
 import * as T from "three";
 import {nearbySignals,signalColor} from "./daegu-signals.js";
+import {crossingRoutes,walkGreen} from "./daegu-crosswalks.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {parts} from "./travel-parts.js";
 import {profile} from "./model-profiles.js";
@@ -95,8 +96,68 @@ function makeBatches(parent){
   }};
 }
 
+// All nearby pedestrian signals share one post batch and two LED batches.
+function pedestrianLights(parent){
+ const post=parts(T),box=new T.BoxGeometry(),pole=new T.CylinderGeometry(.045,.067,2.68,8);
+ post.add(pole,iron,0,1.34,0);
+ post.add(box,0x303b42,0,2.41,.045,.43,.83,.21);
+ post.add(box,0x0a1219,0,2.41,.16,.385,.78,.04);
+ for(const y of [2.41,2.81])post.add(box,iron,0,y,.22,.43,.024,.19);
+ function figure(walk){
+   const g=parts(T),y=walk?2.21:2.61,c=walk?0x36ff9c:0xff3937;
+   g.add(new T.CircleGeometry(.038,12),c,walk?.026:0,y+.109,.189);
+   g.add(box,c,0,y+.012,.19,.068,.127,.012,0,0,walk?-.23:0);
+   for(const sign of [-1,1]){
+     g.add(box,c,sign*(walk?.055:.022),y-.092,.19,.033,.13,.013,0,0,walk?sign*.59:0);
+     g.add(box,c,sign*(walk?.068:.055),y+.006,.19,.024,.116,.011,0,0,walk?sign*.88:0);
+   }
+   return g.finish();
+ }
+ const shapes=[post.finish(),figure(false),figure(true)],lit=new T.MeshLambertMaterial({vertexColors:true}),
+   leds=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),batches=[],sites=[];
+ const m=new T.Matrix4(),off=new T.Matrix4().makeScale(0,0,0);
+ let capacity=0;
+ function rebuild(heads){
+   sites.length=0;
+   for(const h of heads){
+     if(!crossingRoutes(h).length)continue;
+     for(const side of [-1,1]){
+       const d=(h.zebra.half+1.02)*side;
+       const x=h.zebra.x-d*h.uz-1.56*h.ux,z=h.zebra.z+d*h.ux-1.56*h.uz;
+       m.makeRotationY(Math.atan2(side*h.uz,-side*h.ux));
+       m.setPosition(x,surfaceAt(x,z),z);
+       sites.push({h,matrix:m.clone()});
+     }
+   }
+   if(sites.length>capacity){
+     for(const mesh of batches){mesh.removeFromParent();mesh.dispose();}
+     capacity=2**Math.ceil(Math.log2(sites.length));batches.length=0;
+     for(const shape of shapes){
+       const mesh=new T.InstancedMesh(shape,batches.length?leds:lit,capacity);
+       mesh.name="횡단보도 보행 신호";mesh.frustumCulled=false;
+       parent.add(mesh);batches.push(mesh);
+     }
+   }
+   for(const mesh of batches){mesh.count=sites.length;mesh.visible=sites.length>0;}
+   if(!sites.length)return;
+   sites.forEach((s,i)=>batches[0].setMatrixAt(i,s.matrix));
+   batches[0].instanceMatrix.needsUpdate=true;
+ }
+ function update(time){
+   let changed=false;
+   for(let i=0;i<sites.length;i++){
+     const s=sites[i],green=walkGreen(s.h,time);
+     if(s.green===green)continue;
+     s.green=green;changed=true;
+     batches[1].setMatrixAt(i,green?off:s.matrix);
+     batches[2].setMatrixAt(i,green?s.matrix:off);
+   }
+   if(changed)batches[1].instanceMatrix.needsUpdate=batches[2].instanceMatrix.needsUpdate=true;
+ }
+ return {rebuild,update};
+}
 export function drawSignals(parent){
-  let batch,x=Infinity,z=Infinity,lastRadius;
+  let walkers,batch,x=Infinity,z=Infinity,lastRadius;
   const heads=[],levels=[],phases=[],m=new T.Matrix4(),tint=new T.Color();
   // Local +Z faces incoming drivers and local +X points towards the kerb.
   function matrix(h,y,reach=0,front=0,length=1){
@@ -112,6 +173,8 @@ export function drawSignals(parent){
       if(!heads.length&&!batch)return;
       batch??=makeBatches(parent);
       batch.reserve(heads.length);
+      walkers??=pedestrianLights(parent);
+      walkers.rebuild(heads);
       phases.length=0;
       const [poles,arms,boards]=batch.meshes;
       for(let i=0;i<heads.length;i++){
@@ -123,6 +186,7 @@ export function drawSignals(parent){
       poles.instanceMatrix.needsUpdate=arms.instanceMatrix.needsUpdate=boards.instanceMatrix.needsUpdate=true;
     }
     if(!heads.length)return;
+    walkers.update(time);
     const bulbs=batch.meshes[3];
     batch.led.color.setScalar(1+.35*night);
     let dirty=false;

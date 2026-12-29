@@ -3,7 +3,7 @@ import {menus} from "./daegu-food.js";
 import {shopPrice} from "./economy.js";
 import {catalog} from "./fashion.js";
 import {residentAppearance} from "./resident-appearance.js";
-import {lineOpen} from "./daegu-path.js";
+import {footwayLink as lineOpen} from "./daegu-footpaths.js";
 import {nearDongs,stalls} from "./dongseong-market.js";
 import {daeguPoint} from "./region-coordinates.js";
 

@@ -112,8 +112,10 @@ export function leaveClinks(db,{room,id,key,now}){
   `).bind(now,room,id,id,now,room,id,key);
 }
 
-export function cleanupSocial(db,room,before){
+export function cleanupSocial(db,room,now){
+  const before=now-86400000;
   return [
+    db.prepare("DELETE FROM npc_impacts WHERE room=? AND at<?").bind(room,now-10000),
     db.prepare("DELETE FROM motion_frames WHERE updated<?").bind(before),
     db.prepare("DELETE FROM fountain_shows WHERE room=? AND ends<?").bind(room,before),
     db.prepare("DELETE FROM clink_requests WHERE room=? AND expires<?").bind(room,before)

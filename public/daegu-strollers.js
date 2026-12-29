@@ -3,6 +3,7 @@ import {residentAppearance} from "./resident-appearance.js";
 import {nearDongs} from "./dongseong-market.js";
 import {localDaegu} from "./region-coordinates.js";
 import {districtShoppers} from "./dongseong-outings.js";
+import {crossingPeople} from "./daegu-crosswalks.js";
 import {excursions} from "./daegu-excursions.js";
 
 const {nodes}=residentStreets;
@@ -60,7 +61,9 @@ function wander(i,clock){
 export function cityVisitors(clock,anchor,players,sparse,locals){
  const extra=excursions(clock,anchor,players,sparse),p=localDaegu(anchor);
  const busy=nearDongs(p.x,p.z),reach=sparse?43:68;
- const limit=(busy?(sparse?4:10):(sparse?12:26))-extra.length;
+ const capacity=busy?(sparse?4:10):(sparse?12:26);
+ if(extra.length<capacity)extra.push(...crossingPeople(p,clock,reach,Math.min(capacity-extra.length,sparse?6:14)));
+ const limit=capacity-extra.length;
  if(limit<=0||anchor.daeguRide?.kind==="spark")return extra;
  const key=cell(anchor.x,anchor.y),list=[];
  if(!busy)for(const q of districtShoppers(p,clock,reach)){

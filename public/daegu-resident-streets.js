@@ -1,6 +1,7 @@
 import {daeguPoint} from "./region-coordinates.js";
-import {daeguWalkable,places,roads} from "./daegu-layout.js";
-import {lineOpen} from "./daegu-path.js";
+import {places,roads} from "./daegu-layout.js";
+import {onFootway,footwayAt,footwayLink} from "./daegu-footpaths.js";
+import {lanePlan} from "./daegu-lanes.js";
 import {STALL_SITES} from "./economy-residents.js";
 // Lay out the residents' graph on the same paths as players. Merge crossings
 // within a short walk, checking both the buildings and the banks of the river.
@@ -8,13 +9,15 @@ function streets(){
   const nodes=[],local=[],bins=new Map(),landings=[];
   const cell=(i,j)=>i*1000+j;
   function add(p,kind){
-    if(!daeguWalkable(p))return;
+    if(!p||!onFootway(p))return;
     const q=daeguPoint(p),index=nodes.length,near=[];
     const i=Math.floor(p.x/18),j=Math.floor(p.z/18);
     for(let x=i-1;x<=i+1;x++)for(let z=j-1;z<=j+1;z++)for(const k of bins.get(cell(x,z))??[]){
       const a=local[k],d=Math.hypot(p.x-a.x,p.z-a.z);
-      if(d<4)return k;
-      if(d<=17&&lineOpen(p,a))near.push(k);
+      if(d<=17&&footwayLink(p,a)){
+        if(d<4)return k;
+        near.push(k);
+      }
     }
     const key=cell(i,j);if(!bins.has(key))bins.set(key,[]);bins.get(key).push(index);
     nodes.push([q.x,q.y,near,kind]);local.push(p);for(const k of near)nodes[k][2].push(index);
@@ -24,15 +27,26 @@ function streets(){
   const neighborhoods=new Set();
   for(const [id,p] of Object.entries(places)){
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)neighborhoods.add(zone(p)+cell(i,j));
-    for(const [dx,dz] of [[-6,0],[6,0],[0,6],[0,-6]])if(id!=="station"&&lineOpen(p,{x:p.x+dx,z:p.z+dz}))add({x:p.x+dx,z:p.z+dz});
-    const k=add(p,id==="station"?"station":id==="gyodong"?"drink":id==="seomun"?"snack":"photo");
+    for(const [dx,dz] of [[-6,0],[6,0],[0,6],[0,-6]])if(id!=="station")add(footwayAt({x:p.x+dx,z:p.z+dz}));
+    const k=add(footwayAt(p),id==="station"?"station":id==="gyodong"?"drink":id==="seomun"?"snack":"photo");
     if(k!=null)landings.push(k);
   }
   for(const road of roads)for(let i=1;i<road.points.length;i++){
     const a=road.points[i-1],b=road.points[i];
     if(!neighborhoods.has(zone(a))&&!neighborhoods.has(zone(b)))continue;
-    const n=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/12);
-    for(let j=0;j<=n;j++)add({x:a.x+(b.x-a.x)*j/n,z:a.z+(b.z-a.z)*j/n},j%13===3?"rest":undefined);
+    const plan=lanePlan(road);
+    if(plan&&(plan.layer||/^(motorway|trunk)/.test(plan.highway)))continue;
+    const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
+    if(length<.01)continue;
+    const n=Math.ceil(length/10);
+    for(let j=0;j<=n;j++){
+      const x=a.x+dx*j/n,z=a.z+dz*j/n,kind=j%13===3?"rest":undefined;
+      if(!plan){add({x,z},kind);continue;}
+      for(const side of [-1,1]){
+        const offset=side*(plan.width/2+1.17)/length;
+        add({x:x-offset*dz,z:z+offset*dx},kind);
+      }
+    }
   }
   const portals=[];
   for(const k of landings.slice(1)){nodes[0][2].push(k);nodes[k][2].push(0);portals.push([0,k]);}

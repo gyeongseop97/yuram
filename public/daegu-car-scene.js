@@ -5,7 +5,7 @@ import {createTraffic,styles} from "./daegu-traffic.js";
 import {rollAngle,rollLift} from "./daegu-roll.js";
 import {addWalkers,walkingBody} from "./daegu-pedestrians.js";
 import {animateProps} from "./daegu-breakables.js";
-import {roadUsers,overlap} from "./daegu-contact.js";
+import {roadUsers} from "./daegu-contact.js";
 import {skidMarks} from "./daegu-skid-marks.js";
 import {tyreSmoke} from "./daegu-car-smoke.js";
 import {carShadows} from "./daegu-car-shadows.js";
@@ -196,15 +196,7 @@ export function drawCars(parent,walkers,refreshShadows,bumps){
         roadUsers.push(body);
       }
     }
-    // Contacts for the local driver use physics substeps. For other
-    // players sample their rendered body, never change their velocity.
-    for(const car of roadUsers){
-      if(!car.driver||car.ownVehicle||car.speed<.6)continue;
-      for(const q of roadUsers){
-        if(q.onBump&&Math.abs(car.h-q.h)<1.4&&(car.x-q.x)**2+(car.z-q.z)**2<16&&overlap(car,car.spec,q,q.spec))
-          q.onBump(car,car.spec,{x:car.vx,z:car.vz},state.clock);
-      }
-    }
+    // Remote impacts are replayed from the driver's confirmed contact.
     draw(shown,camera,state.clock,quality,night,state.firstPerson&&state.me.daeguRide?.kind==="car");
     shadows.finish();
     for(const q of vehicles)roadUsers.push(q);

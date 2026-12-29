@@ -1,6 +1,7 @@
 import {outingPlan,shopper,pairPlan,encounter} from "./dongseong-outings.js";
 import {residentAppearance} from "./resident-appearance.js";
-import {daeguWalkable,roads} from "./daegu-layout.js";
+import {onFootway as daeguWalkable} from "./daegu-footpaths.js";
+import {roads} from "./daegu-layout.js";
 import {squareAct,squareShow} from "./daegu-busking.js";
 import {stalls,nearDongs} from "./dongseong-market.js";
 import {daeguPoint} from "./region-coordinates.js";

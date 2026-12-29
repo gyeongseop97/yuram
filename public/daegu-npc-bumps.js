@@ -1,5 +1,8 @@
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
 
+import {npcCode} from "./npc-wire.js";
+import {npcProfile} from "./npc-link.js";
+
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>(x=clamp(x),x*x*(3-2*x));
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -7,8 +10,19 @@ const turn=(a,b,t)=>a+((b-a+900)%360-180)*t;
 
 // Store only transient offsets. The underlying shopping trip, partner,
 // money and next walking destination continue on their shared timeline.
-export function createNpcBumps(walkable){
+export function createNpcBumps(walkable,link){
  const events=new Map();
+ let generation=link?.generation;
+ function accept(row,p=npcProfile(row[0])){
+   const [,time,x,z,dx,dz,yaw,turn,force]=row;
+   const old=events.get(p.id);
+   if(old?.confirmed&&old.time>=time||old&&!old.confirmed&&old.time>time+6200)return;
+   const start=daeguPoint({x:x/100,z:z/100}),end=daeguPoint({x:(x+dx)/100,z:(z+dz)/100});
+   const hard=Math.abs(force)>1,power=hard?(Math.abs(force)-2)/1000:0;
+   const flight=hard?670+power*470:380,down=hard?860:100,rise=hard?690:200;
+   events.set(p.id,{p:{...p,...start,heading:yaw/10},time,end,hard,flight,down,rise,
+     side:Math.sign(force),heading:turn/10,apex:hard?1.05+power*2.35:.095,until:flight+down+rise});
+ }
  function strike(p,car,spec,v,time){
    if(events.has(p.id))return;
    const start=localDaegu(p),speed=Math.hypot(v.x,v.z);
@@ -33,16 +47,20 @@ export function createNpcBumps(walkable){
      }
      if(best>=2)break;
    }
-   const flight=hard?670+power*470:380,down=hard?860:100,rise=hard?690:200;
-   const heading=Math.atan2(-ux,uz)*180/Math.PI;
-   events.set(p.id,{p:{...p},time,end:daeguPoint(end),hard,flight,down,rise,side,heading,
-     apex:hard?1.05+power*2.35:.095,until:flight+down+rise});
+   const code=npcCode(p.id);
+   const row=[code,Math.round(time),Math.round(start.x*100),Math.round(start.z*100),
+     Math.round((end.x-start.x)*100),Math.round((end.z-start.z)*100),
+     Math.round((p.heading%360||0)*10),Math.round(Math.atan2(-ux,uz)*1800/Math.PI),
+     side*(hard?2+Math.round(power*1000):1)];
+   accept(row,p);
+   if(code!=null)link?.share(row);
  }
  function sample(p,time){
    const e=events.get(p.id);
    if(!e)return p;
    const age=time-e.time;
-   if(age<0||age>e.until+3500){events.delete(p.id);return p;}
+   if(age<0)return p;
+   if(age>e.until+3500){events.delete(p.id);return p;}
    const f=clamp(age/e.flight),air=4*f*(1-f),land=age-e.flight;
    const rise=ease((land-e.down)/e.rise),returnAge=age-e.until;
    const bounce=e.hard&&land>0&&land<285?Math.sin(land/285*Math.PI)*.19:0;
@@ -66,6 +84,13 @@ export function createNpcBumps(walkable){
    return q;
  }
  function update(locals,clock,anchor){
+   if(generation!==link?.generation){generation=link.generation;events.clear();}
+   link?.drain(row=>{
+     if(clock-row[1]>6250)return;
+     const profile=npcProfile(row[0]),old=events.get(profile.id);
+     accept(row,old?.p??profile);
+     events.get(profile.id).confirmed=true;
+   });
    if(!events.size)return;
    const present=new Set();
    for(let i=0;i<locals.length;i++){
@@ -76,7 +101,8 @@ export function createNpcBumps(walkable){
    }
    // Keep the rig visible through landing if the crowd budget changes.
    for(const [id,e] of events){
-     if(clock<e.time||clock>e.time+e.until+3500||
+     if(clock<e.time)continue;
+     if(clock>e.time+e.until+3500||
        (anchor.x-e.p.x)**2+(anchor.y-e.p.y)**2>85**2){events.delete(id);continue;}
      if(!present.has(id)&&!e.p.parkingDriver&&clock<e.time+e.until)
        locals.push(sample(e.p,clock));

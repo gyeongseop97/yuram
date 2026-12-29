@@ -1,3 +1,4 @@
+import {safeStep} from "./daegu-footpaths.js";
 import {localDaegu} from "./region-coordinates.js";
 import {worldJumpFeet} from "./activities.js";
 import {roadUsers} from "./daegu-contact.js";
@@ -60,7 +61,7 @@ export function separateFromCars(person,feet,move){
 // Offset the resident's sampled walking path only, preserving the shared
 // itinerary. Ramp into the detour before the nose and return after the tail.
 export function steerResident(p,floor,walkable){
-  if(p.daeguRide||p.bus||p.seat!=null)return;
+  if(p.daeguRide||p.bus||p.seat!=null||p.crossing)return;
   const here=localDaegu(p),a=p.heading*rad,c=Math.cos(a),s=Math.sin(a);
   let feet;
   for(const q of roadUsers){
@@ -78,13 +79,13 @@ export function steerResident(p,floor,walkable){
     for(const side of [across<0?-1:1,across<0?1:-1]){
       const shift=(side*edge-across)*blend;
       const x=p.x+c*shift,y=p.y+s*shift;
-      if(!walkable(localDaegu({x,y}))||!clearLanding(localDaegu({x,y}),feet))continue;
+      if(!safeStep(p,x-50000,y-40000)||!walkable(localDaegu({x,y}))||!clearLanding(localDaegu({x,y}),feet))continue;
       p.x=x;p.y=y;return;
     }
   }
   if(feet==null)return;
   separateFromCars(p,feet,(x,y)=>{
-    if(!walkable(localDaegu({x,y})))return false;
+    if(!safeStep(p,x-50000,y-40000)||!walkable(localDaegu({x,y})))return false;
     p.x=x;p.y=y;return true;
   });
 }

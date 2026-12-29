@@ -7,11 +7,12 @@ const cell=x=>Math.floor(x/80),key=(i,j)=>i*4096+j;
 let tiles;
 function build(){
   const groups=[],index=new Map();
+  let serial=0;
   for(const road of roads){
     const plan=lanePlan(road);
     if(!plan||(!road.dasaApproach&&!["primary","secondary","tertiary"].includes(plan.highway))||plan.layer!==0||road.bridge)continue;
     const {width,laneWidth,count,forward}=plan;
-    for(const {p,node,sign} of laneGeometry(road).stops){
+    for(const {p,node,sign,crosswalk} of laneGeometry(road).stops){
       const lanes=sign>0?forward:count-forward;
       if(!lanes)continue;
       const ux=p.dx*sign,uz=p.dz*sign,half=width/2,approach=laneWidth*lanes;
@@ -24,7 +25,8 @@ function build(){
       const right=half+(road.dasaApproach?1.22:broadWalk?2.45:.45),mid=half-approach/2;
       // On divided avenues the far kerb can already be the next crossing.
       const pole=road.dasaApproach?-3.6:broadWalk?-1.85:1.55;
-      const head={x:p.x+ux*pole-uz*right,z:p.z+uz*pole+ux*right,ux,uz,
+      const zebra=crosswalk?{x:p.x,z:p.z,half,serial:serial++}:null;
+      const head={zebra,x:p.x+ux*pole-uz*right,z:p.z+uz*pole+ux*right,ux,uz,
         stopX:p.x-ux*3.06-uz*mid,stopZ:p.z-uz*3.06+ux*mid,
         width:approach,offset:right-mid,phase:group.offset,road};
       if(group.heads.some(h=>h.ux*ux+h.uz*uz>.965&&Math.hypot(h.x-head.x,h.z-head.z)<12))continue;

@@ -783,7 +783,7 @@ export async function api(request,env){
       operations.push(db.prepare("DELETE FROM walkers WHERE updated < ?").bind(now-86400000));
       operations.push(db.prepare("DELETE FROM bus_crossing_yields WHERE ends<?").bind(now));
       operations.push(db.prepare("DELETE FROM bag_receipts WHERE at<?").bind(now-86400000));
-      operations.push(...cleanupSocial(db,room,now-86400000));
+      operations.push(...cleanupSocial(db,room,now));
       operations.push(...cleanupMinigames(db,room,now-600000));
       operations.push(...cleanupPicnics(db,room,now));
       operations.push(...pruneHomes(db,now));

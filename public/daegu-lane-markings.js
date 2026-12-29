@@ -119,7 +119,8 @@ export function markingGeometry(tile,marks,grid,exposed=null){
     if(mark.run){stripe(mark);continue;}
     const {x,z,dx,dz,direction,size,rect}=mark;
     if(!rect&&(x<x0-3||x>x1+3||z<z0-3||z>z1+3))continue;
-    if(exposed&&rect){
+    // A signed zebra continues across a flush, differently paved junction.
+    if(exposed&&rect&&!mark.zebra){
       // 횡단보도 띠와 정지선도 덮인 자리에서는 긋지 않는다.
       const cu=(rect[0]+rect[4])/2*size,cv=(rect[1]+rect[5])/2*size;
       if(!exposed(x-dz*cu+dx*cv,z+dx*cu+dz*cv))continue;

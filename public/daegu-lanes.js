@@ -414,7 +414,7 @@ export function paintLanes(g,segments,u,v,scale,vectors){
       function box(x,z,w,h){
         if(sharp){
           vectors.add({x:p.x,z:p.z,dx:p.dx*sign,dz:p.dz*sign,size:1,
-            rect:[x,z,x+w,z,x+w,z+h,x,z+h]});
+            zebra:crosswalk&&z===-1.48,rect:[x,z,x+w,z,x+w,z+h,x,z+h]});
           g.save();g.globalCompositeOperation="destination-out";g.fillStyle="rgba(0,0,0,.07)";g.fillRect(x,z,w,h);g.restore();
         }
         else paintRect(g,x,z,w,h);

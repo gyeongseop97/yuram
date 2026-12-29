@@ -1,4 +1,5 @@
 import {cityVisitors} from "./daegu-strollers.js";
+import {npcLink} from "./npc-link.js";
 import {createNpcBumps} from "./daegu-npc-bumps.js";
 import {marketPeople} from "./dongseong-people.js";
 import {mountainScene} from "./palgong-scene.js";
@@ -45,10 +46,10 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
   let cathedral,park;
   const venueInside=p=>venueFloor(localDaegu(p))>=0;
   const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
-  const bumps=createNpcBumps(streetWalkable);
+  const bumps=createNpcBumps(streetWalkable,npcLink);
   const cars=drawCars(parent,walkerModels,kit.refreshShadows,bumps),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
   return {
-    marketPeople,cityVisitors,riverSeat,reactToCars:bumps.update,
+    marketPeople,cityVisitors,riverSeat,syncPeople:npcLink.sync,reactToCars:bumps.update,
     roadPitch(position){
       const {x,z}=localDaegu(position),angle=position.heading*Math.PI/180;
       const dx=1.35*Math.sin(angle),dz=-1.35*Math.cos(angle);

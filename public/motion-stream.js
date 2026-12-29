@@ -1,4 +1,5 @@
 import {inDaeguSpace} from "./region-coordinates.js";
+import {npcLink} from "./npc-link.js";
 import {trafficLink} from "./traffic-link.js";
 import {receiveArcade} from "./arcade-presence.js";
 import {maxGlideSpeed} from "./glide-pose.js";
@@ -19,11 +20,12 @@ export function createMotionStream(request){
     healthy:now=>now<healthyUntil,
     tick({visit,people,me,now,clock,active,arcadePacket}){
       if(owner!==visit){
-        trafficLink.reset(visit.id);
+        trafficLink.reset(visit.id);npcLink.reset(visit.id);
         owner=visit;next=0;inflight=0;sequence=Date.now()*1000;lastKey="";healthyUntil=0;
         lastSend=lastReply=-Infinity;failures=0;wasActive=false;
       }
-      if(now<next||inflight>=2||!people.size)return;
+      if(now<next||inflight>=2)return;
+      if(!people.size){npcLink.nearby(people,me,clock);return;}
       let nearby=false,remoteActive=false,traffic=false;
       const city=inDaeguSpace(me);
       for(const peer of people.values()){
@@ -35,6 +37,7 @@ export function createMotionStream(request){
         remoteActive||=Boolean(peer.stepping||peer.arcade||currentArcade(peer,clock)||
           recentMovement(last,clock-last?.at,1400)||recentMovement(sample?.avatar,clock-sample?.at,2400));
       }
+      if(city)npcLink.nearby(people,me,clock);
       if(!nearby&&!traffic){next=now+500;return;}
       const {x,y,heading,vx,vy,running,blocked}=me,arcade=arcadePacket();
       const inMotion=Boolean(active||arcade||remoteActive||traffic);
@@ -46,13 +49,17 @@ export function createMotionStream(request){
       const river=isRiverRide(me.daeguRide)?me.daeguRide:null;
       const key=JSON.stringify([x,y,heading,vx,vy,running,blocked,arcade,parkStair,glide,car?.drift,car?.steer,river?.kind,river?.start,river?.steer]);
       const fleet=traffic?trafficLink.packet(clock,me):null;
-      const send=key!==lastKey||now-lastSend>=1000||fleet&&(fleet.cars.length||fleet.hits.length||now-lastSend>=640);
+      const bumps=traffic&&car&&!car.driver?npcLink.packet(clock):undefined;
+      const crowd=traffic?npcLink.crowd(clock):undefined;
+      const send=bumps||crowd&&now-lastSend>=320||key!==lastKey||now-lastSend>=1000||fleet&&(fleet.cars.length||fleet.hits.length||now-lastSend>=640);
       next=now+(car||river?120:arcade||traffic?150:220);
       const motion={x,y};
-      if(traffic)motion.traffic=true;
+      if(traffic)Object.assign(motion,{traffic:true,npcs:true,crowdAt:npcLink.cursor(),impactStamp:npcLink.impactStamp});
       if(send&&!car?.driver&&!river?.driver){
         motion.frame={seq:++sequence,at:clock,heading,vx,vy,running:Boolean(running),blocked:Boolean(blocked),arcade,parkStair};
         if(fleet)motion.frame.traffic=fleet;
+        if(bumps)motion.frame.bumps=bumps;
+        if(crowd)motion.frame.crowd=crowd;
         if(glide)motion.frame.glide=glide;
         if(car)Object.assign(motion.frame,{car:car.model,steer:car.steer,drift:car.drift??0});
         if(river)Object.assign(motion.frame,{river:river.kind,start:river.start,steer:river.steer??0});
@@ -61,10 +68,11 @@ export function createMotionStream(request){
       inflight++;
       request("/api/room",{room:visit.room,id:visit.id,key:visit.key,motion}).then(async response=>{
         if(!response.ok)throw Error();
-        const {frames,fleets}=await response.json();
+        const reply=await response.json(),{frames,fleets}=reply;
         if(!Array.isArray(frames))throw Error();
         if(owner!==visit)return;
         const arrived=performance.now(),receivedAt=clock+arrived-now;
+        if(traffic)npcLink.receive(reply,receivedAt);
         if(traffic&&fleets)for(const fleet of fleets)trafficLink.receive(fleet);
         if(now>lastReply){
           if(failures)next=Math.min(next,arrived+220);
