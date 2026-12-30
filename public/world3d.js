@@ -7,6 +7,7 @@ import {levels as profiles,farGeometry} from "./render-quality.js";
 import {autoQuality} from "./auto-quality.js";
 import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {previewSamples} from "./edge-quality.js";
+import {skyProbe} from "./sky-probe.js";
 import {travelLight} from "./travel-light.js";
 import {waterLight} from "./water-shader.js";
 import {groundDetail,groundFeel,redressGround} from "./ground-texture.js";
@@ -1297,7 +1298,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     quality.sparse=sparse;birds.setSparse(sparse);parkLife.setSparse(sparse);
     cullAt=0;
   }
-  let lightingPass,carMirrors,waterMirror;
+  const lightProbe=skyProbe(T);
+  let lightingPass,carMirrors,waterMirror,adaptation=0;
   // 자동 품질: 고품질에서 시작해, 화면이 버거우면 해상도를 먼저 낮추고 그래도 모자라면 한 단계 내린다.
   // 여유가 이어지면 다시 올리되, 방금 버거웠던 설정으로는 한동안 돌아가지 않는다.
   const tuning=autoQuality({start:handheld?"medium":"high"});
@@ -1605,6 +1607,16 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(hwangudan.root.parent===outdoors)updateHwangudan?.(night);
     if(!indoors&&cheonggye.root.parent===outdoors)updateCheonggye?.(now*.001,night,scene.fog.color,anchor,state.paperBoats,clock);
     const roster=[me,...peers];
+    if(state.groupShot&&state.photoCamera&&Math.abs(clock-state.groupShot.shootAt)<1350){
+      const photo=state.photoCamera;
+      for(const [i,p] of roster.entries()){
+        if(p.stepping||p.daeguRide||p.bus||p.bikeRide||p.seat!=null||p.item||p.gesture||
+          Math.hypot(p.x-photo.x,p.y-photo.y)>24)continue;
+        const kind=["peace","heart","cheer","wave"][(p.id?.charCodeAt(0)??i)%4];
+        roster[i]={...p,heading:Math.atan2(photo.x-p.x,p.y-photo.y)*180/Math.PI,
+          gesture:{kind,at:state.groupShot.shootAt-910}};
+      }
+    }
     if(nearSport&&city==="seoul"){iceMarks??=createIceMarks(outdoors,origin,outsideGroundOffset);iceMarks(roster,clock);}
     else iceMarks?.([],clock);
     const passengers=seaside?.passengers(clock,anchor,roster,residentRoom,quality.sparse?2:4)??[];
@@ -1612,16 +1624,17 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const locals=passengers.concat(guests,residents.visible(clock,anchor,insideId,roster,(quality.sparse?7:14)-passengers.length-guests.length,interiorAt,coast?.residentActivity,atmosphere));
     if(daeguCity&&!insideId)locals.push(...daeguCity.marketPeople(clock,anchor,roster,quality.sparse));
     if(daeguCity&&!insideId){
-      locals.push(...daeguCity.cityVisitors(clock,anchor,roster,quality.sparse,locals));
+      locals.push(...daeguCity.cityVisitors(clock,anchor,roster,quality.sparse,locals,atmosphere));
     }
     if(city==="daegu")for(let i=locals.length-1;i>=0;i--){
       const npc=locals[i];
-      if(npc.tumble||npc.daeguRide)continue;
+      if(npc.tumble||npc.daeguRide||npc.seat!=null)continue;
       daeguCity?.avoidCars(npc,floorHeight);
     }
     if(daeguCity&&!insideId){
       daeguCity.syncPeople(locals,clock,me);
       daeguCity.reactToCars(locals,clock,anchor);
+      daeguCity.streetLife(locals,roster,me,clock,atmosphere);
     }
     if(city==="daegu")for(let i=locals.length-1;i>=0;i--){
       const npc=locals[i];
@@ -1718,7 +1731,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       // Active rides, chats, still photography and returning models must refresh immediately.
       if(index>=roster.length&&!player.tumble&&!onRide&&!player.bus&&!player.sport&&!player.coast&&!player.daeguRide&&!player.chat&&
         model.group.visible&&model.lastResidentFrame!=null&&!state.photoCapture&&!model.ridePose){
-        const gap=distanceSq>55*55?125:distanceSq>25*25?65:daegu&&distanceSq>14*14?40:0;
+        const idle=!player.stepping&&!player.gesture&&!player.item&&!player.crossing;
+        const gap=distanceSq>55*55?(idle?220:125):distanceSq>25*25?(idle?110:65):daegu&&distanceSq>14*14?40:0;
         if(now-model.lastResidentFrame<gap)return;
       }
       model.headJoint.visible=true;
@@ -2222,6 +2236,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     driftLeaves(clock,camera.position,season,atmosphere,!indoors&&quality.mode==="high"&&!quality.sparse&&!reducedMotion.matches);
     drawFootWeather(anchor,anchorModel,indoors,clock,atmosphere,quality.sparse||quality.mode==="low"||reducedMotion.matches);
     const effects=quality.sparse?"low":quality.mode;
+    const tunnel=driving&&daeguCity?.inTunnel(wx(anchor.x),wz(anchor.y));
+    adaptation+=((tunnel?1:0)-adaptation)*(1-Math.exp(-delta*(tunnel?1.9:3.2)));
+    state.roadRain=indoors||tunnel?0:atmosphere.rain;
     daeguCity?.update(state,night,camera,effects,models,sunDirection,sun.intensity,residents,visibleWalkers,floorHeight);
     // Place people and the driver's eyes on the SAME sprung frame as the wheel.
     // Positions are presentation only. Do not feed suspension back into physics.
@@ -2279,16 +2296,17 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     }
     // Ponds and lakes keep a mirror image of their surroundings. Indoors there is no water to hold one.
     waterSky.surfaceTier.value=effects==="high"?2:effects==="medium"?1:0;
+    lightProbe(effects==="high",night,twilight);
     groundDetail(effects);
     if(!indoors)(waterMirror??=makeWaterMirror(T,renderer,{hide:[heavens]})).refresh(scene,camera,now,effects,quality.frame>26,
-      atmosphere.rain>.09&&!mirrorView?(photoGround??(driving?seat.groundY:walkerFloor)):null);
+      atmosphere.rain>.09?(photoGround??(driving?seat.groundY:walkerFloor)):null);
     const enhance=effects==="high"&&quality.shadows&&quality.ratio>=.9&&
       renderer.domElement.width*renderer.domElement.height<=3300000;
     if(enhance&&lightingPass===undefined)lightingPass=travelLight(renderer);
     else if(!enhance&&lightingPass){lightingPass.dispose();lightingPass=undefined;}
     if(enhance&&lightingPass){
       camera.updateWorldMatrix(true,false);
-      lightingPass.begin(camera,night,!indoors,skyUniforms.solar.value,atmosphere,clock,roadView?anchor:null,rush);
+      lightingPass.begin(camera,night,!indoors,skyUniforms.solar.value,atmosphere,clock,roadView?anchor:null,rush,reducedMotion.matches?1:tunnel?.57+.36*adaptation:1+.45*adaptation);
     }
     if(bodyView&&anchorModel)drawFromEyes(renderer,scene,camera,anchorModel,sun.castShadow&&renderer.shadowMap.needsUpdate);
     else renderer.render(scene,camera);

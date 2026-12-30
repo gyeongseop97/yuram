@@ -1,4 +1,5 @@
 import {residentAppearance} from "./resident-appearance.js";
+import {dailyRoute,dailyPose,dailyActivity} from "./resident-day.js";
 import {replyToWave} from "./resident-greeting.js";
 import {ALCOHOL_DURATION_MS} from "./avatar-gestures.js";
 import {residentProfile,residentSnack,STALL_SITES} from "./economy-residents.js";
@@ -147,8 +148,10 @@ export function createResidentLife(graph,room,city){
   return {home,visitor,serial,profile,id:visitor?"rail-traveler-"+serial:"resident-"+city+"-"+i,seed:Math.floor(random()*4294967296),offset:random()*period,
    board,taste:n[3]==="templeBow"||n[3]==="churchPrayer"?n[3]:tastes[Math.floor(random()*tastes.length)],...residentAppearance(serial)};
  });
+ for(const p of people)if(p.profile&&p.serial%4===2)p.routine=dailyRoute(graph.nodes,p,isPortal);
  let nearby=[],updated=-Infinity,lastAnchor={x:Infinity,y:Infinity},lastRoom,lastLimit;
  function sample(person,clock){
+  if(person.routine)return dailyPose(graph.nodes,person,clock);
   const seconds=clock/1000+person.offset,epoch=Math.floor(seconds/period),t=seconds-epoch*period;
   if(person.visitor&&(cities[(epoch+person.serial)%cities.length]!==city||t<2||t>=period-2))return null;
   if(person.epoch!==epoch){person.legs=outing(graph.nodes,person,epoch,isPortal);person.epoch=epoch;person.index=0;}
@@ -270,6 +273,7 @@ export function createResidentLife(graph,room,city){
        }
      }
    }
+   if(person.routine)dailyActivity(person,pose,action,clock);
    replyToWave(person,pose,players,clock);
    // Residents take their own food along while strolling. Keep other
    // activities, greetings, swimming and in-flight deliveries unobstructed.

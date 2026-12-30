@@ -10,7 +10,8 @@ import {rollDuration} from "./daegu-roll.js";
 import {lanePlan,laneTurns} from "./daegu-lanes.js";
 import {signalAhead} from "./daegu-signals.js";
 import {slideQueue} from "./daegu-pileup.js";
-import {unjam,freeSpace,reverseSpeed} from "./daegu-avoid.js";
+import {cityHours,streetJob,turnLamp} from "./city-hours.js";
+import {unjam,freeSpace,reverseSpeed,pass} from "./daegu-avoid.js";
 
 // Distances are metres. Work on directed traffic lanes (never the pedestrian
 // navigation graph). Build once, then only visit nearby pieces when spawning.
@@ -185,7 +186,7 @@ function pose(v){
   v.ux=n>.01?dx/n:e.ux;v.uz=n>.01?dz/n:e.uz;
   v.heading=(360+Math.atan2(v.ux,-v.uz)/rad)%360;
 }
-function addNearby(active,ids,time,observer,drivers,initial,residents,capacity){
+function addNearby(active,ids,time,observer,drivers,initial,residents,capacity,hours){
   const candidates=[],seen=new Set(),stalled=new Set();
   // Keep a stationary queue from consuming the entire vehicle budget. A
   // dead-end route entering the visible area would have no safe exit.
@@ -219,11 +220,12 @@ function addNearby(active,ids,time,observer,drivers,initial,residents,capacity){
     if(active.length>=capacity)break;
     if(active.some(q=>separation(q,v)<8**2&&sameLevel(q,v))||
        drivers.some(q=>separation(q,v)<10**2&&sameLevel(q,v)))continue;
-    const key=stable(v.id),cab=key%6===0,type=cab?0:(key>>>5)%3;
-    const spec=fleetSpec(type,key>>>10,cab);
+    const key=stable(v.id),job=hours?streetJob(key,hours):0;
+    const cab=!job&&key%(hours?.late?3:6)===0,type=cab?0:(key>>>5)%3;
+    const spec=fleetSpec(type,key>>>10,cab,job);
     if(obstacleBox(v.x,v.z,v.heading,spec.width*.5,spec.length*.5,v.h))continue;
-    v.car={id:v.id,ambient:true,type,cab,paintIndex:key>>>10,spec};
-    v.key=key;
+    v.car={id:v.id,ambient:true,job,type,cab,paintIndex:key>>>10,spec};
+    v.key=key;v.scheduled=!!hours;
     v.roster=residents;
     v.driver=residents.driver(v.id,key,time,observer);
     if(!v.driver)break;
@@ -241,6 +243,12 @@ function avoid(v,p,player){
   if(ahead<.01)return;
   if(p.pedestrian){
     const spec=v.car.spec;
+    // Reserve the crossing until the walker is clear of both front corners.
+    if(p.crossing&&Math.abs(across)<spec.width*.5+2.15&&Math.abs(p.h-v.h)<1.6){
+      const gap=Math.max(0,ahead-spec.length*.5-1.7);
+      v.room=Math.min(v.room,gap);v.target=Math.min(v.target,Math.sqrt(gap*6));
+      v.waitingForLight=true;
+    }
     if(p.h<v.h+spec.top&&p.h+1.5>v.h&&Math.abs(across)<spec.width*.5+.48){
       const gap=Math.max(0,ahead-spec.length*.5-.68);
       v.room=Math.min(v.room,gap);
@@ -282,7 +290,9 @@ function planVisit(v,time,active,drivers){
     if(Math.abs(v.x+11401)<37&&Math.abs(v.z-1798)<74)return;
     const plan=lanePlan(e.road);
     if(plan.width>15||/motorway|trunk|primary/.test(plan.highway)||onOverpass(v.x,v.z,v.h))return;
-    const park=plan.laneWidth*.5+1.17;
+    // Some short stops leave the rear corner in a wide curb lane.
+    const incursion=v.scheduled&&plan.width>=9&&v.key%12===4?.84:0;
+    const park=plan.laneWidth*.5+1.17-incursion;
     // Check clearance through the approach, the bay, and the return taper.
     for(let m=0;m<=28;m+=2){
       const side=park*Math.min(1,m/12,(28-m)/12);
@@ -346,7 +356,21 @@ function plan(v,active,drivers,time){
   else if(left<18&&e.ux*e.next.ux+e.uz*e.next.uz<.86)v.target=Math.min(v.target,4.8+.39*left);
   for(const p of drivers)avoid(v,p,true);
   for(const p of active)if(p!==v)avoid(v,p,false);
-  planVisit(v,time,active,drivers);
+  if(!v.car.job)planVisit(v,time,active,drivers);
+  // Slow traffic on a multi-lane straight can be passed before a dead stop.
+  // Reuse the rear gap, footprint and road-direction checks from unjam.
+  if(v.scheduled&&!v.pass&&!v.visit&&!v.waitingForLight&&!v.drift&&!v.rolling&&v.speed>1&&
+      v.edge.len-v.at>34&&time>(v.tryPass??0)&&v.target<v.speed+.5){
+    v.tryPass=time+1050;
+    for(const q of active){
+      if(q===v||q.waitingForLight||q.speed>2.5||q.h-v.h>2||v.h-q.h>2)continue;
+      const x=q.x-v.x,z=q.z-v.z,d=x*v.ux+z*v.uz;
+      if(d<7||d>13||Math.abs(x*v.uz-z*v.ux)>1.2)continue;
+      const path=pass(v,q,active,drivers,d,time);
+      if(path){path.remaining=26;v.pass=path;break;}
+    }
+  }
+  if(v.car.job===2)v.target=Math.min(v.target,5.7);
   if(v.pass)v.target=Math.min(v.target,3.8);
   if(time<v.yieldUntil){v.target=0;v.room=0;v.wait=0;}
   if(v.rolling||v.car.impactUntil>time){v.target=0;v.room=0;}
@@ -499,7 +523,8 @@ function finishSlide(v,time,dt){
 // Caller retains control of vehicle impact feedback. The per-car public
 // objects and result array stay allocated while in range. Simulation state
 // and the road graph never enter the network snapshot.
-export function createTraffic(){
+// Fixed-density simulations can still be used for repeatable collision replays.
+export function createTraffic({scheduled=false}={}){
   trafficNetwork();
   const active=[],ids=new Set(),visible=[],parking=parkingFleet(),reserved=new Set();
   let last=-Infinity,next=0,px=0,pz=0,roster;
@@ -543,7 +568,11 @@ export function createTraffic(){
       ids.delete(active[far].id);active.splice(far,1);
     }
     if(time>=next){
-      if(active.length<capacity)addNearby(active,ids,time,observer,drivers,reset,residents,capacity);
+      // Seed a full approach on arrival. Change the arrival rate, never
+      // remove a visible driver because rush hour has ended.
+      const hours=scheduled?cityHours(time):null;
+      const arrivals=hours?Math.max(0,hours.fleet-lots.length):capacity;
+      if(active.length<arrivals)addNearby(active,ids,time,observer,drivers,reset,residents,arrivals,hours);
       next=time+420;
     }
     for(const id of ids)reserved.add(id);
@@ -571,6 +600,8 @@ export function createTraffic(){
       const angle=((v.heading-(p.heading??v.heading)+540)%360)-180;
       const turn=Math.atan2(angle*rad*p.spec.axle,Math.max(.3,seconds*v.speed));
       p.turn=(p.turn||0)+(Math.max(-.58,Math.min(.58,turn))-(p.turn||0))*(1-Math.exp(-10*seconds));
+      p.indicator=turnLamp(v,time);
+      p.beep=!v.waitingForLight&&!v.visit&&!v.rolling&&v.wait>1.2&&v.wait<1.58&&v.key%3===1;
       p.heading=v.heading;p.braking=v.braking;p.speed=v.speed;
       p.motorist.action=p.walk?"walk":v.visit?.arrival&&!v.visit.leaving?"park":v.rolling||p.impactUntil>time?"impact":v.waitingForLight&&v.speed<.3?"signal":v.braking?"brake":"drive";
       const speed=time<v.reverseUntil?-reverseSpeed:v.speed;

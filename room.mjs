@@ -75,6 +75,8 @@ function validDaeguRide(r){
   if(r.kind==="car")return rentalById.has(r.id)&&finite(r.steer,-.61,.61)&&typeof r.braking==="boolean"&&
     (r.propHit===undefined||r.propHit&&validTime(r.propHit.at)&&finite(r.propHit.x,-30000,30000)&&
       finite(r.propHit.z,-30000,30000)&&finite(r.propHit.vx,-120,120)&&finite(r.propHit.vz,-120,120))&&
+    (r.lamps===undefined||[0,1,2].includes(r.lamps))&&
+    (r.dent===undefined||Number.isInteger(r.dent)&&Math.abs(r.dent)<=3)&&
     (r.controls===undefined||Number.isInteger(r.controls)&&r.controls>=0&&r.controls<=63)&&
     (r.hornAt===undefined||validTime(r.hornAt))&&(r.washAt===undefined||validTime(r.washAt))&&
     (r.drift===undefined||finite(r.drift,0,1))&&
@@ -179,6 +181,7 @@ const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkSta
     Math.hypot(a.x-a.parkedCar.x,a.y-a.parkedCar.y)<2.3) &&
   (a.daeguRide?.kind!=="car"||(!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&(!a.parkedCar||a.daeguRide.driver))) &&
   (a.parkedCar==null||inDaeguSpace(a)&&validPoint(a.parkedCar)&&inDaeguSpace(a.parkedCar)&&
+    (a.parkedCar.dent===undefined||Number.isInteger(a.parkedCar.dent)&&Math.abs(a.parkedCar.dent)<=3)&&
     (a.parkedCar.hatch===undefined||a.parkedCar.hatch===true&&canCamp(a.parkedCar.model))&&
     rentalById.has(a.parkedCar.id)&&finite(a.parkedCar.heading,0,360)&&(a.parkedCar.model===undefined||validCarModel(a.parkedCar.model))) &&
   (a.daeguShow==null || ["sing","dj","tambourine"].includes(a.daeguShow.mode)&&validTime(a.daeguShow.at)&&

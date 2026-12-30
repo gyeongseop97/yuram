@@ -114,5 +114,5 @@ export function bindPhotoMode(panel,{getAvatar,getView,getClock,getRoster,canMov
   function toggleTools(){
     if(camera)panel.hidden=!panel.hidden;
   }
-  return {open,close,zoom,drag,move,join,shareFailed,update,status,toggleTools,get camera(){return camera;}};
+  return {get groupShot(){return shot?.mode==="group"?shot:null;},open,close,zoom,drag,move,join,shareFailed,update,status,toggleTools,get camera(){return camera;}};
 }

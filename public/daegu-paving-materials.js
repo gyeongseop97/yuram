@@ -28,7 +28,7 @@ export function wetAsphalt(material,mask="1."){
         float grit=clamp((diffuseColor.g-.115)*4.,-.28,.28);
         float pools=sin(dot(street,vec2(.86,.47)))+.63*sin(dot(street,vec2(-1.28,1.41)))
           +.44*sin(dot(street,vec2(2.87,1.15)))+.26*sin(dot(street,vec2(4.7,-6.7)))-grit;
-        film=damp*(.39+.47*smoothstep(.16,1.34,pools))*(1.-grit)*(1.-smoothstep(38.,132.,length(vViewPosition)));
+        film=damp*(.58+.59*smoothstep(.06,1.23,pools))*(1.-grit)*(1.-smoothstep(38.,132.,length(vViewPosition)));
         diffuseColor.rgb*=1.-damp*.32-film*.18;
         roughnessFactor=mix(roughnessFactor,.12,min(1.,film*1.23));
       }`).replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
@@ -49,7 +49,7 @@ export function wetAsphalt(material,mask="1."){
         vec3 sky=mix(roadHorizon,roadZenith,smoothstep(.04,.67,ray.y));
         float highlight=pow(clamp(dot(ray,roadLight),0.,1.),72.);
         reflectedLight.indirectSpecular+=film*(sky*(.02+.25*angle*angle*angle)+roadTint*highlight*.83);
-        float weight=streetPlane.y*(1.-smoothstep(.18,1.4,abs(groundPoint.y-streetPlane.x)));
+        float weight=streetPlane.y*(1.-smoothstep(.25,2.1,abs(groundPoint.y-streetPlane.x)));
         if(roadTier>1.5&&weight>.001){
           vec4 projected=streetMatrix*vec4(groundPoint,1.);
           vec2 uv=projected.xy/max(.001,projected.w);
@@ -58,9 +58,11 @@ export function wetAsphalt(material,mask="1."){
           // Water gathers in the aggregate. Distort in street metres, not screen coordinates.
           vec2 ripple=sin(groundPoint.xz*34.+groundPoint.zx*14.)+sin(groundPoint.zx*47.);
           uv+=ripple*vec2(.00078,.00235);
-          vec2 blur=vec2(.0008,.006);
+          vec2 blur=vec2(.0011,.013);
           vec3 mirror=texture2D(streetMap,uv).rgb*.54+.23*(texture2D(streetMap,uv+blur).rgb+texture2D(streetMap,uv-blur).rgb);
-          float coat=weight*smoothstep(.035,.62,film)*(.16+.72*angle*angle);
+          float coat=weight*smoothstep(.02,.55,film)*(.34+.63*angle);
+          float streak=clamp(max(mirror.r,max(mirror.g,mirror.b))-.32,0.,1.);
+          mirror*=1.+streak*.78;
           reflectedLight.indirectSpecular+=min(vec3(4.),mirror)*coat;
           reflectedLight.indirectDiffuse*=1.-coat*.62;
         }
@@ -229,5 +231,5 @@ export function roadGrain(material,tileSize){
       diffuseColor.rgb*=mix(1.,clamp(.62+pebble*2.6,.66,1.1),isPaint);
     `);
   };
-  wetAsphalt(material,"isAsphalt");
+  wetAsphalt(material,"max(isAsphalt,.57*(1.-smoothstep(.028,.098,diffuseColor.g-max(diffuseColor.r,diffuseColor.b))))");
 }

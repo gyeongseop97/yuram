@@ -39,7 +39,7 @@ export function travelLight(renderer){
     glowMap:{value:glow.texture},
     edgeWeight:{value:1},grain:{value:lightNoise()},eye:{value:new T.Vector3()},rays:{value:new T.Matrix3()},
     solar:{value:new T.Vector3()},weather:{value:new T.Vector4()},travel:{value:new T.Vector3()},
-    colorMap:{value:target.texture},depthMap:{value:target.depthTexture},
+    eyeExposure:{value:1},colorMap:{value:target.texture},depthMap:{value:target.depthTexture},
     pixel:{value:new T.Vector2()},clip:{value:new T.Vector2()},focal:{value:1},sun:{value:1}
   };
   const material=new T.ShaderMaterial({
@@ -52,7 +52,7 @@ export function travelLight(renderer){
       uniform vec3 eye,solar,travel;
       uniform vec4 weather;
       uniform vec2 pixel,clip;
-      uniform float focal,sun,edgeWeight;
+      uniform float focal,sun,edgeWeight,eyeExposure;
       varying vec2 st;
       float depthAt(vec2 p){
         float depth=texture2D(depthMap,p).r;
@@ -169,15 +169,17 @@ export function travelLight(renderer){
             float fogBank=texture2D(grain,p.xz*.003+drift*.9).r;
             mist+=exp(-max(0.,p.y-eye.y+1.7)*.156)*(.48+.78*fogBank);
           }
-          float scatter=(1.-exp(-path*mist*(.00027+weather.w*.0012)))*evening;
+          float scatter=(1.-exp(-path*mist*(.00027+weather.w*.00073)))*evening;
           vec3 air=vec3(.118,.108,.122)+min(vec3(.42),aura*1.32);
           color=mix(color,air,scatter)+aura*evening*(.31+.23*weather.w);
           // Cool shadows, golden lights. Preserve neutral whites and skin highlights.
           vec3 grade=mix(vec3(.83,.96,1.02),vec3(1.11,1.02,.91),smoothstep(.036,.52,travelLuma(color)));
           color*=mix(vec3(1.),grade,evening);
         }
+        vec3 warmth=vec3(1.08,1.01,.928);
+        color*=mix(vec3(1.),warmth,weather.x*sun*max(0.,1.-abs(solar.y)*3.)*(1.-weather.y*.7));
         float edgeFalloff=dot(st-.5,st-.5);
-        color*=1.04-.42*edgeFalloff;
+        color*=eyeExposure*(1.04-.42*edgeFalloff);
         float lum=travelLuma(color);
         color=mix(vec3(lum),color,1.075);
         color+=vec3(.015,.010,.002)*smoothstep(.42,1.,lum)*sun;
@@ -190,7 +192,8 @@ export function travelLight(renderer){
   quad.frustumCulled=false;surface.add(quad);
   return {
     get samples(){return target.samples;},
-    begin(camera,night,outside,sky,weather,clock,vehicle=null,rush=0){
+    begin(camera,night,outside,sky,weather,clock,vehicle=null,rush=0,exposure=1){
+      uniforms.eyeExposure.value=exposure;
       const {width,height}=renderer.domElement;
       if(width!==target.width||height!==target.height){
         target.samples=samples(width,height);

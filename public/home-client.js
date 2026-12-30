@@ -2,6 +2,7 @@ import {properties} from "./economy-trade.js";
 import {pieces,inBed} from "./home-layout.js";
 
 const paths={
+  party:"M4 20 8 8l8 8-12 4Zm8-15 1-3m4 6 4-3m-2 7 3-1M6 14l4 4",
   house:"M2 11 12 3l10 8 M5 10v11h14V10 M10 21v-7h4v7",
   chair:"M5 11V6q0-3 3-3h8q3 0 3 3v5 M3 10q-2 0-2 2v4q0 3 3 3h16q3 0 3-3v-4q0-2-2-2t-2 2v3H5v-3q0-2-2-2 M5 19v2m14-2v2",
   invite:"M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M2 21v-2q0-4 4-4h6q4 0 4 4v2 M19 7v6m-3-3h6",
@@ -116,6 +117,9 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
     const host=data.walkers.find(p=>p.id===room.host);
     $("by").textContent=(owner()?"우리 집":(host?.nickname??"친구")+" 님의 집")+" · "+room.walkers.length+"명";
     updateFriends();
+    room.partyAt=data.partyAt||0;
+    $("party").setAttribute("aria-pressed",String(!!room.partyAt));
+    $("party").querySelector("span").textContent=room.partyAt?"파티 종료":"홈파티";
     room.play.receive(data);
   }
   async function poll(room){
@@ -123,15 +127,16 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
     const now=performance.now();
     if(now<room.next&&!room.chat)return;
     room.busy=true;
-    const chat=room.chat,lamp=room.lamp;
+    const chat=room.chat,lamp=room.lamp,party=room.party;
     room.next=now+(document.hidden?3800:room.changed?160:room.walkers.length>1?300:1150);
     room.changed=false;
     try{
-      const data=await post({type:"sync",pose:room.pose,chat,lampOn:lamp});
+      const data=await post({type:"sync",pose:room.pose,chat,lampOn:lamp,party});
       if(current!==room)return;
       if(data.closed){finish(data.error);return;}
       if(chat===room.chat)room.chat=null;
       if(data.error){notify(data.error);return;}
+      if(party===room.party)room.party=undefined;
       if(lamp===room.lamp)room.lamp=undefined;
       else data.lampOn=room.lamp;
       room.failures=0;receive(room,data);
@@ -159,7 +164,7 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
       const room=current={host:data.host,walkers:data.walkers,pose:data.walkers.find(p=>p.id===visit.id).pose,next:0,failures:0};
       root.hidden=false;root.focus({preventScroll:true});
       $("title").textContent=properties[data.city].name;
-      $("edit").hidden=$("friends").hidden=!owner();
+      $("party").hidden=$("edit").hidden=$("friends").hidden=!owner();
       $("pieces").replaceChildren();
       room.viewport=world().homeViewport($("viewport"));
       room.play=createHomePlay({surface:$("viewport"),city:data.city,home:data.home,viewport:room.viewport,
@@ -219,6 +224,10 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
   $("decline").onclick=()=>{
     if(invite)void post({type:"decline",token:invite.token}).catch(()=>{});
     invite=null;ask.hidden=true;
+  };
+  $("party").onclick=()=>{
+    if(!current||!owner())return;
+    current.party=!current.partyAt;current.next=0;void poll(current);
   };
   $("friends").onclick=()=>{
     $("list").hidden=!$("list").hidden;

@@ -84,8 +84,8 @@ function payload(rows,id,now,seat){
       chat:chat?.at>now-chatLifetime?chat:undefined};
   });
   const seatTaken=seat&&JSON.parse(me.pose).seat!==seat;
-  const lampOn=Boolean(JSON.parse(owner.pose).lamp);
-  return json({host:owner.id,city:owner.city,now,lampOn,home:{style,furniture,layout},walkers,seatTaken:seatTaken||undefined});
+  const {lamp,partyAt=0}=JSON.parse(owner.pose),lampOn=Boolean(lamp);
+  return json({host:owner.id,city:owner.city,now,lampOn,partyAt,home:{style,furniture,layout},walkers,seatTaken:seatTaken||undefined});
 }
 
 export async function homeRequest(db,{room,id,key,homeVisit:cmd},now){
@@ -149,7 +149,7 @@ export async function homeRequest(db,{room,id,key,homeVisit:cmd},now){
     }
     case "sync":{
       const pose=cleanPose(cmd.pose),chat=cleanMessage(cmd.chat,now);
-      if(!pose||cmd.chat!=null&&!chat||cmd.lampOn!=null&&typeof cmd.lampOn!=="boolean")return fail("위치와 채팅 내용을 확인해 주세요.");
+      if(!pose||cmd.party!=null&&typeof cmd.party!=="boolean"||cmd.chat!=null&&!chat||cmd.lampOn!=null&&typeof cmd.lampOn!=="boolean")return fail("위치와 채팅 내용을 확인해 주세요.");
       seat=pose.seat;
       const data=JSON.stringify(pose);
       // Stationary polls avoid rewriting identical poses until the next heartbeat.
@@ -166,11 +166,15 @@ export async function homeRequest(db,{room,id,key,homeVisit:cmd},now){
         WHERE h.room=home_visits.room AND h.visit=home_visits.visit AND h.player=h.host AND chair.value='chair'
       )`:"";
       ops.push(db.prepare(`
-        UPDATE home_visits SET pose=json_patch(?,json_object('lamp',json_extract(pose,'$.lamp'))),updated=?${chat?",chat=?":""}
+        UPDATE home_visits SET pose=json_patch(?,json_object('lamp',json_extract(pose,'$.lamp'),'partyAt',json_extract(pose,'$.partyAt'))),updated=?${chat?",chat=?":""}
         WHERE room=? AND player=? AND updated BETWEEN ? AND ? AND EXISTS (${authenticated})
-          ${chat?"":"AND (json_remove(pose,'$.lamp')<>? OR updated<=?)"} ${seatCheck} ${ownedChair}
+          ${chat?"":"AND (json_remove(pose,'$.lamp','$.partyAt')<>? OR updated<=?)"} ${seatCheck} ${ownedChair}
       `).bind(data,now,...(chat?[JSON.stringify(chat)]:[]),room,id,active,now,...auth,
         ...(chat?[]:[data,now-4000]),...(seat?[active,seat]:[])));
+      if(cmd.party!=null)ops.push(db.prepare(`
+        UPDATE home_visits SET pose=json_set(pose,'$.partyAt',?)
+        WHERE room=? AND host=? AND player=host AND updated>=? AND EXISTS (${authenticated})
+      `).bind(cmd.party?now:0,room,id,active,...auth));
       if(cmd.lampOn!=null)ops.push(db.prepare(`
         UPDATE home_visits SET pose=json_set(pose,'$.lamp',?)
         WHERE room=? AND player=host AND updated>=? AND EXISTS (${authenticated})

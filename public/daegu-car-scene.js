@@ -7,6 +7,7 @@ import {addWalkers,walkingBody} from "./daegu-pedestrians.js";
 import {animateProps} from "./daegu-breakables.js";
 import {roadUsers} from "./daegu-contact.js";
 import {skidMarks} from "./daegu-skid-marks.js";
+import {tyreMist} from "./tyre-mist.js";
 import {tyreSmoke} from "./daegu-car-smoke.js";
 import {carShadows} from "./daegu-car-shadows.js";
 import {makeRentalCar} from "./daegu-car-model.js";
@@ -91,7 +92,7 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   group.position.set(x,car.ground+rollLift(roll,car.spec.width)+rise,z);
   // The model faces local +Z. Clockwise road steering and world yaw thus
   // have opposite signs. Reverse motion unwinds the wheel rotation.
-  car.update(fresh?0:dx*sx-dz*cz,-(ride?.steer||0),!!ride?.braking,ride?night:0,
+  car.update(fresh?0:dx*sx-dz*cz,-(ride?.steer||0),!!ride?.braking,ride?ride.lamps===2?0:ride.lamps===1?1:night:0,
     ride?.controls,time,fresh?2:dt,axle,rise,flex,hatch);
   return roll;
 }
@@ -101,7 +102,7 @@ export function drawCars(parent,walkers,refreshShadows,bumps){
   const duty=buildDuty(parent,walkers);
   const active=new Map(),spare=new Map(),occupied=[];
   const displays=cockpitDisplays(),shadows=carShadows(parent);
-  const traffic=createTraffic(),draw=buildTraffic(parent,shadows,walkers),smoke=tyreSmoke(parent),marks=skidMarks(parent);
+  const mist=tyreMist(parent),traffic=createTraffic({scheduled:true}),draw=buildTraffic(parent,shadows,walkers),smoke=tyreSmoke(parent),marks=skidMarks(parent);
   let previous;
   return (state,camera,night,quality,sun,intensity,residents,pedestrians=[],floor)=>{
     const eye=camera.position;
@@ -109,6 +110,7 @@ export function drawCars(parent,walkers,refreshShadows,bumps){
     const dt=Math.max(0,Math.min(.25,(state.clock-(previous??state.clock))/1000||0));
     previous=state.clock;
     shadows.begin(camera,night,quality,sun,intensity);
+    mist.begin(state.clock,state.roadRain??0,camera,quality,night);
     smoke.begin(state.clock,camera,quality);marks.begin(state.clock,camera,quality);
     const range=quality==="low"?85:quality==="medium"?126:172;
     const near=(x,z)=>(x-eye.x)**2+(z-eye.z)**2<range**2;
@@ -130,9 +132,11 @@ export function drawCars(parent,walkers,refreshShadows,bumps){
         parent.add(car.group);
       }
       car.group.visible=true;
+      car.damage((ride??person?.parkedCar)?.dent);
       // Invalidate just on a parking transition, including pooled shells.
       if(car.setParked(!ride))refreshShadows?.();
       const roll=align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
+      if(ride&&!roll)mist.add(x,car.ground,z,heading,Math.abs(car.rollingSpeed||0),car.spec.width,car.spec.length);
       if(ride)state.cabinFrames?.set(person.id??"self",car.group);
       car.doors(state.doorActions?.get(person.id??"self"));
       const onboard=ride&&state.firstPerson&&(person===state.me||person.id===state.me.daeguRide?.driver);
@@ -198,6 +202,8 @@ export function drawCars(parent,walkers,refreshShadows,bumps){
     }
     // Remote impacts are replayed from the driver's confirmed contact.
     draw(shown,camera,state.clock,quality,night,state.firstPerson&&state.me.daeguRide?.kind==="car");
+    if(state.roadRain>.08)for(const v of shown)mist.add(v.x,v.h,v.z,v.heading,v.speed,v.spec.width,v.spec.length);
+    mist.finish();
     shadows.finish();
     for(const q of vehicles)roadUsers.push(q);
     animateProps(state,roadUsers,refreshShadows);

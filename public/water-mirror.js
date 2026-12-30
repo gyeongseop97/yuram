@@ -233,7 +233,11 @@ export function makeWaterMirror(T,renderer,{hide=[]}={}){
     if(due||busy){
       if(street&&due)level=zone.level;
       place(camera);
-      const complete=prepare(scene,camera,now);
+      // The high quality street already renders into a linear HDR target.
+      // Reuse its programs. With continual traffic the warm-up queue can
+      // otherwise starve the facades behind newly arriving drivers.
+      const complete=street?true:prepare(scene,camera,now);
+      if(street)absent.length=shields.length=0;
       busy=!complete;
       if(due){
         // The first image of a pond waits a moment for all it shows. Later ones are taken as they come.

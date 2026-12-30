@@ -93,7 +93,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     if(giveBack&&!lot&&!dutyEnd)return;
     if(!exit&&!lot){rescue();return;}
     if(exit)trackWalker(exit.x,exit.z,car.h);
-    if(!giveBack)me.parkedCar={id:me.daeguRide.id,model:car.model,x:me.x,y:me.y,heading:me.heading,h:car.h};
+    if(!giveBack)me.parkedCar={...(me.daeguRide.dent?{dent:me.daeguRide.dent}:{}),id:me.daeguRide.id,model:car.model,x:me.x,y:me.y,heading:me.heading,h:car.h};
     sound?.door?.(car.model,false);lastParked=me.parkedCar;
     halt();
     Object.assign(me,exit?daeguPoint(exit):lot.access);
@@ -216,13 +216,13 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     }
     if(!me.parkedCar){rental();return;}
     if(!byCar())return;
-    const pose=parked(),id=me.parkedCar.id;
+    const pose=parked(),id=me.parkedCar.id,dent=me.parkedCar.dent;
     if(!carFits(pose)){rescue();return;}
     const resuming=lastParked===me.parkedCar;
     cancelTravel();halt();delete me.parkedCar;
     car={...pose,tyres:me.autoStyle?.rim,h:drivingHeight(pose.x,pose.z,pose.h)+.008,speed:0,steer:0,hit:false,origin:rentalById.get(id)};
     if(distance(pose,car.origin)>.1)car.origin=null;
-    me.daeguRide={kind:"car",model:car.model,id,start:Math.floor(gameTime()),steer:0,braking:false,h:car.h};
+    me.daeguRide={kind:"car",model:car.model,...(dent?{dent}:{}),id,start:Math.floor(gameTime()),steer:0,braking:false,h:car.h};
     Object.assign(me,daeguPoint(car),{heading:car.heading,wave:0,kick:0});
     sound?.door?.(car.model,true);tools?.begin(car,resuming);
     look(car.heading,3);sync();

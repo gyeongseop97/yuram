@@ -20,7 +20,7 @@ export function freeSpace(v,x,z,active,drivers,backing=false){
   return !active.some(near)&&!drivers.some(near)&&carFits({x,z,h:v.h,heading:v.heading,model:"sedan",spec:v.car?.spec});
 }
 
-function pass(v,other,active,drivers,gap,time){
+export function pass(v,other,active,drivers,gap,time){
   const {width,laneWidth,oneway}=lanePlan(v.edge.road),origin=v.edge.offset-(v.shift??0);
   const back=Math.max(0,7.9-gap);
   if(back>v.at||back>3||!freeSpace(v,v.x-back*v.ux,v.z-back*v.uz,active,drivers))return;

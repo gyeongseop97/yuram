@@ -1,4 +1,7 @@
 import {cityVisitors} from "./daegu-strollers.js";
+import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
+import {roads as cityRoads} from "./daegu-layout.js";
+import {streetLife,cafeBreaks} from "./daegu-hours.js";
 import {npcLink} from "./npc-link.js";
 import {createNpcBumps} from "./daegu-npc-bumps.js";
 import {marketPeople} from "./dongseong-people.js";
@@ -46,10 +49,15 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
   let cathedral,park;
   const venueInside=p=>venueFloor(localDaegu(p))>=0;
   const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
+  const tunnels=createDaeguRoadClearance(cityRoads.filter(r=>r.tunnel));
   const bumps=createNpcBumps(streetWalkable,npcLink);
   const cars=drawCars(parent,walkerModels,kit.refreshShadows,bumps),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
   return {
-    marketPeople,cityVisitors,riverSeat,syncPeople:npcLink.sync,reactToCars:bumps.update,
+    inTunnel:(x,z)=>!tunnels.isClear(x,z,0,{accept:()=>true}),
+    streetLife,marketPeople,cityVisitors(clock,anchor,players,sparse,locals,weather){
+      cafeBreaks(this.benches,city.benches.length,players,locals,clock,anchor,sparse,weather);
+      return cityVisitors(clock,anchor,players,sparse,locals);
+    },riverSeat,syncPeople:npcLink.sync,reactToCars:bumps.update,
     roadPitch(position){
       const {x,z}=localDaegu(position),angle=position.heading*Math.PI/180;
       const dx=1.35*Math.sin(angle),dz=-1.35*Math.cos(angle);

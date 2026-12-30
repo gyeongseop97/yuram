@@ -3,6 +3,7 @@ import {residentAppearance} from "./resident-appearance.js";
 import {nearDongs} from "./dongseong-market.js";
 import {localDaegu} from "./region-coordinates.js";
 import {districtShoppers} from "./dongseong-outings.js";
+import {waitingPeople} from "./daegu-hours.js";
 import {crossingPeople} from "./daegu-crosswalks.js";
 import {excursions} from "./daegu-excursions.js";
 
@@ -66,6 +67,7 @@ export function cityVisitors(clock,anchor,players,sparse,locals){
  const limit=capacity-extra.length;
  if(limit<=0||anchor.daeguRide?.kind==="spark")return extra;
  const key=cell(anchor.x,anchor.y),list=[];
+ for(const q of waitingPeople(p,clock,reach))list.push({q,d:(q.x-anchor.x)**2+(q.y-anchor.y)**2-185});
  if(!busy)for(const q of districtShoppers(p,clock,reach)){
    const d=(q.x-anchor.x)**2+(q.y-anchor.y)**2;
    if(d<reach*reach)list.push({q,d:d-65});
@@ -82,7 +84,7 @@ export function cityVisitors(clock,anchor,players,sparse,locals){
  list.sort((a,b)=>a.d-b.d);
  let free=limit;
  for(const {q} of list){
-   const close=p=>(p.x-q.x)**2+(p.y-q.y)**2<1.04;
+   const close=p=>(p.x-q.x)**2+(p.y-q.y)**2<(p.queue&&p.queue===q.queue ? .7 : 1.04);
    if(locals.some(close)||extra.some(close))continue;
    if(q.chat&&((q.x-anchor.x)**2+(q.y-anchor.y)**2>10**2||extra.some(a=>a.chat)))delete q.chat;
    extra.push(q);

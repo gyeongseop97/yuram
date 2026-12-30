@@ -43,4 +43,15 @@ for(const p of [eye,arcBay(1,6)]){
   assert(cars.length>0);
   for(const v of cars)assert.equal(city.motorist(v.motorist.serial).drivingCar,v.id);
 }
+// Live schedules are intentionally separate from the full-capacity stress test.
+for(const [hour,limit,job] of [[5,15,2],[8,26,0],[12,23,1],[23,18,0]]){
+  const live=createTraffic({scheduled:true});
+  const clock=Date.UTC(2026,10,23,hour-9);
+  const cars=live(clock,eye,0,[],city);
+  assert(cars.length>0&&cars.length<=limit);
+  for(const c of cars)assert(c.motorist);
+  assert(cars.some(c=>c.job===job),JSON.stringify({hour,jobs:cars.map(c=>c.job)}));
+  draw(cars.map((c,i)=>({...c,x:eye.x,z:eye.z-i*.5,indicator:3})),{position:eye},clock,"high");
+  live.suspend();
+}
 console.log("All 26 drivers present across camera changes and quality tiers; no cars without residents.");

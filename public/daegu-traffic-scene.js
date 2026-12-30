@@ -1,3 +1,4 @@
+import {serviceFleet} from "./daegu-service-fleet.js";
 import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
 import {waterLight} from "./water-shader.js";
@@ -139,6 +140,7 @@ export function buildTraffic(group,shadows,walkers){
     }
     return models.get(geometry);
   }
+  const services=serviceFleet(batch);
   const compact=driverLod(batch,lit);
   const faces=[0,1,2,3].map(style=>batch(wheel(style),lit));
   const faceByModel={evy:1,peak:2,coupe:2,wagon:2,cross:3,gt:2,retro:1,mini:1,sport:3};
@@ -206,7 +208,7 @@ export function buildTraffic(group,shadows,walkers){
     const detailScore=v=>distance(v)-(tracked.get(v.id)?.distant===false?18:0);
     close.sort((a,b)=>detailScore(a)-detailScore(b));
     const detailed=new Set(close.slice(0,quality==="low"?2:quality==="medium"?4:6));
-    const near=walkers?vehicles.filter(v=>valid(v)&&distance(v)<(v.walk?48:quality==="low"?14:29)**2):[];
+    const near=walkers?vehicles.filter(v=>valid(v)&&v.job!==1&&distance(v)<(v.walk?48:quality==="low"?14:29)**2):[];
     const score=v=>(v.x-eye.x)**2+(v.z-eye.z)**2-(actors.has(v.id)?20:0)-(v.walk?2400:0);
     near.sort((a,b)=>score(a)-score(b));
     const chosen=new Set(near.slice(0,quality==="low"?2:quality==="medium"?3:5).map(v=>v.id));
@@ -265,6 +267,8 @@ export function buildTraffic(group,shadows,walkers){
       car.position.set(x-offset*c,base+.012+rollLift(angle,spec.width),z-offset*s);
       car.rotation.set(p.pitch,Math.PI-theta,angle+(axle?.bank??0),"YXZ");
       car.updateMatrix();
+      if(vehicle.job||vehicle.indicator)services(vehicle,car,time);
+      if(vehicle.job===1){compact(vehicle,car,time);continue;}
       shape.paint(car.matrix,p.paint,vehicle.walk?0:braking?1.25:night>.4 ? .45:.1);
       shape.glass(car.matrix);
       if(chosen.has(id))driver(vehicle,base,time,(x-eye.x)**2+(z-eye.z)**2);

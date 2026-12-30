@@ -1,3 +1,4 @@
+import {panelDamage} from "./bumper-damage.js";
 import {hingedPanels} from "./drive-doors.js";
 import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
@@ -596,8 +597,7 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   mesh(geom.glass,glass,false);
   const tail=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true,side:T.DoubleSide});
   const light=tail.clone();
-  mesh(geom.front,light,false);
-  mesh(geom.rear,tail,false);
+  const damage=panelDamage(v,[skin,trimMesh,mesh(geom.front,light,false),mesh(geom.rear,tail,false)]);
   const hand=mesh(geom.handWheel,palette);
   const readout=v.touring?mesh(speedDisplay(0),new T.MeshBasicMaterial({
     color:v.gt?0xafffff:0xffda85,toneMapped:false
@@ -683,5 +683,5 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
     readout.visible=speed!=null;
     if(readout.visible)readout.geometry=speedDisplay(Math.min(v.kph,Math.round(Math.abs(speed)*3.6)));
   }:null;
-  return {group,update,meter,setParked,inside:value=>{glass.opacity=value?.18:v.line?.55:.425;},doors:hingedPanels(group,v,[skin,trimMesh,windows])};
+  return {group,damage,update,meter,setParked,inside:value=>{glass.opacity=value?.18:v.line?.55:.425;},doors:hingedPanels(group,v,[skin,trimMesh,windows])};
 }

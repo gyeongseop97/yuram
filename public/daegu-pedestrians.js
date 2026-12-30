@@ -105,6 +105,7 @@ export function addWalkers(walkers,state,occupied,floor,bumps){
     if(bumps&&p.id!=null&&!players.has(p.id)){
       body.onBump=(car,spec,v,time)=>bumps.strike(p,car,spec,v,time);
     }
+    if(p.crossing&&p.stepping)body.crossing=true;
     occupied.push(body);
     if(p!==state.me&&(p.id==null||p.id!==state.me.id))roadUsers.push(body);
   }

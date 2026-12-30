@@ -1,3 +1,4 @@
+import {cityHours} from "./city-hours.js";
 import {outingPlan,shopper,pairPlan,encounter} from "./dongseong-outings.js";
 import {residentAppearance} from "./resident-appearance.js";
 import {onFootway as daeguWalkable} from "./daegu-footpaths.js";
@@ -69,14 +70,15 @@ export function marketPeople(clock,anchor,players,sparse){
    const d=(a.x-anchor.x)**2+(a.y-anchor.y)**2;
    if(d<(sparse?34:56)**2)list.push({q:a,partner:b,cost:d-(a.stepping?30:140)});
  }
+ const {market}=cityHours(clock);
  const ride=squareShow(clock);
  if(ride&&!players.some(q=>q.daeguRide?.kind==="busking"&&Math.hypot(q.x-squareAct.mic.x,q.y-squareAct.mic.y)<2))
    add({...player,...squareAct.mic,heading:squareAct.heading+180,daeguRide:ride},-5000);
  for(const [i,q] of fixed.entries()){
   const phase=(clock+i*1189)%7800;
-  if(q.customer&&(clock+i*1807)%22000>16200)continue;
+  if(q.customer&&(clock+i*1807)%22000>(market?21100:16200))continue;
   const gesture=q.audience&&ride&&phase<1550?{kind:"clap",at:clock-phase}:null;
-  add({...q,gesture,heading:q.heading+Math.sin(clock*.001+i)*6},q.vendor?-400:45);
+  add({...q,gesture,heading:q.heading+Math.sin(clock*.001+i)*6},q.vendor?-400:market?-155:45);
  }
  for(const q of routes){
    if(Math.abs(q.x-anchor.x)>q.len+70||Math.abs(q.y-anchor.y)>q.len+70)continue;

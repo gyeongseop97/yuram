@@ -20,7 +20,7 @@ function validTraffic(t,x,y,at,car){
     if(!Array.isArray(r)||r.length!==13&&r.length!==19||!r.every(Number.isSafeInteger)||
       !code(r[0])||ids.has(r[0])||Math.hypot(r[1]/100+50000-x,r[2]/100+40000-y)>161||
       Math.abs(r[3])>100000||Math.abs(r[4])>10800||Math.hypot(r[5],r[6])>11000||
-      Math.abs(r[7])>70||!within(r[8],0,111)||(r[8]&3)>2||!within(r[9],0,4194303)||
+      Math.abs(r[7])>70||!within(r[8],0,4095)||((r[8]>>4)&7)>6||((r[8]>>9)&3)>2||(r[8]&3)>2||!within(r[9],0,4194303)||
       !within(r[10],0,100000)||Math.abs(r[11])>2402||!within(r[12],0,3000))return false;
     if(r.length===19&&(Math.hypot(r[13],r[14],r[15])>3000||Math.abs(r[16])>14400||
         !within(r[17],0,100)||!within(r[18],0,1)))return false;

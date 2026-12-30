@@ -1,4 +1,5 @@
 import * as T from "three";
+import {waterLight} from "./water-shader.js";
 import {buildHumps} from "./daegu-car-road.js";
 import {drivingHeight,onOverpass} from "./daegu-car-motion.js";
 import {daeguWalkable} from "./daegu-layout.js";
@@ -21,19 +22,56 @@ function makeBeam(parent){
     side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false});
   mat.forceSinglePass=true;
   const mesh=new T.Mesh(g,mat);mesh.name="상향등";mesh.frustumCulled=false;parent.add(mesh);
-  let last=-Infinity,angle=0;
-  function aim(car,time,night){
+  // Both shafts share one draw. Integrate a soft elliptical cross section
+  // through the illuminated mist. The opaque scene and the sampled road
+  // clearance bound the visible length of each shaft.
+  const sky=waterLight(T);
+  const cone=new T.CylinderGeometry(1,.09,1,16,1,true);
+  cone.translate(0,.5,0);cone.rotateX(Math.PI*.5);
+  const fog=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.BackSide,
+    blending:T.AdditiveBlending,uniforms:{density:{value:0}},
+    vertexShader:`varying float depth,edge;
+      void main(){
+        vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
+        vec3 n=normalize(normalMatrix*(mat3(instanceMatrix)*vec3(normal.xy,0.)));
+        edge=abs(dot(n,normalize(p.xyz)));depth=position.z;
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`varying float depth,edge;
+      uniform float density;
+      void main(){
+        float mist=density*smoothstep(0.,.052,depth)*pow(max(0.,1.-depth),2.)*smoothstep(0.,.51,edge);
+        gl_FragColor=vec4(.72,.85,1.,mist);
+      }`});
+  const shafts=new T.InstancedMesh(cone,fog,2),lamp=new T.Object3D();
+  shafts.frustumCulled=false;mesh.add(shafts);
+  let last=-Infinity,angle=0,previousHigh;
+  function aim(car,time,night,high){
     const group=car.group,origin=group.position;
-    if(time-last<54&&Math.abs(car.heading-angle)<1.4&&vertex.distanceToSquared(origin)<.36)return;
+    if(previousHigh===high&&time>=last&&time-last<54&&Math.abs(car.heading-angle)<1.4&&vertex.distanceToSquared(origin)<.36)return;
     angle=car.heading;vertex.copy(origin);last=time;
     const a=angle*Math.PI/180,s=Math.sin(a),c=Math.cos(a);
-    mat.opacity=.13+night*.46;
-    let range=34,height=car.ground;
+    mat.opacity=(.13+night*.46)*(high?1:.66);
+    let range=high?34:18,height=car.ground;
     for(let r=2;r<range;r+=1.5){
       const x=origin.x+r*s,z=origin.z-r*c,h=drivingHeight(x,z,height);
       if(Math.abs(h-height)>=1){range=Math.max(1.98,r-1.5);break;}
       if(!onOverpass(x,z,h)&&!daeguWalkable({x,z})){range=r;break;}
       height=h;
+    }
+    previousHigh=high;
+    shafts.visible=sky.surfaceTier.value>1.5&&night>.14&&range>3;
+    if(shafts.visible){
+      fog.uniforms.density=(.046+.19*sky.breeze.value.w)*night*(high?1:.74);
+      const length=Math.min(range-1.98,high?22:13);
+      for(let i=0;i<2;i++){
+        const side=(i-.5)*1.38;
+        lamp.position.set(origin.x+s*1.98+c*side,car.ground+.68,origin.z-c*1.98+s*side);
+        lamp.rotation.set((car.ground-height)/range+.022,Math.PI-a,0,"YXZ");
+        lamp.scale.set(length*.17,length*.068,length);lamp.updateMatrix();
+        shafts.setMatrixAt(i,lamp.matrix);
+      }
+      shafts.instanceMatrix.needsUpdate=true;
     }
     // Sweep from the beam centre outwards. Clip the fan to the edge of
     // the viaduct instead of projecting a bright wall down to the street.
@@ -87,8 +125,8 @@ export function carEffects(parent){
       for(const s of sprays)s.mesh.visible=false;
     },
     show(car,ride,time,night,local){
-      if(local&&(ride?.controls&4)){
-        beam??=makeBeam(parent);beam.mesh.visible=true;beam.aim(car,time,night);
+      if(local&&ride&&(ride.controls&4||ride.lamps===1||!ride.lamps&&night>.3)){
+        beam??=makeBeam(parent);beam.mesh.visible=true;beam.aim(car,time,night,ride.controls&4);
       }
       const age=time-ride?.washAt;
       if(age>=0&&age<3500&&used<3){

@@ -11,7 +11,7 @@ const actions=["drive","brake","signal","impact","park","walk","reverse"];
 const distance=(p,q)=>(p.x-q.x)**2+(p.z-q.z)**2;
 const number=p=>Number(p.id.slice(8));
 function pack(p,at){
-  const flags=p.type+(p.cab?4:0)+(p.braking?8:0)+Math.max(0,actions.indexOf(p.motorist.action))*16;
+  const flags=p.type+(p.cab?4:0)+(p.braking?8:0)+Math.max(0,actions.indexOf(p.motorist.action))*16+(p.indicator||0)*128+(p.job||0)*512+(p.beep?2048:0);
   const side=at-p.rollAt<rollDuration?p.rollSide:0;
   const row=[number(p),round(p.x*100),round(p.z*100),round(p.h*100),round(p.heading*10),
     round(p.vx*100),round(p.vz*100),round(p.turn*100)||0,flags,p.paintIndex,p.motorist.serial,
@@ -25,7 +25,7 @@ function decode(r,at){
   const flags=r[8],side=Math.sign(r[11]);
   return {id:"traffic-"+r[0],x:r[1]/100,z:r[2]/100,h:r[3]/100,heading:r[4]/10,
     vx:r[5]/100,vz:r[6]/100,turn:r[7]/100,type:flags&3,cab:!!(flags&4),braking:!!(flags&8),
-    action:actions[flags>>4],paintIndex:r[9],serial:r[10],parking:r[0]<=10,
+    indicator:(flags>>7)&3,job:(flags>>9)&3,beep:!!(flags&2048),action:actions[(flags>>4)&7],paintIndex:r[9],serial:r[10],parking:r[0]<=10,
     rollAt:side?at-Math.abs(r[11])+1:undefined,rollSide:side,impactUntil:at+r[12],
     walk:r.length===19?{x:(r[1]+r[13])/100,z:(r[2]+r[14])/100,h:(r[3]+r[15])/100,
       heading:r[16]/10,progress:r[17]/100,moving:!!r[18]}:null};
@@ -103,7 +103,7 @@ export function createTrafficLink(){
       const age=Math.max(0,Math.min(.26,(now-v.at)/1000));
       const oldX=p.x,oldZ=p.z,yaw=p.heading,w=p.walk;
       Object.assign(p,g);
-      p.spec=fleetSpec(p.type,p.paintIndex,p.cab);p.speed=Math.hypot(p.vx,p.vz);
+      p.spec=fleetSpec(p.type,p.paintIndex,p.cab,p.job);p.speed=Math.hypot(p.vx,p.vz);
       const alpha=1-Math.exp(-Math.max(.005,dt)*22);
       p.x=oldX+(g.x+g.vx*age-oldX)*alpha;
       p.z=oldZ+(g.z+g.vz*age-oldZ)*alpha;

@@ -1,3 +1,4 @@
+import {hdrSky} from "./sky-probe.js";
 import * as T from "three";
 import {waterLight} from "./water-shader.js";
 
@@ -30,11 +31,17 @@ const SKY=`
 const COAT=`
   uniform vec3 coatSun,coatTint;
   uniform float coatTier;
-  uniform sampler2D coatCloud;
+  uniform sampler2D coatCloud,coatPanorama;
   vec3 coatLight(vec3 ray, float facing,float rough){
     float polish=1.-smoothstep(.30,.69,rough);
     vec3 sky=sheenSky(ray,.035);
     float v=ray.y;
+    if(coatTier>1.5){
+      float az=atan(ray.z,ray.x)-atan(coatSun.z,coatSun.x);
+      vec2 uv=vec2(az*.15915494+.5,asin(clamp(v,-1.,1.))*.31830989+.5);
+      vec3 hdr=texture2D(coatPanorama,uv).rgb;
+      sky=mix(sky,hdr,.24*polish);
+    }
     if(coatTier>1.5 && v>.0 && v<.57 && skyState.z>.01){
       vec2 uv=vec2(atan(ray.z,ray.x)*.15915494+skyState.y,v/.57);
       vec4 cloud=textureLod(coatCloud,uv,2.+rough*3.);
@@ -96,7 +103,7 @@ export function sheen(material,{strength=1,front=.1,glass=false,ripple=0,mask=nu
     const light=waterLight(T);
     Object.assign(shader.uniforms,{skyLow:light.skyLow,skyHigh:light.skyHigh,skyGlow:light.skyGlow,solar:light.solar,
       skyState:light.skyState,sheenLook:{value:look}});
-    if(coat)Object.assign(shader.uniforms,{coatTier:light.surfaceTier,coatTint:light.sunTint,coatSun:light.sunDir,coatCloud:light.cloudMap});
+    if(coat)Object.assign(shader.uniforms,{coatPanorama:hdrSky,coatTier:light.surfaceTier,coatTint:light.sunTint,coatSun:light.sunDir,coatCloud:light.cloudMap});
     const shine=coat?SHINE.replace("SHEEN_RIPPLE","SHEEN_RIPPLE\n    reflectedLight.indirectSpecular+=coatLight(sheenRay,sheenFacing,material.roughness)*sheenLook.z;"):SHINE;
     let fragment=shader.fragmentShader.replace("#include <common>","#include <common>\n"+SKY+(coat?COAT:""))
       .replace("#include <lights_fragment_end>",shine.replace("SHEEN_RIPPLE",ripple?RIPPLE:"").replace("SHEEN_MASK",mask?"sheenMask":"1."));

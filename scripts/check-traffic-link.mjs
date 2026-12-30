@@ -49,6 +49,7 @@ try{
         ...(id==="b"?{car:"sport",steer:0,drift:0}:{})}:undefined}},at);
   }
   owner.reset("a");guest.reset("b");third.reset("c");
+  Object.assign(target,{job:2,indicator:3,beep:true});
   owner.combine(cars,epoch,point,.016,styles);
   const packet=owner.packet(epoch,point);
   assert(packet.cars.length>0&&JSON.stringify(packet).length<4200);
@@ -61,6 +62,7 @@ try{
   const replica=guest.combine([],epoch,driver,.016,styles).find(v=>v.id===target.id);
   assert(replica&&replica.paintIndex===target.paintIndex);
   assert.equal(replica.motorist.coat,target.motorist.coat);
+  assert.deepEqual([replica.job,replica.indicator,replica.beep,replica.spec.width],[2,3,true,2.18]);
   assert.equal(guest.packet(epoch,driver).cars.length,0,"do not echo authoritative traffic");
   const nose=d=>({x:replica.x-d*Math.cos(a),z:replica.z-d*Math.sin(a),heading:replica.heading+90});
   const spec=carSpec("sport"),car={...nose(3.5),model:"sport",spec,speed:48,h:replica.h};

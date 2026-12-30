@@ -5031,7 +5031,7 @@ function frame(now){
   }
   lastScene={paperBoats:paperBoats.states(),me:self,peers:[...others.values()],parkedBikes,view:renderView,coastMarker,gyeongjuMarker:inGyeongju?coastMarker:null,
     firstPerson:perspective.first&&!amusementRide,amusementRide,amusementSessions:amusement.rides,
-    photoCamera:photoMode.camera,photoCapture:Boolean(photoMode.camera),environment,guideNearby,destination:course.at(-1),clock:time,fountainShow,galleryLight,
+    groupShot:photoMode.groupShot,photoCamera:photoMode.camera,photoCapture:Boolean(photoMode.camera),environment,guideNearby,destination:course.at(-1),clock:time,fountainShow,galleryLight,
     diningService:diningService?.venue===currentDining()?.id?diningService?.tickets??[]:[],
     minigames:minigames.states(),minigameAction:minigames.localAction(),picnics:picnic.states(),bungeoMolds,bungeoOrder,bungeoStock,bungeoMode,
     bungeoStall:bungeoWatchedStall,

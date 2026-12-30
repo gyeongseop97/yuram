@@ -10,10 +10,10 @@ export function npcProfile(code){
 // reconcile different render budgets, parking avoidance and camera origins.
 export function createNpcLink(){
  let generation=0,impactStamp,owner,active=false,leader=false,latest,remote,lastCapture=-Infinity;
- const pending=new Map(),seen=new Map(),inbox=new Map(),prior=new Map();
+ const byId=new Map(),pending=new Map(),seen=new Map(),inbox=new Map(),prior=new Map();
  function reset(id){
    generation++;impactStamp=undefined;owner=id;active=leader=false;latest=remote=null;lastCapture=-Infinity;
-   pending.clear();seen.clear();inbox.clear();prior.clear();
+   byId.clear();pending.clear();seen.clear();inbox.clear();prior.clear();
  }
  function nearby(peers,me,clock){
    active=false;leader=true;
@@ -44,7 +44,7 @@ export function createNpcLink(){
      seen.set(code,t);inbox.set(code,r);
    }
    if(crowd&&crowd.id<owner&&clock-crowd.at<950&&(!remote||crowd.at>remote.at)){
-     remote={...crowd,actors:crowd.rows.map(r=>({...npcProfile(r[0]),r}))};
+     remote={...crowd,actors:crowd.rows.map(r=>({profile:npcProfile(r[0]),r}))};
    }
  }
  function capture(locals,clock,me){
@@ -72,13 +72,13 @@ export function createNpcLink(){
    capture(locals,clock,me);
    if(!remote||clock-remote.at>950)return;
    const lead=Math.min(.64,Math.max(0,(clock-remote.at)*.001));
-   const byId=new Map(locals.map(p=>[p.id,p]));
-   for(const {r,...profile} of remote.actors){
+   byId.clear();for(const p of locals)byId.set(p.id,p);
+   for(const {r,profile} of remote.actors){
      const [,a,b,heading,flags,vx,vy]=r,x=50000+a/100+lead*vx/10,y=40000+b/100+lead*vy/10;
      if((me.x-x)**2+(me.y-y)**2>42**2)continue;
      let p=byId.get(profile.id);
      if(p?.daeguRide||p?.bus||p?.seat!=null)continue;
-     if(!p){p=profile;locals.push(p);}
+     if(!p){p={...profile};locals.push(p);}
      // Keep the exact continuous local path when prediction already agrees.
      else if((p.x-x)**2+(p.y-y)**2<.12**2&&!!p.stepping===!!(flags&1)&&Math.abs(p.heading-heading)<3)continue;
      Object.assign(p,{x,y,heading,stepping:!!(flags&1),running:!!(flags&2)});

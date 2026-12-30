@@ -1,3 +1,4 @@
+import {cityHours} from "./city-hours.js";
 import {buildings,daeguWalkable} from "./daegu-layout.js";
 import {lowerGrade} from "./daegu-grade.js";
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
@@ -18,7 +19,7 @@ import {stage as square} from "./daegu-sites.js";
 export const squareAct={name:"동성로 아트스퀘어",mic:daeguPoint(square),floor:surfaceAt(square.x,square.z),
   heading:-square.yaw*180/Math.PI,spot:daeguPoint({x:square.x+1.8,z:square.z+4.2})};
 export function squareShow(clock){
-  const age=clock%(songLength+3500);
+  const age=clock%(songLength+(cityHours(clock).market?550:3500));
   return age<songLength?{kind:"busking",start:clock-age,h:squareAct.floor}:null;
 }
 const hearing=32,beat=300,duration=songLength;

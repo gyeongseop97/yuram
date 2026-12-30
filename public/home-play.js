@@ -39,7 +39,8 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
   const initial=walkers.find(p=>p.id===id).pose;
   const me={...initial,moving:false};
   const spawn={x:initial.x,z:initial.z};
-  let lampOn=false,exitSpot=null;
+  let lampOn=false,exitSpot=null,partyAt=0;
+  const calm=typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches;
   const light=new T.PointLight(0xffbd70,0,5.5,1.6);
   light.position.set(0,1.35,0);
   function build(list){
@@ -66,6 +67,8 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
     syncWalkerPose(true);
   }
   function receive(data){
+    if(data.partyAt&&!partyAt)notify("홈파티 시작! 잠시 멈추면 같이 춤을 춰요.");
+    partyAt=data.partyAt||0;
     if(typeof data.lampOn==="boolean")lampOn=data.lampOn;
     if(data.seatTaken){stand();notify("친구가 먼저 사용 중이에요.");}
     if(!draft){
@@ -264,6 +267,12 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
       const p={...target.avatar,id:key,x:origin.x+at.x,y:origin.y+at.z,heading:at.heading,stepping:at.moving,
         vx:at.moving?2.5:0,vy:0,chat:target.chat};
       const seat=at.seat&&!resting?{x:p.x,y:p.y,heading:at.heading,base:at.seat==="chair"?.009:.018}:null;
+      if(partyAt&&!draft&&!at.moving&&!resting){
+        const beat=(clock-partyAt)%14400;
+        const dance=!at.seat&&beat<10800;
+        p.gesture={kind:dance?"dance":"cheer",at:clock-beat%3600};
+        if(at.seat)p.item={kind:"sikhye",remaining:2,started:clock-beat%3600};
+      }
       walkerModels.update(model,p,{now,clock,delta:dt,seat,turnEase:1-Math.exp(-dt*17),emojiTexture,chatTexture});
       // Keep the label upright while the body follows the mattress. The head
       // rests on the pillow at the negative local Z end of the bed.
@@ -283,7 +292,10 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
         walkerModels.placeChat(model,up);
       }
     }
-    const level=lampOn?4.2:0;
+    const party=partyAt&&!draft;
+    if(party)light.color.setHSL(calm?.59:((clock-partyAt)/12500)%1,.74,.65);
+    else light.color.setHex(0xffbd70);
+    const level=party?6.4:lampOn?4.2:0;
     light.intensity+=(level-light.intensity)*(1-Math.exp(-dt*15));
     shell.update(cam);renderer.render(scene,cam);
   }

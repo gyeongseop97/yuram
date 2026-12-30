@@ -3,6 +3,8 @@ import {carRentals,isElectric} from "./daegu-car.js";
 import {stationTitles,makeRadio,playHorn} from "./daegu-car-audio.js";
 
 import {instruments} from "./drive-instruments.js";
+import {warnTraffic} from "./city-hours.js";
+import {roadUsers} from "./daegu-contact.js";
 const shortcuts={KeyV:"wiper",KeyZ:"left",KeyX:"hazard",KeyC:"right",KeyH:"horn",KeyL:"beam",KeyJ:"radio",KeyK:"menu"};
 const indicators={left:1,right:2,hazard:3};
 const fresh=()=>({fuel:100,dust:0,condition:100});
@@ -52,20 +54,22 @@ function panel(){
 }
 export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,canUse}){
   const ui=panel(),radio=makeRadio(sound),gauge=instruments(ui.parentElement);
-  let wiper=0;
+  let wiper=0,dent=0,lamps=0;
   const action=name=>ui.querySelector('[data-act="'+name+'"]');
   const levels=ui.querySelector("#cc-levels"),help=ui.querySelector("#cc-help");
   const track=ui.querySelector("#cc-track span");
   const seen=new Map();
   let stats=fresh(),song=0,lastSong=1,work=null,pilot=null,turning=false;
-  let mode=0,lastUi=0,nextListen=0;
+  let lastSpeed=0,mode=0,lastUi=0,nextListen=0;
   const serviceLabel=key=>key==="fuel"&&isElectric(pilot?.model)?"충전":service[key][0];
   function sync(){
+    me.daeguRide.dent=dent;me.daeguRide.lamps=lamps;
     me.daeguRide.controls=mode|(stats.dust>=35?32:0);
     wakeSync();
   }
   function begin(car,resuming){
     if(!resuming){stats=fresh();mode=car.model==="sport"?8:0;}
+    if(!resuming){dent=me.daeguRide.dent??0;lamps=0;}
     pilot=car;turning=false;sync();
   }
   function stop(){
@@ -79,8 +83,9 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
       const b=action(act);
       if(act==="roof")b.hidden=pilot.model!=="sport";
       if(act!=="horn"){
-        const on=act==="radio"?song>0:act==="window"?mode&8:act==="roof"?mode&16:act==="beam"?mode&4:(mode&3)===indicators[act];
+        const on=act==="radio"?song>0:act==="window"?mode&8:act==="roof"?mode&16:act==="beam"?mode&4||lamps===1:(mode&3)===indicators[act];
         b.setAttribute("aria-pressed",String(!!on));
+        if(act==="beam")b.querySelector("span").textContent=mode&4?"상향등":lamps===1?"전조등":lamps===2?"소등":"자동 등화";
         if(act==="window")b.querySelector("span").textContent=on?"창문 닫기":"창문 열기";
         if(act==="roof")b.querySelector("span").textContent=on?"지붕 열기":"지붕 닫기";
       }
@@ -113,7 +118,13 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
     }else if(name==="horn"){
       if(time-ride.hornAt<500)return;
       sound?.wake();playHorn(sound);ride.hornAt=Math.floor(time);
-    }else if(name==="beam")mode^=4;
+    }else if(name==="beam"){
+      if(mode&4){mode&=~4;lamps=1;}
+      else if(lamps===1)lamps=2;
+      else if(lamps===2)lamps=0;
+      else mode|=4;
+      toast(mode&4?"상향등":lamps===1?"전조등 켜짐":lamps===2?"전조등 꺼짐":"전조등 자동");
+    }
     else if(name==="window")mode^=8;
     else if(name==="roof"&&pilot.model==="sport"){
       if(Math.abs(pilot.speed)>2){toast("잠시 속도를 줄이면 지붕을 움직일 수 있어요.");return;}
@@ -145,6 +156,7 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
   function listen(time){
     if(time<nextListen)return;
     nextListen=time+125;
+    warnTraffic(time,roadUsers,{x:me.x-50000,z:me.y-40000},volume=>playHorn(sound,volume));
     for(const [id,p] of people){
       const r=p.avatar?.daeguRide;
       if(r?.kind!=="car"||r.driver||!r.hornAt||time-r.hornAt>1200||seen.get(id)===r.hornAt)continue;
@@ -159,7 +171,7 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
     if(work&&(time>=work.end||!serviceNear(pilot))){
       if(time>=work.end){
         if(work.kind==="wash")stats.dust=0;
-        if(work.kind==="fix")stats.condition=100;
+        if(work.kind==="fix"){stats.condition=100;dent=0;}
         if(work.kind==="fuel")stats.fuel=100;
         toast(serviceLabel(work.kind)+" 완료");
       }else toast("서비스 구역을 벗어났어요.");
@@ -169,7 +181,12 @@ export function makeCarTools({me,people,toast,wakeSync,gameTime,sound,focusGame,
     const electric=isElectric(pilot.model);
     accumulateWear(stats,metres,pedal,impact,electric&&pilot.speed>3&&!pilot.braking);
     if(hasFuel&&!stats.fuel)toast(electric?"배터리가 부족합니다. 주유소나 대여소에서 충전하세요.":"예비 연료로 주행 중입니다. 주유소나 대여소에 들러 주세요.");
-    if(clean&&stats.dust>=35)sync();
+    if(impact>.21){
+      const sign=(pilot.speed||lastSpeed)<0?-1:1;
+      dent=sign*Math.min(3,Math.max(Math.abs(dent)+1,Math.round(impact*3)));
+      sync();
+    }else if(clean&&stats.dust>=35)sync();
+    lastSpeed=pilot.speed;
     const blink=mode&3;
     if(blink===1||blink===2){
       if(pilot.steer*(blink===1?-1:1)>.085)turning=true;

@@ -1,3 +1,4 @@
+import {softTissue} from "./sky-probe.js";
 import {cupGrip} from "./cup-handle.js";
 import {deliveryParcel,parcelHand} from "./delivery-parcel.js";
 import {FEED_MS, PET_MS, JUMP_HEIGHT, avatarHands} from "./activities.js";
@@ -621,10 +622,10 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const tone = SKIN_TONES[name], srgb = skinBase.clone().convertLinearToSRGB();
       const colour = new T.Color().setRGB(Math.min(1,srgb.r*tone[0]),Math.min(1,srgb.g*tone[1]),Math.min(1,srgb.b*tone[2]),T.SRGBColorSpace);
       const factor = new T.Color(colour.r/skinBase.r,colour.g/skinBase.g,colour.b/skinBase.b);
-      skinSets.set(name,{plain:matte(colour),baked:new T.MeshStandardMaterial({color:factor,vertexColors:true,roughness:.86}),
-        ears:Array.from({length:MAX_ALCOHOL_LEVEL+1},(_,level)=>new T.MeshStandardMaterial({
+      skinSets.set(name,{plain:softTissue(matte(colour)),baked:softTissue(new T.MeshStandardMaterial({color:factor,vertexColors:true,roughness:.86})),
+        ears:Array.from({length:MAX_ALCOHOL_LEVEL+1},(_,level)=>softTissue(new T.MeshStandardMaterial({
           color:new T.Color(0xffffff).lerp(new T.Color(0xff8f9c),level/MAX_ALCOHOL_LEVEL).multiply(factor),vertexColors:true,roughness:.86
-        }))});
+        }),true))});
     }
     return skinSets.get(name);
   }
@@ -760,9 +761,9 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
 
   function faceMaterial(eye, blink, blush, brows = "soft", mouth = "smile", tone = "light") {
     const key = `${eye}/${blink}/${blush}/${brows}/${mouth}/${tone}`;
-    if (!faces.has(key)) faces.set(key, new T.MeshStandardMaterial({
+    if (!faces.has(key)) faces.set(key,softTissue(new T.MeshStandardMaterial({
       color:0xffffff, map:faceTexture(T,eye,blink,blush,brows,mouth,tone), roughness:.84
-    }));
+    })));
     return faces.get(key);
   }
 

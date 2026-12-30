@@ -111,6 +111,14 @@ try{
   assert(!(await tick(owner,{lampOn:false})).lampOn);
   assert(!(await tick(guest)).lampOn);
   await tick(guest,{lampOn:"on"},400);
+  await tick(owner,{party:"yes"},400);
+  assert.equal((await tick(guest,{party:true})).partyAt,0);
+  const partyAt=(await tick(owner,{party:true})).partyAt;
+  assert(partyAt>0);
+  assert.equal((await tick(guest,{party:false})).partyAt,partyAt);
+  assert.equal((await tick(owner,{pose:{...pose,x:1}})).partyAt,partyAt);
+  await tick(owner,{party:false});
+  assert.equal((await tick(guest)).partyAt,0);
   const purchased=await trade(owner,{type:"homeFurnish",city,kind:"plant"});
   const layout=defaultLayout(purchased);
   layout.find(p=>p.kind==="plant").z=0;

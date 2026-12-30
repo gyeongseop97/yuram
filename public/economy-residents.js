@@ -29,6 +29,8 @@ export function residentProfile(city,serial){
   const jobIndex=seed%site.jobs.length;
   const kind=seed%4===0?site.kind:Object.keys(snacks)[(seed>>>8)%6];
   return {id:"resident-"+city+"-"+serial,serial,name,job:site.jobs[jobIndex],
+    personality:["활발","차분","호기심","사교적"][(seed>>>9)%4],
+    hobby:["산책","사진","맛집 탐방","공연 관람","쇼핑"][(seed>>>17)%5],
     wage:4500+jobIndex*300+(seed>>>16)%4*100,kind,favorite:snacks[kind],seed};
 }
 
