@@ -53,7 +53,7 @@ function plan(){
  }
  return {fixed,routes,player:profile(),pairs:pairPlan(routes),outings:outingPlan()};
 }
-export function marketPeople(clock,anchor,players,sparse){
+export function marketPeople(clock,anchor,players,sparse,held){
  if(!nearDongs(anchor.x-50000,anchor.y-40000))return [];
  plans??=plan();
  const {fixed,routes,player}=plans,list=[];
@@ -85,12 +85,12 @@ export function marketPeople(clock,anchor,players,sparse){
    const t=(clock*.001*q.speed+q.len*2*q.phase)%(q.len*2),back=t>q.len,d=back?2*q.len-t:t;
    add({...q,x:q.x+q.dx*d,y:q.y+q.dz*d,heading:q.heading+(back?180:0),stepping:true});
  }
+ for(const entry of list)if(held?.has(entry.q.id))entry.cost-=128;
  list.sort((a,b)=>a.cost-b.cost);
  const out=[],limit=sparse?20:44;
  let speech=false;
- const fits=q=>!out.some(p=>(p.x-q.x)**2+(p.y-q.y)**2<.76**2);
  for(const {q,partner} of list){
-   if(!fits(q)||partner&&(!fits(partner)||out.length+2>limit))continue;
+   if(partner&&out.length+2>limit)continue;
    for(const p of partner?[q,partner]:[q]){
      if(p.chat){
        if(speech||!here(p.x,p.y,11))delete p.chat;

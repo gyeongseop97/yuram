@@ -214,12 +214,13 @@ export function createResidentLife(graph,room,city){
   const buyer=customerPose(clock,anchor,inside,roomAt);
   if(clock<updated||clock-updated>=400||inside!==lastRoom||limit!==lastLimit||Math.hypot(anchor.x-lastAnchor.x,anchor.y-lastAnchor.y)>6){
    lastAnchor={x:anchor.x,y:anchor.y};updated=clock;lastRoom=inside;lastLimit=limit;
+   const held=city==="daegu"?new Set(nearby.map(q=>q.person.id)):null;
    nearby=[];
    for(const person of people){
     if(person.drivingCar||!person.visitor&&remoteDrivers.has(person.serial))continue;
     const snapshot=sample(person,clock);if(!snapshot)continue;
     const {x,y}=snapshot,d=(x-anchor.x)**2+(y-anchor.y)**2;
-    if(d<85**2&&roomAt(x,y)===inside)nearby.push({person,d});
+    if(d<85**2&&roomAt(x,y)===inside)nearby.push({person,d:held?.has(person.id)?d-128:d});
    }
    nearby.sort((a,b)=>a.d-b.d);nearby.length=Math.min(nearby.length,limit);
   }

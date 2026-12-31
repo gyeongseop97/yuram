@@ -1634,12 +1634,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     if(daeguCity&&!insideId){
       daeguCity.syncPeople(locals,clock,me);
       daeguCity.reactToCars(locals,clock,anchor);
+      daeguCity.resolveCrowd(locals,roster,clock);
       daeguCity.streetLife(locals,roster,me,clock,atmosphere);
-    }
-    if(city==="daegu")for(let i=locals.length-1;i>=0;i--){
-      const npc=locals[i];
-      if(npc.evading||npc.daeguRide||npc.crossing)continue;
-      if(roster.some(p=>!p.daeguRide&&(npc.x-p.x)**2+(npc.y-p.y)**2<.94**2))locals.splice(i,1);
     }
     const visibleWalkers=roster.concat(locals),present=new Set(visibleWalkers.map(player=>player.id));
     if(!indoors&&Math.abs(anchor.x-20)<95&&Math.abs(anchor.y-1424)<95)updateEscalators?.(clock*.001);

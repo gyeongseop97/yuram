@@ -59,7 +59,7 @@ function wander(i,clock){
 
 // Bound work by the nearby street graph, not by the size of Daegu.
 // Keep longer paths through the market as well as the local foot traffic.
-export function cityVisitors(clock,anchor,players,sparse,locals){
+export function cityVisitors(clock,anchor,players,sparse,locals,held){
  const extra=excursions(clock,anchor,players,sparse),p=localDaegu(anchor);
  const busy=nearDongs(p.x,p.z),reach=sparse?43:68;
  const capacity=busy?(sparse?4:10):(sparse?12:26);
@@ -81,11 +81,10 @@ export function cityVisitors(clock,anchor,players,sparse,locals){
      if(d<reach*reach)list.push({q,d});
    }
  }
+ for(const entry of list)if(held?.has(entry.q.id))entry.d-=128;
  list.sort((a,b)=>a.d-b.d);
  let free=limit;
  for(const {q} of list){
-   const close=p=>(p.x-q.x)**2+(p.y-q.y)**2<(p.queue&&p.queue===q.queue ? .7 : 1.04);
-   if(locals.some(close)||extra.some(close))continue;
    if(q.chat&&((q.x-anchor.x)**2+(q.y-anchor.y)**2>10**2||extra.some(a=>a.chat)))delete q.chat;
    extra.push(q);
    if(!--free)break;
