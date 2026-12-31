@@ -2,7 +2,7 @@ import {hillVelocityAllowance} from "../public/outdoor-sports.js";
 import {inGameWorld} from "../public/world-extent.js";
 import {inCoastSpace,inDaeguSpace} from "../public/region-coordinates.js";
 import {carSpec,validCarModel} from "../public/daegu-car.js";
-import {riverFleet} from "../public/daegu-river.js";
+import {rentalFleet as riverFleet} from "../public/daegu-river.js";
 import {maxGlideSpeed,validGlidePose} from "../public/glide-pose.js";
 import {boardingHeight} from "../public/park-boarding.js";
 import {cleanArcadeActivity} from "./room-arcade.mjs";

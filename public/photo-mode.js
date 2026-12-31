@@ -10,8 +10,16 @@ export function bindPhotoMode(panel,{getAvatar,getView,getClock,getRoster,canMov
   let camera=null,shot=null,waiting=false,mode="solo";
 
   const four=byId("photo-four");
+  const options=["","hands","shoulder"],names=["자유 포즈","손잡기","어깨동무"];
   four?.addEventListener?.("click",()=>{
-    if(camera&&!shot&&!waiting)shot={shootAt:getClock()+1600,mode:"four",frames:[]};
+    if(!camera||shot||waiting)return;
+    if(mode==="group"){
+      const next=(options.indexOf(camera.pose||"")+1)%options.length;
+      if(next)camera.pose=options[next];else delete camera.pose;
+      status(next?names[next]+" · 두 명씩 가까이 서서 양손을 비워 주세요.":"각자 자유롭게 포즈를 취해요.");
+      return;
+    }
+    shot={shootAt:getClock()+1600,mode:"four",frames:[]};
   });
   function status(text=""){
     if(controls["photo-countdown"].textContent!==text)controls["photo-countdown"].textContent=text;
@@ -68,7 +76,7 @@ export function bindPhotoMode(panel,{getAvatar,getView,getClock,getRoster,canMov
     const spread=Math.max(...people.map(person=>Math.hypot(person.x-centre.x,person.y-centre.y)));
     camera=viewFrom(centre,normal(me.heading+180),clamp(4.5+spread*1.15,4.5,15),2.05);
     camera.fov=clamp(53+spread*2,55,76);mode="group";
-    status("구도를 맞춘 뒤 함께 촬영을 누르세요.");
+    status("자유 포즈를 눌러 바꾸고 함께 촬영하세요.");
   }
   function shoot(){
     if(!camera||shot||waiting)return;
@@ -90,7 +98,11 @@ export function bindPhotoMode(panel,{getAvatar,getView,getClock,getRoster,canMov
   }
   function update(clock){
     const busy=Boolean(shot||waiting);
-    if(four)four.disabled=busy;
+    if(four){
+      four.disabled=busy;
+      const text=mode==="group"?names[options.indexOf(camera?.pose||"")]:"네 컷";
+      if(four.textContent!==text)four.textContent=text;
+    }
     for(const id of ["photo-group","photo-shoot","photo-raise","photo-lower"]){
       if(controls[id].disabled!==busy)controls[id].disabled=busy;
     }

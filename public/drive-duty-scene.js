@@ -11,7 +11,7 @@ import {footBathSeatBase} from "./walker-model.js";
 // separated from the main body to keep rental geometry reusable.
 const shared=new Map();
 // Height and longitudinal centre of each additional roof, in model space.
-const mounts={box:[2.049,-.542],mini:[1.74,-.398],coupe:[1.6,-.261],gt:[1.491,-.35],cross:[1.706,-.43],evy:[1.68,-.35],peak:[1.79,-.42],wagon:[1.58,-.45],retro:[1.48,-.39],bmw:[1.494,-.38],g80:[1.534,-.42]};
+const mounts={trek:[1.92,-.12],shuttle:[1.96,-.35],rally:[1.524,-.37],apex:[1.303,-.32],box:[2.049,-.542],mini:[1.74,-.398],coupe:[1.6,-.261],gt:[1.491,-.35],cross:[1.706,-.43],evy:[1.68,-.35],peak:[1.79,-.42],wagon:[1.58,-.45],retro:[1.48,-.39],bmw:[1.494,-.38],g80:[1.534,-.42]};
 function roofKit(kind){
   let mesh=shared.get(kind);
   if(mesh)return mesh.clone();

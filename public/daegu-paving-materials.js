@@ -1,17 +1,21 @@
+import {settleSnow} from "./powder.js";
 import * as T from "three";
+import {roadReturn} from "./road-return.js";
 import {waterLight} from "./water-shader.js";
 
 // Keep wet patches fixed on the road when the camera or a vehicle moves.
 // The terrain atlas marks asphalt separately from grass and painted lanes.
-export function wetAsphalt(material,mask="1."){
+export function wetAsphalt(material,mask="1.",tireMask="0."){
   const before=material.onBeforeCompile,key=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>key+"-rain-"+mask;
+  material.customProgramCacheKey=()=>key+"-rain-"+mask+"-"+tireMask;
   material.onBeforeCompile=function(shader,renderer){
     before.call(this,shader,renderer);
     const light=waterLight(T);
-    Object.assign(shader.uniforms,{streetTime:light.streetTime,streetMap:light.mirrorMap,streetMatrix:light.mirrorMatrix,streetPlane:light.mirrorPlane,roadTier:light.surfaceTier,roadRain:light.breeze,roadHorizon:light.skyLow,
+    roadReturn(shader);
+    Object.assign(shader.uniforms,{streetTime:light.streetTime,streetMap:light.mirrorMap,streetMatrix:light.mirrorMatrix,streetPlane:light.mirrorPlane,roadTier:light.surfaceTier,roadSurface:light.surfaceWeather,roadRain:light.breeze,roadHorizon:light.skyLow,
       roadZenith:light.skyHigh,roadLight:light.sunDir,roadTint:light.sunTint});
     shader.fragmentShader=`
+      uniform vec2 roadSurface;
       uniform vec4 roadRain;
       uniform sampler2D streetMap;
       uniform mat4 streetMatrix;
@@ -19,9 +23,11 @@ export function wetAsphalt(material,mask="1."){
       uniform float roadTier,streetTime;
       uniform vec3 roadHorizon,roadZenith,roadLight,roadTint;
       `+shader.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-      float damp=roadRain.w*(${mask});
+      float roadMask=clamp(${mask},0.,1.);
+      float damp=roadSurface.x*roadMask;
       float film=0.;
       vec3 groundPoint=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
+      damp*=1.-smoothstep(.03,.85,roadSurface.y);
       if(damp>.001&&roadTier<.5)diffuseColor.rgb*=1.-damp*.32;
       else if(damp>.001){
         vec2 street=groundPoint.xz;
@@ -35,7 +41,7 @@ export function wetAsphalt(material,mask="1."){
       if(film>.001){
         vec3 ray=(vec4(reflect(-geometryViewDir,normal),0.)*viewMatrix).xyz;
         // Subtle expanding rings in nearby puddles, anchored in world space.
-        if(roadTier>1.5&&film>.22&&length(vViewPosition)<23.){
+        if(roadRain.w>.03&&roadTier>1.5&&film>.22&&length(vViewPosition)<23.){
           vec2 tile=groundPoint.xz*2.6;
           vec2 seed=fract(sin(mod(floor(tile),173.)*vec2(31.7,21.9)+floor(tile.yx)*.17)*143.71);
           vec2 local=fract(tile)-.31-.38*seed;
@@ -67,6 +73,7 @@ export function wetAsphalt(material,mask="1."){
           reflectedLight.indirectDiffuse*=1.-coat*.62;
         }
       }`);
+    settleSnow(shader,"groundPoint","1.-.32*roadMask-.35*"+tireMask);
   };
   return material;
 }
@@ -108,6 +115,16 @@ function asphalt(data,field,rand){
   layer(field,128,11,rand);
   layer(field,32,7,rand);
   layer(field,8,6,rand);
+  // Worn aggregate and a darker tar seam around old maintenance patches.
+  // Stay well inside the repeat and feather both ends into the existing grain.
+  for(const [cx,cy,w,h,slope] of [[108,361,52,17,-.13],[356,81,24,46,.08],[293,259,29,12,.23]]){
+    for(let y=-h-6;y<=h+6;y++)for(let x=-w-13;x<=w+13;x++){
+      const i=(cy+y)*size+cx+x;
+      const edge=Math.min(w-Math.abs(x+slope*y),h-Math.abs(y-slope*x*.38))+field[i]*.32;
+      const lip=Math.max(0,1-Math.abs(edge)/2.25);
+      field[i]+=Math.max(0,Math.min(1,edge*.22))*(cy===81?5.4:-5.1)-lip*9;
+    }
+  }
   // Short tar repairs, rough at the aggregate scale. Wrap the ends and
   // soften the edges so the lines disappear cleanly in smaller mip levels.
   for(const [x,z,angle,length] of [[53,170,-.83,51],[410,302,2.35,39],[495,429,.4,66]]){
@@ -223,7 +240,10 @@ export function roadGrain(material,tileSize){
       float isAsphalt=1.-smoothstep(.05,.09,abs(diffuseColor.a-.72));
       float grain=isAsphalt*(1.-smoothstep(.004,.017,max(footprint.x,footprint.y)));
       vec3 aggregateColour=texture2D(dgAggregate,roadUV).rgb;
-      diffuseColor.rgb=mix(diffuseColor.rgb,aggregateColour,grain*.8);
+      // The baked road swatch averages about .112 linear green. Darker
+      // wheel paths retain less fresh snow than the shoulder between them.
+      float wheelPath=isAsphalt*(1.-smoothstep(.074,.104,diffuseColor.g));
+      diffuseColor.rgb=mix(diffuseColor.rgb,aggregateColour*(1.-.19*wheelPath),grain*.8);
       // 그림에 구운 차선(알파 .62)에는 아스팔트의 골재 결이 비친다: 골 사이로 도료가 덜 묻어 어둡다.
       float isPaint=(1.-smoothstep(.02,.07,abs(diffuseColor.a-.62)))*(1.-smoothstep(.004,.017,max(footprint.x,footprint.y)))
         *smoothstep(.2,.34,dot(diffuseColor.rgb,vec3(.3333)));
@@ -231,5 +251,5 @@ export function roadGrain(material,tileSize){
       diffuseColor.rgb*=mix(1.,clamp(.62+pebble*2.6,.66,1.1),isPaint);
     `);
   };
-  wetAsphalt(material,"max(isAsphalt,.57*(1.-smoothstep(.028,.098,diffuseColor.g-max(diffuseColor.r,diffuseColor.b))))");
+  wetAsphalt(material,"max(isAsphalt,.57*(1.-smoothstep(.028,.098,diffuseColor.g-max(diffuseColor.r,diffuseColor.b))))","wheelPath");
 }

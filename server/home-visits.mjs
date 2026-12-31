@@ -1,5 +1,6 @@
 import {cityOf,cities} from "../public/economy.js";
-import {restPlaces} from "../public/home-layout.js";
+import {tableAction} from "../public/home-meal.js";
+import {restPlaces,defaultLayout} from "../public/home-layout.js";
 
 const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const fail=(error,status=400)=>json({error},status);
@@ -58,7 +59,7 @@ function snapshot(db,auth,active){
   // Only the appearance, indoor pose and that home's public furniture cross the wire.
   // Extract a single home for the host row rather than reading or sharing the wallet.
   return db.prepare(`
-    SELECT p.player AS id,p.host,p.city,p.pose,p.updated,p.chat,w.nickname,w.coat,
+    SELECT p.player AS id,p.host,p.city,p.visit,p.pose,p.updated,p.chat,w.nickname,w.coat,
       json_extract(w.avatar,'$.character','$.look','$.plushHead','$.plushBack') AS appearance,
       CASE WHEN p.player=p.host THEN json_extract(a.snapshot,'$.homes.' || h.city) END AS home
     FROM home_visits v
@@ -78,14 +79,14 @@ function payload(rows,id,now,seat){
   const {style,furniture,layout}=JSON.parse(owner.home);
   const walkers=rows.map(row=>{
     const [character,look,plushHead,plushBack]=JSON.parse(row.appearance);
-    const chat=row.chat&&JSON.parse(row.chat);
+    const chat=row.chat&&JSON.parse(row.chat),{meal,...pose}=JSON.parse(row.pose);
     return {id:row.id,nickname:row.nickname||"동행",coat:row.coat??0x397e70,
-      avatar:{character,look,plushHead,plushBack},pose:JSON.parse(row.pose),updated:row.updated,
+      avatar:{character,look,plushHead,plushBack},pose,updated:row.updated,
       chat:chat?.at>now-chatLifetime?chat:undefined};
   });
   const seatTaken=seat&&JSON.parse(me.pose).seat!==seat;
-  const {lamp,partyAt=0}=JSON.parse(owner.pose),lampOn=Boolean(lamp);
-  return json({host:owner.id,city:owner.city,now,lampOn,partyAt,home:{style,furniture,layout},walkers,seatTaken:seatTaken||undefined});
+  const {lamp,partyAt=0,meal}=JSON.parse(owner.pose),lampOn=Boolean(lamp);
+  return json({host:owner.id,city:owner.city,now,lampOn,partyAt,meal,home:{style,furniture,layout},walkers,seatTaken:seatTaken||undefined});
 }
 
 export async function homeRequest(db,{room,id,key,homeVisit:cmd},now){
@@ -166,11 +167,38 @@ export async function homeRequest(db,{room,id,key,homeVisit:cmd},now){
         WHERE h.room=home_visits.room AND h.visit=home_visits.visit AND h.player=h.host AND chair.value='chair'
       )`:"";
       ops.push(db.prepare(`
-        UPDATE home_visits SET pose=json_patch(?,json_object('lamp',json_extract(pose,'$.lamp'),'partyAt',json_extract(pose,'$.partyAt'))),updated=?${chat?",chat=?":""}
+        UPDATE home_visits SET pose=json_patch(?,json_object('lamp',json_extract(pose,'$.lamp'),'partyAt',json_extract(pose,'$.partyAt'),'meal',json_extract(pose,'$.meal'))),updated=?${chat?",chat=?":""}
         WHERE room=? AND player=? AND updated BETWEEN ? AND ? AND EXISTS (${authenticated})
-          ${chat?"":"AND (json_remove(pose,'$.lamp','$.partyAt')<>? OR updated<=?)"} ${seatCheck} ${ownedChair}
+          ${chat?"":"AND (json_remove(pose,'$.lamp','$.partyAt','$.meal')<>? OR updated<=?)"} ${seatCheck} ${ownedChair}
       `).bind(data,now,...(chat?[JSON.stringify(chat)]:[]),room,id,active,now,...auth,
         ...(chat?[]:[data,now-4000]),...(seat?[active,seat]:[])));
+      if(cmd.meal!=null){
+        // Read furniture and recipe only on a button press. Ordinary polls
+        // keep the existing single batch. A stale/repeated press is a no-op.
+        const rows=(await snapshot(db,auth,active).all()).results;
+        const owner=rows.find(r=>r.id===r.host);
+        if(!owner?.home)return closed();
+        const table=defaultLayout(JSON.parse(owner.home)).find(p=>p.kind==="table");
+        const meal=JSON.parse(owner.pose).meal;
+        const option=tableAction(pose,table,meal,now,id);
+        if(option?.action&&option.action===cmd.meal.action&&option.began===cmd.meal.began){
+          const scope=`room=? AND visit=? AND player=host AND updated>=? AND EXISTS (${authenticated})
+            AND EXISTS (SELECT 1 FROM home_visits v WHERE v.room=home_visits.room AND v.visit=home_visits.visit AND v.player=? AND v.updated>=?)`;
+          const scopeArgs=[room,owner.visit,active,...auth,id,active];
+          if(option.action==="eat"){
+            // Append by player id so simultaneous servings never overwrite one another.
+            const slot='$.meal.served."'+id+'"';
+            ops.push(db.prepare(`UPDATE home_visits SET pose=json_set(pose,?,?) WHERE ${scope}
+              AND json_extract(pose,'$.meal.began')=? AND json_extract(pose,'$.meal.turned')<=?
+              AND json_extract(pose,?) IS NULL AND (SELECT count(*) FROM json_each(pose,'$.meal.served'))<4`)
+              .bind(slot,now,...scopeArgs,meal.began,now-3000,slot));
+          }else{
+            const next=option.action==="cook"?{began:now,served:{}}:{...meal,turned:now};
+            ops.push(db.prepare(`UPDATE home_visits SET pose=json_set(pose,'$.meal',json(?)) WHERE ${scope}
+              AND json_extract(pose,'$.meal') IS ?`).bind(JSON.stringify(next),...scopeArgs,meal?JSON.stringify(meal):null));
+          }
+        }
+      }
       if(cmd.party!=null)ops.push(db.prepare(`
         UPDATE home_visits SET pose=json_set(pose,'$.partyAt',?)
         WHERE room=? AND host=? AND player=host AND updated>=? AND EXISTS (${authenticated})

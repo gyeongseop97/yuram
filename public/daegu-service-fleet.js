@@ -1,5 +1,6 @@
 import * as T from "three";
 import {parts} from "./travel-parts.js";
+import {indicatorPhase} from "./daegu-car.js";
 
 // A delivery scooter and a compact dawn sweeper. Local +Z is the front.
 function scooter(){
@@ -44,19 +45,22 @@ function sweeper(){
 }
 export function serviceFleet(batch){
  const lit=new T.MeshLambertMaterial({vertexColors:true});
- const amber=new T.MeshBasicMaterial({color:0xffa01a,toneMapped:false});
+ const amber=new T.MeshBasicMaterial({color:0xff9c17,toneMapped:false,side:T.DoubleSide});
+ amber.color.multiplyScalar(1.42);
  const blink=batch(new T.BoxGeometry(1,1,1),amber);
  let bike,truck;
  const m=new T.Matrix4();
  return (v,car,time)=>{
    if(v.job===1)(bike??=batch(scooter(),lit))(car.matrix);
    if(v.job===2)(truck??=batch(sweeper(),lit))(car.matrix);
-   if(!v.indicator||time%790>414)return;
+   if(!v.indicator||!indicatorPhase(time))return;
    const {width,length}=v.spec;
    for(const s of [-1,1])if(v.indicator&(s>0?1:2)){
      for(const end of [-1,1]){
-       m.makeScale(v.job===1?.086:.18,.081,.105);
-       m.setPosition(s*width*.382,v.job===1?.9:.72,end*(length*.5-.09));
+       const twoWheels=v.job===1;
+       m.makeScale(twoWheels?.096:.18,twoWheels?.055:.081,twoWheels?.059:.092);
+       if(twoWheels)m.setPosition(s*.194,end>0?.88:.701,end>0?.539:-.791);
+       else m.setPosition(s*width*.382,end>0?.72:.82,end>0?length*.5-.09:-2.53);
        blink(m.premultiply(car.matrix));
      }
    }

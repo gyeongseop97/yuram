@@ -3,7 +3,10 @@ import * as T from "three";
 import {makeRentalCar} from "../public/daegu-car-model.js";
 import {makeCarMirrors} from "../public/daegu-car-mirrors.js";
 import {vehiclePower,accumulateWear,serviceNear} from "../public/daegu-car-tools.js";
-import {humps,suspension,tyreRise} from "../public/daegu-car-road.js";
+import {humps,suspension,tyreRise,bodyHeave} from "../public/daegu-car-road.js";
+import {advanceBlade} from "../public/drive-wipers.js";
+import {inDrivingTunnel} from "../public/daegu-car-motion.js";
+import {mountainRoad} from "../public/palgong.js";
 import {carSpecs,carRentals,canCamp} from "../public/daegu-car.js";
 import {serviceStations} from "../public/daegu-west-service.js";
 
@@ -44,6 +47,16 @@ for(const model of Object.keys(carSpecs)){
   assert(!part("turn-left").visible&&part("turn-right").visible);
   update(63,48,true);
   assert(part("turn-left").visible&&part("turn-right").visible);
+  for(const side of ["turn-left","turn-right"]){
+    const lamp=part(side),v=carSpecs[model],shape=lamp.geometry;
+    // The old lens disappeared at the back of several models because its
+    // faces were culled. Check both windings and the physical lamp spans.
+    assert.equal(lamp.material.side,T.DoubleSide);
+    if(!shape.boundingBox)shape.computeBoundingBox();
+    const {min,max}=shape.boundingBox;
+    assert(max.z>v.length*.4&&min.z< -v.length*.4&&max.x>v.width*.5,model+" front/rear/side");
+    assert.equal(Math.sign(lamp.scale.x),side==="turn-left"?1:-1);
+  }
   assert(!part("door-glass").visible);
   assert.equal(!!part("cabriolet")?.visible,model==="sport");
   assert.equal(!!part("camp-mat")?.visible,canCamp(model));
@@ -56,8 +69,62 @@ for(const model of Object.keys(carSpecs)){
   update(3,570,false);
   assert(!part("turn-left").visible&&!part("turn-right").visible);
   assert(part("door-glass").visible&&!part("cabriolet")?.visible&&!part("camp-mat")?.visible);
+  const base=part("door-glass").geometry;
+  car.doors(null,2,2,.7);
+  assert(!part("door-glass").visible);
+  assert(!part("side-window-1").visible&&part("side-window-0").visible,model+" front passenger controls only their own window");
+  let triangles=0;
+  for(let seat=0;seat<carSpecs[model].capacity;seat++){
+    const pane=part("side-window-"+seat);
+    assert(pane.geometry.index.count>0,model+" seat "+seat+" side window geometry");
+    triangles+=pane.geometry.index.count;
+  }
+  assert(triangles>=base.index.count);
+  update(0,580,false);
+  car.doors([{seat:1,open:.55}],2,2,.1);
+  assert.notEqual(part("side-window-1").parent,car.group);
+  update(0,600,false);
+  car.doors(null,0,0,.7);
+  assert(part("door-glass").visible&&!part("side-window-1")&&part("door-glass").geometry===base);
+  // Cast back from each real rubber lip to the glass. A miss includes
+  // either being inside the cabin or crossing a pillar or the roof.
+  const front=car.group.children.find(o=>o.material?.userData.sheen?.[2]);
+  const eye=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,-1).normalize(),0,.046);
+  car.wipers.update(0,1,0,true,0,"high");
+  const arms=part("exterior-wiper-pair"),points=arms.geometry.attributes.position;
+  const hinge=points.array.slice(0,3),idle=points.array.slice();
+  for(let i=1;i<=32;i++){
+    car.wipers.update(i*30,1,0,true,0,"high");
+    assert.deepEqual(points.array.slice(0,3),hinge,model+" stationary hinge");
+    if(i===14)assert.notDeepEqual(points.array,idle,model+" wiper moves");
+    for(const side of [0,points.count/2])for(let j=0;j<=12;j++){
+      eye.ray.origin.fromBufferAttribute(points,side+48+j*4);
+      assert(eye.intersectObject(front,false).length,model+" blade, phase "+i+" sample "+j);
+    }
+  }
+  car.wipers.dispose();assert(!part("exterior-wiper-pair"));
 }
 assert(humps.length===4);
+const onRoute=s=>mountainRoad.points.find(p=>p.s>=s);
+for(const [s,inside] of [[19500,false],[20000,true],[20400,false]]){
+  const {x,z,h}=onRoute(s);assert.equal(inDrivingTunnel(x,z,h),inside);
+}
+const lift=(spec,steps)=>{
+  const car={spec,lift:0,spring:0};
+  for(let i=0;i<steps;i++)bodyHeave(car,{lift:.09},.06/steps,false);
+  const y=car.lift;
+  for(let i=0;i<8;i++)bodyHeave(car,{lift:0},.2,false);
+  assert.equal(car.lift,0);
+  return y;
+};
+assert(lift(carSpecs.sport,6)>lift(carSpecs.box,6));
+assert(Math.abs(lift(carSpecs.suv,2)-lift(carSpecs.suv,8))<.003);
+const blade={phase:0,wait:0};
+assert.equal(advanceBlade(blade,.04,0,0),.024);
+const a=advanceBlade(blade,.04,.11,0);
+assert(a>.024&&Math.abs(advanceBlade(blade,.04,.96,0)-a)<.23);
+for(let i=0;i<30;i++)advanceBlade(blade,.04,.96,1);
+assert.equal(blade.phase,0,"park after switching off midway");
 for(const {x,z,s,c} of humps){
   const v=carSpecs.suv,h=Math.atan2(s,c)*180/Math.PI;
   assert(tyreRise(x,z)>.09);
@@ -82,7 +149,8 @@ accumulateWear(ev,100,1,0,true);
 assert(ev.fuel<90);
 accumulateWear(ev,50000,0,0,true);
 assert.equal(ev.fuel,100);
-for(const site of [...carRentals,...serviceStations])assert.equal(serviceNear(site).id,site.id);
+for(const site of carRentals)assert.equal(serviceNear(site),null);
+for(const site of serviceStations)assert.equal(serviceNear(site),site);
 
 const mirrors=makeCarMirrors(T),world=new T.Scene();
 world.fog=new T.Fog(0x111111,1,100);

@@ -194,7 +194,7 @@ export function artKit(root,kit){
   const profile=(id,builder)=>{if(!geo.has(id))geo.set(id,builder());return geo.get(id);};
   const lanes=createDaeguRoadClearance(roads);
   let ground=0,rand=randomSeed(2569);
-  const treeKit=makeTreeBuilder(T,null,{faceted:true,snapshotPart(m){
+  const treeKit=makeTreeBuilder(T,null,{faceted:true,onDeciduous:(x,z,h)=>kit.crowns?.add(x,z,h,ground),snapshotPart(m){
     const saved=m.position.y;m.position.y+=ground;far.treePart(m);m.position.y=saved;
   },registerCrownLod:registerDistrictLod,rand:()=>rand(),clearance:{meshFits:()=>true,trim:()=>true}});
   const shrub=(x,y,z,size,palette)=>{

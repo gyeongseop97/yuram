@@ -6,7 +6,7 @@ import {getRoomWeather} from "../server/room-weather.mjs";
 import {api} from "../room.mjs";
 import {carRentals,maxCarSpeed,carSpec,carSpecs,cabinSeat} from "../public/daegu-car.js";
 import {westParking} from "../public/daegu-west-service.js";
-import {carFits,carExit,driveCar} from "../public/daegu-car-motion.js";
+import {carFits,carExit,driveCar,drivingHeight} from "../public/daegu-car-motion.js";
 import {roadUsers,receiveImpact} from "../public/daegu-contact.js";
 import {createCarClient} from "../public/daegu-car-client.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
@@ -54,9 +54,11 @@ import {mountainPath,mountainRoad} from "../public/palgong.js";
 {
   const lot=carRentals[0],pilot=driver(lot,"bmw");
   pilot.enter();pilot.step(60,["w"]);
+  pilot.me.daeguRide.dent=-2;
   const record=JSON.parse(JSON.stringify(rentalRecord(pilot.me)));
   const loaded=driver(lot,"bmw");
   assert(loaded.ctrl.restore(record));
+  assert.equal(loaded.me.daeguRide.dent,-2);
   assert.equal(loaded.me.x,record.x);assert.equal(loaded.me.y,record.y);
   assert.equal(loaded.me.daeguRide.model,"bmw");assert.equal(loaded.me.vx,0);
   assert(!rentalRecord({...pilot.me,daeguRide:{...pilot.me.daeguRide,driver:"other"}}));
@@ -67,6 +69,7 @@ import {mountainPath,mountainRoad} from "../public/palgong.js";
   assert(!overlap(pose(shifted.me),carSpec("bmw"),pose(pilot.me),carSpec("bmw"),.4));
   assert(carFits({...pose(shifted.me),model:"bmw"}));
   const parked=driver(lot,"bmw");assert(parked.ctrl.restore({...record,driving:false}));
+  assert.equal(parked.me.parkedCar.dent,-2);
   assert.equal(parked.me.parkedCar.x,record.x);assert(!parked.ctrl.driving());
   const path=[record,{x:record.x,y:record.y-100}];
   loaded.ctrl.engage({path,cue:{index:0}});loaded.step(40);
@@ -128,11 +131,20 @@ for(const keys of [["w","s"],["ArrowUp","ArrowDown"]]){
   car.step(118,keys);
   assert(car.me.daeguRide.braking&&Math.hypot(car.me.vx,car.me.vy)===0,"opposing keys stop the car");
 }
-for(const [model,target] of [["sport",3],["gt",2.4],["cross",7.1]])for(const rate of [10,20,60,120]){
+// Compare the assisted merge and the straight-line benchmark separately.
+// The dedicated parking space now starts across the kerb from this lane.
+const parkLane={...daeguPoint({x:152,z:-95.96}),heading:10.09,h:drivingHeight(152,-95.96)+.008};
+for(const [model,target] of [["sport",3],["gt",2.4],["cross",7.1]])for(const rate of [10,20,60,120])for(const merge of [true,false]){
   const keyboard=driver(parkLot,model),mobile=driver(parkLot,model);
   const gas={split:true,turn:0,power:1,brake:false,drift:false};
   const w=new Set(["w"]),empty=new Set(),start=Date.now();
-  keyboard.enter();mobile.enter();
+  for(const d of [keyboard,mobile]){
+    if(merge)d.enter();
+    else{
+      assert(d.ctrl.restore({...parkLane,id:parkLot.id,model,driving:true}));
+      assert.equal(d.me.x,parkLane.x);assert.equal(d.me.y,parkLane.y);
+    }
+  }
   let assisted=false,hundred;
   for(let i=1;i<=(target+1)*rate;i++){
     const time=start+i*1000/rate;
@@ -142,8 +154,10 @@ for(const [model,target] of [["sport",3],["gt",2.4],["cross",7.1]])for(const rat
     assisted||=Math.abs(mobile.me.daeguRide.steer)>.01;
     if(Math.hypot(mobile.me.vx,mobile.me.vy)*3.6>=100){hundred=i/rate;break;}
   }
-  assert(assisted&&Math.abs(hundred-target)<.05+1/rate,model+" rental launch at "+rate+" Hz");
-  if(rate===60)console.log("2·28 Park",model,"W and pedal:",hundred.toFixed(2)+" s to 100 km/h");
+  assert.equal(assisted,merge,model+" parking exit assist");
+  assert(Number.isFinite(hundred),model+" accelerates through the merge at "+rate+" Hz");
+  if(!merge)assert(Math.abs(hundred-target)<.05+1/rate,model+" 0–100 at "+rate+" Hz");
+  if(rate===60)console.log("2·28 Park",merge?"exit":"road",model,"W and pedal:",hundred.toFixed(2)+" s to 100 km/h");
 }
 // A full diagonal on the round mobile stick should command the same
 // throttle, steering and chase-camera turn as the corresponding key pair.
@@ -170,7 +184,9 @@ for(const l of carRentals){
   ctrl.setBrake(true);step(32);ctrl.setBrake(false);step(14,["ArrowDown"]);
   assert.ok(me.vx*Math.sin(me.heading*Math.PI/180)-me.vy*Math.cos(me.heading*Math.PI/180)<0);
   ctrl.setBrake(true);step(12);
-  press("-rescue");assert.ok(me.parkedCar&&daeguWalkable(localDaegu(me)));
+  const ticket=me.daeguRide;
+  press("-rescue");assert.equal(me.daeguRide,ticket);assert.equal(me.daeguRide.steer,0);
+  press();assert.ok(me.parkedCar&&daeguWalkable(localDaegu(me)));
   Object.assign(me,carRentals.at(-1).access);press("-return");assert.ok(!me.parkedCar);
 }
 for(const p of [{x:13,z:20},{x:13,z:-4800},{x:2075,z:4550},{x:1069,z:785}]){
@@ -291,7 +307,9 @@ try{
   await initializeDatabase(client);
   await getRoomWeather(db,Date.now(),async()=>new Response(null,{status:503}));
   const view={pan:0,tilt:0,zoom:0},owner={id:"e".repeat(32),key:"1".repeat(32)},guest={id:"b".repeat(32),key:"2".repeat(32)};
-  const {me,enter,step,ctrl,press}=driver(carRentals[0],"bmw");
+  // Use the long 2·28 Park approach for the moving snapshot. Dongdaegu's
+  // new rental is in the station car park, with a turn at the far end.
+  const {me,enter,step,ctrl,press}=driver(parkLot,"bmw");
   async function post(path,body,status=200){
     const reply=await api(new Request("http://localhost/api/"+path,{method:"POST",body:JSON.stringify(body)}),{DB:db});
     const data=await reply.json();assert.equal(reply.status,status,JSON.stringify(data));return data;
@@ -329,11 +347,18 @@ try{
   for(const type of ["suv","box","cross"]){
     const camper=driver(spot,type),m=camper.me;
     camper.enter();
-    Object.assign(m.daeguRide,{controls:63,hornAt:Date.now(),washAt:Date.now()});
+    const service={kind:{suv:"fuel",box:"fix",cross:"wash"}[type],at:Date.now()};
+    Object.assign(m.daeguRide,{controls:63,hornAt:Date.now(),service});
     await send(owner,m);
-    for(const change of [{controls:-1},{controls:64},{controls:4.1},{hornAt:"x"},{washAt:-30}]){
+    assert.deepEqual(avatarOf(await post("room",{room,...guest}),owner).daeguRide.service,service);
+    for(const change of [{controls:-1},{controls:64},{controls:4.1},{hornAt:"x"},{washAt:-30},
+       {service:{kind:"wash",at:-1}},{service:{kind:"other",at:service.at}},{service:{kind:"fix"}}]){
       await send(owner,{...m,daeguRide:{...m.daeguRide,...change}},undefined,400);
     }
+    delete m.daeguRide.service;
+    // A client still running the previous release may send its wash time.
+    await send(owner,{...m,daeguRide:{...m.daeguRide,washAt:service.at}});
+    await send(owner,m);
     camper.press();const exit={x:m.x,y:m.y};
     camper.press("-hatch");assert.equal(m.parkedCar.hatch,true);
     await send(owner,m);
@@ -421,6 +446,16 @@ try{
     for(const p of [d,rider.me,avatarOf(await send(owner,d),guest)]){
       assert.equal(p.daeguRide.rollAt,undefined);assert.equal(p.daeguRide.rollSide,undefined);
     }
+    const before=d.daeguRide.start;
+    pilot.press("-rescue");
+    rider.step(1);
+    for(const p of [d,rider.me,avatarOf(await send(owner,d),guest)]){
+      assert.equal(p.daeguRide.start,before);
+      assert.equal(p.x,d.x);assert.equal(p.y,d.y);assert.equal(p.heading,d.heading);
+      if(p!==d)assert.equal(p.daeguRide.seat,1);
+      assert.equal(p.daeguRide.impactAt,undefined);
+      assert.equal(p.daeguRide.rollAt,undefined);
+    }
     pilot.step(45,["w"]);assert(Math.hypot(d.vx,d.vy)>1);
     await send(owner,me);await send(guest,me);
   }
@@ -429,7 +464,8 @@ try{
     driverCar.enter();
     await send(owner,d);
     const near={...spot.access,heading:90},request={driver:owner.id,start:d.daeguRide.start};
-    const far=await send(guest,me,request);assert.ok(!avatarOf(far,guest).daeguRide);
+    const distantGuest={...me,...carRentals[0].access};
+    const far=await send(guest,distantGuest,request);assert.ok(!avatarOf(far,guest).daeguRide);
     const forged={...near,daeguRide:{...d.daeguRide,driver:owner.id,seat:1}};
     assert.ok(!avatarOf(await send(guest,forged),guest).daeguRide);
     await send(guest,{...forged,daeguRide:{...forged.daeguRide,seat:4}},undefined,400);
@@ -442,7 +478,42 @@ try{
     assert.equal(rider.me.daeguRide.seat,1);
     const changed={...rider.me,daeguRide:{...rider.me.daeguRide,seat:carSpec(model).capacity-1}};
     assert.equal(avatarOf(await send(guest,changed),guest).daeguRide.seat,1);
+    for(const signals of [1,2,3,0]){
+      d.daeguRide.controls=signals;d.daeguRide.wiper=signals%3;
+      const seat=avatarOf(await send(owner,d),guest).daeguRide;
+      rider.ctrl.tick(Date.now(),.016,new Set(),[0,0]);
+      for(const ride of [seat,rider.me.daeguRide]){
+        assert.equal(ride.controls,signals,model+" mirror driver's signals");
+        assert.equal(ride.wiper,signals%3,model+" mirror driver's wiper switch");
+      }
+    }
+    const cabin=async change=>{
+      rider.ctrl.cabinAction(change);
+      const action=rider.ctrl.request();
+      assert.deepEqual(action,{...request,...change});
+      const reply=await send(guest,rider.me,action);
+      rider.ctrl.receive(avatarOf(reply,guest),action);
+      assert(!rider.ctrl.request());
+      assert.equal(rider.me.daeguRide.driver,owner.id);
+      return reply;
+    };
+    await cabin({pane:true});
+    assert.equal(rider.me.daeguRide.pane,true);
+    assert.equal(avatarOf(await send(owner,d),guest).daeguRide.pane,true);
+    await send(guest,rider.me,{...request,pane:12},400);
+    await send(guest,rider.me,{...request,pane:true,seat:1},400);
+    await send(guest,rider.me,{...request,seat:0},400);
+    await send(guest,rider.me,{...request,seat:carSpec(model).capacity},400);
+    if(carSpec(model).capacity>2){
+      await cabin({seat:3});
+      assert.equal(rider.me.daeguRide.seat,3);
+      assert.equal(avatarOf(await send(owner,d),guest).daeguRide.seat,3);
+    }
     for(const p of friends.slice(1))await send(p,near,request);
+    if(carSpec(model).capacity>2){
+      await cabin({seat:1});
+      assert.equal(rider.me.daeguRide.seat,3,"cannot take another passenger's seat");
+    }
     const full=await send(owner,d);
     const rows=friends.map(p=>avatarOf(full,p)).filter(p=>p.daeguRide);
     assert.equal(rows.length,carSpec(model).capacity-1);
@@ -450,6 +521,13 @@ try{
     driverCar.step(408,["w"]);
     const moved=await send(owner,d);
     rider.ctrl.tick(Date.now(),.016,new Set(["s"]),[1,1]);
+    await cabin({pane:false});
+    assert.equal(rider.me.daeguRide.pane,false);
+    if(carSpec(model).capacity>2){
+      rider.ctrl.cabinAction({seat:1});assert.equal(rider.ctrl.request(),null);
+      await send(friends[1],near);
+      assert.equal(avatarOf(await send(guest,rider.me,{...request,seat:1}),guest).daeguRide.seat,3);
+    }
     for(const p of [avatarOf(moved,guest),rider.me]){
       assert.equal(p.x,d.x);assert.equal(p.y,d.y);assert.equal(p.heading,d.heading);
     }

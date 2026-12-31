@@ -27,15 +27,16 @@ export function driverLod(batch,material){
   jacket.add(profile(T,[[-.5,.153,.116],[-.297,.144,.106],[-.222,.162,.108],[-.16,.094,.08]],{sides:9}),0xffffff);
   face.add(oval,skin,0,-.147,.008,.057,.052,.058);
   oval.dispose();round.dispose();
-  const heads=batch(face.finish(),material,false,"driver"),cuts=batch(hair.finish(),material,true);
+  const faces=face.finish();
+  const heads=batch(faces,material,false,"driver"),riders=batch(faces,material,false,"passenger"),cuts=batch(hair.finish(),material,true);
   const coats=batch(jacket.finish(),material,true),grips=batch(hands.finish(),material),feet=batch(legs.finish(),material);
   const pose=new T.Object3D(),dest=new T.Object3D(),world=new T.Matrix4();
   const tints=new WeakMap();
-  return (vehicle,car,time)=>{
-    const {motorist,walk,spec}=vehicle;
+  return (vehicle,car,time,guest,walk=vehicle.walk)=>{
+    const motorist=guest??vehicle.motorist,spec=vehicle.spec;
     if(!tints.has(motorist))tints.set(motorist,walkerHairTint(walkerSeed(motorist.id)));
     const y=spec.seatY+.671;
-    pose.position.set(spec.seatX,y,spec.frontZ+.045).applyMatrix4(car.matrix);
+    pose.position.set(guest?-spec.seatX:spec.seatX,y,(guest?spec.rearZ:spec.frontZ)+.045).applyMatrix4(car.matrix);
     pose.quaternion.copy(car.quaternion);
     if(walk){
       dest.position.set(walk.x,walk.h+1.158+(walk.moving ? .016*Math.sin(time*.012):0),walk.z);
@@ -48,8 +49,8 @@ export function driverLod(batch,material){
     coats(m,motorist.coat);
     if(walk&&walk.progress>.45)feet(world.makeTranslation(0,-1.16,0).premultiply(m));
     else grips(m);
-    const turn=walk?0:motorist.action==="signal" ? .22*Math.sin(time*.0012):vehicle.turn||0;
+    const turn=walk?0:guest ? .12*Math.sin(time*.00086):motorist.action==="signal" ? .22*Math.sin(time*.0012):vehicle.turn||0;
     world.makeRotationY(turn*.7).premultiply(m);
-    heads(world);cuts(world,tints.get(motorist));
+    (guest?riders:heads)(world);cuts(world,tints.get(motorist));
   };
 }

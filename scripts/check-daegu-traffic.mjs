@@ -55,7 +55,7 @@ assert.ok(districtCounts.station>=5&&districtCounts.jungang>=5&&districtCounts.s
 
 // Give the user right of way. A stopped rental in the same lane must bring
 // traffic to a standstill and allow it to resume when the lane clears.
-const observer=carRentals.find(p=>p.place==="station");
+const observer={x:2863.1,z:-1104}; // Fixed traffic lane outside the station.
 const test=createTraffic();
 time=epoch+8000;
 const v=test(time,observer,0)[0],heading=v.heading*Math.PI/180;
@@ -197,7 +197,7 @@ shoulderRecovery(3100,2791,-937,60);
 
 // Watch the northbound bar at Jungang. Moving the observer just outside
 // the ordinary queue cleanup radius must not delete a car waiting on red.
-const junction=carRentals.find(p=>p.place==="jungang"),city=createTraffic();
+const junction={x:-136.87,z:-203.76},city=createTraffic();
 const head=nearbySignals(junction.x,junction.z,75,[]).find(h=>h.uz<-.84);
 const toLine=p=>(head.stopX-p.x)*head.ux+(head.stopZ-p.z)*head.uz-p.spec.length*.5;
 let waiting,redTime=0;

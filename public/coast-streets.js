@@ -6,7 +6,9 @@ import {coastalRetailBlocks} from "./coast-retail-layout.js";
 import {tavernBlockIndex} from "./coast-tavern-layout.js";
 import {wetAsphalt,asphaltMap,pavingMeters} from "./daegu-paving-materials.js";
 import {ribbon as band,lineRuns,cornerWalks,hairpins,gutter,streetPalette} from "./street-kit.js";
-import {kerbMesh,kerbCells} from "./street-kit-mesh.js";
+import {kerbMesh,kerbCells,wheelMesh} from "./street-kit-mesh.js";
+import {laneWear} from "./street-wear.js";
+import {addStreetService,sideRuns} from "./street-service.js";
 import {dressGround,groundMaterial} from "./ground-texture.js";
 import {pohangStreets,seafront,landLevel,roadLevel,walkBase,markLevel,walkWidth,platformTop} from "./pohang-streets.js";
 export {harborBusRoute} from "./coast-bus-route.js";
@@ -102,15 +104,17 @@ function paintLanes(chain,net,yellow,white){
 }
 export function buildHarborStreet(scene,paving){
  const batches=new Map(),unit=new T.BoxGeometry(),object=new T.Object3D();
- function box(color,x,y,z,w,h,d,angle=0){
+ function box(color,x,y,z,w,h,d,angle=0,platform=false){
   object.position.set(x,y,z);object.scale.set(w,h,d);object.rotation.set(0,angle,0);object.updateMatrix();
-  const cell=Math.floor(x/200)+","+Math.floor(z/200);
+  const cell=(platform?'stop/':'')+Math.floor(x/200)+","+Math.floor(z/200);
   if(!batches.has(cell))batches.set(cell,[]);
   batches.get(cell).push({matrix:object.matrix.clone(),color});
  }
  buildParkShore(scene);
  const streets=pohangStreets(),{net}=streets;
- const roadBed=[],walkBed=[],yellow=[],white=[];
+ addStreetService(scene,sideRuns(streets.sections,s=>s.road.kind==="side"&&s.a.x>-1200),
+   (x,z)=>landLevel+streets.rise(x,z),(x,z)=>!seafront(x,z)&&net.space(x,z)>.4,20);
+ const roadBed=[],walkBed=[],yellow=[],white=[],wear=laneWear();
  // 해변 산책로 쪽은 그쪽 포장이 차도 가장자리까지 이어지므로 바탕 보도를 깔지 않는다.
  const inland=(x,z)=>!seafront(x,z);
  for(const chain of net.chains){
@@ -122,7 +126,10 @@ export function buildHarborStreet(scene,paving){
   lay(walkBed,band(chain,half=>[half-.1,reach(half)]),walkBase,inland);
   lay(walkBed,cornerWalks(chain,reach(0)),walkBase,inland);
   paintLanes(chain,net,yellow,white);
+  wear.street(chain,net);
  }
+ const tracks=wheelMesh(wear,roadLevel+.005);
+ if(tracks)scene.add(tracks);
  for(const end of net.ends){
   // 다른 길 속으로 깊이 들어가 끝나는 곳은 그 길이 이미 덮고 있다.
   if(end.inside>1)continue;
@@ -181,7 +188,7 @@ export function buildHarborStreet(scene,paving){
  ribbon(trail,linkFrom,linkTo,3.1,1.906);flatMesh(scene,trail,0xbaaa8d);
  // 정류장 승강장은 올림 보도와 같은 높이로 깔고, 앞쪽에 노란 점자 블록을 둔다.
  for(const p of streets.platforms){
-  const slab=(color,along,across,y,w,h,d)=>{const at=p.at(along,across);box(color,at.x,y,at.z,w,h,d,p.yaw);};
+  const slab=(color,along,across,y,w,h,d)=>{const at=p.at(along,across);box(color,at.x,y,at.z,w,h,d,p.yaw,color!==0xc8a95d);};
   const middle=(p.from+p.to)/2,depth=p.to-p.from,base=landLevel-.08,centre=(p.back+p.front)/2,run=p.front-p.back;
   slab(0xcac2b4,centre,middle,(base+platformTop)/2,depth,platformTop-base,run);
   slab(0xc8a95d,centre,p.from+.33,platformTop+.006,.28,.014,run-.5);
@@ -205,8 +212,9 @@ export function buildHarborStreet(scene,paving){
   front(0xc1b7a7,.08,height+1.77,.25,.22,len);
  }
  const streetMaterial=new T.MeshStandardMaterial({roughness:.88});
- for(const instances of batches.values()){
-  const mesh=new T.InstancedMesh(unit,streetMaterial,instances.length);
+ const stopMaterial=groundMaterial("slab",[255,255,255],{roughness:.92});
+ for(const [cell,instances] of batches){
+  const mesh=new T.InstancedMesh(unit,cell.startsWith("stop/")?stopMaterial:streetMaterial,instances.length);
   instances.forEach(({matrix,color},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,tint.setHex(color));});
   mesh.computeBoundingSphere();mesh.receiveShadow=true;scene.add(mesh);
  }

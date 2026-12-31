@@ -1,4 +1,5 @@
 import * as T from "three";
+import {exposureGLSL} from "./speed-lens.js";
 import {lightingSamples} from "./edge-quality.js";
 
 function lightNoise(){
@@ -38,7 +39,7 @@ export function travelLight(renderer){
   const uniforms={
     glowMap:{value:glow.texture},
     edgeWeight:{value:1},grain:{value:lightNoise()},eye:{value:new T.Vector3()},rays:{value:new T.Matrix3()},
-    solar:{value:new T.Vector3()},weather:{value:new T.Vector4()},travel:{value:new T.Vector3()},
+    solar:{value:new T.Vector3()},weather:{value:new T.Vector4()},motion:{value:new T.Vector4()},cockpit:{value:0},
     eyeExposure:{value:1},colorMap:{value:target.texture},depthMap:{value:target.depthTexture},
     pixel:{value:new T.Vector2()},clip:{value:new T.Vector2()},focal:{value:1},sun:{value:1}
   };
@@ -49,7 +50,7 @@ export function travelLight(renderer){
     fragmentShader:`
       uniform sampler2D colorMap,depthMap,grain,glowMap;
       uniform mat3 rays;
-      uniform vec3 eye,solar,travel;
+      uniform vec3 eye,solar;
       uniform vec4 weather;
       uniform vec2 pixel,clip;
       uniform float focal,sun,edgeWeight,eyeExposure;
@@ -58,6 +59,8 @@ export function travelLight(renderer){
         float depth=texture2D(depthMap,p).r;
         return clip.x/(clip.y-depth);
       }
+      #define HAS_DEPTH
+      ${exposureGLSL}
       float travelLuma(vec3 c){return dot(c,vec3(.24,.66,.10));}
       // Compare opposite depths: a continuous sloping surface cancels out.
       // Reject distant foreground silhouettes to avoid dark halos around people.
@@ -99,21 +102,7 @@ export function travelLight(renderer){
           color=mix(center,line,edgeWeight*smoothstep(.095,.40,contrast));
         }
         float z=depthAt(st);
-        // A short exposure only at the periphery. Project translation onto
-        // the current view, so looking sideways streaks scenery laterally.
-        // Exclude the cockpit, the player and the area used to read signs.
-        float edge=smoothstep(.18,.49,length((st-.5)*vec2(1.,.84)));
-        if(edge>0.&&z>2.25&&z<52.&&dot(travel,travel)>0.){
-          vec2 flow=(travel.xy+(st-.5)*travel.z)/(pixel*z);
-          float extent=length(flow);
-          // Symmetric exposure along the projected motion. Distant scenery,
-          // instruments and the vanishing point retain the original sample.
-          vec2 tap=pixel*flow*(9./max(9.,extent));
-          vec3 streak=.36*(texture2D(colorMap,st+tap*.31).rgb+texture2D(colorMap,st-tap*.31).rgb)
-                     +.14*(texture2D(colorMap,st+tap*.85).rgb+texture2D(colorMap,st-tap*.85).rgb);
-          float weight=.82*edge*smoothstep(.6,4.,extent)*smoothstep(2.25,4.,z);
-          color=mix(color,streak,weight);
-        }
+        color=exposeMotion(st,color,z);
         vec3 ray=rays*vec3((st-.5)/(pixel*focal),-1.);
         // Differentiate before adding the camera's large world offset. At
         // regional map coordinates the rounded absolute positions otherwise
@@ -128,12 +117,14 @@ export function travelLight(renderer){
         float direct=sun*outdoors*(1.-weather.y*.88);
         // Project two scales of cloud cover along the light. The pattern stays
         // fixed to the ground during camera turns, with only a slow wind drift.
-        vec2 field=(world.xz-solar.xz*world.y/max(solar.y,.23))*.00054;
         vec2 drift=vec2(weather.z,0.);
-        float shadeMap=texture2D(grain,field+drift).r*.74+texture2D(grain,field*3.1+drift*2.).r*.26;
-        float penumbra=smoothstep(.32,.74,shadeMap);
-        vec3 tint=mix(vec3(.70,.81,.98),vec3(1.26,1.13,1.015),penumbra);
-        color*=mix(vec3(1.),tint,direct*(1.-smoothstep(98.,270.,dist)));
+        if(direct>.001&&dist<270.){
+          vec2 field=(world.xz-solar.xz*world.y/max(solar.y,.23))*.00054;
+          float shadeMap=texture2D(grain,field+drift).r*.74+texture2D(grain,field*3.1+drift*2.).r*.26;
+          float penumbra=smoothstep(.32,.74,shadeMap);
+          vec3 tint=mix(vec3(.70,.81,.98),vec3(1.26,1.13,1.015),penumbra);
+          color*=mix(vec3(1.),tint,direct*(1.-smoothstep(98.,270.,dist)));
+        }
         // The depth buffer has no material IDs: horizontal surfaces also
         // include roofs, decks and handlebars. Leave surface detail to the
         // original mesh UVs. Only illumination may move across the finish.
@@ -192,7 +183,7 @@ export function travelLight(renderer){
   quad.frustumCulled=false;surface.add(quad);
   return {
     get samples(){return target.samples;},
-    begin(camera,night,outside,sky,weather,clock,vehicle=null,rush=0,exposure=1){
+    begin(camera,night,outside,sky,weather,clock,lens,exposure=1){
       uniforms.eyeExposure.value=exposure;
       const {width,height}=renderer.domElement;
       if(width!==target.width||height!==target.height){
@@ -205,18 +196,13 @@ export function travelLight(renderer){
       uniforms.pixel.value.set(1/width,1/height);
       uniforms.clip.value.set(camera.near*camera.far/(camera.far-camera.near),camera.far/(camera.far-camera.near));
       uniforms.focal.value=height*.5*camera.projectionMatrix.elements[5];
-      const flow=uniforms.travel.value;
-      if(vehicle&&rush>.04){
-        const m=camera.matrixWorldInverse.elements,vx=vehicle.vx||0,vz=vehicle.vy||0;
-        const focal=uniforms.focal.value;
-        flow.set((m[0]*vx+m[8]*vz)*focal/width,(m[1]*vx+m[9]*vz)*focal/height,
-          m[2]*vx+m[10]*vz).multiplyScalar(rush/66);
-      }else flow.set(0,0,0);
+      uniforms.motion.value.copy(lens.motion);
+      uniforms.cockpit.value=Number(!!lens.cockpit);
       uniforms.sun.value=1-night;
       uniforms.rays.value.setFromMatrix4(camera.matrixWorld);
       uniforms.eye.value.copy(camera.position);
       uniforms.solar.value.copy(sky);
-      uniforms.weather.value.set(+outside,weather.cloud,(clock%3600000)/3600000,weather.rain);
+      uniforms.weather.value.set(+outside,weather.cloud,(clock%3600000)/3600000,weather.roadWetness??weather.rain);
       renderer.setRenderTarget(target);
     },
     end(){

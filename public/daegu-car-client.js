@@ -1,16 +1,19 @@
 import {parkedBay} from "./daegu-city-parks.js";
 import {freeRentalPose} from "./daegu-car-resume.js";
+import {rescuePose,settleCar,rentalBlocked} from "./daegu-car-rescue.js";
 export {validRental,rentalRecord} from "./daegu-car-resume.js";
 import {autopilot} from "./daegu-autodrive.js";
 import {mountainStops,mountainZone} from "./palgong.js";
-import {carRentals,rentalById,carSpec,carBoardDistance,carBoardSpeed,canCamp,localGear} from "./daegu-car.js";
+import {carRentals,rentalById,carSpec,carBoardDistance,carBoardSpeed,canCamp,localGear,localCabin} from "./daegu-car.js";
 export {clearCars,separateFromCars,slideByCar} from "./daegu-pedestrians.js";
 import {roadUsers,velocity,receiveImpact} from "./daegu-contact.js";
 import {rollDuration} from "./daegu-roll.js";
 import {chooseCar} from "./daegu-car-choice.js";
+import {rentRoadBike} from "./daegu-road-bike.js";
+import {serviceNear,serviceStats,parkStats,attachStats,serviceSpeed} from "./vehicle-service.js";
 import {makeCarTools} from "./daegu-car-tools.js";
 export {createCarTouch} from "./daegu-car-touch.js";
-import {carFits,carExit,driveCar,drivingHeight,endDrift,onOverpass} from "./daegu-car-motion.js";
+import {carFits,carExit,driveCar,drivingHeight,endDrift,onOverpass,inDrivingTunnel} from "./daegu-car-motion.js";
 import {daeguPoint,localDaegu} from "./region-coordinates.js";
 import {venueFloor} from "./daegu-venue.js";
 import {trackWalker} from "./daegu-footing.js";
@@ -47,9 +50,21 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
   const camping=()=>me.daeguRide?.kind==="camp";
   const tipped=time=>time-car?.rollAt<rollDuration;
   const passenger=()=>driving()&&!!me.daeguRide.driver;
+  const canRide=()=>!!session()&&driving()&&!(gameTime()-me.daeguRide.rollAt<rollDuration);
+  function cabinAction(change){
+    if(pending||!passenger()||!canRide())return;
+    const {driver,start,seat,model}=me.daeguRide;
+    if(change.seat!==undefined){
+      if(!Number.isInteger(change.seat)||change.seat===seat||change.seat<1||change.seat>=carSpec(model).capacity)return;
+      if(Math.hypot(me.vx??0,me.vy??0)>carBoardSpeed){toast("정차하면 자리를 옮길 수 있어요.");return;}
+    }else if(typeof change.pane!=="boolean")return;
+    pending={driver,start,...change};
+    wakeSync();
+  }
   const tools=document.body&&makeCarTools({me,people,gameTime,sound,toast,wakeSync,focusGame,
-    canUse:()=>!!session()&&driving()&&!passenger()&&!tipped(gameTime())});
-  let lastParked;
+    canRide,cabinAction,busy:()=>!!pending,
+    canUse:()=>canRide()&&!passenger()&&!tipped(gameTime())});
+  let lastParked,shownPump;
   const parked=()=>me.parkedCar&&{...localDaegu(me.parkedCar),h:me.parkedCar.h,heading:me.parkedCar.heading,model:me.parkedCar.model??"suv"};
   const rentalReach=4.3;
   const lotHere=(radius=rentalReach)=>{
@@ -94,6 +109,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     if(!exit&&!lot){rescue();return;}
     if(exit)trackWalker(exit.x,exit.z,car.h);
     if(!giveBack)me.parkedCar={...(me.daeguRide.dent?{dent:me.daeguRide.dent}:{}),id:me.daeguRide.id,model:car.model,x:me.x,y:me.y,heading:me.heading,h:car.h};
+    parkStats(me.daeguRide,me.parkedCar);
     sound?.door?.(car.model,false);lastParked=me.parkedCar;
     halt();
     Object.assign(me,exit?daeguPoint(exit):lot.access);
@@ -107,6 +123,16 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     resetInput();
     selectModel(model=>{
       if(!session()||!available()||lotHere()!==lot||pending||me.parkedCar)return;
+      if(model==="roadMoto"){
+        if(me.parkedRiver){toast("먼저 빌린 탈것을 반납하세요.");return;}
+        const parked=rentRoadBike(lot,people,gameTime());
+        if(!parked){toast("출발 자리가 꽉 찼어요. 잠시 뒤 다시 빌려 주세요.");return;}
+        me.parkedRiver=parked;
+        toast("스포츠 오토바이 대여 완료 · ‘타기’를 눌러 출발하세요.");sync();return;
+      }
+      if(rentalBlocked({...lot,model},roadUsers,people,selfId())){
+        toast("출발 자리가 차 있어요. 비면 다시 빌려 주세요.");return;
+      }
       me.parkedCar={id:lot.id,...daeguPoint(lot),heading:lot.heading,model};
       toast(carSpec(model).name+" 대여 완료 · ‘타기’를 눌러 출발하세요.");sync();
     },focusGame);
@@ -147,7 +173,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     const {x,y,heading}=d.position;
     turnView((heading-me.heading+540)%360-180);
     Object.assign(me,{x,y,heading,vx:d.avatar.vx??0,vy:d.avatar.vy??0,running:false,blocked:false});
-    Object.assign(r,{steer:d.drawnCar?.steer??v.steer,drift:d.drawnCar?.drift??v.drift??0,braking:v.braking,h:v.h,impactAt:v.impactAt,impact:v.impact,rollAt:v.rollAt,rollSide:v.rollSide});
+    Object.assign(r,{steer:d.drawnCar?.steer??v.steer,drift:d.drawnCar?.drift??v.drift??0,braking:v.braking,h:v.h,controls:v.controls,lamps:v.lamps,wiper:v.wiper,impactAt:v.impactAt,impact:v.impact,rollAt:v.rollAt,rollSide:v.rollSide});
     if(exitRequested&&Math.hypot(me.vx,me.vy)<=carBoardSpeed)exitPassenger();
   }
   function receive(confirmed,sent){
@@ -155,6 +181,17 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     const ticket=confirmed?.daeguRide;
     if(sent&&sent===pending){
       pending=null;
+      if(sent.seat!==undefined||sent.pane!==undefined){
+        if(!passenger())return;
+        if(ticket?.driver!==sent.driver||ticket.start!==sent.start){exitPassenger(true);return;}
+        me.daeguRide.seat=ticket.seat;me.daeguRide.pane=ticket.pane;
+        if(sent.seat!==undefined){
+          if(ticket.seat!==sent.seat)toast("차가 움직이거나 다른 승객이 먼저 앉았어요.");
+          else toast(["","조수석","왼쪽 뒷좌석","오른쪽 뒷좌석"][ticket.seat]+"으로 옮겼어요.");
+        }else if(sent.pane!==ticket.pane)toast("창문을 다시 조작해 주세요.");
+        tools?.refreshCabin();
+        return;
+      }
       if(ticket?.driver!==sent.driver||ticket?.start!==sent.start){
         toast("차량이 출발했거나 빈자리가 없어요.");return;
       }
@@ -217,14 +254,14 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     if(!me.parkedCar){rental();return;}
     if(!byCar())return;
     const pose=parked(),id=me.parkedCar.id,dent=me.parkedCar.dent;
-    if(!carFits(pose)){rescue();return;}
-    const resuming=lastParked===me.parkedCar;
+    if(rentalBlocked(pose,roadUsers,people,selfId())){rescue();return;}
+    const resuming=lastParked===me.parkedCar,meters=serviceStats(me.parkedCar);
     cancelTravel();halt();delete me.parkedCar;
     car={...pose,tyres:me.autoStyle?.rim,h:drivingHeight(pose.x,pose.z,pose.h)+.008,speed:0,steer:0,hit:false,origin:rentalById.get(id)};
     if(distance(pose,car.origin)>.1)car.origin=null;
     me.daeguRide={kind:"car",model:car.model,...(dent?{dent}:{}),id,start:Math.floor(gameTime()),steer:0,braking:false,h:car.h};
     Object.assign(me,daeguPoint(car),{heading:car.heading,wave:0,kick:0});
-    sound?.door?.(car.model,true);tools?.begin(car,resuming);
+    sound?.door?.(car.model,true);tools?.begin(car,resuming,meters);
     look(car.heading,3);sync();
     const touch=globalThis.matchMedia?.("(pointer:coarse)").matches;
     const guide=carTouch?.split?"왼쪽은 방향 · 오른쪽은 가속 · 가속에서 위로 밀면 드리프트":"커브에서 ‘드리프트’를 꾹 누르세요 · 브레이크로 정지";
@@ -238,13 +275,15 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       return false;
     }
     const point=daeguPoint(pose);
+    const damage=Number.isInteger(r.dent)&&Math.abs(r.dent)<=3&&r.dent?{dent:r.dent}:{};
     if(r.driving){
       car={...pose,speed:0,slide:0,steer:0,hit:false,origin:null};
       Object.assign(me,point,{heading:r.heading,vx:0,vy:0,up:false,jump:0,running:false,blocked:false});
-      me.daeguRide={kind:"car",model:r.model,id:r.id,start:Math.floor(gameTime()),steer:0,braking:false,h:pose.h};
-      tools?.begin(car,false);look(r.heading,3);
+      me.daeguRide={...damage,kind:"car",model:r.model,id:r.id,start:Math.floor(gameTime()),steer:0,braking:false,h:pose.h};
+      tools?.begin(car,false,r.meters);look(r.heading,3);
     }else{
-      me.parkedCar={...point,id:r.id,model:r.model,heading:r.heading,h:pose.h};
+      me.parkedCar={...point,...damage,id:r.id,model:r.model,heading:r.heading,h:pose.h};
+      attachStats(me.parkedCar,r.meters);
     }
     sync();
     toast(Math.hypot(point.x-r.x,point.y-r.y)>.1?"원래 자리가 차 있어 근처에 차량을 두었어요.":
@@ -259,7 +298,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
   }
   function issueCar(placement,style,jobStart){
     if(!session()||pending||me.daeguRide||!available()||me.parkedCar||
-        distance(localDaegu(me),placement)>6||!carFits(placement))return false;
+        distance(localDaegu(me),placement)>6||rentalBlocked(placement,roadUsers,people,selfId()))return false;
     const {id,heading,model}=placement;
     if(style)me.autoStyle={...style};else delete me.autoStyle;
     if(jobStart)me.assignedDrive=jobStart;else delete me.assignedDrive;
@@ -297,12 +336,26 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     delete me.assignedDrive;sync();
   }
   function rescue(){
-    if(passenger()||!driving()&&!me.parkedCar)return;
-    const lot=nearest(localDaegu(me));
-    const model=me.daeguRide?.model??me.parkedCar?.model??"suv";
-    halt();me.parkedCar={id:lot.id,model,...daeguPoint(lot),heading:lot.heading};
-    Object.assign(me,lot.access,{heading:lot.heading});look(lot.heading,0);
-    sync();toast(lot.name+"에서 차량을 다시 꺼냈어요.");
+    if(!session()||pending||passenger()||camping()||!driving()&&(!available()||!byCar()))return;
+    if(tools?.busy){toast("차량 서비스가 끝나면 구조할 수 있어요.");return;}
+    if(car&&(tipped(gameTime())||Math.hypot(car.speed,car.slide??0)>=.5))return;
+    const target=rescuePose(car??parked(),roadUsers,people,selfId());
+    if(!target){toast("주변 도로에 빈자리가 없어요. 잠시 뒤 다시 시도해 주세요.");return;}
+    if(!car){
+      // The original boarding request failed because a new obstacle
+      // covers the parked car. Resume the same rental on the clear lane.
+      Object.assign(me.parkedCar,daeguPoint(target),{heading:target.heading,h:target.h});
+      Object.assign(me,daeguPoint(target));
+      use();
+    }else{
+      disengage();cancelTravel();driftInputs.clear();
+      stop=brakeHeld=exitRequested=false;lastBump=-Infinity;
+      settleCar(car,me.daeguRide,target);
+      localGear.set(me.daeguRide,car.gear);
+      Object.assign(me,daeguPoint(target),{heading:target.heading,vx:0,vy:0,blocked:false,running:false});
+      look(target.heading,3);sync();
+    }
+    toast("가까운 도로의 빈 차선으로 차량을 옮겼어요.");
   }
   const main=button("daegu-car",use);
   const join=button("daegu-car-join",()=>use(true));
@@ -316,7 +369,12 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
   function update(free){
     const active=driving()&&!passenger(),ready=free&&!pending&&!driving()&&!camping()&&available();
     tools?.listen(gameTime());
-    controls(active&&tools&&!tipped(gameTime())?"차량 제어":null);
+    const pump=active&&car&&serviceNear(car);
+    if(!pump)shownPump=null;
+    else if(shownPump!==pump&&Math.hypot(car.speed,car.slide||0)<=serviceSpeed){
+      shownPump=pump;toast(pump.name+" · ‘주유 · 세차 · 정비’를 누르세요. PC는 K키로 열 수 있어요.");
+    }
+    controls(tools&&canRide()?passenger()?"좌석 · 창문":car&&serviceNear(car)?(tools.busy?"작업 중":"주유 · 세차 · 정비"):"차량 제어":null);
     const trunk=ready&&atHatch();
     hatch(trunk?(me.parkedCar.hatch?"트렁크 닫기":"트렁크 열기"):null);
     couch(camping()?(me.daeguRide.sleep?"앉기":"눕기"):trunk&&me.parkedCar.hatch?"차박 · 앉기":null);
@@ -327,11 +385,11 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     }
     const host=!own&&nearby;
     main(camping()?"일어나기":passenger()?exitRequested?"지금 내리기":"내리기":active?"내리기":host?"동승하기":
-      ready?(me.parkedCar?own?"타기":null:lotHere()?"렌터카 빌리기":null):null);
-    alternate(host&&lotHere()&&!me.parkedCar?"렌터카 빌리기":null);
+      ready?(me.parkedCar?own?"타기":null:me.parkedRiver?.kind!=="roadMoto"&&lotHere()?"렌터카 빌리기":null):null);
+    alternate(host&&lotHere()&&!me.parkedCar&&me.parkedRiver?.kind!=="roadMoto"?"렌터카 빌리기":null);
     drop((active||ready&&me.parkedCar)&&lotHere(active?9:6)?me.autoStyle?"차고 보관":"차량 반납":null);
     brake(active&&!carTouch?.buttons?"브레이크":null);
-    recover(active&&Math.hypot(car.speed,car.slide??0)<.5?"차량 구조":null);
+    recover(active&&!tools?.busy&&Math.hypot(car.speed,car.slide??0)<.5?"차량 구조":null);
   }
   function syncPressure(time,active){
     const r=me.daeguRide,p=car.press;
@@ -349,8 +407,35 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       wakeSync();
     }
   }
-  function tick(time,dt,keys,thumb,paused=false,pad=null,rain=0,first=false){
-    if(passenger()){tools?.hideInstruments?.();follow();return false;}
+  function cabinWeather(ride,p,rain,wet,snow,time){
+    let cabin=localCabin.get(ride);
+    if(!cabin)localCabin.set(ride,cabin={rain:0,wet:0,snow:0});
+    cabin.covered=inDrivingTunnel(p.x,p.z,ride.h);
+    // Cabin audio fades more slowly than pose updates. Inspect the other
+    // windows at 10 Hz without delaying the local occupant's switch.
+    if(cabin.checked===undefined||time<cabin.checked||time-cabin.checked>=100){
+      cabin.checked=time;
+      cabin.otherOpen=!!ride.driver&&!!(ride.controls&8);
+      const host=ride.driver||selfId();
+      if(!cabin.otherOpen&&host)for(const other of people.values()){
+        const ticket=other.avatar?.daeguRide;
+        if(ticket?.driver===host&&ticket.start===ride.start&&ticket.pane){cabin.otherOpen=true;break;}
+      }
+    }
+    cabin.rain=cabin.covered?0:rain;
+    cabin.wet=cabin.covered?0:Math.max(0,Math.min(1,wet));
+    cabin.snow=cabin.covered?0:Math.max(0,Math.min(1,snow));
+    return cabin;
+  }
+  function tick(time,dt,keys,thumb,paused=false,pad=null,rain=0,first=false,wet=rain,snow=0){
+    if(passenger()){
+      follow();
+      if(passenger()){
+        cabinWeather(me.daeguRide,localDaegu(me),rain,wet,snow,time);
+        tools?.passengerView(time);
+      }
+      return false;
+    }
     if(!driving()||!car||!session()){tools?.hideInstruments?.();return false;}
     if(paused){
       tools?.hideInstruments?.();
@@ -388,6 +473,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     const heading=car.heading,wasMoving=!!car.speed||!!car.slide,prevSteer=car.steer,prevBrake=car.braking;
     // Ease across the parking shoulder on departure. Steering input takes
     // control immediately, even before the car clears the bay.
+    if(tools?.busy){pedal=turn=0;braking=true;}
     if(car.origin){
       const d=distance(car,car.origin);
       if(turn||pedal<0||d>=14)car.origin=null;
@@ -409,8 +495,9 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
       car.speed*=friction;car.slide=(car.slide||0)*friction;
     }
     const oldX=car.x,oldZ=car.z;
-    car.wet=Math.max(0,Math.min(1,rain));
-    tools?.instruments?.(time,first,car.wet);
+    const cabin=cabinWeather(me.daeguRide,car,rain,wet,snow,time);
+    car.wet=cabin.wet;car.snow=cabin.snow;
+    tools?.instruments?.(time,first);
     driveCar(car,Math.min(dt,maxDriveStep),onSide?0:pedal*(tools?.power??1),onSide?0:turn,onSide||tools?.busy||braking,roadUsers,time,
       !onSide&&(driftInputs.size>0||!!pad?.drift)&&!car.origin);
     if(car.propHit){
@@ -452,7 +539,7 @@ export function createCarClient({me,toast,gameTime,session,resetInput,focusGame,
     if(driving()||camping())halt();
     delete me.autoStyle;delete me.assignedDrive;delete me.parkedCar;
   }
-  return {tick,restore,driving,engage,disengage,automatic:()=>assist?.nav,tipped,setDrift,cancel,update,receive,issueCar,finishDuty,travelPass,request:()=>pending,setBrake:value=>{brakeHeld=value;},
+  return {tick,restore,driving,engage,disengage,automatic:()=>assist?.nav,tipped,setDrift,cancel,update,receive,cabinAction,issueCar,finishDuty,travelPass,request:()=>pending,setBrake:value=>{brakeHeld=value;},
     title:()=>camping()?(me.daeguRide.sleep?"차박 · 낮잠":"차박 · 휴식"):driving()?(passenger()?"동승 ":car.speed<0?"후진 ":"")+Math.round(Math.hypot(me.vx,me.vy)*3.6)+
       " km/h · "+carSpec(me.daeguRide.model).name:null};
 }

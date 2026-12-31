@@ -1,4 +1,6 @@
 import * as T from "three";
+import {settleSnow} from "./powder.js";
+import {waterLight} from "./water-shader.js";
 import {paintGround} from "./ground-painter.js";
 
 // 발밑의 땅과 포장. 풀은 풀답게, 흙은 흙답게, 판석은 판석답게 보이도록 종류마다 결 그림 한 장과 요철 그림 한 장을 입힌다.
@@ -220,7 +222,8 @@ function groundShader(kind,turn,before,mask){
     // 실제로 그려지는 재질만 품질이 바뀔 때 다시 짓는다(버려진 재질은 dispose 때 빠진다).
     dressed.add(this);
     const {map,normalMap,gain}=picture(look.picture);
-    Object.assign(shader.uniforms,{groundMap:{value:map},groundNormal:{value:normalMap},groundPatch:{value:macro()},
+    Object.assign(shader.uniforms,{pavingWeather:waterLight(T).surfaceWeather,
+      seal:{value:look.feel==="stone"||look.feel==="asphalt"?.87:look.feel==="wood"?.55:.18},groundMap:{value:map},groundNormal:{value:normalMap},groundPatch:{value:macro()},
       groundGain:{value:gain},groundLay:{value:new T.Vector4(1/look.span,look.patch,look.relief,look.far??0)},
       groundBond:{value:new T.Vector4(...(look.bond??[1,1,0,0]))},groundTurn:{value:new T.Vector3(Math.cos(turn),Math.sin(turn),look.soft??1)}});
     shader.vertexShader="varying vec3 groundWorld;\n"+shader.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
@@ -231,6 +234,8 @@ function groundShader(kind,turn,before,mask){
       groundWorld=(modelMatrix*groundPoint).xyz;`);
     shader.fragmentShader=`#define GROUND_DETAIL ${detail}
       varying vec3 groundWorld;
+      uniform vec2 pavingWeather;
+      uniform float seal;
       uniform sampler2D groundMap,groundNormal,groundPatch;
       uniform vec4 groundGain,groundLay,groundBond;
       uniform vec3 groundTurn;
@@ -301,7 +306,19 @@ function groundShader(kind,turn,before,mask){
         #endif
         diffuseColor.rgb*=mix(vec3(1.),mix(vec3(1.),grain,groundTurn.z)*tone,groundShare);
       }
-      #include <roughnessmap_fragment>`).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+      #include <roughnessmap_fragment>
+      // Only surfaces facing upwards retain snow. Vertical risers stay dry.
+      if(groundShare>.0 && groundV.y==0. && (pavingWeather.x>.002 || pavingWeather.y>.002)){
+        float pool=.46;
+        #if GROUND_DETAIL>0
+          vec2 grainPatch=texture2D(groundPatch,groundWorld.xz*.048).rg;
+          pool=smoothstep(.31,.68,grainPatch.r*.6+grainPatch.g*.4);
+        #endif
+        float drift=smoothstep(.03,.85,pavingWeather.y);
+        float film=groundShare*pavingWeather.x*(1.-drift);
+        diffuseColor.rgb*=1.-film*(.20+.23*pool);
+        roughnessFactor=mix(roughnessFactor,.145,clamp(film*seal*(.67+.78*pool),0.,.93));
+      }`).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
       #if GROUND_DETAIL>1
       {
         // 요철 그림의 기울기를 그 좌표가 가리키는 방향대로 법선에 더한다.
@@ -312,6 +329,7 @@ function groundShader(kind,turn,before,mask){
         }
       }
       #endif`);
+    settleSnow(shader,"groundWorld","groundShare*(.92-.19*seal)");
   };
 }
 // 한 종류·한 색마다 재질 하나를 나눠 쓴다.

@@ -12,24 +12,25 @@ import {tyreSmoke} from "./daegu-car-smoke.js";
 import {carShadows} from "./daegu-car-shadows.js";
 import {makeRentalCar} from "./daegu-car-model.js";
 import {carEffects} from "./daegu-car-fx.js";
-import {suspension} from "./daegu-car-road.js";
+import {suspension,bodyHeave} from "./daegu-car-road.js";
 import {paints,validStyle} from "./drive-garage.js";
 import {buildDuty} from "./drive-duty-scene.js";
 import {carRentals,carSpec} from "./daegu-car.js";
-import {drivingHeight} from "./daegu-car-motion.js";
+import {registerRoadBikes} from "./daegu-road-bike.js";
+import {drivingHeight,inDrivingTunnel} from "./daegu-car-motion.js";
 import {pavementRevision} from "./daegu-sidewalk.js";
 import {roadHeight} from "./daegu-overpass.js";
 import {localDaegu,daeguPoint} from "./region-coordinates.js";
 
 const paint=[0x2984c9,0x1b827d,0xe77537,0xe3b342,0xbe4252,0x6377bf];
 const defaults={sport:0xe74435,sedan:0x608eb4,box:0x415560,coupe:0xffc23e,mini:0x38bed1,
-  gt:0xa9cde0,cross:0x81996c,evy:0xeaece4,peak:0x254560,wagon:0x288b80,retro:0xe47733,bmw:0x24599e,g80:0x482d40};
+  gt:0xa9cde0,cross:0x81996c,evy:0xeaece4,peak:0x254560,wagon:0x288b80,retro:0xe47733,bmw:0x24599e,g80:0x482d40,trek:0xc3a984,shuttle:0x42c0a2,rally:0x2460cc,apex:0xffce48};
 const colours=new Map(carRentals.map(({id},i)=>[id,paint[i%paint.length]]));
 const clampSlope=a=>Math.max(-.32,Math.min(.32,a));
 
 // Sample the same terrain triangles as the wheels. Cache these samples for
 // stationary cars between suspension updates.
-const rollTravel={sport:.009,coupe:.011,gt:.01,retro:.015,peak:.016,bmw:.014,wagon:.016,g80:.018,
+const rollTravel={trek:.024,shuttle:.019,rally:.012,apex:.007,sport:.009,coupe:.011,gt:.01,retro:.015,peak:.016,bmw:.014,wagon:.016,g80:.018,
   sedan:.019,evy:.017,cross:.021,mini:.014,box:.027,suv:.029};
 function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   const {group}=car,angle=heading*Math.PI/180;
@@ -54,7 +55,7 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
     car.contacts=suspension(x,z,heading,car.spec,car.ground);
     car.heading=heading;
   }
-  const blend=fresh?1:1-Math.exp(-dt*14);
+  const blend=fresh?1:1-Math.exp(-dt*(11+5*car.spec.stiffness));
   const chassis=fresh?car.pitch:car.slopePitch??car.pitch;
   const pitch=car.slopePitch=chassis+(car.pitch-chassis)*blend;
   const previousBank=fresh?car.bank:car.slopeBank??car.bank;
@@ -63,14 +64,7 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   const age=time-ride?.impactAt;
   const kick=age>=0&&age<500?Math.sin(age*.037)*Math.exp(-.009*age)*Math.min(1,ride.impact||0):0;
   const axle=roll?null:car.contacts;
-  // Semi-implicit sprung body follows both axles. Tyres stay on the ridge.
-  if(fresh||!axle){car.lift=axle?.lift??0;car.spring=0;}
-  else for(let left=dt;left>0;left-=1/90){
-    const h=Math.min(left,1/90);
-    car.spring+=((axle.lift-car.lift)*593-car.spring*26)*h;
-    car.lift+=car.spring*h;
-  }
-  const rise=(axle?.lift??0)*.43+car.lift*.57;
+  const rise=bodyHeave(car,axle,dt,fresh);
   const flex=(axle?.pitch??0)*.7;
   // Filter signed axle speed before pitch transfer to suppress snapshot jitter.
   const speed=!fresh&&ride&&dt>.001?(dx*sx-dz*cz)/dt:0;
@@ -92,26 +86,27 @@ function align(car,x,z,heading,ride,night,dt,time,hatch,hint=ride?.h){
   group.position.set(x,car.ground+rollLift(roll,car.spec.width)+rise,z);
   // The model faces local +Z. Clockwise road steering and world yaw thus
   // have opposite signs. Reverse motion unwinds the wheel rotation.
-  car.update(fresh?0:dx*sx-dz*cz,-(ride?.steer||0),!!ride?.braking,ride?ride.lamps===2?0:ride.lamps===1?1:night:0,
+  car.update(fresh?0:dx*sx-dz*cz,-(ride?.steer||0),!!ride?.braking,ride?ride.controls&4?1:ride.lamps===2?0:ride.lamps===1?1:night:0,
     ride?.controls,time,fresh?2:dt,axle,rise,flex,hatch);
   return roll;
 }
 
-export function drawCars(parent,walkers,refreshShadows,bumps){
-  const fx=carEffects(parent);
+export function drawCars(parent,walkers,refreshShadows,bumps,refreshHeadlights){
+  const fx=carEffects(parent,refreshHeadlights,walkers);
   const duty=buildDuty(parent,walkers);
-  const active=new Map(),spare=new Map(),occupied=[];
+  const active=new Map(),spare=new Map(),occupied=[],paneMasks=new Map();
   const displays=cockpitDisplays(),shadows=carShadows(parent);
   const mist=tyreMist(parent),traffic=createTraffic({scheduled:true}),draw=buildTraffic(parent,shadows,walkers),smoke=tyreSmoke(parent),marks=skidMarks(parent);
   let previous;
   return (state,camera,night,quality,sun,intensity,residents,pedestrians=[],floor)=>{
     const eye=camera.position;
-    displays.hide();fx.begin(eye);
+    displays.hide();fx.begin(eye,quality,state.roadWetness);
     const dt=Math.max(0,Math.min(.25,(state.clock-(previous??state.clock))/1000||0));
     previous=state.clock;
     shadows.begin(camera,night,quality,sun,intensity);
-    mist.begin(state.clock,state.roadRain??0,camera,quality,night);
-    smoke.begin(state.clock,camera,quality);marks.begin(state.clock,camera,quality);
+    const damp=state.roadWetness??state.roadRain??0;
+    mist.begin(state.clock,damp*(1-.65*(state.roadSnow??0)),camera,quality,night);
+    smoke.begin(state.clock,camera,quality);marks.begin(state.clock,camera,quality,state.roadSnow);
     const range=quality==="low"?85:quality==="medium"?126:172;
     const near=(x,z)=>(x-eye.x)**2+(z-eye.z)**2<range**2;
     function show(key,id,x,z,heading,ride,model="suv",person){
@@ -135,25 +130,46 @@ export function drawCars(parent,walkers,refreshShadows,bumps){
       car.damage((ride??person?.parkedCar)?.dent);
       // Invalidate just on a parking transition, including pooled shells.
       if(car.setParked(!ride))refreshShadows?.();
-      const roll=align(car,x,z,heading,ride,night,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
-      if(ride&&!roll)mist.add(x,car.ground,z,heading,Math.abs(car.rollingSpeed||0),car.spec.width,car.spec.length);
+      const covered=ride&&inDrivingTunnel(x,z,ride.h);
+      const darkness=covered?1:state.roadRain>.45?Math.max(.58,night):night;
+      const fresh=car.heading==null;
+      const roll=align(car,x,z,heading,ride,darkness,dt,state.clock,!ride&&person?.parkedCar?.hatch,ride?ride.h:person?.parkedCar?.h);
+      if(ride&&!roll&&!covered)mist.add(x,car.ground,z,heading,Math.abs(car.rollingSpeed||0),car.spec.width,car.spec.length);
       if(ride)state.cabinFrames?.set(person.id??"self",car.group);
-      car.doors(state.doorActions?.get(person.id??"self"));
-      const onboard=ride&&state.firstPerson&&(person===state.me||person.id===state.me.daeguRide?.driver);
+      const panes=ride&&paneMasks.size?paneMasks.get(person.id+"/"+ride.start)??0:0;
+      car.doors(state.doorActions?.get(person.id??"self"),panes&15,panes>>4,fresh?2:dt);
+      const local=ride&&(person===state.me||person.id===state.me.daeguRide?.driver);
+      const onboard=local&&state.firstPerson;
+      const close=local||eye.distanceToSquared(car.group.position)<(quality==="low"?9:23)**2;
+      if(close)car.wipers.update(state.clock,ride&&!covered?state.roadRain??0:0,ride?.wiper??0,
+        local,car.rollingSpeed,quality);
+      else car.wipers.hide();
       car.inside(onboard);
-      if(onboard)displays.show(car,person,state.clock,night);
+      if(onboard)displays.show(car,person,state.clock,darkness);
       shadows.add(car,x,z,heading,car.ground-.008+car.contacts.lift,car.spec,roll,!!ride);
       car.meter?.(!onboard&&ride&&eye.distanceToSquared(car.group.position)<7?
         Math.hypot(person.vx||0,person.vy||0):null);
-      fx.show(car,ride,state.clock,night,person===state.me||person?.id===state.me.daeguRide?.driver);
+      fx.show(car,ride,state.clock,darkness,local);
       duty.attach(car,person,model,state);
-      if(ride?.drift>0&&!roll){smoke.emit(car,ride);marks.emit(car,ride);}
+      if(ride&&!roll){
+        if(ride.drift>0)smoke.emit(car,ride);
+        if(ride.drift>0||!covered&&state.roadSnow>.035)marks.emit(car,ride);
+      }
     }
 
     duty.begin(state,camera);
     occupied.length=0;roadUsers.length=0;
     for(const car of active.values())car.group.visible=false;
     const players=[state.me,...state.peers];
+    // One pass for every car. Low bits identify manual window controls,
+    // high bits identify open panes in the same rental session.
+    paneMasks.clear();
+    for(const p of players){
+      const r=p.daeguRide;
+      if(r?.kind!=="car"||!r.driver||r.pane===undefined)continue;
+      const key=r.driver+"/"+r.start;
+      paneMasks.set(key,(paneMasks.get(key)??0)|((r.pane?17:1)<<r.seat));
+    }
     // Only rentals held by players have a physical car. A free rental bay stays empty.
     for(const driving of [true,false])for(const person of players){
       const ride=person.daeguRide?.kind==="car"?person.daeguRide:null;
@@ -175,6 +191,7 @@ export function drawCars(parent,walkers,refreshShadows,bumps){
       roadUsers.push(body);
       show(person.id+"/"+id,id,q.x,q.z,pos.heading??0,ride,(ride??pos).model,person);
     }
+    registerRoadBikes(players,state.me,occupied,near);
     marks.draw();smoke.draw(camera,night);
     addWalkers(pedestrians,state,occupied,floor,bumps);
     const covered=trafficLink.covered(state.clock,state.me);
@@ -202,8 +219,8 @@ export function drawCars(parent,walkers,refreshShadows,bumps){
     }
     // Remote impacts are replayed from the driver's confirmed contact.
     draw(shown,camera,state.clock,quality,night,state.firstPerson&&state.me.daeguRide?.kind==="car");
-    if(state.roadRain>.08)for(const v of shown)mist.add(v.x,v.h,v.z,v.heading,v.speed,v.spec.width,v.spec.length);
-    mist.finish();
+    if(damp>.08)for(const v of shown)mist.add(v.x,v.h,v.z,v.heading,v.speed,v.spec.width,v.spec.length);
+    fx.finish();mist.finish();
     shadows.finish();
     for(const q of vehicles)roadUsers.push(q);
     animateProps(state,roadUsers,refreshShadows);
@@ -211,11 +228,14 @@ export function drawCars(parent,walkers,refreshShadows,bumps){
     // remains live while a vehicle is visible elsewhere.
     for(const [key,car] of active){
       if(car.group.visible)continue;
-      active.delete(key);car.doors();
+      active.delete(key);car.doors();car.inside(false);car.wipers.hide();
       car.group.removeFromParent();
       duty.detach(car);
       if(spare.size<12&&!spare.has(car.colour))spare.set(car.colour,car);
-      else for(const m of new Set(car.group.children.map(o=>o.material)))m?.dispose();
+      else{
+        car.wipers.dispose();
+        for(const m of new Set(car.group.children.map(o=>o.material)))m?.dispose();
+      }
     }
   };
 }

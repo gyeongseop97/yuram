@@ -40,7 +40,9 @@ import {inAmusementPark,parkSolid} from "./gyeongju-world-layout.js";
 import {buildGyeongjuWorld} from "./gyeongju-world-scene.js";
 import {gyeongjuStreets,streetLevels,walkWidth,kerbedKind} from "./gyeongju-streets.js";
 import {ribbon,lineRuns,cornerWalks,hairpins,gutter,streetPalette} from "./street-kit.js";
-import {kerbMesh,kerbCells} from "./street-kit-mesh.js";
+import {kerbMesh,kerbCells,wheelMesh} from "./street-kit-mesh.js";
+import {laneWear} from "./street-wear.js";
+import {addStreetService,sideRuns} from "./street-service.js";
 
 const stationSide=x=>x < -3000;
 const entryFloors=new WeakMap();
@@ -328,9 +330,9 @@ export function obstacleGrid(){
  }
  return p=>(cells.get(tag(p.x,p.z))??[]).some(b=>contains(p,b.points));
 }
-function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof,insideBuilding,stationGlass){
+function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof,insideBuilding,stationGlass,motion){
  const k=districtMeshes(root,{lod:true,streaming:true,pavingIndex:kit.paving}),relevant=x=>stationSide(x)===isStation;
- const tasks=nearbyConstruction(eye,k),add=tasks.add;
+ const tasks=nearbyConstruction(eye,k,motion),add=tasks.add;
  if(isStation)terrain(k,-6530,4150,840,840);else terrain(k,240,150,1950,1800);
  yield* publishEntryFloor(root,k);
  const lines=roads.filter(r=>relevant(r.points[0].x)),rng=randomSeed(2155),streets=gyeongjuStreets();
@@ -375,9 +377,14 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof
  // Long streets may cross the player's block far from their first vertex.
  const closest=points=>points.reduce((a,b)=>(b.x-eye.x)**2+(b.z-eye.z)**2<(a.x-eye.x)**2+(a.z-eye.z)**2?b:a);
  for(const r of lines)add(closest(r.points),()=>drawRoad(k,r,streets));
+ const wear=laneWear();
  for(const chain of streets.net.chains){
-  if(relevant(chain.points[0].x))add(closest(chain.points),()=>drawCarriageway(k,chain,streets));
+  if(!relevant(chain.points[0].x))continue;
+  add(closest(chain.points),()=>drawCarriageway(k,chain,streets));
+  if(!chain.roads.has(streets.busLane))wear.street(chain,streets.net);
  }
+ const tracks=wheelMesh(wear,streetLevels.street+.004);
+ if(tracks)root.add(tracks);
  // Granite kerbs, gutters and raised footways, one mesh per block.
  for(const cell of kerbCells(streets.sections.filter(s=>relevant(s.a.x)),90)){
   add(cell,function*(){
@@ -406,7 +413,7 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof
    if(relevant(p.points[0].x)&&p.kind==="water"){waterMaterials.push(waterFeature(root,p,rng));yield;}
   }
   let treeBase=0;
-  const treeKit=makeTreeBuilder(T,null,{snapshotPart:mesh=>{mesh.position.y+=treeBase;k.treePart(mesh);mesh.position.y-=treeBase;},registerCrownLod:registerDistrictLod,rand:rng,clearance:{meshFits:()=>true,trim:()=>true}});
+  const treeKit=makeTreeBuilder(T,null,{onDeciduous:(x,z,h)=>kit.crowns?.add(x,z,h,treeBase),snapshotPart:mesh=>{mesh.position.y+=treeBase;k.treePart(mesh);mesh.position.y-=treeBase;},registerCrownLod:registerDistrictLod,rand:rng,clearance:{meshFits:()=>true,trim:()=>true}});
   yield;
   if(!isStation)for(let i=0;i<60;i++){
    const s=4.4*i,side=i%2?17+i*17%26:-(33+i*7%12);
@@ -422,6 +429,9 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof
   }
   treeBase=0;
   yield* streetFurniture(k,places.stationExit,nearest,isStation,glowMat);
+  if(!isStation)addStreetService(root,
+    sideRuns(streets.sections,s=>s.road.kind==="street"&&s.road.width<11&&s.a.x>-3000&&s.a.z<0),
+    (x,z)=>streets.rise(x,z),(x,z)=>streets.net.space(x,z)>.4&&gyeongjuWalkable({x,z}),18);
  }
  yield* tasks.assemble(landscape());
 }
@@ -479,13 +489,14 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
   yield* buildBulguksa(k,buildEye,(points,rng)=>templeWaters.push(waterFeature(temple,{points},rng)));
  }
  const uploads=[];
+ const motion={x:0,z:0};
  function ensure(isStation,isTemple,camera){
   selectDistrict(isTemple?temple:isStation?station:town);
   uploads.length=0;
   if(active.userData.sceneryReady)return;
   let steps=builders.get(active);
   if(!steps){
-   steps=isTemple?buildTemple():buildDistrict(active,buildEye,isStation,kit,lampMaterial,waterMaterials,bridgeRoof,insideSolid,stationGlass);
+   steps=isTemple?buildTemple():buildDistrict(active,buildEye,isStation,kit,lampMaterial,waterMaterials,bridgeRoof,insideSolid,stationGlass,motion);
    builders.set(active,steps);
   }
   buildEye.copy(camera.position);
@@ -526,14 +537,14 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
    const p=local;
    if(marketCameraBlocked(p,y))return true;
    return y<4.2&&insideSolid(p);
-  },update(state,night,camera,raft,rowing,models,season,fog=0,quality="high"){
+  },update(state,night,camera,raft,rowing,models,season,fog=0,quality="high",seatVelocity){
    parkClock=state.clock??Date.now();
    const player={x:state.me.x-origin.x,z:state.me.y-origin.y};
    if(inAmusementPark(player)){
     selectDistrict(amusement);
     displayLamp.intensity=0;
     updateAmusement??=buildGyeongjuWorld(T,amusement,kit,walkerModels.poseCupGrip);
-    const seatSpeed=updateAmusement(camera,state.amusementRide,state.clock??Date.now(),state.amusementSessions??[],models,night,player);
+    const seatSpeed=updateAmusement(camera,state.amusementRide,state.clock??Date.now(),state.amusementSessions??[],models,night,player,seatVelocity);
     if(Math.hypot(state.me.x-canyonDining.center.x,state.me.y-canyonDining.center.y)<55){
      if(!canyonStaff){
       const room=new T.Group();room.position.set(canyonDining.center.x-origin.x,0,canyonDining.center.y-origin.y);
@@ -545,6 +556,7 @@ export function createGyeongjuScene(outdoors,origin,kit,walkerModels){
     return seatSpeed;
    }
    const isStation=stationSide(camera.position.x),isTemple=inBulguksa(camera.position);
+   motion.x=state.me.vx||0;motion.z=state.me.vy||0;
    ensure(isStation,isTemple,camera);
    if(isTemple){
     updateTemple?.(camera.position);

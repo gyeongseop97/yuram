@@ -3,8 +3,10 @@ import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
 import {waterLight} from "./water-shader.js";
 import {driverLod} from "./daegu-driver-lod.js";
+import {residentAppearance} from "./resident-appearance.js";
+import {taxiGuest,taxiBlush} from "./resident-taxi.js";
 import {footBathSeatBase,walkerSeed} from "./walker-model.js";
-import {handwheel} from "./daegu-car.js";
+import {handwheel,indicatorPhase} from "./daegu-car.js";
 import {daeguPoint} from "./region-coordinates.js";
 import {profile} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
@@ -57,18 +59,24 @@ export function buildTraffic(group,shadows,walkers){
   const lacquer=sheen(new T.MeshStandardMaterial({vertexColors:true,roughness:.3,metalness:.2}),{strength:1,front:.1});
   weatherFinish(lacquer);
   const nightLight={value:0},finish=lacquer.onBeforeCompile,key=lacquer.customProgramCacheKey();
-  lacquer.customProgramCacheKey=()=>key+"-traffic-panels";
+  lacquer.customProgramCacheKey=()=>key+"-traffic-panels-turn";
   lacquer.onBeforeCompile=function(shader,renderer){
     finish.call(this,shader,renderer);
     shader.uniforms.roadNight=nightLight;
-    shader.vertexShader="attribute float panel, brakeLamp; varying vec2 lamps;\n"+shader.vertexShader.replace(
+    // Local +X is the left side of a vehicle looking along +Z. Illuminate
+    // the actual outboard lens on each model, including distant variants.
+    shader.vertexShader="attribute float panel; attribute vec2 brakeLamp; varying vec3 lamps;\n"+shader.vertexShader.replace(
       "#include <color_vertex>",`vColor=color*mix(instanceColor,vec3(1.),step(.5,panel));
-       lamps=vec2(float(panel>1.5 && panel<2.5),panel>2.5?brakeLamp:0.);
-       if(panel>2.5)vColor*=vec3(.38,.008,.003);`);
-    shader.fragmentShader="uniform float roadNight; varying vec2 lamps;\n"+shader.fragmentShader.replace(
+       float activeSide=float(brakeLamp.y==3. || brakeLamp.y==(position.x>0.?1.:2.));
+       float amber=panel>1.5?activeSide*smoothstep(.34,.48,abs(position.x)):0.;
+       lamps=vec3(float(panel>1.5 && panel<2.5),panel>2.5?brakeLamp.x:0.,amber);
+       if(panel>2.5)vColor*=vec3(.38,.008,.003);
+       vColor=mix(vColor,vec3(.72,.16,.004),amber);`);
+    shader.fragmentShader="uniform float roadNight; varying vec3 lamps;\n"+shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",`#include <emissivemap_fragment>
-       totalEmissiveRadiance+=lamps.x*vec3(1.,.93,.76)*(.31+roadNight*2.8)
-        +lamps.y*vec3(1.,.036,.01)*(1.+roadNight);`);
+       vec3 ordinary=lamps.x*vec3(1.,.93,.76)*(.31+roadNight*2.8)
+        +lamps.y*vec3(1.,.036,.01)*(1.+roadNight);
+       totalEmissiveRadiance+=mix(ordinary,vec3(2.45,.617,.009),lamps.z);`);
   };
   const sets=[];
   // Batches grow only when a denser street comes into view. No arbitrary
@@ -85,7 +93,7 @@ export function buildTraffic(group,shadows,walkers){
       size=Math.max(8,2**Math.ceil(Math.log2(n)));
       if(role==="coachwork"){
         const prev=brakes;
-        brakes=new T.InstancedBufferAttribute(new Float32Array(size),1).setUsage(T.DynamicDrawUsage);
+        brakes=new T.InstancedBufferAttribute(new Float32Array(size*2),2).setUsage(T.DynamicDrawUsage);
         if(prev)brakes.array.set(prev.array);
         geometry.setAttribute("brakeLamp",brakes);
       }
@@ -118,11 +126,11 @@ export function buildTraffic(group,shadows,walkers){
       mesh.instanceMatrix.needsUpdate=true;
       if(coloured)mesh.instanceColor.needsUpdate=true;
     }});
-    return (m,c,brake)=>{
+    return (m,c,brake,signal=0)=>{
       reserve((mesh?.count??0)+1);
       const i=mesh.count++;
       mesh.setMatrixAt(i,m);
-      if(brakes)brakes.setX(i,brake);
+      if(brakes)brakes.setXY(i,brake,signal);
       if(coloured)mesh.setColorAt(i,color.setHex(c));
     };
   }
@@ -143,13 +151,14 @@ export function buildTraffic(group,shadows,walkers){
   const services=serviceFleet(batch);
   const compact=driverLod(batch,lit);
   const faces=[0,1,2,3].map(style=>batch(wheel(style),lit));
-  const faceByModel={evy:1,peak:2,coupe:2,wagon:2,cross:3,gt:2,retro:1,mini:1,sport:3};
+  const faceByModel={evy:1,peak:2,coupe:2,wagon:2,cross:3,gt:2,retro:1,mini:1,sport:3,
+    trek:2,shuttle:1,rally:3,apex:3};
   const taxi=batch(taxiSign(),lit),hub=new T.Object3D();
   const tracked=new Map();
   let frame=0;
   const actors=new Map(),pool=[],grips=[new T.Vector3(),new T.Vector3()],mount=new T.Object3D();
-  function driver(v,base,time,dist){
-    const data=v.motorist;
+  function driver(v,base,time,dist,guest){
+    const data=guest??v.motorist;
     let actor=actors.get(v.id);
     if(!actor){
       const model=pool.pop()??walkers.create(data.coat,null,null,data.id);
@@ -161,9 +170,9 @@ export function buildTraffic(group,shadows,walkers){
     if(actor.person!==data.id){
       actor.person=data.id;actor.stamp=-Infinity;
       m.offset=walkerSeed(data.id);m.baseDye=data.coat;
-      m.group.name="운전자 "+data.id;
+      m.group.name=(guest?"택시 승객 ":"운전자 ")+data.id;
     }
-    const walk=v.walk,chair={x:v.spec.seatX,y:v.spec.seatY,z:v.spec.frontZ};
+    const walk=v.walk,chair={x:guest?-v.spec.seatX:v.spec.seatX,y:v.spec.seatY,z:guest?v.spec.rearZ:v.spec.frontZ};
     if(time<actor.stamp||time-actor.stamp>=(walk||dist<10**2?32:105)){
       const delta=Math.min(.16,Math.max(.001,(time-actor.stamp)*.001));
       actor.stamp=time;
@@ -174,7 +183,8 @@ export function buildTraffic(group,shadows,walkers){
       });
       const seat=walk?null:{...daeguPoint(v),heading:v.heading,chair,driver:true,steer:v.turn||0,base:footBathSeatBase(base+chair.y)};
       const look=v.motorist.action==="signal"?Math.sin(time*.0012)*.35:0;
-      walkers.update(m,{...data,...daeguPoint(walk??v),heading:walk?.heading??v.heading,stepping:!!walk?.moving,running:false,tumble:walk?.tumble},
+      const flush=guest&&taxiBlush(v)?{blushLevel:2,alcoholGlasses:2,blushUntil:time+60000}:null;
+      walkers.update(m,{...data,...flush,...daeguPoint(walk??v),heading:walk?.heading??v.heading,stepping:!!walk?.moving,running:false,tumble:walk?.tumble},
         {now:time,clock:time,delta,floor:walk?.h??base,seat,turnEase:1,look,steeringGrips:walk?null:grips});
       walkers.setDistant?.(m,dist>14**2);
       if(m.plushBack)m.plushBack.visible=false;
@@ -199,6 +209,7 @@ export function buildTraffic(group,shadows,walkers){
     nightLight.value=night;
     for(const batch of sets)batch.clear();
     const eye=camera.position;
+    const litPhase=indicatorPhase(time);
     // Only articulated rigs compete for a slot. Every other driver stays
     // visible in the same seat, including in low quality and reflections.
     const range=quality==="low"?12:quality==="medium"?21:33;
@@ -267,12 +278,22 @@ export function buildTraffic(group,shadows,walkers){
       car.position.set(x-offset*c,base+.012+rollLift(angle,spec.width),z-offset*s);
       car.rotation.set(p.pitch,Math.PI-theta,angle+(axle?.bank??0),"YXZ");
       car.updateMatrix();
-      if(vehicle.job||vehicle.indicator)services(vehicle,car,time);
+      if(vehicle.job)services(vehicle,car,time);
       if(vehicle.job===1){compact(vehicle,car,time);continue;}
-      shape.paint(car.matrix,p.paint,vehicle.walk?0:braking?1.25:night>.4 ? .45:.1);
+      shape.paint(car.matrix,p.paint,vehicle.walk?0:braking?1.25:night>.4 ? .45:.1,
+        litPhase?vehicle.indicator:0);
       shape.glass(car.matrix);
-      if(chosen.has(id))driver(vehicle,base,time,(x-eye.x)**2+(z-eye.z)**2);
-      else if(vehicle.motorist)compact(vehicle,car,time);
+      const serial=taxiGuest(vehicle);
+      if(serial!=null&&!p.guest)p.guest={id:"resident-daegu-"+serial,serial,...residentAppearance(serial)};
+      // Share one articulated rig per taxi. At a curb the rider gets it,
+      // while the driver stays in the front left seat in the normal batch.
+      const leaving=p.guest&&vehicle.walk;
+      if(chosen.has(id))driver(vehicle,base,time,d2,leaving?p.guest:null);
+      else compact(vehicle,car,time,null,leaving?null:vehicle.walk);
+      if(p.guest){
+        if(leaving&&chosen.has(id))compact(vehicle,car,time,null,null);
+        else if(vehicle.walk||d2<40**2)compact(vehicle,car,time,p.guest);
+      }
       if(p.cab)taxi(part.makeTranslation(0,shape.v.roofY-1.45,-.22).premultiply(car.matrix));
       const {track,tyre:r,axle:span}=shape.v;
       const wheels=faces[p.distant?0:faceByModel[spec.model]??0];

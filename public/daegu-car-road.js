@@ -39,6 +39,24 @@ export function suspension(x,z,heading,spec,hintY){
     bank:(fl+rl-fr-rr)*.5/(spec.width-.286)};
 }
 const flat={fl:0,fr:0,rl:0,rr:0,front:0,rear:0,lift:0,heave:0,pitch:0,bank:0};
+// Short-travel sports suspension settles faster than the longer stroke of
+// an off-roader. Integrate at most a quarter-second after tab restoration.
+export function bodyHeave(car,axle,dt,fresh){
+  const target=axle?.lift??0;
+  if(fresh||!axle||car.lift==null){car.lift=target;car.spring=0;return target;}
+  if(Math.abs(target-car.lift)<.00005&&Math.abs(car.spring)<.0005){
+    car.lift=target;car.spring=0;return target;
+  }
+  const stiffness=car.spec.stiffness;
+  const omega=19+10*stiffness,drag=omega*(1.13+.25*stiffness);
+  for(let left=Math.min(.25,dt);left>0;left-=1/120){
+    const h=Math.min(left,1/120);
+    car.spring+=((target-car.lift)*omega*omega-car.spring*drag)*h;
+    car.lift+=car.spring*h;
+  }
+  // Unsprung axle motion still reaches the body on sharp kerbs.
+  return target*.4+car.lift*.6;
+}
 export function buildHumps(T,parent){
   const meshes=[];
   for(const h of humps){

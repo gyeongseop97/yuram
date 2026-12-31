@@ -17,6 +17,8 @@ import {asphaltMaterial,kerbStoneMesh,kerbCells} from "./street-kit-mesh.js";
 import {ribbonKerbs} from "./seoul-kerbs.js";
 import {groundMaterial} from "./ground-texture.js";
 import {edgingMesh,edgingCells} from "./edging.js";
+import {addStreetService,bukchonRuns} from "./street-service.js";
+import {bukchonWalkable} from "./bukchon-layout.js";
 
 const stone=0x9a9385, mortar=0x6e6559, charcoal=0x393b3c;
 const timber=0x573c2c, darkWood=0x352c27, brass=0xbc9052, asphalt=0x4b4a4a;
@@ -318,6 +320,9 @@ export function* buildBukchon(T,root,kit){
     kerb.userData.followTerrain=true;root.add(kerb);graded.push(kerb);
   }
   yield* gradePalaceMeshes(T,graded,bukchonSurfaceGrade);
+  addStreetService(root,bukchonRuns(bukchonPaths),
+    (x,z)=>sampleMeshHeight(bukchonSurfaceGrade,{x:x+300,y:z+225})+.05,
+    (x,z)=>bukchonWalkable(x+300,z+225),16);
   for(const [index,{a,b}] of stairs.segments.entries()){
     const treads=[],skirting=[],underpinning=[],shoulders=[];
     const left=stairs.left[index],right=stairs.right[index],nextLeft=stairs.left[index+1],nextRight=stairs.right[index+1];

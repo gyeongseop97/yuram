@@ -159,6 +159,8 @@ const lookChoices={...LOOK_OPTIONS,headwear:HEADWEAR,keepsake:KEEPSAKES};
 const timeChoices=["auto","day","sunset","night"],storedTime=localStorage.getItem("jeongdong-time");
 const environment={time:timeChoices.includes(storedTime)?storedTime:"auto",weather:"live",season:"live",liveWeather:null};
 const weatherNames={clear:"맑음",cloudy:"흐림",rain:"비",snow:"눈",fog:"안개"};
+import {makeSurfaceWeather} from "./surface-weather.js";
+const advanceSurface=makeSurfaceWeather();
 let currentEnvironment=resolveSeoulEnvironment(environment),umbrellaFolded=false;
 const defaultHair=character=>character==="woman"?"long":"short";
 function initialAvatar(){
@@ -651,6 +653,7 @@ function setPresence(text,count=0){
 const seoulTime=new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 function updateEnvironment(time){
   currentEnvironment=resolveSeoulEnvironment(environment,time);
+  Object.assign(currentEnvironment,advanceSurface(currentEnvironment,time));
   ownView.night=currentEnvironment.night>.55;
   if($("environment-dialog").open){
     const source=currentEnvironment.source==="live"?"현지 날씨":"임시 날씨";
@@ -977,8 +980,8 @@ function stepGround(time){
   if(pool)return pool.kind==="river"||inSwimmingDepth(pool)?null:"water";
   const boards=me.up||loftStair(me.x,me.y)!=null;
   if(interiorAt(me.x,me.y))return boards?"wood":"floor";
-  if(currentEnvironment.snow>.12)return "snow";
-  if(currentEnvironment.rain>.12)return "wet";
+  if(currentEnvironment.snow>.12||currentEnvironment.roadSnow>.23)return "snow";
+  if(currentEnvironment.rain>.12||currentEnvironment.roadWetness>.22)return "wet";
   return boards?"wood":world.surfaceUnder?.(me.x,me.y,me)??"stone";
 }
 function footstep(time,options){
@@ -1038,7 +1041,7 @@ function soundscape(time,travelled,running=false){
     if(time>=nextBusSound){
       nextBusSound=time+125;updateBusSound(time,indoors);
       const rain=indoors||me.bus?0:Math.max(currentEnvironment.rain,coastModule?.studioStorm(seaPoint(me))??0);
-      sound.rain(rain,rain>0&&(me.umbrella||sharingUmbrella()||world.underDoldamAwning(me)));
+      sound.rain(rain,rain>0&&(me.umbrella||sharingUmbrella()||world.underDoldamAwning(me)),me.daeguRide);
       // The stream is heard from the banks, and the waterfall at its head from further off.
       const water=indoors||me.bus?null:streamNearness(me);
       const beach=inGyeongju&&!me.bus&&playerWater(me,time);
@@ -1547,7 +1550,7 @@ function advanceHiddenDrive(){
   // bounded backlog: don't simulate minutes against stale traffic after sleep.
   for(let ms=Math.min(dt,5000);ms>0&&(daeguCar.automatic()||me.vx||me.vy);ms-=80){
     const step=Math.min(80,ms);
-    daeguCar.tick(gameTime(now-ms+step),step/1000,idleKeys,[0,0],false,null,currentEnvironment.rain??0);
+    daeguCar.tick(gameTime(now-ms+step),step/1000,idleKeys,[0,0],false,null,currentEnvironment.rain??0,false,currentEnvironment.roadWetness,currentEnvironment.roadSnow);
     dirty=true;
   }
   rememberWalkPosition();
@@ -2954,7 +2957,7 @@ async function writePhoto(picture,{date=gameTime(),place=shownPlace(me),mode="so
 }
 function takePhoto(shot){
   if(!world||!session||!lastScene||!photoMode.camera)return;
-  const picture=world.capturePhoto({...lastScene,clock:shot.shootAt,photoCamera:photoMode.camera});
+  const picture=world.capturePhoto({...lastScene,clock:shot.shootAt,photoCamera:photoMode.camera,groupShot:shot.mode==='group'?shot:null});
   if(shot.mode==="four"){
     shot.frames.push(picture);
     if(shot.frames.length===4){
@@ -4918,7 +4921,7 @@ function frame(now){
   const pad=carTouch?.sample((riverMotor||driving&&!daeguCar.tipped(time))&&!me.daeguRide.driver&&!carPaused&&!riding&&session&&world,
     carStep,driving||riverMotor?Math.hypot(me.vx,me.vy):0,!riverMotor);
   if(daeguCar?.automatic()&&daeguCar.automatic()!==mapRoute?.drive)daeguCar.disengage(null,true);
-  const traveling=me.daeguRide?.kind==="camp"?true:driving&&document.hidden&&hiddenDriveAt?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad,currentEnvironment.rain??0,currentPerspective().first&&!photoMode.camera):
+  const traveling=me.daeguRide?.kind==="camp"?true:driving&&document.hidden&&hiddenDriveAt?true:driving?daeguCar.tick(time,carStep,keys,thumb,carPaused,pad,currentEnvironment.rain??0,currentPerspective().first&&!photoMode.camera,currentEnvironment.roadWetness,currentEnvironment.roadSnow):
     roofVisit?.active()?roofVisit.tick(time,stepTime,keys,thumb):streetMusic?.active()?streetMusic.tick(time):recreation?.active()?recreation.tick(time,riverMotor?carStep:stepTime,keys,thumb,pad):daeguTravel?.tick(time,stepTime,keys,thumb);
   if(streetMusic&&session&&world&&!document.hidden)streetMusic.listen(time);
   if(driving)updateAutoDrive();
@@ -5031,7 +5034,7 @@ function frame(now){
   }
   lastScene={paperBoats:paperBoats.states(),me:self,peers:[...others.values()],parkedBikes,view:renderView,coastMarker,gyeongjuMarker:inGyeongju?coastMarker:null,
     firstPerson:perspective.first&&!amusementRide,amusementRide,amusementSessions:amusement.rides,
-    groupShot:photoMode.groupShot,photoCamera:photoMode.camera,photoCapture:Boolean(photoMode.camera),environment,guideNearby,destination:course.at(-1),clock:time,fountainShow,galleryLight,
+    groupShot:photoMode.groupShot,photoCamera:photoMode.camera,photoCapture:Boolean(photoMode.camera),environment,surfaceWeather:currentEnvironment,guideNearby,destination:course.at(-1),clock:time,fountainShow,galleryLight,
     diningService:diningService?.venue===currentDining()?.id?diningService?.tickets??[]:[],
     minigames:minigames.states(),minigameAction:minigames.localAction(),picnics:picnic.states(),bungeoMolds,bungeoOrder,bungeoStock,bungeoMode,
     bungeoStall:bungeoWatchedStall,

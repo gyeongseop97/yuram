@@ -34,6 +34,30 @@ export function skyProbe(T){
  };
 }
 
+// Use the existing view vector and lit fabric, with a narrow view-dependent
+// sheen on the fibres. It falls away at a distance and adds no texture reads.
+export function fibresFinish(material,hair=false){
+  material.customProgramCacheKey=()=>hair?"strand-sheen-v1":"thread-sheen-v1";
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
+      {
+        float closeUp=1.-smoothstep(4.,14.,vViewPosition.z);
+        float edge=1.-clamp(dot(geometryViewDir,normal),0.,1.);
+        vec3 fibreLight=reflectedLight.indirectDiffuse+reflectedLight.directDiffuse*.32;
+        float velvet=edge*edge*(.65+.35*edge)*closeUp;
+        ${hair?`
+        // Broader band across the crown, with the original UV strand pattern.
+        float band=1.-smoothstep(.018,.29,abs(dot(normal,viewMatrix[1].xyz)-.41));
+        vec3 lustre=vec3(.097,.077,.066)*band*band*closeUp;
+        reflectedLight.indirectSpecular+=sqrt(max(vec3(0.),fibreLight))*(lustre+vec3(.105,.117,.14)*velvet);
+        `:`
+        reflectedLight.indirectDiffuse+=(.24*fibreLight+.033*sqrt(max(fibreLight,vec3(0.))))*velvet;
+        `}
+      }`);
+  };
+  return material;
+}
+
 // Wrap the diffuse terminator and add warm transmission at thin, backlit edges.
 // Uses the existing shadowed light in view space, without a second skin pass.
 export function softTissue(material,thin=false){
@@ -42,7 +66,10 @@ export function softTissue(material,thin=false){
    shader.fragmentShader=shader.fragmentShader.replace("#include <lights_fragment_end>",`#include <lights_fragment_end>
      #if NUM_DIR_LIGHTS > 0
        vec3 lightDir=directionalLights[0].direction;
-       float edge=1.-max(0.,dot(normal,geometryViewDir));
+       float edge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
+       // A cool skylight fill keeps backlit skin readable below the hairline.
+       float fresnel=edge*edge*(1.-smoothstep(4.,12.,vViewPosition.z));
+       reflectedLight.indirectDiffuse+=reflectedLight.indirectDiffuse*vec3(.135,.158,.19)*fresnel;
        float through=smoothstep(.05,.86,-dot(normal,lightDir));
        float wrap=max(0.,.36-abs(dot(normal,lightDir)));
        reflectedLight.indirectDiffuse+=diffuseColor.rgb*directionalLights[0].color*

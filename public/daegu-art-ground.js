@@ -44,7 +44,7 @@ function carBays(k,tile){
     const at=localFrame(x,z,yaw);
     // Lay the end marks against the terrain, including on mountain slopes.
     for(const edge of [-1,1]){
-      const p=at(0,2.14*edge),mark=k.frame(p.x,p.z,yaw);
+      const p=at(0,2.86*edge),mark=k.frame(p.x,p.z,yaw);
       mark.box(0,.018,0,2.02,.032,.105,0xe5f3f7);
     }
     const p=at(-side*1.52,-1.24),f=k.frame(p.x,p.z,yaw+Math.PI/2);

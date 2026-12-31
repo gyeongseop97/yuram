@@ -1,7 +1,8 @@
 import {groundMaterial} from "./ground-texture.js";
 import {paintMaterial,roadPaint} from "./road-paint.js";
 import {pane as windowPane} from "./finish.js";
-import {asphaltMaterial,kerbStoneMesh,kerbCells} from "./street-kit-mesh.js";
+import {asphaltMaterial,kerbStoneMesh,kerbCells,wheelMesh} from "./street-kit-mesh.js";
+import {laneWear} from "./street-wear.js";
 import {lineSections} from "./street-kit.js";
 import {seoulKerbHeight} from "./seoul-kerbs.js";
 import {signCanvas} from "./scenery-sign.js";
@@ -135,6 +136,12 @@ export function buildSejongCorridor(T,scene,kit){
     if(!kerb)continue;
     kerb.userData.followTerrain=true;group.add(kerb);
   }
+  const wear=laneWear();
+  const profile=([y,,west,east])=>({x:wx((west+east)/2),z:wz(y),d:y+292,nx:1,nz:0,half:(east-west)/2});
+  for(let i=1;i<corridorProfile.length;i++)
+    wear.segment(profile(corridorProfile[i-1]),profile(corridorProfile[i]),8,(x,z)=>!branchAt(x+300,z+225));
+  const tracks=wheelMesh(wear,.027);
+  if(tracks){tracks.userData.followTerrain=true;group.add(tracks);}
   for(let y=-242;y<310;y+=7.3){
     const [,west,east]=corridorProfileAt(y);
     for(let i=1;i<8;i++){

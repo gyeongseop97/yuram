@@ -169,6 +169,13 @@ export function parkingFleet(){
       p.turn+=((speed?Math.max(-.56,Math.min(.56,yaw*spec.axle/(dt*speed||1))):0)-p.turn)*Math.min(1,dt*9);
       p.heading=((p.heading??a.heading)+yaw/rad+360)%360;p.vx=Math.sin(theta)*speed;p.vz=-Math.cos(theta)*speed;p.speed=v.speed;
       p.walk=a.park!=null?walkOutside(p,a.park,a.stay,row===3):null;
+      const hazard=v.rolling||time<p.impactUntil||a.speed<0||
+        a.park!=null&&(a.park<2||a.stay-a.park<2);
+      // The parking spline uses the same clockwise heading as street cars.
+      if(!hazard&&a.park==null&&Math.abs(change)>1){
+        v.turnUntil=time+680;v.signalSide=change>0?2:1;
+      }
+      p.indicator=hazard?3:a.park==null&&time<v.turnUntil?v.signalSide:0;
       p.braking=!p.walk&&(wait||v.speed<.65);
       p.motorist.action=p.walk?"walk":v.rolling||time<p.impactUntil?"impact":a.park!=null?"park":speed<0?"reverse":"drive";
       live.push(v);

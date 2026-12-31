@@ -1,7 +1,5 @@
 import {createFootTraffic} from "./daegu-foot-traffic.js";
 import {cityVisitors} from "./daegu-strollers.js";
-import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
-import {roads as cityRoads} from "./daegu-layout.js";
 import {streetLife,cafeBreaks} from "./daegu-hours.js";
 import {npcLink} from "./npc-link.js";
 import {createNpcBumps} from "./daegu-npc-bumps.js";
@@ -13,7 +11,7 @@ import {poseBusker,buildBandstand} from "./daegu-busking-scene.js";
 import {createWest} from "./daegu-west-scene.js";
 import {createOverpasses} from "./daegu-overpass-scene.js";
 import {createInterchangeSigns} from "./daegu-interchange-signs.js";
-import {drivingHeight} from "./daegu-car-motion.js";
+import {drivingHeight,inDrivingTunnel} from "./daegu-car-motion.js";
 import {drawRiverRides,riverSeat} from "./daegu-river-rides.js";
 import {hill,arcWall} from "./daegu-river.js";
 import {riverCafe,cafeInside,cafeWall,riverCafeBenches} from "./daegu-river-cafe.js";
@@ -50,12 +48,11 @@ export function createDaeguWorld(parent,origin,kit,walkerModels){
   let cathedral,park;
   const venueInside=p=>venueFloor(localDaegu(p))>=0;
   const venue=createVenue(parent,kit),transit=drawTransit(parent,kit,walkerModels,nearBuses);
-  const tunnels=createDaeguRoadClearance(cityRoads.filter(r=>r.tunnel));
   const footTraffic=createFootTraffic();
   const bumps=createNpcBumps(streetWalkable,npcLink);
-  const cars=drawCars(parent,walkerModels,kit.refreshShadows,bumps),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
+  const cars=drawCars(parent,walkerModels,kit.refreshShadows,bumps,kit.refreshHeadlights),signals=drawSignals(parent),sport=createTennisScene(parent,walkerModels),pools=createWaterPark(parent);
   return {
-    inTunnel:(x,z)=>!tunnels.isClear(x,z,0,{accept:()=>true}),
+    inTunnel:inDrivingTunnel,
     streetLife,resolveCrowd:footTraffic.resolve,
     marketPeople:(clock,anchor,players,sparse)=>marketPeople(clock,anchor,players,sparse,footTraffic.held),
     cityVisitors(clock,anchor,players,sparse,locals,weather){

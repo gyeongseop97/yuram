@@ -1,3 +1,4 @@
+import {serviceStats} from "./vehicle-service.js";
 import {carSpec,rentalById,validCarModel} from "./daegu-car.js";
 import {carFits,drivingHeight} from "./daegu-car-motion.js";
 import {overlap} from "./daegu-contact.js";
@@ -8,7 +9,8 @@ export function rentalRecord(me){
   const ride=me.daeguRide,driving=ride?.kind==="car"&&!ride.driver;
   const rental=driving?ride:me.parkedCar,point=driving?me:rental;
   if(!rental||!validCarModel(rental.model)||!rentalById.has(rental.id))return null;
-  return {id:rental.id,model:rental.model,x:point.x,y:point.y,heading:point.heading,h:rental.h??drivingHeight(localDaegu(point).x,localDaegu(point).z)+.008,driving};
+  const meters=serviceStats(rental);
+  return {...(rental.dent?{dent:rental.dent}:{}),...(meters?{meters:{...meters}}:{}),id:rental.id,model:rental.model,x:point.x,y:point.y,heading:point.heading,h:rental.h??drivingHeight(localDaegu(point).x,localDaegu(point).z)+.008,driving};
 }
 
 export function validRental(r){

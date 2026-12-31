@@ -1,5 +1,6 @@
 import * as T from "three";
-import {buildHomeScene,buildHomePiece} from "./home-scene.js";
+import {panState,tableAction} from "./home-meal.js";
+import {buildHomeScene,buildHomePiece,setTableMeal} from "./home-scene.js";
 import {pieces,canStand,defaultLayout,layoutIssue,homeAction,restPoint,inBed} from "./home-layout.js";
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -39,6 +40,7 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
   const initial=walkers.find(p=>p.id===id).pose;
   const me={...initial,moving:false};
   const spawn={x:initial.x,z:initial.z};
+  let meal=null,setting=null;
   let lampOn=false,exitSpot=null,partyAt=0;
   const calm=typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches;
   const light=new T.PointLight(0xffbd70,0,5.5,1.6);
@@ -46,7 +48,7 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
   function build(list){
     for(const p of list){
       if(!objects.has(p.kind)){
-        const model=buildHomePiece(p.kind,home.style);
+        const model=buildHomePiece(p.kind,home.style,true);
         model.userData.furniture=p.kind;
         objects.set(p.kind,model);scene.add(model);
         if(p.kind==="lamp")model.add(light);
@@ -69,6 +71,7 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
   function receive(data){
     if(data.partyAt&&!partyAt)notify("홈파티 시작! 잠시 멈추면 같이 춤을 춰요.");
     partyAt=data.partyAt||0;
+    meal=data.meal??null;
     if(typeof data.lampOn==="boolean")lampOn=data.lampOn;
     if(data.seatTaken){stand();notify("친구가 먼저 사용 중이에요.");}
     if(!draft){
@@ -231,7 +234,14 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
     syncWalkerPose();
   }
 
+  function cook(clock){
+    if(!draft)return tableAction(me,layout.find(p=>p.kind==="table"),meal,clock,id);
+  }
   function render(now,clock,dt){
+    const next=panState(meal,clock);
+    if(setting!==next&&objects.has("table")){
+      setting=next;setTableMeal(objects.get("table"),home.style,next);
+    }
     if(!draft)move(dt);
     const ratio=surface.clientWidth/Math.max(1,surface.clientHeight)||1;
     camera.aspect=ratio;camera.fov=first?72:ratio<.78?59:56;camera.updateProjectionMatrix();
@@ -273,6 +283,10 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
         p.gesture={kind:dance?"dance":"cheer",at:clock-beat%3600};
         if(at.seat)p.item={kind:"sikhye",remaining:2,started:clock-beat%3600};
       }
+      const eaten=meal?.served?.[key];
+      if(eaten&&clock-eaten<1300&&!resting){
+        p.gesture=null;p.item={kind:"hotteok",remaining:0,started:eaten};
+      }
       walkerModels.update(model,p,{now,clock,delta:dt,seat,turnEase:1-Math.exp(-dt*17),emojiTexture,chatTexture});
       // Keep the label upright while the body follows the mattress. The head
       // rests on the pillow at the negative local Z end of the bed.
@@ -306,7 +320,7 @@ export function createHomePlay({surface,city,home,viewport,own,id,walkers,notify
     release(tile);release(grid);
     shell.dispose();viewport.restore();
   }
-  return {render,dispose,receive,begin,finish,change,select,clearMotion,keys,action,sit,switchView,
+  return {render,dispose,receive,begin,finish,change,select,clearMotion,keys,action,sit,cook,switchView,
     stick:(x,z)=>{axis=[x,z];},lock:value=>{locked=value;},
     get lampOn(){return lampOn;},get draft(){return draft;},get error(){return draft?layoutIssue(home,draft):"";}};
 }

@@ -4,6 +4,7 @@ import {parkRoad} from "./space-walk-layout.js";
 import {stationShop,promenade} from "./pohang-layout.js";
 import {stationPoint} from "./pohang-station-layout.js";
 import {cafePoint} from "./coast-cafe.js";
+import {busAt,busCount} from "./pohang-transit.js";
 
 const stops=[],routes=[];
 const pathPoint=z=>({x:promenade(z)+1.2,z});
@@ -24,7 +25,15 @@ circuit([stationPoint(-42,18),stationPoint(-24,23),{...stationShop,ref:0},statio
 circuit([cafePoint(-3.6,2),cafePoint(-1.5,1.7),{...cafePoint(0,1.4),ref:1},cafePoint(1.6,1.7),cafePoint(4,2.1)]);
 for(const z of [-240,-455,-680])circuit([pathPoint(z),pathPoint(z+12),pathPoint(z+29),pathPoint(z+16)]);
 circuit([...parkRoad.slice(-3),...parkRoad.slice(-2,-1)]);
-export const coastVisitors={stops,createWalks(room){
+const busRoute={
+ count:busCount,height:()=>1.85,
+ at(index,clock){
+  const b=busAt(index,clock*.001);
+  return {...coastPoint(b),heading:(540-b.yaw*180/Math.PI)%360,
+   stopId:b.stop,nextStopId:b.next,elapsed:b.elapsed*1000};
+ }
+};
+export const coastVisitors={stops,busRoute,createWalks(room){
  const seed=[...(room??"")].reduce((s,c)=>(Math.imul(s,31)+c.charCodeAt(0))>>>0,17);
  const parties=routes.map((route,id)=>({id,pair:id%3!==1,variant:(seed+id*113)%1989,offset:(seed%137)+id*21,route}));
  return {at(clock){

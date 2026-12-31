@@ -1,4 +1,6 @@
-import {visitorLots} from "../public/daegu-city-parks.js";
+import {visitorLots,lotAt} from "../public/daegu-city-parks.js";
+import {serviceStations} from "../public/daegu-west-service.js";
+import {fuelAccess} from "../public/daegu-fuel-access.js";
 import {mountainAt,mountainZone} from "../public/palgong.js";
 import assert from "node:assert/strict";
 import {drivingRoute,drivingCue} from "../public/daegu-navigation.js";
@@ -59,6 +61,10 @@ for(const [i,r] of roads.entries()){
   }
 }
 const tested=new Set();
+function fuelLane(a,b){
+  const lane=fuelAccess(localDaegu(a),roads);
+  return lane&&dist(a,p(lane.aisle))<.01&&dist(b,p(lane.entry))<.25;
+}
 function check(a,b){
   const id=key(a)+"/"+key(b);
   if(tested.has(id)||dist(a,b)<.001)return;
@@ -70,12 +76,20 @@ function check(a,b){
     assert(dist(a,b)<10);
   }else if(onPass(a)||onPass(b)){
     assert(dist(a,b)<26&&Math.abs(a.x-54090)<12,"airport junction");
-  }else if(visitorLots.some(l=>[a,b].some(p=>dist(p,daeguPoint(l))<.01)&&[a,b].every(p=>{
-    const {u,v}=l.local(p.x-50000,p.y-40000);
-    return Math.abs(u)<.1&&v>=-l.gap-.1&&v<=l.end+.01;
-  }))){
-    assert(dist(a,b)<=11,"parking entrance "+id+" "+dist(a,b));
-  }else assert.ok(outgoing.get(key(a))?.some(fits)||edges.some(fits),"non-road segment "+id);
+  }else if(!outgoing.get(key(a))?.some(fits)&&!edges.some(fits)&&!fuelLane(a,b)&&!fuelLane(b,a)){
+    const start=localDaegu(a),end=localDaegu(b);
+    const lot=visitorLots.find(l=>[a,b].some(q=>dist(q,p(l))<.01))??
+      (lotAt(start.x,start.z)===lotAt(end.x,end.z)?lotAt(start.x,start.z):null);
+    if(lot){
+      // The entrance itself is short. A reserved stall can lie much
+      // deeper inside, strictly along that lot's actual centre aisle.
+      for(const other of [start,end]){
+        const {u,v}=lot.local(other.x,other.z);
+        assert(Math.abs(u)<.1&&v>=-lot.gap-.1&&v<=lot.end+.01,"parking centre aisle "+id);
+        if(v<-.01)assert(dist(a,b)<=11,"parking entrance "+id);
+      }
+    }else assert.fail("non-road segment "+id);
+  }
   const q=localDaegu(a),dx=b.x-a.x,dz=b.y-a.y,n=Math.ceil(dist(a,b)/1.5);
   const heading=Math.atan2(dx,-dz)*180/Math.PI;
   for(let i=0;i<=n;i++){
@@ -85,6 +99,11 @@ function check(a,b){
 }
 let count=0;
 for(const lot of carRentals){
+  const court=lotAt(lot.x,lot.z);
+  if(court){
+    const trip=route(p(lot),p(cableBase));
+    assert(trip.some(q=>dist(q,p(court.entry))<.25),lot.name+" must use its own driveway");
+  }
   for(const goal of destinations){
     const path=route(p(lot),goal);
     assert.ok(path.length>=2,lot.name+" → "+goal.name);
@@ -92,6 +111,13 @@ for(const lot of carRentals){
     for(let i=1;i<path.length;i++)check(path[i-1],path[i]);
     count++;
   }
+}
+for(const station of serviceStations)for(const x of [-6,0,6]){
+  const bay=p({x:station.x+x,z:station.z});
+  const there=route(p(carRentals[0]),bay),back=route(bay,p(carRentals[0]));
+  assert(there.length>2&&back.length>2,station.name+" no driveway");
+  near(dist(there.at(-1),bay),0);near(dist(back[0],bay),0);
+  check(there.at(-2),there.at(-1));check(back[0],back[1]);
 }
 const north=[{x:0,y:100},{x:0,y:0},{x:30,y:0},{x:30,y:-40}];
 let cue=drivingCue(north,{x:3,y:35,heading:0});

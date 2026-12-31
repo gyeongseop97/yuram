@@ -58,7 +58,7 @@ import {shoreTracks} from "./shore-tracks.js";
 
 export function createCoastScene(root,play,walkers,kit){
  const updateScooters=buildCoastScooters(root);
- const lights=buildCoast(root,kit.paving);
+ const lights=buildCoast(root,kit.paving,kit.crowns);
  // 풀밭과 나무가 다른 도시와 같은 계절 빛깔·눈·바람을 따른다.
  root.traverse(o=>{if(o.isMesh&&o.material?.userData?.seasonFoliage)kit.prepareScenery?.(o);});
  const water=ocean(root),sky=skyDome(root),show=fireworks(root,water);

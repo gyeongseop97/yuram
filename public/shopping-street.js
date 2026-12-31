@@ -12,7 +12,9 @@ function seoul(kind,name,y){
   return place(kind,name,"세종대로",{x:543.4,y},-1,0,2.8);
 }
 function edge(city,district,kind,name,[x,z],[u,v]){
-  return place(kind,name,district,city({x:(x+u)/2,z:(z+v)/2}),z-v,u-x);
+  const shop=place(kind,name,district,city({x:(x+u)/2,z:(z+v)/2}),z-v,u-x);
+  shop.span=Math.hypot(u-x,v-z);
+  return shop;
 }
 const beach=(...args)=>edge(coastPoint,"영일대 해안로",...args);
 const alley=(...args)=>edge(gyeongjuPoint,"황리단길 골목",...args);

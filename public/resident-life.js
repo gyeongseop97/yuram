@@ -1,5 +1,9 @@
 import {residentAppearance} from "./resident-appearance.js";
-import {dailyRoute,dailyPose,dailyActivity} from "./resident-day.js";
+import {dailyRoute,dailyPose,dailyActivity,planMeetups} from "./resident-day.js";
+import {hurryInRain} from "./resident-weather.js";
+import {passengerService} from "./resident-coach.js";
+import {groupTrip} from "./resident-tour.js";
+import {taxiGuest} from "./resident-taxi.js";
 import {replyToWave} from "./resident-greeting.js";
 import {ALCOHOL_DURATION_MS} from "./avatar-gestures.js";
 import {residentProfile,residentSnack,STALL_SITES} from "./economy-residents.js";
@@ -103,6 +107,9 @@ function outing(nodes,person,epoch,isPortal){
     const kind=nodes[next][3],food=kind==="snack"||kind==="table";
     let score=random()*4+(seen.has(next)?-4:0)+depth[i]*.16;
     if(kind===person.taste)score+=1.7;
+    if(person.profile?.hobby==="맛집 탐방"&&food)score+=1.35;
+    if(person.profile?.hobby==="사진"&&kind==="photo")score+=1.5;
+    if(evening&&person.profile?.personality==="사교적"&&(kind==="table"||kind==="drink"))score+=1.7;
     if(commute&&(kind==="station"||kind==="bus"))score+=shift===3?1:3.3;
     if(lunch&&food)score+=3.6;
     if(evening&&(kind==="table"||kind==="drink"))score+=2.6;
@@ -131,7 +138,8 @@ function outing(nodes,person,epoch,isPortal){
  return legs;
 }
 
-export function createResidentLife(graph,room,city){
+export function createResidentLife(graph,room,city,route){
+ const passengers=passengerService(city,route);
  const portals=new Set(graph.portals.flatMap(([a,b])=>[a*graph.nodes.length+b,b*graph.nodes.length+a]));
  const isPortal=(a,b)=>portals.has(a*graph.nodes.length+b);
  let seed=2166136261;
@@ -149,11 +157,30 @@ export function createResidentLife(graph,room,city){
    board,taste:n[3]==="templeBow"||n[3]==="churchPrayer"?n[3]:tastes[Math.floor(random()*tastes.length)],...residentAppearance(serial)};
  });
  for(const p of people)if(p.profile&&p.serial%4===2)p.routine=dailyRoute(graph.nodes,p,isPortal);
+ const stationExits=platforms.filter(i=>graph.nodes[i][2].length>1);
+ for(const p of people)if(p.visitor&&p.serial%2){
+  p.guide=people[graph.homes.length+p.serial%4];p.offset=p.guide.offset;
+  if(stationExits.length)p.guide.gate=stationExits[Math.floor(p.guide.serial/2)%stationExits.length];
+ }
+ planMeetups(graph.nodes,people,isPortal);
  let nearby=[],updated=-Infinity,lastAnchor={x:Infinity,y:Infinity},lastRoom,lastLimit;
  function sample(person,clock){
+  // Seat ownership, proximity, taxis and posing can all ask about one
+  // person on the same frame. Reuse the read-only route sample.
+  if(person.sampleTime!==clock){
+    person.sampleTime=clock;
+    person.position=routePoint(person,clock);
+  }
+  return person.position;
+ }
+ function routePoint(person,clock){
   if(person.routine)return dailyPose(graph.nodes,person,clock);
   const seconds=clock/1000+person.offset,epoch=Math.floor(seconds/period),t=seconds-epoch*period;
   if(person.visitor&&(cities[(epoch+person.serial)%cities.length]!==city||t<2||t>=period-2))return null;
+  if(person.guide){
+   const outing=groupTrip(graph.nodes,person.guide,person,epoch,t,isPortal);
+   if(outing)return outing;
+  }
   if(person.epoch!==epoch){person.legs=outing(graph.nodes,person,epoch,isPortal);person.epoch=epoch;person.index=0;}
   let i=person.index;
   if(person.legs[i].start>t)i=0;
@@ -217,7 +244,7 @@ export function createResidentLife(graph,room,city){
    const held=city==="daegu"?new Set(nearby.map(q=>q.person.id)):null;
    nearby=[];
    for(const person of people){
-    if(person.drivingCar||!person.visitor&&remoteDrivers.has(person.serial))continue;
+    if(person.drivingCar||person.ridingTaxi||!person.visitor&&remoteDrivers.has(person.serial))continue;
     const snapshot=sample(person,clock);if(!snapshot)continue;
     const {x,y}=snapshot,d=(x-anchor.x)**2+(y-anchor.y)**2;
     if(d<85**2&&roomAt(x,y)===inside)nearby.push({person,d:held?.has(person.id)?d-128:d});
@@ -237,12 +264,13 @@ export function createResidentLife(graph,room,city){
    }
   }
   const locals=nearby.flatMap(({person})=>{
-   if(person.drivingCar||!person.visitor&&remoteDrivers.has(person.serial))return [];
+   if(person.drivingCar||person.ridingTaxi||!person.visitor&&remoteDrivers.has(person.serial))return [];
    if(person===customer?.person)return [];
    const s=sample(person,clock);if(!s||roomAt(s.x,s.y)!==inside)return [];
-   const {x,y,a,b,leg,age,time}=s,action=leg.action,stepping=leg.a!==leg.b&&action!=="transfer";
+   const {x,y,a,b,leg,age,time}=s,action=leg.action,stepping=(leg.a!==leg.b||leg.from!==leg.to)&&action!=="transfer";
    const pose={x,y,id:person.id,coat:person.coat,look:person.look,character:person.character,stepping,running:action==="run",
     heading:leg.heading};
+   if(leg.group)pose.tourGroup=person.guide.id;
    const drinking=action==="table"||action==="drink",sips=drinking?Math.floor(Math.max(0,age-(action==="table"?9:0))/6):0;
    const since=sips?(age-(action==="table"?9:0))%6:time-leg.lastDrink,glasses=(time-leg.lastDrink<120?leg.glasses:0)+sips;
    if(glasses&&since*1000<ALCOHOL_DURATION_MS)Object.assign(pose,{alcoholGlasses:Math.min(8,glasses),blushLevel:Math.min(8,glasses),blushUntil:clock+ALCOHOL_DURATION_MS-since*1000});
@@ -260,11 +288,13 @@ export function createResidentLife(graph,room,city){
    if(a[3]==="stairs"&&b[3]==="stairs"){
     const progress=age/(leg.end-leg.start);pose.coast={mode:"walk",track:a[4]+(b[4]-a[4])*progress};
    }
+   if(person.routine)dailyActivity(person,pose,action,clock,leg);
    decorate?.(pose,person,clock,a,b);
    const walkingOutside=!inside&&!pose.bus&&!pose.bike&&!pose.item&&!pose.gesture&&!pose.deckSeat&&
      (!pose.coast||pose.coast.mode==="walk")&&a[3]!=="water"&&b[3]!=="water";
    if(walkingOutside){
      if((weather?.rain>.12||weather?.snow>.18)&&(x-anchor.x)**2+(y-anchor.y)**2<49**2)pose.umbrella=true;
+     hurryInRain(pose,s,weather,person.serial);
      for(const p of players){
        const impact=p.daeguRide?.impactAt;
        if(impact&&clock>=impact&&clock-impact<1800&&(p.x-x)**2+(p.y-y)**2<14**2){
@@ -274,7 +304,6 @@ export function createResidentLife(graph,room,city){
        }
      }
    }
-   if(person.routine)dailyActivity(person,pose,action,clock);
    replyToWave(person,pose,players,clock);
    // Residents take their own food along while strolling. Keep other
    // activities, greetings, swimming and in-flight deliveries unobstructed.
@@ -285,32 +314,73 @@ export function createResidentLife(graph,room,city){
    }
    return pose;
   });
+  if(passengers&&!inside){
+   const riders=passengers(clock,anchor,players,Math.min(3,limit));
+   if(riders.length){
+    locals.length=Math.min(locals.length,limit-riders.length);
+    locals.push(...riders);
+   }
+  }
   if(buyer){
    if(locals.length>=limit)locals.pop();
    locals.unshift(buyer);
   }
+  // One nearby speech bubble per encounter, preferring direct greetings.
+  let speaker;
+  for(const p of locals)if(p.chat){
+   if((p.x-anchor.x)**2+(p.y-anchor.y)**2>100){delete p.chat;continue;}
+   if(speaker&&!p.chat.id.includes("-hello-")){delete p.chat;continue;}
+   if(speaker)delete speaker.chat;
+   speaker=p;
+  }
   return locals;
  }
  // Reserve residents already out of sight for trips without duplicating pedestrians.
- const motorists=new Map(),remoteDrivers=new Set();
+ const motorists=new Map(),taxiRiders=new Map(),remoteDrivers=new Set();
  function reserveDrivers(cars){
    remoteDrivers.clear();
-   for(const p of cars)if(p.source&&p.motorist?.serial>=0)remoteDrivers.add(p.motorist.serial);
+   for(const p of cars)if(p.source&&p.motorist?.serial>=0){
+     remoteDrivers.add(p.motorist.serial);
+     const guest=taxiGuest(p);
+     if(guest!=null)remoteDrivers.add(guest);
+   }
  }
- function driver(id,key,clock,eye){
-   if(motorists.has(id))return motorists.get(id);
+ // Only move offscreen locals into the traffic pool. Finish a shared
+ // evening before leaving, then give the back seat to drinkers first.
+ function trip(id,key,clock,eye,taxi){
+   const active=taxi?taxiRiders:motorists;
+   if(active.has(id))return active.get(id);
+   let choice;
    for(let n=0;n<people.length;n++){
      const person=people[(key+n)%people.length];
-     if(person.visitor||person.drivingCar||remoteDrivers.has(person.serial)||person===customer?.person||nearby.some(p=>p.person===person))continue;
+     if(person.visitor||person.drivingCar||person.ridingTaxi||remoteDrivers.has(person.serial)||person===customer?.person||nearby.some(p=>p.person===person))continue;
      const p=sample(person,clock);
      if(!p||(p.x-eye.x-50000)**2+(p.y-eye.z-40000)**2<100**2)continue;
-     person.drivingCar=id;motorists.set(id,person);return person;
+     const {action,lastDrink}=p.leg;
+     if(action==="drink"||action==="table"||action==="meet"||person.routine?.meet&&action==="wait")continue;
+     const soberAt=clock+ALCOHOL_DURATION_MS-(p.time-lastDrink)*1000;
+     if(soberAt>clock){
+       if(!taxi)continue;
+       person.tipsyUntil=soberAt;choice=person;break;
+     }
+     if(!choice)choice=person;
+     if(!taxi)break;
    }
+   if(choice){
+     if(taxi)choice.ridingTaxi=id;
+     else choice.drivingCar=id;
+     active.set(id,choice);
+   }
+   return choice;
  }
  function finishTrips(ids){
    for(const [id,person] of motorists)if(!ids.has(id)){
      delete person.drivingCar;motorists.delete(id);
    }
+   for(const [id,person] of taxiRiders)if(!ids.has(id)){
+     delete person.ridingTaxi;delete person.tipsyUntil;taxiRiders.delete(id);
+   }
  }
- return {count:graph.homes.length,visible,driver,finishTrips,reserveDrivers,motorist:i=>people[i]};
+ return {count:graph.homes.length,visible,driver:(id,key,clock,eye)=>trip(id,key,clock,eye,false),
+   taxiRider:(id,key,clock,eye)=>trip(id,key,clock,eye,true),finishTrips,reserveDrivers,motorist:i=>people[i]};
 }

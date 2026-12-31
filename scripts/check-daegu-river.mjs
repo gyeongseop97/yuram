@@ -6,7 +6,7 @@ import {getRoomWeather} from "../server/room-weather.mjs";
 import {api} from "../room.mjs";
 import {daeguWalkable} from "../public/daegu-layout.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
-import {arc,arcDoor,plaza,boulevard,riverHire,riverPosition,riverFleet} from "../public/daegu-river.js";
+import {arc,arcDoor,plaza,boulevard,riverHire,riverPosition,riverFleet,rentalFleet} from "../public/daegu-river.js";
 import {createRiver,alignRiver} from "../public/daegu-river-client.js";
 import {registerRail} from "../public/daegu-obstacles.js";
 import {surfaceAt} from "../public/daegu-art-grid.js";
@@ -154,7 +154,7 @@ try{
   const {room,code}=await post("rooms",{...owner,view,avatar:initial,action:"create",nickname:"운전자"});
   await post("rooms",{...guest,view,avatar:initial,action:"join",code,nickname:"동승자"});
   let seq=0;
-  for(const [kind,spec] of Object.entries(riverFleet)){
+  for(const [kind,spec] of Object.entries(rentalFleet)){
     const start=Date.now(),ride={kind,start,seat:0,h:-27,steer:.8,pedal:false};
     const me={...initial,vx:0,vy:-spec.kph/3.6,daeguRide:ride};
     const friend={...me,daeguRide:{...ride,driver:owner.id,seat:1}};
@@ -170,8 +170,9 @@ try{
     const live=await post("room",{room,...guest,motion:{x:me.x,y:me.y}});
     assert.ok(live.frames.some(s=>s.id===owner.id&&s.river===kind&&s.steer===.8&&s.start===start));
     const parkedRiver={...initial,kind,start};
+    if(kind==="roadMoto")Object.assign(parkedRiver,{x:49953,y:40022});
     await post("room",{room,...owner,view,avatar:{...me,parkedRiver}},400);
-    for(const invalid of [{heading:365},{kind:"arc"},{x:50000},{start:null}]){
+    for(const invalid of [{heading:365},{kind:"arc"},{x:kind==="roadMoto"?180:50000},{start:null}]){
       await post("room",{room,...owner,view,avatar:{...initial,parkedRiver:{...parkedRiver,...invalid}}},400);
     }
     await post("room",{room,...owner,view,avatar:{...initial,x:initial.x+45,parkedRiver}});
@@ -181,7 +182,7 @@ try{
     const returned=await post("room",{room,...guest,view,avatar:initial});
     assert(!returned.walkers.find(w=>w.id===owner.id).avatar.parkedRiver);
   }
-  console.log("All four driver and passenger snapshots, motion frames, seat and speed limits passed");
+  console.log("River fleet and city motorcycle: driver and passenger snapshots, motion frames, seat and speed limits passed");
 }finally{client.close();}
 
 // Thin rail in front of the launch bays. Every model must stop before

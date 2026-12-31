@@ -86,6 +86,13 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
   function context(){
     const action=current?.play?.action(),button=$("context");
     button.hidden=!action;
+    const meal=current.play.cook(clock()),cook=$("cook");
+    cook.hidden=!meal;
+    if(meal){
+      const text=(meal.action&&!$("pad").offsetWidth?"G · ":"")+meal.label;
+      if(cook.textContent!==text)cook.textContent=text;
+      cook.disabled=!meal.action||!!current.meal;
+    }
     const label=action==="exit"?"나가기":action==="stand"?"일어나기":inBed(action)?"눕기":
       action==="lamp"?(current.play.lampOn?"조명 끄기":"조명 켜기"):"앉기";
     if(button.textContent!==label)button.textContent=label;
@@ -127,14 +134,15 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
     const now=performance.now();
     if(now<room.next&&!room.chat)return;
     room.busy=true;
-    const chat=room.chat,lamp=room.lamp,party=room.party;
+    const chat=room.chat,lamp=room.lamp,party=room.party,meal=room.meal;
     room.next=now+(document.hidden?3800:room.changed?160:room.walkers.length>1?300:1150);
     room.changed=false;
     try{
-      const data=await post({type:"sync",pose:room.pose,chat,lampOn:lamp,party});
+      const data=await post({type:"sync",pose:room.pose,chat,lampOn:lamp,party,meal});
       if(current!==room)return;
       if(data.closed){finish(data.error);return;}
       if(chat===room.chat)room.chat=null;
+      if(meal===room.meal)room.meal=undefined;
       if(data.error){notify(data.error);return;}
       if(party===room.party)room.party=undefined;
       if(lamp===room.lamp)room.lamp=undefined;
@@ -173,7 +181,7 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
         sendPose:pose=>{room.pose=pose;room.changed=true;room.next=Math.min(room.next,performance.now()+155);}});
       receive(room,data);
       room.interval=setInterval(()=>poll(room),85);
-      if(!$("pad").offsetWidth)notify("WASD로 이동 · 드래그로 시점 회전 · F로 가구 사용");
+      if(!$("pad").offsetWidth)notify("WASD로 이동 · 드래그로 시점 회전 · F 가구 · 거실 테이블에서 G 요리");
       joining=false;
     }catch(err){
       console.error("Home visit",err);
@@ -236,6 +244,12 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
   $("list-close").onclick=()=>{$("list").hidden=true;};
   $("exit").onclick=leave;
   $("view").onclick=()=>current.play.switchView();
+  $("cook").onclick=()=>{
+    const opt=current?.play?.cook(clock());
+    if(!opt?.action||current.meal)return;
+    current.meal={action:opt.action,began:opt.began};current.next=0;
+    void poll(current);
+  };
   $("context").onclick=()=>current.play.action()==="exit"?leave():current.play.sit();
   $("talk").onsubmit=e=>{
     e.preventDefault();
@@ -277,6 +291,7 @@ export function bindHome({session,world,city,request,token,prepare,release,saveL
       if(arrow)play.change(arrow);
       if(!e.repeat&&e.code==="KeyR")play.change("rotate");
     }else if(e.key==="Enter")input.focus();
+    else if(!e.repeat&&e.code==="KeyG")$("cook").click();
     else if(!e.repeat&&e.code==="KeyF")$("context").click();
     else if(!e.repeat&&e.code==="KeyV")play.switchView();
     else play.keys.add(e.code);

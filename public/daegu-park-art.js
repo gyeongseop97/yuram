@@ -1,8 +1,22 @@
+import {carRentals,apronDepth} from "./daegu-car.js";
 import {visitorLots} from "./daegu-city-parks.js";
 import {SIZE} from "./daegu-art-grid.js";
 
 // Bake lines into the same tile as the asphalt, even at tile boundaries.
 export function paintLots(g,tile,u,v,scale){
+ for(const r of carRentals){
+   if(r.parking||Math.abs(r.x-tile.x)>SIZE/2+18||Math.abs(r.z-tile.z)>SIZE/2+18)continue;
+   g.save();g.translate((r.x-u)*scale,(r.z-v)*scale);
+   g.transform(r.cos*scale,r.sin*scale,r.sin*scale,-r.cos*scale,0,0);
+   g.beginPath();g.moveTo(-1.7,-4);g.lineTo(1.75,-4);g.lineTo(1.75,4);
+   g.lineTo(-1.76,apronDepth);g.lineTo(-3.2,apronDepth);g.lineTo(-3.2,0);g.closePath();
+   g.fillStyle="#626b73";g.fill();
+   g.lineWidth=.12;g.strokeStyle="#90dcee";
+   g.strokeRect(-1.48,-3,2.96,6);
+   g.beginPath();g.moveTo(.4,4);g.lineTo(-.16,5.5);g.lineTo(-.76,4.3);
+   g.strokeStyle="#f3f9ff";g.lineWidth=.23;g.stroke();
+   g.restore();
+ }
  for(const l of visitorLots){
    if(Math.abs(l.x-tile.x)>SIZE/2+36||Math.abs(l.z-tile.z)>SIZE/2+36)continue;
    const a=Math.sin(l.yaw),b=Math.cos(l.yaw);

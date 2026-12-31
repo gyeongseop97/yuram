@@ -1,5 +1,6 @@
 import {fleetSpec,styles} from "./daegu-fleet.js";
 import {createResidentLife} from "./resident-life.js";
+import {taxiSeed} from "./resident-taxi.js";
 import {residentStreets} from "./daegu-resident-streets.js";
 import {parkingFleet} from "./daegu-parking.js";
 import {roads,daeguWalkable} from "./daegu-layout.js";
@@ -10,6 +11,7 @@ import {rollDuration} from "./daegu-roll.js";
 import {lanePlan,laneTurns} from "./daegu-lanes.js";
 import {signalAhead} from "./daegu-signals.js";
 import {slideQueue} from "./daegu-pileup.js";
+import {overlap} from "./daegu-contact.js";
 import {cityHours,streetJob,turnLamp} from "./city-hours.js";
 import {unjam,freeSpace,reverseSpeed,pass} from "./daegu-avoid.js";
 
@@ -113,6 +115,7 @@ export function trafficNetwork(){
     let best=-Infinity;
     for(const q of choices){
       const dot=e.ux*q.ux+e.uz*q.uz;
+      if(dot>-.93&&dot<.93)e.junction=true;
       if(dot<(e.turn?-.8:-.43)||!e.turn&&q.lane!==e.lane)continue;
       if(q.road!==e.road&&(q.layer!==e.layer||e.road.bridge||q.road.bridge)&&
         Math.abs(roadHeight(e.b.x,e.b.z,null,e.road)-roadHeight(q.a.x,q.a.z,null,q.road))>1)continue;
@@ -229,6 +232,10 @@ function addNearby(active,ids,time,observer,drivers,initial,residents,capacity,h
     v.roster=residents;
     v.driver=residents.driver(v.id,key,time,observer);
     if(!v.driver)break;
+    if(cab){
+      if(hours&&(hours.late||hours.dining||key%12===0))v.rider=residents.taxiRider?.(v.id,key,time,observer);
+      v.car.paintIndex=taxiSeed(v.car.paintIndex,v.rider,v.rider?.tipsyUntil>time);
+    }
     active.push(v);ids.add(v.id);
   }
 }
@@ -283,7 +290,7 @@ function planVisit(v,time,active,drivers){
     v.visit=null;car.walk=null;v.tryVisit=time+30000;return;
   }
   if(!v.visit){
-    if(time<(v.tryVisit??0)||v.key%4!==0||v.pass||v.wait>.3||v.signal<52||v.speed<2||v.speed>13||
+    if(time<(v.tryVisit??0)||!v.rider&&v.key%4!==0||v.pass||v.wait>.3||v.signal<52||v.speed<2||v.speed>13||
       e.lane!==0||e.layer||e.turn||e.road.bridge||e.len-v.at<42||v.at<4||Math.abs(v.shift||0)>.05)return;
     v.tryVisit=time+6000;
     // Keep the Dasa slip-road throat and the merge taper clear of errands.
@@ -300,7 +307,8 @@ function planVisit(v,time,active,drivers){
       if(!carFits({x,z,heading:v.heading,h:v.h,spec:car.spec})||
         Math.abs(drivingHeight(x,z,v.h)-v.h)>1.4)return;
     }
-    const door={x:v.x+14*v.ux-park*v.uz,z:v.z+14*v.uz+park*v.ux};
+    const doorAt=14+(v.rider?car.spec.rearZ:0);
+    const door={x:v.x+doorAt*v.ux-park*v.uz,z:v.z+doorAt*v.uz+park*v.ux};
     for(let n=1;n<=4;n+=.5){
       const x=door.x-v.uz*n,z=door.z+v.ux*n;
       if(!daeguWalkable({x,z})||obstacleBox(x,z,0,.32,.32,v.h))return;
@@ -326,7 +334,8 @@ function planVisit(v,time,active,drivers){
   if(t>.7&&t<9.7){
     const elapsed=Math.min(t-.7,9.7-t),progress=Math.min(1,elapsed/.6);
     const m=Math.min(3.7,1.11+Math.max(0,elapsed-.6)*1.05);
-    const x=v.x-m*v.uz,z=v.z+m*v.ux;
+    const offset=v.rider?car.spec.rearZ:0;
+    const x=v.x-m*v.uz+offset*v.ux,z=v.z+m*v.ux+offset*v.uz;
     car.walk={x,z,h:drivingHeight(x,z,v.h)+.095,heading:v.heading+90-180*Math.max(0,Math.min(1,(t-5.1)/.8)),
       moving:m<3.7&&progress===1,progress:progress*progress*(3-2*progress)};
   }else car.walk=null;
@@ -468,6 +477,11 @@ function advance(v,dt,active,drivers,time){
   }
   // Check the swept lane's end pose too: the front swings out in turns.
   for(const q of drivers){
+    if(q.mounted){
+      if(separation(q,v)<25&&sameLevel(q,v)&&separation(q,v)<(q.x-x)**2+(q.z-z)**2&&
+        overlap(v,v.car.spec,q,q.spec,.06)){blocked=true;break;}
+      continue;
+    }
     if(!q.pedestrian||separation(q,v)>16||q.h>=v.h+v.car.spec.top||q.h+1.5<=v.h)continue;
     const dx=q.x-v.x,dz=q.z-v.z,c=Math.cos(v.heading*rad),s=Math.sin(v.heading*rad);
     if(Math.abs(dx*c+dz*s)<v.car.spec.width*.5+.34&&Math.abs(dx*s-dz*c)<v.car.spec.length*.5+.34&&
@@ -603,7 +617,10 @@ export function createTraffic({scheduled=false}={}){
       p.indicator=turnLamp(v,time);
       p.beep=!v.waitingForLight&&!v.visit&&!v.rolling&&v.wait>1.2&&v.wait<1.58&&v.key%3===1;
       p.heading=v.heading;p.braking=v.braking;p.speed=v.speed;
-      p.motorist.action=p.walk?"walk":v.visit?.arrival&&!v.visit.leaving?"park":v.rolling||p.impactUntil>time?"impact":v.waitingForLight&&v.speed<.3?"signal":v.braking?"brake":"drive";
+      if(v.rider?.tipsyUntil&&time>=v.rider.tipsyUntil){
+        p.paintIndex=taxiSeed(p.paintIndex,v.rider);delete v.rider.tipsyUntil;
+      }
+      p.motorist.action=p.walk&&!v.rider?"walk":v.visit?.arrival&&!v.visit.leaving?"park":v.rolling||p.impactUntil>time?"impact":v.waitingForLight&&v.speed<.3?"signal":v.braking?"brake":"drive";
       const speed=time<v.reverseUntil?-reverseSpeed:v.speed;
       p.vx=speed*v.ux;p.vz=speed*v.uz;
       if(v.drift||p.kickX!=null)sliding=true;

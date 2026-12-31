@@ -46,7 +46,7 @@ export function waterLight(T){
     // Twilight, how far the clouds have drifted, and how brightly they are lit.
     skyState:{value:new T.Vector3(0,0,1)},surfaceTier:{value:2},
     // How far the wind has carried the ripples (metres, x and z), how hard it blows, and the rain.
-    streetTime:{value:0},breeze:{value:new T.Vector4(0,0,1,0)},
+    surfaceWeather:{value:new T.Vector2()},streetTime:{value:0},breeze:{value:new T.Vector4(0,0,1,0)},
     cloudMap:{value:null},
     // The mirror image still water keeps of its surroundings: see water-mirror.js.
     mirrorMap:{value:null},mirrorMatrix:{value:new T.Matrix4()},mirrorPlane:{value:new T.Vector3()}

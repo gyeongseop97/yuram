@@ -1,28 +1,35 @@
 import {daeguPoint} from "./region-coordinates.js";
 
-// Heading is clockwise from north. The curbside sign and the pedestrian
+// Dedicated spaces in visitor lots and recessed bays. The sign and the walk-up
 // arrival point are offset from the car, never at the driver's origin.
 const lots=[
-  ["station","동대구역",2863.1,-1104,5.2,-1],
-  ["daegu","대구역 남쪽",145.43,-719.81,282],
-  ["park","동성로 · 2·28공원",155.29,-95.96,10.1],
-  ["jungang","중앙로역",-136.87,-203.76,7.6],
-  ["banwoldang","반월당",-180.44,421.66,2.7],
-  ["seomun","서문시장",-1475.59,-58.18,23.4],
-  ["kim","김광석길",1113.86,806.62,216.8],
-  ["sincheon","신천",1289.64,845.22,31.2],
-  ["suseong","수성못 북쪽",2036.33,4427.89,52.5],
-  ["apsan","앞산공원",-759.78,4951,250.7],
-  ["dureau","두류공원",-3170.5,2434.46,212.7],
-  ["gangjeong","강정보 디아크",-11528.9,3173.4,8.2,1]
+  ["station","동대구역",3103.674,-1283.95,73.72,1,"동대구역"],
+  ["daegu","대구역",-23.876,-554.338,279.26,1,"대구역"],
+  ["park","동성로 · 2·28공원",156.29,-90.96,10.09,1,null],
+  ["jungang","중앙로 · 경상감영길",-384.487,-274.511,262.89,1,"경상감영길"],
+  ["banwoldang","반월당",-179.44,434.66,2.74,1,null],
+  ["seomun","서문시장",-1158.858,65.69,189.26,1,"서문시장"],
+  ["kim","김광석길",1099.51,820.62,204.33,1,null],
+  ["sincheon","신천",1298.64,836.22,31.85,1,null],
+  ["suseong","수성못 북쪽",2017.793,4394.367,354.47,1,"수성못"],
+  ["apsan","앞산공원",-780.78,4954.50,247.38,1,null],
+  ["dureau","두류공원",-3285.48,1963.38,344.7,1,"두류공원"],
+  ["gangjeong","강정보 디아크",-11544.38,3178.9,4.2,1,"디아크"]
 ];
-export const carRentals=lots.map(([place,label,x,z,heading,side=1])=>{
+export const carRentals=lots.map(([place,label,x,z,heading,side=1,parking])=>{
   const a=heading*Math.PI/180,name=label+" 렌터카";
   const access=daeguPoint({x:x+2*side*Math.cos(a),z:z+2*side*Math.sin(a)});
-  return {id:"car-"+place,place,name,x,z,heading,side,access,
-    guide:{title:name,description:"무료로 차를 빌려 대구를 여행하세요. 다른 렌터카 지점에서도 반납할 수 있어요.",
+  return {id:"car-"+place,place,name,x,z,heading,side,access,parking,sin:Math.sin(a),cos:Math.cos(a),
+    guide:{title:name,description:(parking?parking+" 주차장":"차도 옆 전용 주차칸")+"에서 자동차나 2인승 오토바이를 무료로 빌려 대구를 여행하세요. 다른 렌터카 지점에서도 반납할 수 있어요.",
       directions:"차 옆에서 빌린 뒤 타세요. 앞뒤로 가속·제동하고 뒤로 계속 당기면 후진해요. 달리다 커브에서 Shift 키나 화면의 드리프트 버튼을 길게 누르면 뒷바퀴가 미끄러져요. 놓으면 다시 접지력이 돌아와요."}};
 });
+// Same tapered access apron for tyre contact and the painted bay.
+export const apronDepth=13;
+export function apronContains(l,x,z){
+  if(l.parking||Math.abs(x-l.x)>16||Math.abs(z-l.z)>16)return false;
+  const across=(x-l.x)*l.cos+(z-l.z)*l.sin,along=(x-l.x)*l.sin-(z-l.z)*l.cos;
+  return along>=-4&&along<=apronDepth&&across>=-5.6&&across<=1.75-.39*Math.max(0,along-4);
+}
 export const rentalById=new Map(carRentals.map(r=>[r.id,r]));
 // Metres in the vehicle frame, +Z forward, +X to the driver's left.
 // The same dimensions define occupant positions, clearance and speed limits.
@@ -42,6 +49,10 @@ export const carSpecs={
   wagon:{name:"투어링 왜건",width:1.86,length:4.77,seatX:.373,seatY:.477,frontZ:.067,rearZ:-.863,capacity:4,drag:.000256,brake:11,axle:2.81,driftAngle:.505},
   retro:{name:"클래식 GT",width:1.78,length:4.33,seatX:.36,seatY:.435,frontZ:-.113,rearZ:null,capacity:2,drag:.00033,brake:10.9,axle:2.5,driftAngle:.552},
   bmw:{name:"BMW 3시리즈 · 330i",width:1.827,length:4.709,seatX:.376,seatY:.445,frontZ:.02,rearZ:-.91,capacity:4,drag:.000244,brake:11.45,axle:2.851,driftAngle:.548},
+  trek:{name:"트레크 픽업",width:1.99,length:5.18,seatX:.412,seatY:.675,frontZ:.285,rearZ:null,capacity:2,drag:.00041,brake:10.35,axle:3.13,driftAngle:.443,roughFactor:.49},
+  shuttle:{name:"웨이브 전기 미니밴",width:1.95,length:4.94,seatX:.404,seatY:.645,frontZ:.555,rearZ:-.65,capacity:4,drag:.000315,brake:10.56,axle:3.12,driftAngle:.421,roughFactor:.83},
+  rally:{name:"스프린트 랠리",width:1.81,length:4.12,seatX:.36,seatY:.492,frontZ:.068,rearZ:-.78,capacity:4,drag:.000291,brake:11.47,axle:2.56,driftAngle:.579,roughFactor:.69},
+  apex:{name:"에이펙스 V10",width:1.99,length:4.61,seatX:.414,seatY:.373,frontZ:-.145,rearZ:null,capacity:2,drag:.000231,brake:12.32,axle:2.7,driftAngle:.594,roughFactor:1.19},
   g80:{name:"제네시스 G80 · 3.5T",width:1.925,length:5.005,seatX:.389,seatY:.475,frontZ:.057,rearZ:-.945,capacity:4,drag:.000227,brake:11.16,axle:3.01,driftAngle:.489}
 };
 
@@ -67,13 +78,34 @@ tune("retro","수평대향 6기통 3.2",6,231,1210,245,6.1,6500,[65,108,153,199,
 tune("bmw","직렬 4기통 2.0 터보",4,258,1545,250,5.8,6800,[54,88,129,162,190,219,241,290],5.622,.115);
 tune("g80","V6 3.5 터보 AWD",6,380,1960,250,5.1,6500,[57,94,135,164,195,220,242,294],6.404,.158);
 
+// Four original trims tuned for distinct rough-road, city and track handling.
+tune("trek","V6 3.0 트윈터보",6,405,2325,180,6.6,6400,[43,70,96,121,143,160,176,207],4.825,.158);
+tune("shuttle","싱글 모터 · 후륜",0,286,2380,160,8.2,15100,[160],3.719,0,1.48);
+tune("rally","직렬 3기통 1.6 터보 AWD",3,304,1320,230,5.2,7200,[55,92,135,178,215,269],5.925,.117);
+tune("apex","V10 5.2 미드십",10,640,1460,331,2.9,8650,[68,109,149,194,244,296,351],10.446,.058);
+
 // Short first ratios give the two low-output engines more initial wheel torque.
 carSpecs.suv.launch=3.28;
 carSpecs.sedan.launch=1.73;
+for(const spec of Object.values(carSpecs)){
+  const response=.65+(spec.driftAngle-.505)*2.65-(spec.seatY-.465)*1.82;
+  spec.stiffness=Math.min(1,Math.max(0,response));
+}
 
 // A shared one-based gear index and revs for physics, sound and both dials.
 // Weak keys keep transient drivetrain telemetry out of player network snapshots.
 export const localGear=new WeakMap();
+// Only local presentation uses this. No per-frame weather packets.
+export const localCabin=new WeakMap();
+// Use room time so the exterior lamps, cluster and passengers share one phase.
+export const indicatorPhase=time=>time%790<414;
+export function cabinExposure(ride){
+  if(ride?.kind!=="car")return 1;
+  const controls=ride.controls??0;
+  if(ride.model==="sport"&&!(controls&16))return 1;
+  const own=ride.driver&&ride.pane!==undefined?ride.pane:!!(controls&8);
+  return own?.9:localCabin.get(ride)?.otherOpen?.34:0;
+}
 export function gearFor(spec,kph,prev=1,load=1){
   // Light throttle upshifts sooner. Full throttle kicks down without
   // exceeding the redline. The two-speed rear drive uses a fixed schedule.
@@ -95,8 +127,8 @@ export const handwheel={height:.438,depth:.395,tilt:.24,radius:.153,ratio:2.21};
 // More readable small steering corrections at speed, limited by arm reach at lock.
 export const wheelTurn=steer=>1.26*Math.tanh((steer||0)*4.8);
 export const maxCarSpeed=Math.max(...Object.values(carSpecs).map(s=>s.kph))/3.6;
-export const canCamp=model=>model==="suv"||model==="box"||model==="cross"||model==="evy"||model==="peak"||model==="wagon";
-export const isElectric=model=>model==="gt"||model==="evy";
+export const canCamp=model=>model==="suv"||model==="box"||model==="cross"||model==="evy"||model==="peak"||model==="wagon"||model==="shuttle"||model==="rally";
+export const isElectric=model=>carSpecs[model]?.cylinders===0;
 export const carBoardDistance=3.65;
 export const carBoardSpeed=.45;
 export function cabinSeat(ride){

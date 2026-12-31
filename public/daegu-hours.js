@@ -86,7 +86,6 @@ export function cafeBreaks(benches,outdoor,players,locals,clock,anchor,sparse,we
 const familiar=new Map();
 export function streetLife(locals,roster,me,clock,weather){
  let talking=false;
- const waving=roster.some(q=>q.gesture?.kind==="wave"||q.wave);
  for(const p of locals){
    if(p.daeguRide||p.tumble||p.evading||p.bus||p.seat!=null)continue;
    const d=(p.x-me.x)**2+(p.y-me.y)**2;
@@ -98,16 +97,11 @@ export function streetLife(locals,roster,me,clock,weather){
    if(d>14**2||p.gesture||p.crossing)continue;
    let friend=familiar.get(p.id);
    if(!friend){
-     if(!waving)continue;
      if(familiar.size>=192)familiar.delete(familiar.keys().next().value);
      familiar.set(p.id,friend={last:clock});
    }
    replyToWave(friend,p,roster,clock);
-   if(p.gesture&&!talking&&friend.friend&&d<28){
-     p.chat={id:p.id+"-"+p.gesture.at,at:p.gesture.at,text:friend.friend.away?"안녕!":"반가워요!"};
-     talking=true;
-   }
+   if(p.chat&&talking)delete p.chat;
+   else if(p.chat)talking=true;
  }
- for(const f of familiar.values())if(f.friend&&!f.friend.away&&clock>f.friend.after&&
-   clock-f.last>1000)f.friend.away=true;
 }

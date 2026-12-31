@@ -9,6 +9,7 @@ import {cafeBuilding} from "./daegu-river-cafe-scene.js";
 import {riverCafe} from "./daegu-river-cafe.js";
 import {riverHire} from "./daegu-river.js";
 import {serviceStations} from "./daegu-west-service.js";
+import {fuelForecourt} from "./daegu-fuel-scene.js";
 import {spans,gangchangSections,gangchangSetback} from "./daegu-west-bridges.js";
 import {registerRail} from "./daegu-obstacles.js";
 import {roads} from "./daegu-layout.js";
@@ -67,21 +68,6 @@ export function gangchangFurniture(k){
   }
 }
 
-function fuel(k,p){
-  const f=k.frame(p.x,p.z);
-  f.mass(0,5.4,0,18,.87,11,ivory);f.mass(0,5.6,0,18.14,.4,11.08,0x147f95);
-  for(const x of [-6,0,6]){
-    f.box(x,2.5,0,.52,5.3,.52,ivory);f.box(x,1.16,0,1.58,2.15,.69,0x217698);
-    for(const s of [-1,1]){
-      f.box(x,1.75,s*.36,1.2,.64,.09,0x132631);f.lamp(x,1.79,s*.416,.8,.25,.03,0x86d6b8);
-      f.lamp(x,4.93,3*s,2.4,.08,.58,0xfff7de);
-      f.beam([x+s*.69,1.91,0],[x+s,1.2,0],.06,0x414a47);
-      f.beam([x+s,1.2,0],[x+s*.8,.48,0],.06,0x414a47);
-    }
-    f.box(x,.08,0,2.55,.16,1.6,0xa5acaa);
-  }
-  for(const s of [-1,1])f.sign(0,5.41,s*5.58,6.9,.94,p.name,"주유  ·  정비  ·  세차",1,s===1?0:Math.PI);
-}
 function forecourt(k){
   leadIn(k);
   const f=k.frame(riverHire.x,riverHire.z);
@@ -215,7 +201,7 @@ export function createWest(parent,kit){
     avenueStops(k,item);
     dasaObjects(k,item);
     item(-11181,1680,730,()=>bridge(k));
-    for(const p of serviceStations)item(p.x,p.z,310,()=>fuel(k,p));
+    for(const p of serviceStations)item(p.x,p.z,310,()=>fuelForecourt(k,p,roads));
     for(const points of medianSegments().values())item(points[0][0]+60,points[0][1],366,()=>median(k,points));
   }
   return (camera,quality,night,time)=>{

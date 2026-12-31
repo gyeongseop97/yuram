@@ -88,7 +88,7 @@ function legend(q){
   }
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  return new T.MeshBasicMaterial({map,toneMapped:false});
+  return new T.MeshStandardMaterial({map,roughness:.47,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.25});
 }
 
 function sign(parent,q){
@@ -126,7 +126,7 @@ function sign(parent,q){
   }
   hardware.receiveShadow=true;
   const board=new T.Mesh(new T.PlaneGeometry(w,h),legend(q));
-  board.position.set(mid,y,.274);
+  board.receiveShadow=true;board.position.set(mid,y,.274);
   group.add(hardware,board);parent.add(group);
   return {group,face:board.material};
 }
@@ -149,7 +149,7 @@ export function createInterchangeSigns(parent,kit){
       }
       if(!q.model)continue;
       q.model.group.visible=visible;
-      if(visible)q.model.face.color.setScalar(1-.24*night);
+      if(visible)q.model.face.emissiveIntensity=.16+.36*night;
     }
   };
 }

@@ -18,7 +18,7 @@ import {stopPaving} from "./daegu-dalgu-scene.js";
 import {dasaPaving} from "./daegu-dasa.js";
 import {bankTile,splitBank} from "./daegu-embankment.js";
 import {paintDistrict,downtown,pavingJoints} from "./daegu-paving.js";
-import {pavingSwatch,roadGrain} from "./daegu-paving-materials.js";
+import {pavingSwatch,roadGrain,wetAsphalt} from "./daegu-paving-materials.js";
 import {dressGround} from "./ground-texture.js";
 import {SIZE} from "./daegu-art-grid.js";
 import {roads as cityRoads} from "./daegu-layout.js";
@@ -327,9 +327,24 @@ const scales={high:[1152,288,96,48],medium:[864,216,72,36],low:[576,144,72,36]};
 // Wide rivers span many more pixels at grazing angles than a garden
 // pond. Broaden ripples in the distance instead of sampling tiny bright
 // glints hundreds of metres away. The two banks share one water level.
+// A small repeating, mipmapped slope field. Skewed layers have different
+// wavelengths and drift, so there is no standing grid across the reservoir.
+function riverSlopes(){
+  const size=128,data=new Uint8Array(size*size*2);
+  let seed=968124;
+  for(let i=0;i<data.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    data[i]=seed>>>24;
+  }
+  const tex=new T.DataTexture(data,size,size,T.RGFormat);
+  tex.wrapS=tex.wrapT=T.RepeatWrapping;
+  tex.generateMipmaps=true;tex.magFilter=T.LinearFilter;
+  tex.minFilter=T.LinearMipmapLinearFilter;tex.needsUpdate=true;
+  return tex;
+}
 function riverWater(){
   return new T.ShaderMaterial({
-    fog:true,uniforms:{...waterLight(T),...T.UniformsUtils.clone(T.UniformsLib.fog),clock:{value:0},night:{value:0}},
+    fog:true,uniforms:{slopeMap:{value:riverSlopes()},...waterLight(T),...T.UniformsUtils.clone(T.UniformsLib.fog),clock:{value:0},night:{value:0}},
     vertexShader:`
       varying vec3 world;
       #include <fog_pars_vertex>
@@ -342,31 +357,38 @@ function riverWater(){
     fragmentShader:`
       varying vec3 world;
       uniform float clock,night;
+      uniform sampler2D slopeMap;
       ${waterSkyShader}
       #include <fog_pars_fragment>
       void main(){
         vec3 eye=cameraPosition-world;
         vec2 p=world.xz+vec2(11500.,-2460.);
-        float t=clock*.45;
-        p-=breeze.xy*.14;
+        float t=clock*.035;
         float range=length(eye);
-        float f=1.-smoothstep(.1,1.2,length(fwidth(p)));
-        vec2 q=p+1.54*sin(p.yx*vec2(.15,.22)+p*vec2(.067,.11)+t*.37);
-        float wind=sin(q.x*.32+q.y*.13+t)*sin(q.y*1.07-q.x*.16+t);
-        float chop=0.;
-        if(surfaceTier>.5&&f>.001){
-          chop=sin(q.y*4.7+sin(p.x*1.5+t)+t*3.)*sin(q.y*3.2-q.x*.81-t*2.);
-          chop+=.55*sin(q.x*3.27+q.y*.91-t)*sin(q.x*.79-q.y*2.7+t);
+        vec3 view=eye/max(.01,range);
+        vec2 p0=p-breeze.xy*.055;
+        vec2 current=texture2D(slopeMap,p0*vec2(.0011,.0028)+vec2(.13,-.22)*t*.06).rg-.5;
+        vec2 uv=mat2(.861,.508,-.508,.861)*p0;
+        vec2 wave=texture2D(slopeMap,uv*vec2(.006,.020)+current*.004+vec2(-.09,.15)*t).rg-.5;
+        float nearField=1.-smoothstep(28.,165.,range);
+        vec2 detail=vec2(0.);
+        if(surfaceTier>.5){
+          detail=texture2D(slopeMap,(p0.yx+.32*current)*vec2(.021,.067)+vec2(.09,-.28)*t).rg-.5;
         }
-        float detail=1.-smoothstep(55.,315.,range);
-        vec2 slope=vec2(wind*.073*detail+chop*.041*f,wind*.028-chop*.052*f);
+        float wind=clamp(.55+.28*breeze.z+.21*breeze.w,.54,1.25);
+        vec2 slope=(.009*current+.041*wave+.068*detail*nearField)*wind;
         vec3 normal=normalize(vec3(slope.x,1.,slope.y));
-        vec3 ray=reflect(-normalize(eye),normal);
-        float fres=.09+.69*pow(1.-clamp(dot(normal,normalize(eye)),0.,1.),4.);
-        vec3 deep=mix(vec3(.019,.087,.084),vec3(.006,.02,.03),night);
-        vec3 tint=mix(deep,waterSkyRay(ray),fres);
+        vec3 ray=reflect(-view,normal);
+        float facing=clamp(dot(normal,view),0.,1.);
+        float fres=.115+.53*pow(1.-facing,3.8);
+        vec3 deep=mix(vec3(.026,.111,.119),vec3(.006,.019,.027),night);
+        // Sample broad sky colour on the undisturbed plane. A sharp cloud
+        // reflected separately by every tiny wave looks like bright holes.
+        vec3 sky=waterSkyRay(reflect(-view,normalize(vec3(.29*slope.x,1.,.29*slope.y))));
+        vec3 tint=mix(deep,sky,fres);
         float shine=max(0.,dot(ray,sunDir));
-        tint+=sunTint*(.18*pow(shine,24.)+detail*pow(shine,144.));
+        tint+=sunTint*(.056*pow(shine,25.)+(.12+.23*nearField)*pow(shine,280.));
+        tint+=vec3(.025,.044,.049)*(wave.x+detail.x*nearField)*(.9-.7*night);
         gl_FragColor=vec4(tint,1.);
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -443,6 +465,7 @@ export function terrainTiles(parent,kit){
     const mat=new T.MeshStandardMaterial({map,roughness:.94,alphaTest:water?.5:0,side:T.DoubleSide});
     if(level===0&&downtown(tile))mat.onBeforeCompile=pavingJoints;
     if(hasAggregate)roadGrain(mat,SIZE);
+    else if(level<=1)wetAsphalt(mat,".57*(1.-smoothstep(.028,.098,diffuseColor.g-max(diffuseColor.r,diffuseColor.b)))");
     // 가까운 타일의 풀밭에는 모든 도시가 함께 쓰는 풀 결을 입힌다. 타일 그림에서 풀빛인 자리만 고른다.
     if(level<=1)dressGround(mat,"meadow",{mask:"smoothstep(.03,.085,diffuseColor.g-max(diffuseColor.r,diffuseColor.b))"});
     const m=new T.Mesh(g,mat);m.matrixAutoUpdate=false;m.receiveShadow=true;

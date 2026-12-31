@@ -1,5 +1,6 @@
 import {panelDamage} from "./bumper-damage.js";
 import {hingedPanels} from "./drive-doors.js";
+import {makeWipers} from "./drive-wipers.js";
 import {weatherFinish} from "./street-finish.js";
 import * as T from "three";
 import {sheen,glazing as glassFinish} from "./finish.js";
@@ -7,7 +8,7 @@ import {profile,cushion} from "./model-profiles.js";
 import {parts} from "./travel-parts.js";
 import {steeringGeometry,buildDashboard} from "./vehicle-cabins.js";
 import {touringBody,touringSpokes,speedDisplay} from "./daegu-touring-model.js";
-import {carSpecs,validCarModel,handwheel,wheelTurn} from "./daegu-car.js";
+import {carSpecs,validCarModel,handwheel,wheelTurn,indicatorPhase} from "./daegu-car.js";
 
 // Local +Z is forward, +X driver's side. All hard points use the dimensions
 // shared by vehicle physics, seated characters and the first-person camera.
@@ -20,6 +21,10 @@ const ink=0x18222a,rubber=0x1b1e22,trim=0x293540,grain=0x455763,alloy=0xcdd5dc,
 // The axle centres and occupant hard points come from physics. The crease,
 // window and roof lines are independent coachwork for each silhouette.
 const bodyDesigns={
+  trek:{line:"trek",belt:1.14,tyre:.408,front:1.325,rear:-.61,roofY:1.92,roofFront:.667,roofRear:-.52,hide:0x705448,lip:.282,doorFront:1.065,doorMid:-.512},
+  shuttle:{line:"shuttle",suv:true,belt:1.027,tyre:.356,front:1.63,rear:-2.25,roofY:1.96,roofFront:.856,roofRear:-2.134,hide:0xcfbfaa,lip:.162,doorFront:1.118,doorMid:-.082},
+  rally:{line:"rally",suv:true,belt:.956,tyre:.333,front:1.02,rear:-1.923,roofY:1.524,roofFront:.258,roofRear:-1.568,hide:0x383941,lip:.143},
+  apex:{line:"apex",belt:.823,tyre:.341,front:.997,rear:-1.414,roofY:1.303,roofFront:.172,roofRear:-.851,hide:0xb66323,lip:.109,doorFront:.6,doorMid:-.816},
   bmw:{line:"bmw",belt:.919,tyre:.334,front:1.08,rear:-1.78,roofY:1.494,roofFront:.29,roofRear:-1.05,hide:0x8a4029,lip:.143,up:.67},
   g80:{line:"g80",belt:.957,tyre:.358,front:1.13,rear:-2.04,roofY:1.534,roofFront:.31,roofRear:-1.17,hide:0xceae87,lip:.146,up:.696},
   sedan:{line:"sedan",belt:.941,tyre:.315,roofY:1.537,roofFront:.298,roofRear:-.975,lip:.142},
@@ -194,6 +199,7 @@ function glazing(k,v){
   }
   for(const back of sport?[false]:[false,true]){
     const sections=[0,.33,.66,1].map(t=>Array.from({length:11},(_,i)=>glassPoint(i*.2-1,t,back)));
+    if(!back&&!k.traffic)k.windshield=sections;
     if(back&&suv){
       k.hatchGlass=strip(sections);
       k.hatch=parts(T);
@@ -390,6 +396,7 @@ function fascia(k,v){
 function factoryWheel(kit,v,r){
   const id=v.box?"box":v.line;
   const [count,width,offset,metal]={
+    trek:[6,.168,.065,0x827d71],shuttle:[10,.136,.235,0xe3e7e9],rally:[11,.036,.02,0xd6ac6b],apex:[5,.059,.184,0xb9c8d1],
     evy:[9,.187,.114,0x8b9aa9],peak:[5,.056,.181,alloy],wagon:[5,.127,.106,chrome],
     bmw:[5,.067,.077,alloy],g80:[15,.029,.025,chrome],retro:[12,.031,.034,alloy],sedan:[8,.086,.075,steel],suv:[5,.156,0,steel],
     coupe:[5,.093,.146,0xd2c3a6],mini:[7,.154,.037,ivory],box:[8,.082,.081,0x515d64]
@@ -442,9 +449,10 @@ function wheel(v,rim=0){
 }
 
 function interior(k,v,model){
-  const {seatX,seatY,frontZ,rearZ,W,belt,hide,sport,suv}=v;
+  const {seatX,seatY,frontZ,rearZ,W,belt,hide,suv}=v;
+  const sport=v.sport||model==="rally"||model==="apex";
   if(suv)k.bench=shop();
-  const seat=cushion(T),back=cushion(T,"back"),accent=sport?0xd76042:ivory;
+  const seat=cushion(T),back=cushion(T,"back"),accent=model==="apex"?0xffc042:sport?0xd76042:ivory;
   for(const side of sides){
     const x=side*seatX;
     for(const z of v.capacity===2?[frontZ]:[frontZ,rearZ]){
@@ -464,9 +472,16 @@ function interior(k,v,model){
       row.soft(sport?ink:hide,x,restY+.008,z-.295,.258,.105,.089);
       for(let j=0;j<4;j++)row.box(sport?trim:0x9f7b5e,x,seatY+.176+j*.056,z-.155-j*.008,.277,.008,.012,-.127);
     }
-    k.soft(grain,side*(W-((v.touring||v.line)?.187:.106)),seatY+.074,frontZ-.065,.065,.552,v.capacity===2?1.12:1.72);
+    const inner=W-((v.touring||v.line)?.177:.115);
+    const end=v.capacity===2?frontZ-.479:rearZ-.405,tip=frontZ+.755;
+    const mid=(tip+end)*.5,depth=tip-end,top=belt-.038,base=seatY-.18;
+    // A continuous padded inner panel covers the metal sill all the way
+    // forward to the fascia. Door trim follows the same hinges as the skin.
+    k.soft(grain,side*inner,(base+top)*.5,mid,.067,top-base,depth);
+    k.soft(ink,side*inner,top-.011,mid,.084,.069,depth);
+    k.box(hide,side*(inner-.035),top-.09,mid,.012,.068,depth-.024);
     k.soft(trim,side*(W-(v.line?.19:.156)),seatY+.089,frontZ-.011,.124,.079,.393);
-    k.soft(chrome,side*(W-.163),seatY+.209,frontZ+.121,.035,.03,.138);
+    k.soft(chrome,side*(inner-.047),seatY+.209,frontZ+.121,.035,.03,.138);
   }
   buildDashboard(k,v,model);
 }
@@ -475,13 +490,14 @@ function signals(v){
   const kit=parts(T),pad=new T.BoxGeometry(),z=v.L-.043;
   if(v.head){
     const nose=v.L-(v.box?.177:.043);
-    kit.add(pad,white,v.box?.754:.583,v.box?.529:v.coupe?.381:.478,nose+(v.box?.094:.056),.166,.03,.015);
-    kit.add(pad,white,v.box?.636:.594,v.tail-.051,-nose-(v.mini?.079:.045),.164,.03,.015);
+    kit.add(pad,white,v.box?.754:.583,v.box?.529:v.coupe?.381:.478,nose+(v.box?.094:.056),.166,.043,.015);
+    kit.add(pad,white,v.box?.636:.594,v.tail-.051,-nose-(v.mini?.079:.045),.176,.038,.015);
   }else{
     kit.add(pad,white,.573,v.sport?.508:v.suv?.8:.645,z+.035,.20,.046,.024);
     kit.add(pad,white,.561,(v.sport?.632:v.suv?.793:.707)-.055,-z-.027,.202,.047,.026);
   }
-  kit.add(pad,white,v.W+.038,v.belt+.111,v.front-.26,.136,.018,.01);
+  kit.add(pad,white,v.W+.026,v.belt+.116,v.front-.245,.145,.031,.015);
+  kit.add(pad,white,v.W+.102,v.belt+.116,v.front-.305,.013,.031,.122);
   return kit.finish();
 }
 
@@ -517,6 +533,8 @@ function camper(v,k){
   }
   const mat=bed.detail.finish().translate(0,0,.49);
   if(v.box)mat.scale(1,1,1.12);
+  if(v.line==="shuttle")mat.scale(1.12,1,1.17);
+  if(v.line==="rally")mat.scale(.94,1,.976);
   return {bed:mat,bench:k.bench.detail.finish(),
     gate:k.hatch.finish().translate(0,-y,-z),gateGlass:k.hatchGlass.translate(0,-y,-z),y,z};
 }
@@ -552,7 +570,7 @@ function build(model){
   const v=design(model),k=shop();
   exterior(v,k);
   interior(k,v,model);
-  return {v,paint:k.paint.finish(),details:k.detail.finish(),glass:k.glass.finish(),
+  return {v,paint:k.paint.finish(),details:k.detail.finish(),glass:k.glass.finish(),windshield:k.windshield,
     camper:v.suv?camper(v,k):null,
     windows:k.windows.finish().translate(0,-v.belt,0),signals:k.indicators??signals(v),canopy:v.sport?canopy(v):null,
     rear:k.rear.finish(),front:k.front.finish(),wheel:wheel(v),handWheel:steeringGeometry(model)};
@@ -597,6 +615,8 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
   mesh(geom.glass,glass,false);
   const tail=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true,side:T.DoubleSide});
   const light=tail.clone();
+  if(!geom.front.boundingBox)geom.front.computeBoundingBox();
+  const lenses=geom.front.boundingBox;
   const damage=panelDamage(v,[skin,trimMesh,mesh(geom.front,light,false),mesh(geom.rear,tail,false)]);
   const hand=mesh(geom.handWheel,palette);
   const readout=v.touring?mesh(speedDisplay(0),new T.MeshBasicMaterial({
@@ -628,7 +648,8 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
       bench.visible=!bed.visible;
     };
   }
-  const amber=new T.MeshBasicMaterial({color:0xffaf29,toneMapped:false});
+  const amber=new T.MeshBasicMaterial({color:0xff9c17,toneMapped:false,side:T.DoubleSide});
+  amber.color.multiplyScalar(1.42);
   const blink=sides.map(s=>{
     const lamp=mesh(geom.signals,amber,false);lamp.scale.x=s;
     lamp.name=s>0?"turn-left":"turn-right";return lamp;
@@ -656,8 +677,8 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
       m.rotation.y=(side===1?0:pi)+(front?steerRadians:0);
     }
     tail.color.setHex(braking?0xff371c:night>.4?0xe91b21:0x9f1222).multiplyScalar(1+night*(braking?4:2.2));
-    light.color.setHex(controls&4?0xffffff:night>.35?0xfff7dc:0xdde8eb);
-    const lit=time%790<414;
+    light.color.setHex(controls&4?0xf2f9ff:night>.35?0xfff7e9:0x9aa4ab).multiplyScalar(controls&4?5.1:night>.35?3.1:.77);
+    const lit=indicatorPhase(time);
     blink[0].visible=lit&&!!(controls&2);
     blink[1].visible=lit&&!!(controls&1);
     raised=move(raised,controls&8?0:1,dt*1.72);
@@ -683,5 +704,10 @@ export function makeRentalCar(color=0x2984c9,model="suv",rim=0){
     readout.visible=speed!=null;
     if(readout.visible)readout.geometry=speedDisplay(Math.min(v.kph,Math.round(Math.abs(speed)*3.6)));
   }:null;
-  return {group,damage,update,meter,setParked,inside:value=>{glass.opacity=value?.18:v.line?.55:.425;},doors:hingedPanels(group,v,[skin,trimMesh,windows])};
+  function inside(value){
+    glass.opacity=value?.18:v.line?.55:.425;
+  }
+  return {group,damage,update,meter,setParked,inside,wipers:makeWipers(group,geom,strip),
+    lenses:{height:(lenses.min.y+lenses.max.y)*.5,front:lenses.max.z,spacing:Math.max(.49,lenses.max.x*.81)},
+    doors:hingedPanels(group,v,[skin,trimMesh,windows])};
 }

@@ -1,5 +1,7 @@
 import {lotAt} from "./daegu-city-parks.js";
-import {mountainAt,mountainFits,mountainZone} from "./palgong.js";
+import {forecourtAt} from "./daegu-fuel-access.js";
+import {mountainAt,mountainFits,mountainZone,passTunnel} from "./palgong.js";
+import {createDaeguRoadClearance} from "./daegu-road-clearance.js";
 import {roads,daeguWalkable} from "./daegu-layout.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {roadHeight} from "./daegu-overpass.js";
@@ -13,7 +15,7 @@ import {contact,impulse,bump,velocity} from "./daegu-contact.js";
 import {venueFloor} from "./daegu-venue.js";
 import {insideChurch} from "./daegu-cathedral.js";
 import {cafeInside} from "./daegu-river-cafe.js";
-import {carSpec,carRentals,gearFor,engineRpm} from "./daegu-car.js";
+import {carSpec,carRentals,apronContains,gearFor,engineRpm} from "./daegu-car.js";
 
 const rad=Math.PI/180,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const outdoor=p=>venueFloor(p)<0&&!insideChurch(p)&&!cafeInside(p)&&daeguWalkable(p);
@@ -44,7 +46,7 @@ function streetIndex(){
 // Roads describe grip, not an invisible fence. Transition continuously
 // across the pavement and shoulder into loose ground.
 function roughness(x,z){
-  if(mountainZone(x,z)||lotAt(x,z))return 0;
+  if(mountainZone(x,z)||lotAt(x,z)||forecourtAt(x,z,roads))return 0;
   lanes??=streetIndex();
   const links=lanes.get(key(bin(x),bin(z)));
   let gap=7;
@@ -56,7 +58,7 @@ function roughness(x,z){
   }
   for(const l of carRentals){
     const d2=(x-l.x)**2+(z-l.z)**2;
-    if(d2<5.3**2)return 0;
+    if(d2<5.3**2||apronContains(l,x,z))return 0;
     if(d2<(gap+5.3)**2)gap=Math.sqrt(d2)-5.3;
   }
   return gap/7;
@@ -94,6 +96,18 @@ export function onOverpass(x,z,h){
   if(!Number.isFinite(h))return false;
   const rise=h-surfaceAt(x,z,h);
   return rise>.12&&rise>pavementRise(x,z,h)+.02;
+}
+// A surface road and a covered underpass may occupy the same map pixel.
+// Gate the expensive height probe on the (small) subset of covered streets.
+let bores;
+const covered={accept:()=>true};
+export function inDrivingTunnel(x,z,h){
+  if(mountainZone(x,z)){
+    const r=mountainAt(x,z);
+    return !!(r&&!r.p.spur&&r.d<=r.width&&passTunnel(r.s));
+  }
+  bores??=createDaeguRoadClearance(roads.filter(r=>r.tunnel));
+  return !bores.isClear(x,z,0,covered)&&!onOverpass(x,z,h);
 }
 function deckFits(x,z,h){
   return Math.abs(roadHeight(x,z,h)-h)<1;
@@ -156,7 +170,7 @@ function steerCar(car,spec,dt,input,speed,grip){
   // Give a committed turn more bite through city speeds, then blend
   // back to motorway grip. Keep fine stick corrections proportional.
   const city=clamp((32-speed)/10,0,1);
-  const radius=Math.hypot(spec.axle/.695,v2/((1.62+.46*city)*spec.brake));
+  const radius=Math.hypot(spec.axle/.695,v2/((1.62+.46*city)*Math.min(spec.brake,12.04)));
   const lock=Math.atan2(spec.axle,radius);
   const target=turn*(normal+assist*(lock-normal));
   const sensitivity=car.tuning===1?1.34:car.tuning===2?.73:1;
@@ -230,7 +244,8 @@ export function pedalStep(car,spec,dt,pedal,turn,brake,grade,rough){
   const ramp=brake?.075-.04*urgency:.16-.09*urgency;
   car.pressure=pressure?approach(car.pressure||0,pressure,dt/ramp):0;
   const tyre=car.tyres===3?1.045-.135*(car.wet||0):car.tyres===4?.986+.115*(car.wet||0):1;
-  const grip=tyre*(1-.4*rough)*(1-.19*(car.wet||0)),dir=Math.sign(v)||Math.sign(pedal);
+  // Meltwater and snow share one contact patch; don't multiply both penalties.
+  const grip=tyre*(1-.4*rough)*(1-Math.max(.19*(car.wet||0),.38*(car.snow||0))),dir=Math.sign(v)||Math.sign(pedal);
   steerCar(car,spec,dt,turn,speed,grip);
   const load=Math.min(.94,Math.abs(Math.tan(car.steer))*speed*speed/(spec.axle*spec.brake*grip));
   // Longitudinal weight transfer at the contact patches. Rear-drive

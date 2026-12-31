@@ -112,10 +112,33 @@ function split(g,planes){
     return geo;
   });
 }
+const paneCuts=new WeakMap();
+// A single merged mesh remains sufficient when the occupants agree. Only
+// split the two sides and centre pillars for independently lowered windows.
+function separatePanes(glass,v,source){
+  let sections=paneCuts.get(source);
+  if(!sections){
+    // split() returns outside first. Model +X is on the driver's side.
+    const [right,left]=split(source,[[0,1,0]]);
+    if(v.capacity===2)sections=[left,right];
+    else{
+      const seam=[[2,1,v.doorMid??-.344]];
+      const [lr,lf]=split(left,seam),[rr,rf]=split(right,seam);
+      sections=[lf,rf,lr,rr];
+    }
+    paneCuts.set(source,sections);
+  }
+  return sections.map((part,i)=>{
+    const pane=new T.Mesh(part,glass.material);
+    pane.name="side-window-"+i;
+    pane.scale.y=glass.scale.y;
+    return pane;
+  });
+}
 export function hingedPanels(group,v,panels){
-  let active="",nodes=[];
+  let active="",nodes=[],panes;
   const originals=panels.map(m=>m.geometry);
-  return function animate(changes){
+  return function animate(changes,occupied=0,open=0,dt=.016){
     const key=changes?.map(e=>e.seat).sort().join()??"";
     if(key!==active){
       for(const n of nodes){group.remove(n.pivot);for(const g of n.privateBuffers)g.dispose();}
@@ -123,8 +146,8 @@ export function hingedPanels(group,v,panels){
       panels.forEach((m,i)=>m.geometry=originals[i]);
       for(const event of changes??[]){
         const seat=event.seat,sign=seat%2?-1:1;
-        const front=v.capacity===2?.65:Math.min(v.axle-v.tyre-.065,.82);
-        const splitZ=v.capacity===2?-.68:-.344;
+        const front=v.doorFront??(v.capacity===2?.65:Math.min(v.axle-v.tyre-.065,.82));
+        const splitZ=v.doorMid??(v.capacity===2?-.68:-.344);
         const z=seat>1?splitZ:front,end=seat>1?-v.axle+v.tyre+.106:splitZ;
         const pivot=new T.Group(),privateBuffers=[];
         pivot.position.set(sign*(v.W-.076),0,z);group.add(pivot);
@@ -152,6 +175,29 @@ export function hingedPanels(group,v,panels){
       const m=changes.find(e=>e.seat===n.seat);
       n.pivot.rotation.y=-n.sign*1.07*(m?.open??0);
       const pane=n.pivot.children[2];pane.visible=panels[2].visible;pane.scale.y=panels[2].scale.y;
+    }
+    const glass=panels[2];
+    if(occupied&&!panes)panes=separatePanes(glass,v,originals[2]);
+    if(!panes)return;
+    let independent=false;
+    for(let i=0;i<panes.length;i++){
+      const own=occupied&(1<<i),pane=panes[i];
+      const target=own?((open&(1<<i)) ? .001 : 1):glass.scale.y;
+      pane.scale.y+=Math.max(-dt*1.72,Math.min(dt*1.72,target-pane.scale.y));
+      if(Math.abs(pane.scale.y-glass.scale.y)>.001)independent=true;
+    }
+    if(!independent){
+      for(const p of panes)if(p.parent)p.removeFromParent();
+      return;
+    }
+    glass.visible=false;
+    for(const n of nodes)n.pivot.children[2].visible=false;
+    for(let i=0;i<panes.length;i++){
+      const pivot=nodes.find(n=>n.seat===i)?.pivot,pane=panes[i],holder=pivot??group;
+      if(pane.parent!==holder)holder.add(pane);
+      pane.position.copy(glass.position);
+      if(pivot)pane.position.sub(pivot.position);
+      pane.visible=pane.scale.y>.01;
     }
   };
 }

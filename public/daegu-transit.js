@@ -223,5 +223,5 @@ export function cityBusAt(index,time){
   if(ms>=route.total)return null;
   const q=route.at(ms);
   return {x:q.x,y:q.z,heading:q.heading,traveling:!q.standing,elapsed:q.elapsed,remaining:q.remaining,
-    stopId:q.standing?q.current:null};
+    stopId:q.standing?q.current:null,nextStopId:q.next??null};
 }

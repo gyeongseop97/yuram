@@ -1,6 +1,7 @@
 import * as T from "three";
 import {SIZE,groundAt} from "./daegu-art-grid.js";
 import {pavingCanvas,pavingMeters} from "./daegu-paving-materials.js";
+import {kerbSpan,snowBank} from "./snow-bank.js";
 import {activateSidewalks,sidewalkSections,gutter,stoneWidth,vergeRise} from "./daegu-sidewalk.js";
 
 let materials;
@@ -32,7 +33,7 @@ function sampler(geometry,left,north){
 
 // The dirt and grass behind a kerb use the original ground texture, with
 // the same UVs. Lift the shoulder, then blend its rear edge into the bank.
-export function buildWalkway(sections,tile,geometry){
+export function buildWalkway(sections,tile,geometry,banks){
   const left=(tile?.x??0)-SIZE/2,north=(tile?.z??0)-SIZE/2;
   const height=sampler(geometry,left,north);
   const position=[],uv=[],color=[],index=[[],[],[]];
@@ -111,6 +112,7 @@ export function buildWalkway(sections,tile,geometry){
     if(end!==a&&a.h>.01)face(0,i+4,i+6,i+8,i+9,side);
     if(sections[m+1]?.a!==b&&b.h>.01)face(0,j+4,j+6,j+8,j+9,-side);
     drain(a,b,i,j,side);
+    if(banks)kerbSpan(banks,position,i,j);
     prior=j;end=b;
   }
   const g=new T.BufferGeometry();
@@ -130,7 +132,8 @@ export function addWalkways(tile,terrain){
   const sections=sidewalkSections(tile);
   if(!sections.length)return;
   materials??=[stone("curb"),stone("walk")];
-  const g=buildWalkway(sections,tile,terrain.geometry),m=new T.Mesh(g,[...materials,terrain.material]);
+  const banks=[],g=buildWalkway(sections,tile,terrain.geometry,banks),m=new T.Mesh(g,[...materials,terrain.material]);
+  snowBank(m,banks);
   m.name="대구 보도와 경계석";m.matrixAutoUpdate=false;m.receiveShadow=true;
   terrain.add(m);
   const release=activateSidewalks(sections);

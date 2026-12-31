@@ -1,4 +1,4 @@
-import {softTissue} from "./sky-probe.js";
+import {softTissue,fibresFinish} from "./sky-probe.js";
 import {cupGrip} from "./cup-handle.js";
 import {deliveryParcel,parcelHand} from "./delivery-parcel.js";
 import {FEED_MS, PET_MS, JUMP_HEIGHT, avatarHands} from "./activities.js";
@@ -603,8 +603,8 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
   });
   fibres.wrapS=T.RepeatWrapping;
   const hairMaterial = name => {
-    if (!hairMaterials.has(name)) hairMaterials.set(name,new T.MeshStandardMaterial({
-      color:HAIR_COLORS[name],map:fibres,vertexColors:true,roughness:.51,side:T.DoubleSide}));
+    if (!hairMaterials.has(name)) hairMaterials.set(name,fibresFinish(new T.MeshStandardMaterial({
+      color:HAIR_COLORS[name],map:fibres,vertexColors:true,roughness:.51,side:T.DoubleSide}),true));
     return hairMaterials.get(name);
   };
   const textileStyles = ["puffer","tee","hanbok","hoodie","knit","shirt","dress"];
@@ -775,7 +775,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       const outer = matte(fabric);
       outer.side = T.DoubleSide;
       const tailored=outer.clone();tailored.vertexColors=true;
-      clothes.set(color, {
+      const palette = {
         tops:Object.fromEntries(textileStyles.map(style => [style,new T.MeshStandardMaterial({
           color:fabric,map:garmentMaps[style],roughness:style==="puffer" ? .62 : .92
         })])),
@@ -784,7 +784,10 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
         lining:matte(fabric.clone().lerp(new T.Color(0xeee3c8),.78)),
         padded:matte(fabric,.63), collar:matte(fabric.clone().lerp(new T.Color(0xe8d7bd),.13)),
         chima:new T.MeshStandardMaterial({color:fabric.clone().multiplyScalar(.80),vertexColors:true,roughness:.79,side:T.DoubleSide})
-      });
+      };
+      for(const m of [...Object.values(palette.tops),palette.outer,palette.tailored,palette.sleeve,
+        palette.jersey,palette.padded,palette.chima,palette.trim,palette.collar])fibresFinish(m);
+      clothes.set(color,palette);
     }
     return clothes.get(color);
   }
@@ -973,7 +976,11 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     group.add(shadow);
     group.visible = false;
     group.traverse(mesh => { if (mesh.isMesh && mesh !== shadow) mesh.castShadow = true; });
-    return {group,body,rig,jersey,buttons,jacketFabric,baseDye:coat??0xab5947,floorY:null,headwear,bag,varsity,snaps,patch,tie,tieBlade,hoodie,knit,shirt,belt,dress,dressSkirt,overalls,shoesAside,skinParts:[collarbone,neck],skin:skinSet("light"),pelvis,chest,torso,waist,face,garb,faceMesh,ears,headJoint,hairMesh,pin,overcoat,hem,pufferCollar,hanbokDetails,jacket,skirt,legs,arms,label,
+    // Three updates world matrices even below invisible groups. Store each
+    // alternative outfit's mount once and attach only worn layers.
+    const layers=[overcoat,jacket,bag,hoodie,knit,shirt,belt,dress,overalls,varsity,tie,hanbokDetails,
+      dressSkirt,pufferCollar,skirt,jersey].map(mesh=>({mesh,mount:mesh.parent}));
+    return {group,body,rig,jersey,buttons,jacketFabric,layers,baseDye:coat??0xab5947,floorY:null,headwear,bag,varsity,snaps,patch,tie,tieBlade,hoodie,knit,shirt,belt,dress,dressSkirt,overalls,shoesAside,skinParts:[collarbone,neck],skin:skinSet("light"),pelvis,chest,torso,waist,face,garb,faceMesh,ears,headJoint,hairMesh,pin,overcoat,hem,pufferCollar,hanbokDetails,jacket,skirt,legs,arms,label,
       accessories,shadow,emote,chatSprite:null,chatMessage:null,itemPivots,tray,showTray,utensil:null,palette,offset,pouchJoint,scarfJoint,phase:(offset%100)/100,
       stride:0,sprint:0,seatBlend:0,groundBlend:0,petBlend:0,appearance:"",lastX:null,lastY:null,bike:null,hat:null,charm:null,umbrella:null};
   }
@@ -1163,6 +1170,10 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
           skinning.fit(arm,.061,.053,material,material,"skin");
         }
       }
+      for(const {mesh,mount} of model.layers){
+        if(!mesh.visible)mesh.removeFromParent();
+        else if(!mesh.parent)mount.add(mesh);
+      }
     }
     const expression=position.tumble?.crossed?"crossed":sick?"sick":woozy?"woozy":eyes;
     model.faceMesh.material = faceMaterial(expression,expression===eyes&&blink,blush,brows,mouth,tone);
@@ -1336,7 +1347,7 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
     const biteAge=clock-snack?.started;
     const taste=biteAge>=410&&biteAge<1250?{bungeoppang:"grin",bungeoppangCustard:"grin",bungeoppangBurnt:"pout",bungeoppangTorn:"cat"}[snack.kind]:null;
     const bathing = Boolean(seat?.footBath) && seated > .5, hemLift = bathing ? 1 : 0;
-    const eyesClosed=!position.preview&&blinkTick>3970&&blinkTick<4100||acting?.kind==="churchPrayer"&&acting.weight>.65;
+    const eyesClosed=!position.preview&&!position.shutter&&blinkTick>3970&&blinkTick<4100||acting?.kind==="churchPrayer"&&acting.weight>.65;
     appearance(model,position,eyesClosed,blushLevel,woozy,Boolean(sick?.weight>.38),smiling||buddy?.weight>.4?"peace":taste,bathing);
     const stance = mix(.535,.317,sprint);
     const reportedSpeed = Math.hypot(position.vx??0,position.vy??0);

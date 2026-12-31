@@ -174,7 +174,7 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
   const lengths=track.getLengths(),trackLength=track.getLength();
   const seatPosition=new T.Vector3(),previousPosition=new T.Vector3();
   let previousSeat=null,previousElapsed=0,lastTrackPosition,carsParked=false;
-  function update(camera,active,clock,sessions,models,night,player){
+  function update(camera,active,clock,sessions,models,night,player,seatVelocity){
     function seconds(kind,duration){
       const shared=sessions.find(ride=>ride.kind===kind);
       return shared?Math.max(0,(clock-shared.starts)/1000):0;
@@ -267,7 +267,10 @@ export function buildGyeongjuWorld(T,root,kit,poseCupGrip){
       // Measure the passenger, so switching views or looking around cannot create wind.
       object.localToWorld(seatPosition.set(x,y,z));
       const dt=active.elapsed-previousElapsed;
-      if(previousSeat===seat&&previousElapsed>=0&&dt>0&&dt<.4)seatSpeed=seatPosition.distanceTo(previousPosition)/dt;
+      if(previousSeat===seat&&previousElapsed>=0&&dt>0&&dt<.4){
+        seatSpeed=seatPosition.distanceTo(previousPosition)/dt;
+        seatVelocity?.subVectors(seatPosition,previousPosition).multiplyScalar(1/dt);
+      }
       previousPosition.copy(seatPosition);previousElapsed=active.elapsed;previousSeat=seat;
       if(!active.firstPerson){
         const phase=active.id==="beach-x"?slidePhase(active.id,seconds(active.id)):null;

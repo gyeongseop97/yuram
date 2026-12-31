@@ -1,4 +1,4 @@
-import {tradeName} from "./survey-frontages.js";
+import {tradeName,tradeLights} from "./survey-frontages.js";
 import {profile,turned} from "./model-profiles.js";
 import * as T from "three";
 import {localFrame,registerDistrictLod} from "./gyeongju-mesh.js";
@@ -46,6 +46,11 @@ const ridge=profile(T,Array.from({length:17},(_,i)=>{
  return [u*.332,i===0||i===16?.047:.036,.013,-.049*Math.abs(u)**4,0];
 }),{sides:8,axis:"x"});
 const post=turned(T,"column");
+// The translucent paper and the glass shop windows share one instanced
+// material per street cell. Existing mullions stay in front of the pane.
+const pane=new T.BoxGeometry();
+const paneLight=new T.MeshStandardMaterial({roughness:.47,emissive:0xffcb84,emissiveIntensity:0});
+paneLight.onBeforeRender=function(){this.emissiveIntensity=tradeLights*.59;};
 registerDistrictLod(post,new T.CylinderGeometry(.43,.5,1,7),52);
 function roofMaterial(){
  const canvas=document.createElement("canvas");canvas.width=32;canvas.height=96;const ctx=canvas.getContext("2d"),g=ctx.createLinearGradient(0,0,32,0);
@@ -136,7 +141,21 @@ export function drawBuilding(k,b,index,nearestRoad,insideBuilding,nearestPoseok)
  for(let i=0;i<bays;i++){
   const u=(i+.5)*spacing-len/2,door=i===Math.floor(bays/2),panel=Math.min(2.25,spacing-.20);
   piece(u,door?1.23:1.5,.10,panel,door?2.18:1.35,.09,wood);
-  piece(u,door?1.25:1.5,.16,panel-.15,door?1.93:1.18,.045,traditional?0xafada0:0x719197);
+  if(hwangStreet||b.trade!=null){
+   const p=at(u,.16);
+   k.geo(pane,p.x,door?1.25:1.5,p.z,panel-.15,door?1.93:1.18,.045,traditional?0xd9c4a5:0x719197,angle,paneLight);
+   if(door){
+    piece(u+.14,1.23,.264,.037,.308,.08,0xc8954c);
+   }else if(panel>1.25&&i%2===0){
+    piece(u,.965,.291,panel-.17,.071,.264,wood);
+    for(const j of [-1,0,1]){
+     const p=at(u+j*panel*.238,.295);
+     const h=.135+((index+i+j+2)%3)*.052;
+     k.column(p.x,1+h*.5,p.z,.147,h,.147,[0x91694f,0xc3a689,0x718880][j+1]);
+     k.column(p.x,1.018+h,p.z,.089,.036,.089,wood);
+    }
+   }
+  }else piece(u,door?1.25:1.5,.16,panel-.15,door?1.93:1.18,.045,traditional?0xafada0:0x719197);
   piece(u,1.48,.20,.048,door?1.68:1.22,.034,wood);
   piece(u,1.73,.20,panel-.15,.040,.034,wood);
   if(traditional){

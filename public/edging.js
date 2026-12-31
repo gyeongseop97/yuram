@@ -4,6 +4,7 @@
 import * as T from "three";
 import {kerbMaterials} from "./street-kit-mesh.js";
 import {kerbUnits} from "./street-kit.js";
+import {snowBank} from "./snow-bank.js";
 
 // 단면: [가장자리에서 바깥으로 나간 거리(폭에 대한 비), 높이(0=밑, 1=윗면), 구운 음영, 질감의 세로 자리]
 const FULL=[[0,0,.46,.04],[0,.72,.64,.26],[.12,1,1.13,.31],[.88,1,1.05,.5],[1,.72,.6,.545],[1,0,.42,.62]];
@@ -17,7 +18,7 @@ const SLIM=[[0,0,.5,.2],[.14,1,1.12,.31],[.86,1,1.05,.5],[1,0,.48,.6]];
 //        선마다 따로 정하려면 선에 keep 을 달아 둔다.
 // flat: 바닥이 평평하면 곧은 구간을 잘게 나누지 않고 한 덩어리로 잇는다(step 은 keep 을 살피는 간격으로만 쓰인다).
 // slim: 줄 수가 적은 가벼운 단면을 쓴다.
-export function edgingGeometry(lines,{ground=()=>0,keep=null,width=.13,rise=.045,sink=.11,step=1.1,flat=false,slim=false}={}){
+export function edgingGeometry(lines,{ground=()=>0,keep=null,width=.13,rise=.045,sink=.11,step=1.1,flat=false,slim=false,banks}={}){
   const position=[],uv=[],color=[],index=[],unit=kerbUnits.stone,PROFILE=slim?SLIM:FULL;
   const rows=PROFILE.length,top=PROFILE.findIndex(row=>row[1]===1),far=PROFILE.findLastIndex(row=>row[1]===1);
   // 끊기는 자리의 마구리.
@@ -69,6 +70,11 @@ export function edgingGeometry(lines,{ground=()=>0,keep=null,width=.13,rise=.045
         if(open==null){open=ring(at(piece/pieces),travelled+edge.length*piece/pieces);cap(open,false,side);}
         if(flat&&piece+1<pieces&&kept[piece+1])continue;   // 다음 토막과 한 덩어리로 잇는다
         const to=ring(at((piece+1)/pieces),travelled+edge.length*(piece+1)/pieces);
+        if(banks)for(const row of [open,to]){
+          const a=row*3,b=(row+rows-1)*3;
+          banks.push(position[a],position[a+1]+sink,position[a+2],
+            position[b],position[b+1]+sink+rise,position[b+2],rise);
+        }
         for(let row=0;row<rows-1;row++)quad(open+row,open+row+1,to+row+1,to+row,side<0);
         open=to;
       }
@@ -86,11 +92,11 @@ export function edgingGeometry(lines,{ground=()=>0,keep=null,width=.13,rise=.045
 }
 
 export function edgingMesh(lines,options){
-  const geometry=edgingGeometry(lines,options);
+  const banks=[],geometry=edgingGeometry(lines,{...options,banks});
   if(!geometry)return null;
   const mesh=new T.Mesh(geometry,kerbMaterials()[0]);
   mesh.name="잔디 경계석";mesh.receiveShadow=true;
-  return mesh;
+  return snowBank(mesh,banks,true);
 }
 
 // 닫힌 고리의 안쪽(+1)·바깥쪽(-1)에 돌을 놓으려면 어느 side 를 써야 하는지 알려 준다.

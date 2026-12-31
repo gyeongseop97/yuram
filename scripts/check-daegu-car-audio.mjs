@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {setTimeout as wait} from "node:timers/promises";
 import {makeSound} from "../public/sound.js";
+import {localCabin} from "../public/daegu-car.js";
 
 // Follow the real mixer routing and scheduled targets without an audio device.
 const page=new EventTarget();
@@ -29,6 +30,7 @@ class Context extends EventTarget {
   state="running";currentTime=0;sampleRate=44100;destination={};
   createBuffer(_,length,rate){const data=new Float32Array(length);return {duration:length/rate,getChannelData:()=>data};}
   createGain(){return new Node({gain:new Param()});}
+  createDelay(){return new Node({delayTime:new Param()});}
   createBiquadFilter(){return new Node({frequency:new Param(),Q:new Param()});}
   createBufferSource(){return new Node({playbackRate:new Param(),detune:new Param()});}
   createPeriodicWave(real,imag){assert.equal(real.length,imag.length);return imag;}
@@ -60,6 +62,18 @@ const breeze=wind.value,rumble=roll.value;
 drive(180,{...sport,driver:"friend"});
 assert(wind.value>breeze&&roll.value>rumble,"passenger hears faster airflow and tyre roll");
 drive(160,{...sport,braking:true});assert(rev.value<loud*.35);
+const quiet={kind:"car",model:"sport",controls:16};
+drive(100,quiet);
+const shutWind=wind.value;
+quiet.controls|=8;drive(100,quiet);
+assert(wind.value>shutWind*1.8);
+assert(!nodes.some(n=>n.delayTime));
+localCabin.set(quiet,{covered:true});drive(100,quiet);
+assert.equal(nodes.filter(n=>n.delayTime).length,2);
+const echo=motor.outputs[0].outputs[0].outputs[1].gain;
+assert(echo.value>.6);
+localCabin.set(quiet,{covered:false});drive(100,quiet);
+assert.equal(echo.value,0);
 audio.car(null);assert(gains.every(g=>g.value===0));
 drive(20);await wait(210);
 assert.equal(sources.length,2);assert(!motor.stopped&&rev.value>0);

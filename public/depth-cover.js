@@ -11,6 +11,9 @@
 // 물거울(water-mirror.js)이 물 재질을 잠깐 숨기는 동안에는 물의 가림막도 같이 빠진다(재질을 그릴 때마다 다시 살핀다).
 export function makeDepthCovers(T,{reach=105,minRadius=1.5}={}){
   const shaders=new Map(),covers=new Map(),centre=new T.Vector3();
+  // Reuse the companion if the same street comes back into range. A
+  // weak key lets a streamed-out district release its source geometry.
+  let standby=new WeakMap();
   const unseen=new T.MeshBasicMaterial({visible:false});
   let round=0;
   const shader=side=>{
@@ -55,20 +58,24 @@ export function makeDepthCovers(T,{reach=105,minRadius=1.5}={}){
       if(!(radius>=minRadius))return;
       centre.copy(sphere.center).applyMatrix4(mesh.matrixWorld);
       let cover=covers.get(mesh);
-      if(Math.hypot(centre.x-eye.x,centre.z-eye.z)-radius>reach+(cover?14:0))return;
-      if(!cover){cover=coverFor(mesh);covers.set(mesh,cover);}
+      const limit=radius+reach+(cover?14:0);
+      if((centre.x-eye.x)**2+(centre.z-eye.z)**2>limit*limit)return;
+      if(!cover){
+        cover=standby.get(mesh)??coverFor(mesh);
+        standby.delete(mesh);covers.set(mesh,cover);
+      }
       cover.frustumCulled=mesh.frustumCulled;
       if(cover.parent!==mesh){mesh.add(cover);cover.updateMatrixWorld(true);}
       cover.userData.round=round;
     });
     for(const [mesh,cover] of covers){
-      if(cover.userData.round!==round){cover.removeFromParent();covers.delete(mesh);}
+      if(cover.userData.round!==round){cover.removeFromParent();covers.delete(mesh);standby.set(mesh,cover);}
     }
     return covers.size;
   }
   function clear(){
     for(const cover of covers.values())cover.removeFromParent();
-    covers.clear();
+    covers.clear();standby=new WeakMap();
   }
   return {sweep,clear};
 }

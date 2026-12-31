@@ -12,7 +12,7 @@ export function validPhoto(photo){
   const c=photo?.camera;
   return typeof photo?.id==="string"&&/^[a-f0-9]{32}$/.test(photo.id)&&c&&
     Number.isFinite(c.x)&&Number.isFinite(c.y)&&inGameWorld(c)&&
-    inRange(c.height,.65,5.5)&&
+    inRange(c.height,.65,5.5)&&(c.pose==null||c.pose==='hands'||c.pose==='shoulder')&&
     inRange(c.pan,0,360)&&inRange(c.tilt,-70,70)&&inRange(c.fov,32,82);
 }
 export function ensureRoomPhotos(db){
@@ -35,6 +35,7 @@ const areaAt=alias=>`CASE ${Object.entries(interiorBounds).map(([id,bounds])=>`
 
 export function writeRoomPhoto(db,{room,id,key,now,online,photo}){
   const {x,y,height,pan,tilt,fov}=photo.camera,camera={x,y,height,pan,tilt,fov};
+  if(photo.camera.pose)camera.pose=photo.camera.pose;
   const xdiff=`${coord("p","x")}-?`,ydiff=`${coord("p","y")}-?`;
   const nearbyX=`${coord("p","x")}-${coord("other","x")}`,nearbyY=`${coord("p","y")}-${coord("other","y")}`;
   const shootAt=now+PHOTO_COUNTDOWN;

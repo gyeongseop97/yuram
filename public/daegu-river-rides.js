@@ -2,7 +2,8 @@ import * as T from "three";
 import {parts} from "./travel-parts.js";
 import {localDaegu} from "./region-coordinates.js";
 import {surfaceAt} from "./daegu-art-grid.js";
-import {riverHire,riverFleet,isRiverRide,hill} from "./daegu-river.js";
+import {riverHire,rentalFleet as riverFleet,isRiverRide,hill} from "./daegu-river.js";
+import {drivingHeight} from "./daegu-car-motion.js";
 import {motors,buildMotor,steerMotor} from "./daegu-river-motors.js";
 
 function assemble(kind,material){
@@ -77,15 +78,18 @@ const clamp=(v,limit)=>Math.max(-limit,Math.min(limit,v));
 // Fit the axle line to the walkable mesh, including the mound. The cabin,
 // occupants and handlebars all rotate about the same tyre contact plane.
 function frame(kind,x,z,heading,height,steer,speed){
-  const spec=motors[kind],a=heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  const road=kind==="roadMoto";
+  const spec=motors[road?"moto":kind],a=heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
   const front=spec?-spec.axles[0][0]:1.01,rear=spec?spec.axles[1][0]:1.01;
   const half=spec?spec.track:kind==="cart"?.74:0;
-  const f=ground(x+s*front,z-c*front),b=ground(x-s*rear,z+c*rear);
+  const sample=road?drivingHeight:ground;
+  const f=sample(x+s*front,z-c*front,height),b=sample(x-s*rear,z+c*rear,height);
   // YXZ rotation applies pitch after bank. Project the cross slope onto
   // the pitched plane so four wheels touch on diagonal descents too.
   const pitch=clamp(Math.atan2(f-b,front+rear),.62);
   const bank=half?clamp(Math.atan2((ground(x+c*half,z+s*half)-ground(x-c*half,z-s*half))*Math.cos(pitch),2*half),.62)
-    :-steer*Math.min(1,Math.max(0,speed)/8)*(kind==="moto"?.34:.13);
+    :road?-steer*.59*(1-Math.exp(-Math.max(0,speed)/10)):
+      -steer*Math.min(1,Math.max(0,speed)/8)*(kind==="moto"?.34:.13);
   tilt.set(pitch,-a,bank);
   return height+clamp((f*rear+b*front)/(front+rear)-height,.12)+.006;
 }
@@ -98,8 +102,8 @@ function place(p){
 export function riverSeat(p,clock,root,grips){
   const r=p.daeguRide;
   if(!isRiverRide(r))return null;
-  const seat={heading:p.heading},spec=motors[r.kind],passenger=!!r.seat;
-  const tandem=r.kind==="tandem",bike=r.kind==="moto";
+  const tandem=r.kind==="tandem",bike=r.kind==="moto"||r.kind==="roadMoto";
+  const seat={heading:p.heading},spec=motors[bike?"moto":r.kind],passenger=!!r.seat;
   const fit=spec?.seats[passenger?1:0],top=fit?fit.top:tandem?.89:.76;
   const {h,steer}=place(p);
   const [u,v]=riverFleet[r.kind].seats[r.seat??0];
@@ -146,7 +150,8 @@ export function drawRiverRides(parent){
     }
   }
   return (state,camera,walkers=[])=>{
-    if(camera.position.x> -10900&&!fleet.size)return;
+    if(camera.position.x> -10900&&!fleet.size&&!state.me.parkedRiver&&state.me.daeguRide?.kind!=="roadMoto"&&
+      !state.peers.some(p=>p.parkedRiver?.kind==="roadMoto"||p.daeguRide?.kind==="roadMoto"))return;
     const near=(camera.position.x-riverHire.x)**2+(camera.position.z-riverHire.z)**2<145**2;
     const dt=clamp((state.clock-last)*.001||0,.12);last=state.clock;
     if(near&&!stands.length)showroom();
@@ -160,14 +165,15 @@ export function drawRiverRides(parent){
       if(!r)return;
       const q=localDaegu(driving?p:r);
       if((q.x-camera.position.x)**2+(q.z-camera.position.z)**2>160**2)return;
-      const f=pool(r.kind),i=f.used++;
+      const kind=r.kind==="roadMoto"?"moto":r.kind;
+      const f=pool(kind),i=f.used++;
       if(!f.active[i]){f.active[i]=f.rig.clone();parent.add(f.active[i]);}
       const m=f.active[i],{h,steer}=driving?place(p):
-        {h:frame(r.kind,q.x,q.z,r.heading,ground(q.x,q.z),0,0),steer:0};
+        {h:frame(r.kind,q.x,q.z,r.heading,(r.kind==="roadMoto"?drivingHeight:ground)(q.x,q.z),0,0),steer:0};
       m.visible=true;m.position.set(q.x,h,q.z);m.rotation.copy(tilt);
-      if(motors[r.kind]){
+      if(motors[kind]){
         const speed=driving?-(p.vx||0)*Math.sin(tilt.y)-(p.vy||0)*Math.cos(tilt.y):0;
-        steerMotor(m,r.kind,steer,speed,dt);
+        steerMotor(m,kind,steer,speed,dt);
       }
     }
     draw(state.me);for(const p of state.peers)draw(p);

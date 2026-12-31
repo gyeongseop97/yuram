@@ -55,8 +55,8 @@ const validPoint = (point) => point && Number.isFinite(point.x) && Number.isFini
 const validTime = (value) => finite(value,0,9999999999999);
 import {validCityTrip} from "./public/daegu-services.js";
 import {carSpec,validCarModel,rentalById,canCamp} from "./public/daegu-car.js";
-import {arc,isRiverRide,riverFleet,riverZone} from "./public/daegu-river.js";
-import {boardCar,positionPassengers} from "./server/daegu-car.mjs";
+import {arc,isRiverRide,rentalFleet as riverFleet,riverZone} from "./public/daegu-river.js";
+import {boardCar,positionPassengers,validCabinAction} from "./server/daegu-car.mjs";
 import {validTennis} from "./public/daegu-tennis-state.js";
 function validDaeguRide(r){
   if(!finite(r.h,-100,1100)||!validTime(r.start))return false;
@@ -76,8 +76,11 @@ function validDaeguRide(r){
     (r.propHit===undefined||r.propHit&&validTime(r.propHit.at)&&finite(r.propHit.x,-30000,30000)&&
       finite(r.propHit.z,-30000,30000)&&finite(r.propHit.vx,-120,120)&&finite(r.propHit.vz,-120,120))&&
     (r.lamps===undefined||[0,1,2].includes(r.lamps))&&
+    (r.wiper===undefined||[0,1,2].includes(r.wiper))&&
+    (r.pane===undefined||r.driver!==undefined&&typeof r.pane==="boolean")&&
     (r.dent===undefined||Number.isInteger(r.dent)&&Math.abs(r.dent)<=3)&&
     (r.controls===undefined||Number.isInteger(r.controls)&&r.controls>=0&&r.controls<=63)&&
+    (r.service===undefined||!!r.service&&["fuel","wash","fix"].includes(r.service.kind)&&validTime(r.service.at))&&
     (r.hornAt===undefined||validTime(r.hornAt))&&(r.washAt===undefined||validTime(r.washAt))&&
     (r.drift===undefined||finite(r.drift,0,1))&&
     (r.pressTarget===undefined&&r.pressStart===undefined&&r.pressAt===undefined&&r.pressX===undefined&&r.pressZ===undefined||
@@ -174,8 +177,10 @@ const validAvatar = (a) => validPoint(a) && (a.parkStair==null||typeof a.parkSta
   (a.gesture==null || Object.hasOwn(GESTURE_DURATIONS,a.gesture.kind)&&validTime(a.gesture.at)) &&
   validDriveFields(a) &&
   (a.daeguRide==null || inDaeguSpace(a)&&validDaeguRide(a.daeguRide)) &&
+  (a.daeguRide?.kind!=="roadMoto"||!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&!a.daeguRide.pedal) &&
   (a.parkedRiver==null||inDaeguSpace(a)&&isRiverRide(a.parkedRiver)&&validPoint(a.parkedRiver)&&
-    riverZone(localDaegu(a.parkedRiver))&&finite(a.parkedRiver.heading,0,360)&&validTime(a.parkedRiver.start)&&
+    (a.parkedRiver.kind==="roadMoto"?inDaeguSpace(a.parkedRiver):riverZone(localDaegu(a.parkedRiver)))&&
+    finite(a.parkedRiver.heading,0,360)&&validTime(a.parkedRiver.start)&&
     (!isRiverRide(a.daeguRide)||a.daeguRide.driver)) &&
   (a.daeguRide?.kind!=="camp"||a.parkedCar?.hatch===true&&!a.bus&&!a.bikeRide&&(!a.bike||a.bike.parked)&&a.seat==null&&!a.jump&&!a.sport&&
     Math.hypot(a.x-a.parkedCar.x,a.y-a.parkedCar.y)<2.3) &&
@@ -736,7 +741,7 @@ export async function api(request,env){
   if(bike!=null&&(!key||avatar===undefined||!validBike(bike,id)))return json({error:"자전거 요청을 읽을 수 없어요."},400);
   const carRequest=body.carBoard;
   if(carRequest!=null&&(!key||!avatar||!validId(carRequest.driver)||carRequest.driver===id||
-    !validTime(carRequest.start)||!inDaeguSpace(avatar)||avatar.daeguRide||avatar.bus||avatar.bikeRide||
+    !validTime(carRequest.start)||!inDaeguSpace(avatar)||!validCabinAction(avatar.daeguRide,carRequest)||avatar.bus||avatar.bikeRide||
     avatar.bike&&!avatar.bike.parked||avatar.jump||avatar.seat!=null||avatar.sport||bike||bus||hand))
     return json({error:"차량 탑승 요청을 확인해 주세요."},400);
   if(show!=null&&(!key||avatar===undefined||!validShow(show)))return json({error:"분수 공연 요청을 읽을 수 없어요."},400);
@@ -803,7 +808,8 @@ export async function api(request,env){
     }
   }
   if(currentFeed)operations.push(feedUpdate(db,room,id,key,feed,now));
-  if(carRequest)operations.push(boardCar(db,{room,id,key,driver:carRequest.driver,start:carRequest.start,online,now}));
+  if(carRequest)operations.push(boardCar(db,{room,id,key,driver:carRequest.driver,start:carRequest.start,
+    seat:carRequest.seat,pane:carRequest.pane,online,now}));
   const bikeContext={room,id,key,bike,now,online,bikeCutoff,feedCutoff:now-FEED_MS,fallCutoff:now-BIKE_FALL_DURATION_MS};
   let bikeReplySelection=-1;
   if(bike?.action==="requestRide")operations.push(...requestBikeRide(db,bikeContext));

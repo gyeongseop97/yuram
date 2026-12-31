@@ -1,4 +1,6 @@
 import {lotAt} from "./daegu-city-parks.js";
+import {apronContains,carRentals} from "./daegu-car.js";
+import {fuelAccess} from "./daegu-fuel-access.js";
 import {passRoute,mountainZone} from "./palgong.js";
 import {bounds,roads,daeguWalkable,roadProfile as laneData} from "./daegu-layout.js";
 import {aboveCity} from "./daegu-apsan.js";
@@ -78,13 +80,19 @@ function open(a,b,endClearance=0){
 // the accessible road and never invents a final straight drive to that pin.
 function projections(p,origin){
   const {nodes,dest,radius,count,clear}=graph,near=[];
+  // A recessed hire bay may sit up to 6 m beyond the asphalt. The Arc
+  // parking row opens onto its own aisle a little farther away. Keep the
+  // original strict projection for every other position, including viaducts.
+  const hire=origin&&carRentals.find(l=>apronContains(l,p.x,p.z)||
+    l.place==="gangjeong"&&(p.x-l.x)**2+(p.z-l.z)**2<=5.3**2);
+  const reach=hire?(hire.place==="gangjeong"?10:6)-.72:1;
   let best=origin?17:Infinity;
   for(let i=0;i<count;i++){
     const a=nodes[dest[2*i+1]],b=nodes[dest[2*i]],dx=b.x-a.x,dz=b.z-a.z;
     const px=p.x-a.x,pz=p.z-a.z;
     const t=clamp((px*dx+pz*dz)/(dx*dx+dz*dz)),x=a.x+t*dx,z=a.z+t*dz;
     const d2=(x-p.x)**2+(z-p.z)**2;
-    if(d2>(best+65)**2||origin&&d2>Math.max(5.3,radius[i]+1)**2)continue;
+    if(d2>(best+65)**2||origin&&d2>Math.max(5.3,radius[i]+reach)**2)continue;
     const gap=Math.sqrt(d2);
     if(gap<best)best=gap;
     near.push({x,z,t,gap,i});
@@ -195,15 +203,17 @@ export function drivingRoute(from,to){
   const b=plaza?westParking:aboveCity(target.x,target.z)?cableBase:target;
   graph??=network();
   const origin=lotAt(a.x,a.z),destination=lotAt(b.x,b.z);
+  if(origin&&distance(a,b)<.001)return [from,daeguPoint(b)];
   const aisle=(l,p)=>l.at(0,Math.max(0,l.local(p.x,p.z).v));
-  if(origin&&origin===destination)return [from,daeguPoint(aisle(origin,a)),daeguPoint(aisle(destination,b))];
+  if(origin&&origin===destination)return [daeguPoint(aisle(origin,a)),daeguPoint(aisle(destination,b))];
+  const out=origin||fuelAccess(a,roads),into=destination||fuelAccess(b,roads);
   // A nearby parallel street must not win over the actual driveway.
-  const starts=projections(origin?.entry??a,true).filter(p=>!origin||p.gap<.25);
-  const goals=projections(destination?.entry??b,false).filter(p=>!destination||p.gap<.25);
+  const starts=projections(out?.entry??a,true).filter(p=>!out||p.gap<.25);
+  const goals=projections(into?.entry??b,false).filter(p=>!into||p.gap<.25);
   if(!starts.length||!goals.length)return [];
   const {clear,nodes,dest}=graph;
   for(let trial=0;trial<28;trial++){
-    const route=solve(starts,goals,destination?.entry??b);if(!route)return [];
+    const route=solve(starts,goals,into?.entry??b);if(!route)return [];
     const {points,links}=route;
     let ok=true;
     for(let j=0;j<links.length;j++){
@@ -215,7 +225,9 @@ export function drivingRoute(from,to){
       const result=[daeguPoint(points[0])];
       for(let j=1;j<points.length;j++)if(distance(points[j-1],points[j])>.001)result.push(daeguPoint(points[j]));
       if(origin)result.unshift(daeguPoint(aisle(origin,a)),daeguPoint(origin.at(0,0)));
+      else if(out)result.unshift(daeguPoint(out.aisle));
       if(destination)result.push(daeguPoint(destination.at(0,0)),daeguPoint(aisle(destination,b)));
+      else if(into)result.push(daeguPoint(into.aisle));
       if(result.length===1)result.push({...result[0]});
       return result;
     }

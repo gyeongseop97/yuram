@@ -143,13 +143,16 @@ function sofa(b,p){
     cushion(b,side<0?cream:p.accent,side<0?p.pale:cream,.808*side,.696,.102,-side*.23);
   }
 }
-function table(b,p){
+function table(b,p,clear=false){
   b.furnish(add=>add("table_low",0,0,0,1.344,.477,.789,0,{0:walnut,1:oak}),()=>{
     feet(b,.525,.245,.413,p.wood);
     b.box(p.wood,0,.201,0,1.15,.048,.601,.022);
     b.box(p.wood,0,.40,0,1.28,.054,.736,.022);
     b.box(oak,0,.442,0,1.344,.07,.789,.034);
   });
+  if(!clear)tableBooks(b,p);
+}
+function tableBooks(b,p){
   b.box(p.deep,-.258,.51,.06,.387,.068,.291,.009,0,.14);
   b.box(cream,-.257,.512,.066,.375,.04,.292,0,0,.14);
   b.box(p.accent,-.25,.562,.019,.366,.047,.263,.008,0,-.16);
@@ -406,13 +409,55 @@ const imported={
 };
 const contacts={sofa:[2.56,1],table:[1.2,.75],bed:[1.56,2.05],cabinet:[1.45,.5],cooler:[.81,.84],plant:[.37,.37],lamp:[.41,.41],
   desk:[1.32,.64],chair:[.91,.88],shelf:[1.16,.41],radio:[1.14,.52]};
-export function buildHomePiece(kind,style){
+// A single additional draw for the tabletop. Swap its contents only at
+// recipe boundaries, without reloading the furniture or baking new textures.
+export function setTableMeal(root,style,state){
+  const previous=root.getObjectByName("table-setting");
+  if(previous){
+    previous.removeFromParent();previous.geometry.dispose();previous.material.dispose();
+  }
+  const b=batch(root),p=palettes[style]??palettes.indigo;
+  if(state==="empty")tableBooks(b,p);
+  else{
+    const browned=state!=="turn"&&state!=="bake",ready=state.startsWith("ready")||state==="done";
+    const count=state==="done"?0:ready?Number(state.at(-1)):4;
+    const iron=0x303741,edge=0x66707a;
+    // Enamel hob, rim, walnut handle and pressure spatula.
+    b.box(0xc44a36,-.115,.53,0,.645,.099,.616,.028);
+    b.box(iron,-.115,.583,0,.594,.018,.56,.01);
+    b.cyl(cream,.105,.53,.318,.032,.032,.03,12,PI/2);
+    b.cyl(ready?0xc8b3a2:0xff9938,-.115,.61,0,.215,.224,.04,26);
+    b.cyl(edge,-.115,.646,0,.324,.282,.056,32);
+    b.cyl(iron,-.115,.674,0,.312,.308,.01,32);
+    b.box(edge,.259,.66,-.02,.185,.035,.062,.012);
+    b.box(walnut,.461,.673,-.02,.323,.064,.081,.019);
+    b.cyl(cream,.421,.495,.194,.148,.112,.033,24);
+    b.cyl(0xf4debb,.421,.515,.194,.112,.117,.012,24);
+    b.cyl(edge,.422,.507,-.193,.118,.118,.018,24);
+    b.cyl(walnut,.422,.558,-.193,.028,.024,.096,12);
+    b.oval(oak,.422,.61,-.193,.125,.049,.06);
+    for(let i=0;i<count;i++){
+      const x=-.115+(i%2?1:-1)*.112,z=(i<2?-1:1)*.111;
+      b.oval(browned?0xd88226:0xf4d591,x,.701,z,.217,.072,.214);
+      if(browned){
+        b.oval(0xf5ad49,x,.722,z,.183,.037,.177);
+        for(let j=0;j<7;j++){
+          const a=j*2.4+i,r=.021+.007*j;
+          b.oval(0x9f491e,x+r*Math.cos(a),.74-r*r*1.09,z+r*Math.sin(a),.024+.014*(j%3),.009,.016,a);
+        }
+      }
+    }
+  }
+  const mesh=b.finish();mesh.name="table-setting";
+}
+export function buildHomePiece(kind,style,clearTable=false){
   const root=new T.Group();
   root.name="home-"+kind;
   if(!Object.hasOwn(pieces,kind))return root;
   const b=batch(root);
   const palette=palettes[style]??palettes.indigo;
   if(imported[kind])b.furnish(add=>imported[kind](add,palette,b),()=>pieces[kind](b,palette));
+  else if(kind==='table')table(b,palette,clearTable);
   else pieces[kind](b,palette);
   b.finish();
   if(contacts[kind])shadow(root,...contacts[kind]);

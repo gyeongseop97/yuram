@@ -9,6 +9,10 @@ const wide=(x,w,h=.148,y=.584)=>[x-w/2-.004,y,.604,w,h];
 export function cockpitLayout(model,v){
   const x=v.seatX;
   switch(model){
+    case "trek":return [twin(x,.381,.136,.621,.64),[-.014,.491,.581,.254,.196]];
+    case "shuttle":return [twin(x,.331,.132,.615,.64),[-.068,.509,.562,.397,.227]];
+    case "rally":return [twin(x,.354,.133,.615,.617),[-.046,.513,.594,.246,.145]];
+    case "apex":return [twin(x,.401,.142,.604,.601),[-.034,.435,.555,.239,.161]];
     case "bmw":return [twin(x,.376),[-.012,.565,.612,.31,.129]];
     case "g80":return [twin(x,.392,.148,.584),wide(x-.196,.427)];
     case "wagon":return [twin(x,.401,.152,.58),wide(x-.2005,.392,.152,.58)];
@@ -30,6 +34,8 @@ export function cockpitLayout(model,v){
 const dark=0x11151a,black=0x06080c,steel=0x74828d,satin=0xbcc6cc,ivory=0xf4e9d4;
 const sides=[-1,1],pi=Math.PI;
 const trim={
+  trek:[0x2e3030,0x795135,0xffb045],shuttle:[0x27383e,0xddd6c8,0x68ebe1],
+  rally:[0x22262e,0x254684,0xc6e746],apex:[0x14161d,0xa52327,0xff5837],
   bmw:[0x1e2329,0x874d32,0x63baff],g80:[0x342127,0x9a2835,0xffb880],
   wagon:[0x161e24,0x383f48,0x74b5ff],evy:[0x1d2127,0xe9e2d4,0x66f3ef],
   gt:[0x1b2026,0x9c3834,0x50d7fa],peak:[0x202329,0x4b525a,0xffcb4f],
@@ -60,23 +66,25 @@ function radial(kit){
 export function steeringGeometry(id){
   const k=parts(T),cube=new T.BoxGeometry(),dot=radial(k),R=handwheel.radius;
   const [hide,lower,accent]=trim[id],old=id==="retro",race=id==="sport",lux=id==="g80",simple=id==="evy";
-  const square=["evy","cross","box","sport","wagon"].includes(id);
-  const round=["mini","cross","gt","coupe","peak","bmw","box","suv","sport"].includes(id);
+  const square=["evy","cross","box","sport","wagon","shuttle","apex","rally"].includes(id);
+  const round=["mini","cross","gt","coupe","peak","bmw","box","suv","sport","rally"].includes(id);
   const paint=lux?lower:old?0x35271e:hide;
   const bar=(color,x,y,z,w,h,d,rz=0)=>k.add(cube,color,x,y,z,w,h,d,0,0,rz);
-  const rim=[],rad=old?.0125:race||id==="bmw"?.019:.0165;
+  const rim=[],rad=old?.0125:race||id==="bmw"||id==="trek"||id==="apex"?.019:.0165;
   for(let j=0;j<48;j++){
     const t=j*pi/24;
     let y=R*Math.sin(t),x=R*Math.cos(t);
     if(square)y=Math.max(y,-R*(race?.79:.873));
     if(id==="cross"||simple)y=Math.min(y,R*.94);
+    if(id==="apex")y=Math.min(y,R*.838);
+    if(id==="shuttle")y=Math.min(y,R*.929);
     rim.push(new T.Vector3(x,y,0));
   }
   k.add(new T.TubeGeometry(new T.CatmullRomCurve3(rim,true),56,rad,8,true),paint);
   if(!old&&!simple)for(const s of sides){
     const pad=bevel([[.126,.018],[.157,.013],[.142,.074],[.117,.09],[.11,.074]],.029,.004);
     k.add(pad,paint,0,0,-.002,s,1,1);
-    if(!["suv","sedan","mini","cross"].includes(id)){
+    if(!["suv","sedan","mini","cross","shuttle","trek"].includes(id)){
       const paddle=bevel([[.083,-.039],[.104,-.061],[.119,.054],[.084,race?.112:.084]],.009);
       k.add(paddle,steel,0,0,.041,s,1,1);
       bar(ivory,s*.098,.055,.035,.013,.002,.002);
@@ -91,7 +99,11 @@ export function steeringGeometry(id){
     const keys=bevel([[.051,-.025],[.118,base-.009],[.134,base+.019],[.046,.027]],.014);
     k.add(keys,black,0,0,-.019,s,1,1);
     const h=base*.7+.005;
-    if(race){
+    if(id==="apex"){
+      dot(s>0?lower:accent,s*.088,-.035,-.026,.017,.014);
+      bar(satin,s*.088,-.035,-.034,.003,.018,.003,-s*.38);
+      for(let j=0;j<3;j++)dot(j===1?satin:steel,s*(.069+j*.019),.006,-.028,.006);
+    }else if(race){
       dot(s>0?0xd31618:0xd15e18,.081*s,-.034,-.029,.017,.011);
       dot(black,.08*s,h,-.028,.01);bar(ivory,s*.08,h,-.032,.009,.002,.002);
     }else if(simple||id==="cross"){
@@ -102,18 +114,26 @@ export function steeringGeometry(id){
       bar(satin,s*.077,h,-.035,.009,.002,.002);
     }
   }
-  if(old){
+  if(id==="trek"){
+    // Four-spoke wheel and a broad leather hub with brushed inlays.
+    for(const s of sides){
+      bar(dark,s*.072,-.079,0,.036,.115,.03,s*.6);
+      bar(steel,s*.077,-.082,-.017,.009,.095,.004,s*.6);
+    }
+  }else if(id==="shuttle"){
+    bar(steel,0,-.134,0,.121,.009,.021);
+  }else if(old){
     for(const s of sides)bar(paint,s*.073,-.079,0,.021,.103,.022,s*.4);
   }else if(id==="cross"){
     bar(0x89633d,0,-.093,0,.031,.103,.012);
     for(let j=-3;j<=3;j++)bar(0xe4b76d,j*.004,-.092,-.008,.001,.08,.001);
   }else{
-    const split=["coupe","gt","peak","box","g80","evy","bmw"].includes(id);
+    const split=["coupe","gt","peak","box","g80","evy","bmw","apex"].includes(id);
     const d=id==="bmw"?.027:lux?.043:id==="evy"?.033:.018;
     const bottom=square?(race?-.12:-.134):-.15;
     for(const s of sides){
       const foot=bevel([[.013,bottom],[d+.012,bottom],[.063,-.037],[.021,-.039]],.016);
-      k.add(foot,race?dark:satin,0,0,-.001,s,1,1);
+      k.add(foot,id==="apex"?lower:race?dark:satin,0,0,-.001,s,1,1);
     }
     bar(split?dark:paint,0,(bottom-.036)/2,-.002,split?d*1.25:.032,-bottom-.031,.019);
     if(id==="peak"||id==="coupe")dot(0xc83c29,-.064,-.066,-.018,.014,.012);
@@ -123,11 +143,13 @@ export function steeringGeometry(id){
     dot(steel,0,0,-.014,r+.003,.029);dot(paint,0,0,-.025,r,.033);
     k.add(new T.TorusGeometry(r-.004,.0017,4,28),id==="mini"?accent:dark,0,0,-.042);
   }else{
-    const w=old?.122:lux?.086:simple?.07:.064;
+    const w=old?.122:lux?.086:id==="shuttle"?.084:id==="trek"?.078:simple?.07:.064;
     k.add(bevel([[-w*.69,-.052],[w*.69,-.052],[w,-.027],[w,.034],[w*.67,.046],[-w*.67,.046],[-w,.034],[-w,-.027]],.064,.013),paint,0,0,-.011);
   }
   // Abstract in-game medallions with distinct finishes.
-  if(old||lux||simple||id==="mini"||id==="cross"){
+  if(id==="shuttle"){
+    for(let i=-1;i<=1;i++)bar(i===0?accent:satin,.014*i,0,-.046,.008,.021,.003,.16);
+  }else if(old||lux||simple||id==="mini"||id==="cross"){
     for(const s of sides)bar(old?steel:satin,s*.021,0,-.045,.035,.005,.002,s*(lux?.21:0));
     if(!simple&&!old)dot(black,0,0,-.047,.014,.003,.01);
   }else{
@@ -135,7 +157,11 @@ export function steeringGeometry(id){
     if(id==="bmw"||id==="wagon")dot(0x3281c7,0,0,-.05,.009,.002);
     else for(const s of sides)bar(race?dark:satin,.004*s,0,-.051,.0025,.017,.002,s*.48);
   }
-  if(id==="peak"||race||id==="wagon"){
+  if(id==="rally"){
+    for(const s of [-1,0,1])bar(s===0?accent:lower,s*.013,R-.001,-.016,.011,.032,.004);
+  }else if(id==="apex"){
+    bar(accent,0,R*.838,-.018,.016,.034,.005);
+  }else if(id==="peak"||race||id==="wagon"){
     bar(accent,0,R,-rad,.009,.033,.003);
     if(race)for(let j=-3;j<=3;j++)bar(j===0?0xffd13e:0xe63525,j*.012,R-.002*j*j,-rad,.008,.005,.003);
   }
@@ -199,6 +225,52 @@ export function buildDashboard(k,v,id){
     box(leather,0,.527,.74,.084,.136,.079);
   }
   switch(id){
+    case "trek":
+      // A braced passenger grab rail, tall louvres and knurled dials.
+      box(leather,-.451,.448,.63,.428,.159,.06);
+      soft(inlay,-.451,.458,.511,.316,.044,.058);
+      for(const s of sides){
+        box(steel,-.451+s*.146,.458,.555,.041,.056,.111);
+        vent(s*.686,.492,.088,.19,.576,satin);
+        vent(-.014+s*.182,.493,.061,.193,.594,leather);
+        dial(steel,-.014+s*.117,.342,.52,.038,.04);
+        dial(dark,-.014+s*.117,.342,.496,.032,.016);
+        box(lamp,-.014+s*.117,.362,.485,.004,.014,.005);
+      }
+      keys(-.014,.345,.519,3);break;
+    case "shuttle":
+      // Floating tablet, textile shelf and a full-width linear air outlet.
+      soft(inlay,0,.409,.637,w-.016,.092,.093);
+      box(dark,0,.452,.593,w-.066,.027,.014);
+      box(lamp,0,.441,.584,w-.071,.005,.007);
+      for(const s of sides)vent(s*.664,.449,.125,.053,.583,inlay);
+      soft(black,-.068,.341,.533,.334,.043,.045);
+      for(let i=-2;i<=2;i++)box(i?ivory:lamp,-.068+i*.057,.343,.507,.029,.005,.004);
+      break;
+    case "rally":
+      // Recessed binnacle, colour-matched crash pad, toggle switches.
+      soft(black,X,.691,.649,.391,.017,.142,-.043);
+      for(const s of sides)roundVent(.685*s,.467,.053,true);
+      box(inlay,-.404,.461,.613,.388,.096,.078);
+      box(lamp,-.409,.431,.571,.366,.008,.007);
+      vent(-.046,.389,.257,.058,.542);
+      for(let i=-2;i<=2;i++){
+        const x=-.046+i*.044;
+        dial(steel,x,.321,.509,.016,.019);
+        box(i===0?0xe14426:ivory,x,.315,.486,.011,.012,.041,-.42);
+      }
+      break;
+    case "apex":
+      // Canted centre bridge and a pair of raised turbine vents.
+      for(const s of sides){
+        roundVent(-.034+s*.064,.589,.046,true);
+        vent(X+s*.264,.487,.062,.141,.566,inlay);
+        soft(inlay,-.034+s*.139,.387,.548,.02,.297,.046,.205);
+      }
+      soft(leather,-.451,.477,.605,.403,.116,.073);
+      box(lamp,-.451,.48,.561,.352,.006,.008);
+      keys(-.034,.297,.465,5);
+      break;
     case "evy":
       box(ivory,0,.434,.609,w-.045,.073,.056);
       box(black,0,.481,.643,w-.06,.024,.082);
@@ -276,10 +348,19 @@ export function buildDashboard(k,v,id){
       keys(0,.375,.528);
       break;
   }
+  if(id==="shuttle"){
+    // Leave the walk-through between the front seats open.
+    soft(inlay,-.068,.247,.525,.31,.051,.192);
+    dial(steel,-.068,.278,.479,.041,.041);
+    return;
+  }
   soft(leather,0,.043,.208,.213,.199,.671);
   if(id==="evy")return;
   box(black,0,.15,.263,.172,.026,.367);
-  if(["g80","gt","bmw","wagon","peak"].includes(id)){
+  if(id==="apex"){
+    soft(inlay,0,.175,.312,.122,.027,.094,.16);
+    for(const i of [-1,0,1])box(i===0?lamp:steel,i*.046,.174,.204,.028,.026,.061,.09);
+  }else if(["g80","gt","bmw","wagon","peak"].includes(id)){
     for(const z of id==="g80"?[.168,.286]:[.205]){
       k.detail.add(new T.CylinderGeometry(.043,.046,.029,16),satin,0,Y+.18,Z+z);
       k.detail.add(new T.CylinderGeometry(.037,.037,.008,16),dark,0,Y+.197,Z+z);

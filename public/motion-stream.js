@@ -4,7 +4,7 @@ import {trafficLink} from "./traffic-link.js";
 import {receiveArcade} from "./arcade-presence.js";
 import {maxGlideSpeed} from "./glide-pose.js";
 import {carSpec} from "./daegu-car.js";
-import {isRiverRide,riverFleet} from "./daegu-river.js";
+import {isRiverRide,rentalFleet as riverFleet} from "./daegu-river.js";
 import {blendBoarding} from "./boarding-motion.js";
 import {boardingHeight,boardingStep} from "./park-boarding.js";
 

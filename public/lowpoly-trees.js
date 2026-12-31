@@ -85,7 +85,7 @@ function treeShapes(T){
   return shapes;
 }
 
-export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPart,registerCrownLod}){
+export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPart,registerCrownLod,onDeciduous}){
   const {small,medium,large,wood,lods}=treeShapes(T);
   // Each near/far pair owns both keys in the district LOD lookup.
   if(registerCrownLod)for(const [near,far,range] of lods)registerCrownLod(near,far,range);
@@ -264,6 +264,7 @@ export function makeTreeBuilder(T,scene,{clearance,rand,fits=()=>true,snapshotPa
     if(!shapes[style](parts,state,colors,x,z,height,spread)||!state.top.y){
       return null;
     }
+    if(colors!==treePalettes.pine)onDeciduous?.(x,z,height);
     for(const mesh of parts){
       if(terrainAnchor)mesh.userData.terrainAnchor=terrainAnchor;
       else if(working)delete mesh.userData.terrainAnchor;

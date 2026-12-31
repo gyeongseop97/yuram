@@ -85,6 +85,17 @@ const peer=models.create(0x114477,null,null,"another");
 models.update(peer,person,{now,clock:now,secondaryMotion:true});
 assert.equal(peer.hairSpring.mesh.geometry,model.hairSpring.mesh.geometry);
 assert.notEqual(peer.hairSpring.mesh.skeleton,model.hairSpring.mesh.skeleton);
+// Off-rig clothing must return to its own mount after changing or swimming.
+for(const outfit of ["jacket","hanbok","tee","dress","coat","jacket"]){
+  person.look.outfit=outfit;frame();
+  assert(model.layers.filter(l=>!l.mesh.parent).length>=9);
+  for(const {mesh,mount} of model.layers)assert.equal(mesh.parent,mesh.visible?mount:null,outfit);
+  assert.equal(model.jacket.parent===model.garb,outfit==="jacket");
+  assert.equal(model.overcoat.parent===model.garb,outfit==="coat");
+  assert.equal(model.jersey.parent===model.chest,outfit==="tee");
+}
+person.beachSuit="tide";frame();assert(!model.jacket.parent);
+delete person.beachSuit;frame();assert.equal(model.jacket.parent,model.garb);
 models.dispose(peer);models.dispose(model);
 
 // Regression for the jacket side seam in the close-up turn preview.

@@ -1,8 +1,11 @@
+import {metroEntrances} from "./daegu-sites.js";
+import {metroGates} from "./daegu-metro.js";
+import {surfaceAt} from "./daegu-art-grid.js";
 // Static roadside obstacles in Daegu local metres. The same anchors that
 // produce the near models feed this index; revisiting a tile is idempotent.
 const cells=new Map(),items=[];
 const bin=v=>Math.floor(v/12),key=(i,j)=>i*4096+j;
-function add(x,z,y,X,Z,Y,r,h){
+function add(x,z,y,X,Z,Y,r,h,vehicleOnly=false){
   if(!Number.isFinite(x+z+y+X+Z+Y+r+h)||r<=0||h<=0)return;
   const first=key(bin(Math.min(x,X)-r),bin(Math.min(z,Z)-r));
   const prior=cells.get(first);
@@ -10,7 +13,8 @@ function add(x,z,y,X,Z,Y,r,h){
   if(existing)return existing;
   const dx=X-x,dz=Z-z;
   const p={x,z,y,X,Z,Y,r,h,dx,dz,inv:1/(dx*dx+dz*dz||1),low:Math.min(y,Y)-.12,high:Math.max(y,Y)+h};
-  items.push(p);
+  if(vehicleOnly)p.vehicleOnly=true;
+  else items.push(p);
   for(let i=bin(Math.min(x,X)-r);i<=bin(Math.max(x,X)+r);i++){
     for(let j=bin(Math.min(z,Z)-r);j<=bin(Math.max(z,Z)+r);j++){
       const k=key(i,j);
@@ -57,7 +61,7 @@ export function obstacleAt(x,z,r,y){
     const list=cells.get(key(i,j));
     if(!list)continue;
     for(const p of list){
-      if(p.broken)continue;
+      if(p.broken||p.vehicleOnly)continue;
       const dx=x-p.x,dz=z-p.z,t=clamp((dx*p.dx+dz*p.dz)*p.inv,0,1);
       if((dx-t*p.dx)**2+(dz-t*p.dz)**2>=(r+p.r)**2)continue;
       if(typeof y==="function")y=y(x,z);
@@ -67,10 +71,36 @@ export function obstacleAt(x,z,r,y){
   return false;
 }
 
+// The two district stairways are aligned along local Z, regular exits
+// along local X. Cars must stop at the stair lips even before art streams
+// in. This fixed layer never enters the pedestrian routing worker.
+let gatesReady=false;
+function indexGates(){
+  const index=({x,z,yaw,compact},district)=>{
+    const c=Math.cos(yaw),s=Math.sin(yaw),y=surfaceAt(x,z);
+    function wall(u,v,U,V,r){
+      add(x+u*c+v*s,z-u*s+v*c,y,x+U*c+V*s,z-U*s+V*c,y,r,3.55,true);
+    }
+    if(compact){wall(0,.4,0,.4,.2);return;}
+    const a=district?1.78:3.99,b=district?5.06:1.41;
+    for(const side of [-1,1]){
+      wall(side*a,-b,side*a,b,.135);
+      wall(-a,side*b,a,side*b,.135);
+    }
+    wall(-a,0,a,0,.11);
+    if(district){
+      wall(2.72,4.99,2.72,4.99,.155);
+      wall(-2.39,3.775,-2.39,5.285,.074);
+    }else wall(-4.6,-1.16,-4.6,-1.16,.16);
+  };
+  for(const p of Object.values(metroEntrances))index(p,true);
+  for(const p of metroGates)index(p,false);
+  gatesReady=true;
+}
 // Oriented vehicle rectangle vs a capsule. Check endpoints, crossings and
 // the projection of each corner. Thin rails can't slip between tyre samples.
 export function obstacleBox(x,z,heading,w,d,y){
-  if(!items.length)return null;
+  if(!gatesReady)indexGates();
   const a=heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
   const rx=Math.abs(c)*w+Math.abs(s)*d,rz=Math.abs(s)*w+Math.abs(c)*d;
   for(let i=bin(x-rx);i<=bin(x+rx);i++)for(let j=bin(z-rz);j<=bin(z+rz);j++){

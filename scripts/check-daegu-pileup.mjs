@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {carRentals} from "../public/daegu-car.js";
+// Observe the original queue, independently of where cars are rented.
 import {driveCar} from "../public/daegu-car-motion.js";
 import {createTraffic,styles,trafficNetwork} from "../public/daegu-traffic.js";
 import {slideQueue} from "../public/daegu-pileup.js";
@@ -18,7 +18,7 @@ assert.equal(approaches.size,1);
 const [approach]=approaches;
 Object.assign(approach,{speed:13.7,spacing:45,phase:12});
 function push(rate,speed,duration){
-  const sim=createTraffic(),observer=carRentals.find(r=>r.place==="seomun");
+  const sim=createTraffic(),observer={x:-1475.59,z:-58.18};
   let cars,time;
   for(let i=0;i<=305;i++)cars=sim(time=1795725798550+i*100,observer,.1);
   // The northbound lane veers west towards the back of the queue.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {Group} from "three";
 import {localFrame} from "../public/gyeongju-mesh.js";
 import {gangchangFurniture} from "../public/daegu-west-scene.js";
+import {fuelForecourt} from "../public/daegu-fuel-scene.js";
 import {westBridges} from "../public/daegu-west-bridge-scene.js";
 import {obstacleAt,obstacleBox,obstacleCount,obstaclesSince} from "../public/daegu-obstacles.js";
 import {gangchangLanes,gangchangWidth} from "../public/daegu-carriageways.js";
@@ -13,7 +14,7 @@ import {daeguWalkable,roads} from "../public/daegu-layout.js";
 import {drivingRoute} from "../public/daegu-navigation.js";
 import {daeguPoint,localDaegu} from "../public/region-coordinates.js";
 import {carFits} from "../public/daegu-car-motion.js";
-import {carRentals} from "../public/daegu-car.js";
+import {carRentals,carSpecs} from "../public/daegu-car.js";
 import {plaza,boulevard} from "../public/daegu-river.js";
 import {serviceStations,westParking} from "../public/daegu-west-service.js";
 
@@ -76,7 +77,37 @@ assert.ok(wetWest(-11200,1600));
 assert.equal(bridgeLevel(-11200,1600),undefined);
 assert.ok(!daeguWalkable({x:-11200,z:1600}));
 for(const p of [...serviceStations,...plaza,...boulevard])assert.ok(daeguWalkable(p),p.name);
-for(const p of serviceStations)assert.ok(carFits({...p,heading:0,model:"sedan"}),p.name);
+// Test the physical dispenser islands after streaming. All three service
+// lanes should be clear from the edge of the public road to the rear exit.
+for(const p of serviceStations){
+  let roadZ=0;
+  const labels=[];
+  const surface={face(vertices,indices,c,kind){
+    for(const [x,y,z] of vertices){
+      const rise=y-surfaceAt(x,z);
+      assert(rise>0&&rise<.04,p.name+" floating service lane");
+      if(kind==="asphalt"&&Math.abs(z-p.z)>Math.abs(roadZ))roadZ=z-p.z;
+    }
+  }};
+  const stationKit={close:surface,far:surface,frame(x,z){
+    return {base:surfaceAt(x,z),beam:noop,box:noop,lamp:noop,pole:noop,mass:noop,
+      sign:(u,y,v,w,h,text)=>labels.push(text)};
+  }};
+  const count=obstacleCount();
+  fuelForecourt(stationKit,p,roads);
+  fuelForecourt(stationKit,p,roads);
+  assert.equal(obstacleCount()-count,4,p.name+" duplicated islands");
+  assert(Math.abs(roadZ)>12&&Math.abs(roadZ)<45,p.name+" road connection");
+  for(const text of ["주유 · 충전","손세차","정비"])assert(labels.includes(text),p.name+" "+text);
+  for(const x of [-9,-3,3,9])assert(!carFits({...p,x:p.x+x,heading:0,model:"sedan"}),p.name+" missing post");
+  for(const x of [-6,0,6]){
+    for(const model of Object.keys(carSpecs))assert(carFits({...p,x:p.x+x,heading:0,model}),p.name+" "+model);
+    for(let dz=-10;dz<=Math.abs(roadZ);dz+=.5){
+      assert(carFits({x:p.x+x,z:p.z+dz*Math.sign(roadZ),heading:roadZ>0?0:180,model:"trek"}),
+        p.name+" blocked lane "+x+" at "+dz);
+    }
+  }
+}
 const a=daeguPoint(carRentals.find(p=>p.place==="banwoldang")),b=daeguPoint(westParking);
 const lengths=[];
 for(const [from,to] of [[a,b],[b,a]]){

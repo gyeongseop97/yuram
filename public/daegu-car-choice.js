@@ -1,8 +1,13 @@
 import {carSpecs} from "./daegu-car.js";
+import {roadMoto} from "./daegu-river.js";
 
 // Side silhouettes in the same scale as the actual fleet. Reuse the normal
 // in-game dialog instead of allocating another 3D renderer for the chooser.
 const outlines={
+  trek:["#c3a984","M1 20H40L43 6H65L79 19L106 20V37H1Z","M45 9H63L75 19H44Z",[19,86],'<path fill="#233746" d="M1 18H40V22H1ZM32 35H74V39H32ZM43 24H50V26H43Z"/><path stroke="#fff9cb" stroke-width="4" d="M97 24H106"/><path stroke="#fc4d3d" stroke-width="4" d="M3 22V31"/>'],
+  shuttle:["#42c0a2","M3 37V11Q3 5 12 5H72Q79 5 93 22L104 25Q108 27 108 37Z","M7 10H33V21H7ZM35 10H59V21H35ZM62 10H74L87 21H62Z",[20,87],'<path fill="#fff" d="M4 9Q5 4 12 4H70L77 8H9Z"/><path stroke="#214951" d="M33 23V36H60V22M36 25H41M63 25H68M7 25H32"/><path stroke="#f5463c" stroke-width="3" d="M5 13V28"/><path stroke="#fff9ce" stroke-width="2" d="M92 25L106 27"/>'],
+  rally:["#2460cc","M8 37L5 21L17 9H59L79 22L101 24L106 37Z","M11 21L21 12H40V21ZM43 12H58L74 21H43Z",[22,84],'<path fill="#162439" d="M3 8H36L35 11H3ZM5 35H107V39H5Z"/><path fill="#f7f4ed" d="M23 23H41L52 34H36ZM43 23H48L59 34H54Z"/><path stroke="#fa4848" stroke-width="4" d="M8 22L10 28"/><path stroke="#f4ffd5" stroke-width="3" d="M91 25L103 27"/>'],
+  apex:["#ffce48","M2 23L29 21Q54 6 80 24L101 29L108 38H5Z","M36 22Q52 11 74 24Z",[20,87],'<path fill="#15273a" d="M1 17H21V20H13V24H8V20H1ZM33 25L61 27L41 36H71V39H30ZM92 36H108V39H95Z"/><path stroke="#fff" stroke-width="2.3" d="M85 26L103 31"/><path stroke="#fd5544" stroke-width="3" d="M4 26H16"/>'],
   bmw:["#337cda","M2 23L19 20L36 10H57L77 21L104 24L108 30V38H2Z","M24 21L38 13H46V21ZM49 13H57L71 21H49Z",[20,87]],
   g80:["#76405d","M1 25Q14 23 31 13Q51 5 77 21L104 24L108 29V38H1Z","M20 22Q31 13 44 13V22ZM47 13Q58 12 72 22Z",[21,86],'<path stroke="#eee" stroke-width="2" d="M94 26H106M94 29H106M7 35H102"/><path stroke="#ff6558" stroke-width="2" d="M2 26H16M2 29H16"/>'],
   suv:["#54c6f8","M4 30 7 11Q8 7 15 7H58Q64 7 68 12L79 22 94 24Q99 25 99 32V39H4Z",
@@ -48,9 +53,17 @@ function standardTrim(model){
     <path stroke="#ff665b" stroke-width="3" d="${model==="mini"||model==="box"?"M11 27H18":"M5 27H13"}"/><path stroke="#fff6cb" stroke-width="3" d="M89 29H98"/>`;
 }
 export function thumbnail(model,colour,rim=0){
+  if(model==="roadMoto")return `<svg aria-hidden="true" viewBox="0 0 110 50" style="width:106px;flex-shrink:0">
+    <ellipse cx="54" cy="44" rx="51" ry="3.1" fill="#07182e" opacity=".65"/>
+    <g fill="#697986" stroke="#142137" stroke-width="6"><circle cx="22" cy="34" r="10"/><circle cx="88" cy="34" r="10"/></g>
+    <path fill="none" stroke="#d8a94f" stroke-width="4" d="M88 34L76 9H69M22 34L52 31"/>
+    <path fill="#1b2f41" d="M7 8L45 13L69 16L65 37H48L37 23L15 16Z"/>
+    <path fill="#327df6" d="M4 6L30 9L45 16Q58 4 72 14L82 4L92 16L78 21L66 37H55L62 23L20 16Z"/>
+    <path fill="none" stroke="#93eff7" stroke-width="2" d="M11 10L50 20L75 15"/>
+    <path fill="#fff1ac" d="M82 10H87L92 16L84 15Z"/></svg>`;
   const [base,shell,glass,axles=[20,86],trim]=outlines[model],paint=colour??base;
   const tyres=axles.map(x=>
-    '<circle cx="'+x+'" cy="36" r="10" fill="#101f31"/><circle cx="'+x+'" cy="36" r="6.5" stroke="#93a1b2" fill="'+["#bdccda","#303747","#d2a568"][rim]+'"/>'+
+    '<circle cx="'+x+'" cy="36" r="10" fill="#101f31"/><circle cx="'+x+'" cy="36" r="6.5" stroke="#93a1b2" fill="'+["#bdccda","#303747","#d2a568","#4d5663","#969fac"][rim]+'"/>'+
     (rim?Array.from({length:rim===1?5:9},(_,i)=>'<path d="M'+x+' 36v-6" stroke="'+(rim===1?'#b5c3ce':'#574c3b')+'" stroke-width="1.2" transform="rotate('+(i*(rim===1?72:40))+' '+x+' 36)"/>').join(""):'')+
     '<circle cx="'+x+'" cy="36" r="2" fill="#42627a"/>').join("");
   return `<svg aria-hidden="true" viewBox="0 0 110 50" style="width:106px;flex-shrink:0">
@@ -61,7 +74,7 @@ export function thumbnail(model,colour,rim=0){
 export function chooseCar(done,focusGame){
   chooseRental({id:"daegu-car-choice",tag:"대구 · 무료 대여",title:"렌터카 선택",
     description:"출력과 가속은 대표 트림을 참고한 게임 수치예요. 정차하면 친구도 동승할 수 있어요.",
-    fleet:carSpecs,icon:thumbnail},done,focusGame);
+    fleet:{roadMoto,...carSpecs},icon:thumbnail},done,focusGame);
 }
 export function chooseRental({id,tag,title,description,fleet,icon},done,focusGame){
   if(document.getElementById(id))return;

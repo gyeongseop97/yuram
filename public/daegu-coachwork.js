@@ -1,8 +1,38 @@
+import * as T from "three";
 // Measured in the local vehicle frame (metres). Keep the suspension,
 // occupant anchors and collision footprint independent of the coachwork.
 // Each station is [longitudinal position, roof crown, glass half-width].
 // Zero-height end stations pick up the door sill exactly.
 export const coachProfiles={
+  trek:{
+    base:.901,drop:.079,kick:.019,flare:.053,sweep:.122,arch:.087,
+    seams:[1.065,-.512],posts:[],pillar:2,mirror:.927,
+    path:[[-.61,0,.901],[-.576,1.476,.862],[-.52,1.859,.777],[-.407,1.91,.773],
+      [-.116,1.92,.788],[.285,1.917,.795],[.563,1.895,.792],[.667,1.838,.795],
+      [.878,1.619,.833],[1.194,1.299,.881],[1.325,0,.901]]
+  },
+  shuttle:{
+    base:.872,drop:.209,kick:.069,flare:.014,sweep:.178,arch:.031,glassRoof:true,spoiler:.096,
+    seams:[1.118,-.082,-1.365],posts:[4,7],pillar:1,mirror:1.073,
+    path:[[-2.25,0,.872],[-2.198,1.51,.852],[-2.134,1.867,.813],[-1.964,1.942,.808],
+      [-1.365,1.956,.813],[-.928,1.96,.818],[-.518,1.96,.818],[-.082,1.96,.819],
+      [.389,1.955,.815],[.688,1.928,.811],[.856,1.862,.812],
+      [1.079,1.659,.825],[1.377,1.358,.861],[1.63,0,.872]]
+  },
+  rally:{
+    base:.801,drop:.202,kick:.097,flare:.068,sweep:.184,arch:.069,
+    seams:[.796,-.344,-1.11],posts:[4],pillar:2,mirror:.623,
+    path:[[-1.923,0,.801],[-1.816,1.242,.772],[-1.568,1.447,.701],
+      [-1.11,1.5,.704],[-.344,1.524,.693],[.054,1.481,.695],[.258,1.408,.702],
+      [.401,1.328,.72],[.747,1.133,.778],[1.02,0,.801]]
+  },
+  apex:{
+    base:.843,drop:.316,kick:.118,flare:.119,sweep:.316,arch:.036,glassRoof:true,
+    seams:[.6,-.816],posts:[],pillar:3,mirror:.411,
+    path:[[-1.414,0,.843],[-1.252,1.041,.764],[-1.039,1.154,.717],
+      [-.851,1.22,.696],[-.569,1.284,.689],[-.322,1.303,.678],
+      [-.091,1.288,.675],[.172,1.228,.698],[.386,1.142,.723],[.694,.992,.782],[.997,0,.843]]
+  },
   evy:{
     base:.862,drop:.306,kick:.163,flare:.044,sweep:.252,arch:.044,glassRoof:true,
     seams:[.89,-.38,-1.43],posts:[6,3],pillar:2,mirror:.78,
@@ -113,6 +143,120 @@ export function signature(k,v,front,{dark,glow,amber,ridge,strip,frame}){
     for(const s of sides)kit.add(shape,color,0,0,0,s);
   };
   wrap(k.detail,ink,.969,.021,.013,[[0,lip,.109],[.031,lip,.112],[.079,lip,.112]]);
+  if(line==="trek"){
+    // Brushed skid plate, twin tow hooks and C-shaped light housings.
+    vent([[0,1,.262],[0,.994,.416],[0,.72,.472],[0,.512,.487]],.026);
+    bright([[0,.472,.257],[0,.576,.344],[0,.561,.369]],.035);
+    if(front){
+      vent([[0,.525,.495],[0,.61,.556],[0,.61,1.007],[0,.525,1.033]],.026);
+      for(let i=0;i<6;i++)dark(ridge(0,.56,.567+i*.069,.021),.042,slate);
+      dark(ridge(0,.62,.691,.125),.05,ink);
+      bright(ridge(0,.613,.792,.021),.06);
+      dark(ridge(0,.123,.71,.092),.061,slate);
+      vent(ridge(.62,.958,.588,.43),.031);
+      for(const y of [.655,.848])glow(ridge(.663,.855,y,.092),.044);
+      glow(ridge(.86,.922,.65,.315),.045);
+      glow(ridge(.658,.919,.94,.04),.048);
+      amber(ridge(.644,.918,.6,.041),.047);
+      wrap(k.front,white,.919,.048,.017,[[0,.94,.041],[.085,.948,.042],[.214,.972,.023]]);
+      for(const s of sides)k.tube(0xdb511e,.019,[[.468*s,.38,L-.025],[.468*s,.297,L-.004],[.592*s,.297,L-.012],[.592*s,.381,L-.039]],8);
+    }else{
+      vent([[.707,.951,.513],[.694,.969,.607],[.704,.966,1.044],[.742,.907,1.103]]);
+      glow(ridge(.735,.935,.965,.087));
+      glow(ridge(.735,.802,.608,.411));
+      glow(ridge(.871,.942,.602,.366));
+      glow(ridge(.737,.926,.557,.063));
+      amber(ridge(.725,.934,.824,.057),.053);
+      wrap(k.rear,white,.921,.039,.016,[[0,.953,.067],[.078,.959,.064],[.233,.975,.051]]);
+      vent(ridge(0,.184,1.002,.048),.023);
+      for(const y of [.601,.888])dark(ridge(0,.593,y,.013),.018,slate);
+    }
+    return front?.467:.517;
+  }
+  if(line==="shuttle"){
+    // Continuous thin light bridge. Corner matrix lamps sit below it.
+    vent([[0,.961,.167],[0,.959,.234],[0,.591,.308]]);
+    if(front){
+      vent(ridge(0,.944,.668,.087,.015),.024);
+      glow(ridge(0,.932,.707,.023,.012),.036);
+      wrap(k.front,white,.93,.036,.016,[[0,.719,.024],[.08,.738,.018],[.19,.754,.009]]);
+      vent([[.669,.945,.326],[.624,.943,.382],[.642,.951,.644],[.703,.935,.666]],.022);
+      for(let i=0;i<2;i++)for(let j=0;j<2;j++)glow(ridge(.696+j*.119,.787+j*.119,.426+i*.082,.056));
+      amber(ridge(.663,.921,.59,.041),.048);
+      vent(ridge(0,.572,.222,.11),.032);
+      slat(0,.55,.232,3,.033);
+    }else{
+      vent(ridge(0,.973,.876,.124,.009),.024);
+      glow(ridge(0,.961,.919,.031,.014),.044);
+      vent(ridge(.809,.979,.386,.511),.022);
+      for(let i=0;i<8;i++)glow(ridge(.84,.946,.421+i*.051,.032),.042);
+      amber(ridge(.659,.953,.877,.038),.049);
+      wrap(k.rear,white,.96,.042,.017,[[0,.932,.028],[.04,.947,.029],[.181,.96,.012]]);
+      bright(ridge(0,.615,.352,.014));
+    }
+    return front?.372:.633;
+  }
+  if(line==="rally"){
+    // Short-wheelbase hot hatch. The splitter and cheek vents return
+    // around the fender rather than ending at the edge of the headlights.
+    vent([[0,.999,.129],[0,.983,.276],[0,.753,.283]],.024);
+    dark(ridge(0,.978,.166,.018),.041,0xe52726);
+    if(front){
+      vent([[0,.647,.227],[0,.57,.461],[0,.408,.574]],.026);
+      slat(0,.547,.241,5,.039);
+      vent([[.628,.951,.24],[.671,.902,.459],[.84,.953,.516]]);
+      bright(ridge(.774,.898,.299,.027,.054));
+      vent([[0,.478,.53],[0,.952,.568,.038],[0,.926,.724,.03],[0,.611,.688,.022]]);
+      glow(ridge(.547,.91,.627,.034,.056));
+      for(const x of [.511,.67,.818])glow(ridge(x,x+.084,.666,.022,.019));
+      amber(ridge(.554,.925,.562,.043,.046));
+      wrap(k.front,white,.91,.04,.016,[[0,.685,.033],[.05,.696,.034],[.188,.778,.006]]);
+    }else{
+      vent([[.378,.89,.741],[.338,.982,.878],[.406,.932,.952]]);
+      glow(ridge(.396,.944,.845,.044,.031));
+      glow([[.806,.849,.747],[.886,.954,.89]]);
+      amber(ridge(.482,.82,.786,.036,.019));
+      wrap(k.rear,white,.934,.035,.017,[[0,.868,.044],[.09,.885,.067],[.254,.94,.022]]);
+      for(const s of sides)for(const x of [.481,.614]){
+        const [dx,dy,dz]=frame(-L).face(x,.243,.056);
+        k.detail.add(new T.CylinderGeometry(.053,.055,.083,12),silver,s*dx,dy,dz,1,1,1,Math.PI*.5);
+        k.detail.add(new T.CircleGeometry(.043,12),black,s*dx,dy,dz-.043);
+      }
+      vent(ridge(0,.333,.492,.151));
+    }
+    return front?.456:.574;
+  }
+  if(line==="apex"){
+    vent([[0,.969,.091],[0,.982,.195],[0,.641,.231]],.022);
+    if(front){
+      // Recessed tapered intakes, forked lenses and chamfered nose.
+      vent([[.371,.879,.162],[.458,.965,.271],[.648,.887,.346]],.026);
+      vent([[0,.212,.101],[0,.442,.141],[0,.275,.245]],.024);
+      bright(ridge(.531,.869,.232,.014,.05),.042);
+      vent([[.682,.867,.347],[.433,.952,.439,.052],[.728,.909,.551,.006]],.023);
+      glow(ridge(.461,.896,.428,.029,.077),.041);
+      glow([[.609,.691,.37],[.718,.795,.483]],.044);
+      amber(ridge(.632,.884,.377,.034,.045),.05);
+      wrap(k.front,white,.912,.044,.018,[[0,.506,.028],[.069,.54,.029],[.197,.562,.005]]);
+    }else{
+      vent([[0,.854,.369],[0,.986,.541],[0,.925,.697],[0,.519,.709]]);
+      for(let j=0;j<3;j++)glow(ridge(.425+.176*j,.56+.176*j,.582+.017*j,.036,.028),.049);
+      amber(ridge(.546,.928,.502,.036,.051));
+      wrap(k.rear,white,.928,.042,.018,[[0,.642,.034],[.066,.657,.032],[.254,.709,.013]]);
+      vent(ridge(.362,.83,.182,.143));
+      for(const s of sides)for(let i=0;i<3;i++){
+        const [x,y,z]=frame(-L).face(.431+.145*i,.187,.046);
+        k.detail.add(strip([[[x-.011,.11,z-.034],[x-.011,.226,z+.031],[x-.011,.136,z+.214]],
+          [[x+.011,.11,z-.034],[x+.011,.226,z+.031],[x+.011,.136,z+.214]]],true),ink,0,0,0,s);
+      }
+      for(const s of sides){
+        const [x,y,z]=frame(-L).face(.424,.429,.054);
+        k.detail.add(new T.CylinderGeometry(.074,.077,.067,6),silver,s*x,y,z,1.19,1,.84,Math.PI*.5);
+        k.detail.add(new T.CircleGeometry(.063,6),black,s*x,y,z-.035,1.19,.84,1);
+      }
+    }
+    return front?.295:.34;
+  }
   if(line==="bmw"||line==="g80"){
     const luxury=line==="g80";
     vent([[0,.904,lip],[0,.864,lip+.043],[0,.674,lip+.081]]);
@@ -149,18 +293,19 @@ export function signature(k,v,front,{dark,glow,amber,ridge,strip,frame}){
         glow(ridge(x+.008,.955,h,.037,.024),.042);
         wrap(front?k.front:k.rear,white,.955,.042,.017,[[0,h+.024,.037],[.14,h+.046,.034],[.39,h+.06,.02]]);
       }
-      amber(ridge(.777,.929,.633,.013));
+      amber(ridge(front?.56:.45,.94,.625,.031,.024),.051);
     }else if(front){
       vent([[.505,.838,.566],[.418,.952,.687],[.48,.928,.731,.059]]);
       for(const x of [.498,.702]){
         glow(ridge(x,x+.132,.617,.031,.021));
         glow(ridge(x+.114,x+.14,.637,.069));
       }
-      amber(ridge(.861,.915,.661,.024));
+      amber(ridge(.527,.917,.674,.032,.025),.051);
     }else{
       vent([[.417,.908,.605],[.367,.955,.784],[.445,.934,.806]]);
       glow(ridge(.405,.884,.642,.04,.04));
       glow(ridge(.849,.92,.681,.092));
+      amber(ridge(.473,.849,.713,.034,.026),.054);
     }
     return front?(luxury?.487:.417):.523;
   }

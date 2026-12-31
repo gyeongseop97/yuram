@@ -1,4 +1,4 @@
-import {carSpec,gearFor,engineRpm,localGear} from "./daegu-car.js";
+import {carSpec,gearFor,engineRpm,localGear,localCabin,cabinExposure} from "./daegu-car.js";
 import {PLAZA_SHOW_BEAT_MS,PLAZA_SHOW_BEATS,PLAZA_SHOW_DURATION_MS,PLAZA_SHOW_HEARING_METRES,plazaShowNotes} from "./plaza-show.js";
 
 import {makeRideAudio} from "./gyeongju-world-audio.js";
@@ -243,6 +243,10 @@ export function makeSound(){
   // The dominant harmonic follows the four-stroke firing frequency. loadAt sets full engine sound in m/s².
   // One oscillator and one noise source serve the cabin.
   const engines={
+    trek:{turbo:true,loadAt:4.2,harmonics:[0,.58,.26,1,.35,.08,.51,.07,.12,.11]},
+    shuttle:{electric:true,loadAt:3.5,harmonics:[0,1,.15,.08,.025]},
+    rally:{turbo:true,loadAt:5.1,harmonics:[0,.51,.21,1,.19,.14,.54,.17,.06,.22]},
+    apex:{loadAt:7.4,harmonics:[0,.21,.29,.13,.32,1,.19,.07,.09,.12,.41,.04,.08,.05,.04,.13]},
     bmw:{turbo:true,loadAt:5,harmonics:[0,.34,1,.21,.58,.17,.23,.11,.06]},
     g80:{turbo:true,loadAt:5,harmonics:[0,.25,.36,1,.15,.13,.45,.09,.05,.17]},
     suv:{harmonics:[0,.52,1,.23,.41,.14,.18,.05,.09]},
@@ -267,6 +271,28 @@ export function makeSound(){
     cabin=null;
   }
   function stopCar(){stopCabin();stopSkid();}
+  // A short wall reflection followed by a darker, longer return. Build the
+  // two taps only on the first portal crossing. No impulse file or reverb bus
+  // is needed while walking, riding a bike or driving in the open.
+  function tunnelReturn(ctx,c,inside,opening){
+    if(!inside&&!c.reflections||!ctx.createDelay)return;
+    if(!c.reflections){
+      const wall=ctx.createBiquadFilter(),early=ctx.createDelay(.1),late=ctx.createDelay(.1);
+      const send=ctx.createGain(),returnGain=ctx.createGain(),second=ctx.createGain();
+      wall.type="lowpass";wall.frequency.value=1980;wall.Q.value=.55;
+      early.delayTime.value=.024;late.delayTime.value=.053;
+      send.gain.value=0;returnGain.gain.value=.53;second.gain.value=.49;
+      c.rev.connect(send);c.roll.connect(send);
+      send.connect(wall).connect(early).connect(returnGain).connect(master);
+      early.connect(late).connect(second).connect(returnGain);
+      c.nodes.push(wall,early,late,send,returnGain,second);
+      c.reflections=send;
+    }
+    const target=inside?.53+.34*opening:0;
+    if(c.echoLevel===target)return;
+    c.echoLevel=target;
+    c.reflections.gain.setTargetAtTime(target,ctx.currentTime,inside?.11:.18);
+  }
   function startCabin(ctx,tune){
     const motor=ctx.createOscillator(),air=ctx.createBufferSource();
     const exhaust=ctx.createBiquadFilter(),road=ctx.createBiquadFilter(),wind=ctx.createBiquadFilter();
@@ -368,11 +394,14 @@ export function makeSound(){
       c.turbo?.frequency.setTargetAtTime(520+rpm*.11+c.load*780,now,.14);
       c.rev.gain.setTargetAtTime(moving*(.013+.072*c.load)*cut,now,.033);
     }
+    const weather=localCabin.get(ride),opening=cabinExposure(ride);
+    const spray=weather?.wet??0,snow=weather?.snow??0;
+    tunnelReturn(ctx,c,weather?.covered,opening);
     c.air.playbackRate.setTargetAtTime(.74+.59*pace+.025*Math.sin(now*3.2),now,.1);
-    c.road.frequency.setTargetAtTime(145+pace*320,now,.1);
-    c.roll.gain.setTargetAtTime(.115*Math.sqrt(pace)*moving,now,.065);
-    c.wind.frequency.setTargetAtTime(440+pace*910,now,.105);
-    c.rush.gain.setTargetAtTime((tune===engines.sport?.195:.134)*pace**1.42,now,.09);
+    c.road.frequency.setTargetAtTime((145+pace*320)*(1+opening*.4+spray*.7-snow*.3),now,.1);
+    c.roll.gain.setTargetAtTime((.094+opening*.04+spray*.043-snow*.014)*Math.sqrt(pace)*moving,now,.085);
+    c.wind.frequency.setTargetAtTime((390+pace*745)*(1+.83*opening),now,.16);
+    c.rush.gain.setTargetAtTime((.083+.126*opening)*pace**1.42,now,.16);
   }
   // One shared noise loop drives both road scrub and the much narrower tire resonance.
   // Reuse it through quick changes of direction so repeated steering cannot stack voices.
@@ -445,8 +474,8 @@ export function makeSound(){
   }
   // In the open the rain is a bright wash with drops pattering through it; under an umbrella
   // or an awning it is a dull drumming on the cover. The two cross over as cover comes and goes.
-  function rain(strength,covered=false){
-    const ctx=playing(),amount=fraction(strength);
+  function rain(strength,covered=false,ride){
+    const ctx=playing(),amount=localCabin.get(ride)?.covered?0:fraction(strength);
     if(!ctx||amount<.02){
       if(rainfall&&rainStop===null){
         for(const {volume} of rainfall.values())volume.gain.setTargetAtTime(0,context.currentTime,.09);
@@ -456,8 +485,9 @@ export function makeSound(){
     }
     rainfall??=new Map();
     clearTimeout(rainStop);rainStop=null;
-    rainLayer(ctx,"rain/open",covered?0:amount*foleyLevels.rain);
-    rainLayer(ctx,"rain/cover",covered?amount*foleyLevels.rainCover:0);
+    const opening=covered?0:cabinExposure(ride);
+    rainLayer(ctx,"rain/open",opening*amount*foleyLevels.rain);
+    rainLayer(ctx,"rain/cover",(1-opening)*amount*foleyLevels.rainCover);
   }
   function stopStream(){
     clearTimeout(brookStop);brookStop=null;

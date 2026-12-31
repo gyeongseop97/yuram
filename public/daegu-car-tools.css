@@ -1,3 +1,16 @@
+#game-shell #car-flash{display:none}
+@media (any-pointer:coarse) {
+  #game-shell #car-flash:not([hidden]){
+    position:absolute;z-index:8;left:calc(var(--drive-left,18px) + 6px);
+    bottom:calc(env(safe-area-inset-bottom,0px) + clamp(138px,27%,182px));
+    width:51px;height:47px;display:grid;place-content:center;justify-items:center;
+    padding:0;border-radius:14px;border:1px solid #cdf0ff80;color:#e0f4ff;
+    background:#0c2943b8;box-shadow:inset 0 1px #fff2,0 2px 5px #092d4930;
+    font:600 11px/1.2 var(--travel-type);touch-action:none;user-select:none;-webkit-touch-callout:none;
+  }
+  #game-shell #car-flash[aria-pressed=true]{background:#1271cced;color:white;border-color:#9df5ff}
+  #game-shell #car-flash svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+}
 #game-shell #car-controls {
   position:absolute;left:max(10px,env(safe-area-inset-left));top:clamp(58px,16%,132px);
   width:min(318px,calc(100% - 22px));box-sizing:border-box;z-index:22;
@@ -36,6 +49,10 @@
 #cc-help,#cc-levels{font-size:12px;text-align:center;color:#b9dcfb;margin-top:8px;word-break:keep-all}
 #cc-levels{color:#fff;white-space:pre-wrap}
 #game-shell #car-extras button{width:100%;margin-top:7px;background:#1263a7}
+#cc-passenger .cc-seats{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px}
+#game-shell #cc-passenger button[aria-pressed=true]{opacity:1}
+#game-shell #cc-passenger [data-act=pane]{width:100%;margin:10px 0 7px}
+#cc-seat-hint{color:#b9dcfb;text-align:center;font-size:12px;word-break:keep-all}
 @media (pointer:coarse){
   #car-controls small{display:none}
   #game-shell #car-controls{max-height:calc(84% - 100px)}
@@ -45,4 +62,15 @@
 }
 @media (max-height:500px){
   #game-shell #car-controls{left:50%;transform:translateX(-50%);top:8px;max-height:calc(100% - 16px)}
+}
+
+#game-shell #cc-care{margin:5px 0 10px;padding:7px 5px 6px;border-radius:13px;background:#05264491}
+#game-shell #cc-care #cc-help{margin-top:0}
+#game-shell #cc-care button{font-size:12px}
+#game-shell #cc-care button.at-pump:enabled{background:#2279ae;border-color:#9aedff}
+#game-shell #car-service-status:not([hidden]){
+  position:absolute;z-index:10;left:50%;transform:translateX(-50%);top:22%;
+  padding:10px 22px 13px;border:1px solid #afddff96;border-radius:15px;color:#fff;
+  background:linear-gradient(90deg,#77e6ff var(--done),transparent 0) bottom/100% 4px no-repeat,#0a2549db;
+  font:600 15px var(--travel-type);pointer-events:none;white-space:nowrap
 }

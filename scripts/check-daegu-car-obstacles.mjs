@@ -13,6 +13,19 @@ import {localFrame} from "../public/gyeongju-mesh.js";
 import {spans,gangchangSections} from "../public/daegu-west-bridges.js";
 import {pavementRise,activateSidewalks,sidewalkSections,curbHeight} from "../public/daegu-sidewalk.js";
 import {suspension} from "../public/daegu-car-road.js";
+import {metroEntrances} from "../public/daegu-sites.js";
+import {metroGates} from "../public/daegu-metro.js";
+
+// The road beside Jungangno rentals must not lead down the covered stairs.
+for(const model of Object.keys(carSpecs)){
+  assert(!carFits({x:-132,z:-202,heading:7.6,model}),"Jungangno "+model);
+}
+for(const p of [...Object.values(metroEntrances),...metroGates]){
+  const y=surfaceAt(p.x,p.z);
+  assert(obstacleBox(p.x,p.z,0,.75,1.85,y),p.name+" stair or totem");
+  assert(!obstacleBox(p.x,p.z,0,.75,1.85,y+8),p.name+" bridge");
+  if(!p.compact)assert(!obstacleAt(p.x,p.z,.23,y),p.name+" pedestrian access");
+}
 
 const bearing=(a,b)=>Math.atan2(b.x-a.x,a.z-b.z)*180/Math.PI;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

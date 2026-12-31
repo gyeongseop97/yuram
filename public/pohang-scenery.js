@@ -207,7 +207,7 @@ function facades(root,detail){
  root.add(new T.Mesh(g,surface));
  }
 }
-export function buildCoast(scene,paving){
+export function buildCoast(scene,paving,crowns){
  const root=new T.Group();scene.add(root);const zList=[...new Set([...Array.from({length:171},(_,i)=>-3700+i*32),...profileRows,...geo.beach.map(p=>p[1]),...geo.pier.map(p=>p[1])])].sort((a,b)=>a-b);
  const row=(x,y)=>zList.map(z=>[x(z),y,z]);
  // 뭍의 풀밭과 모래밭은 모든 도시가 함께 쓰는 땅 질감을 입는다.
@@ -241,11 +241,12 @@ export function buildCoast(scene,paving){
  // bounding sphere per shade. Tints and leaf detail stay on the instances.
  const groves=new Map(),crownLods=new Map();
  let groundY=1.85,grove;
- const trees=makeTreeBuilder(T,root,{rand:random,clearance:{meshFits:()=>true,trim:()=>true},
+ const trees=makeTreeBuilder(T,root,{onDeciduous:(x,z,h)=>crowns?.add(x,z,h,groundY),rand:random,clearance:{meshFits:()=>true,trim:()=>true},
   registerCrownLod:(near,far)=>crownLods.set(near,far),
   snapshotPart(mesh){
-   const key=grove+"/"+mesh.geometry.uuid;
-   if(!groves.has(key))groves.set(key,{geometry:mesh.geometry,matrices:[],colors:[]});
+   const kind=mesh.material.userData.seasonFoliage??"";
+   const key=grove+"/"+mesh.geometry.uuid+"/"+kind;
+   if(!groves.has(key))groves.set(key,{kind,geometry:mesh.geometry,matrices:[],colors:[]});
    const batch=groves.get(key);
    mesh.position.y+=groundY;mesh.updateMatrix();
    batch.matrices.push(mesh.matrix.clone());batch.colors.push(mesh.material.color);
@@ -262,10 +263,10 @@ export function buildCoast(scene,paving){
   if(Math.abs(x-hill.x)<34&&Math.abs(z-hill.z)<33)continue;
   if(parkRoad.some((p,j)=>j&&segmentDistance({x,z},parkRoad[j-1],p)<9))continue;
   groundY=hillFloor({x,z})-.07;
-  trees.grow(x,z,{height:3.5+random()*4.7,spread:3.0+random()*3.4,palette:treePalettes.pine,style:i%3?"cloud":"branchy"});
+  trees.grow(x,z,{height:3.5+random()*4.7,spread:3.0+random()*3.4,palette:i%3?treePalettes.pine:treePalettes.maple,style:i%3?"cloud":"branchy"});
  }
- for(const {geometry,matrices,colors} of groves.values()){
-  const material=trees.facet(0xffffff,geometry.type==="TreeCrownGeometry"?"evergreen":"");
+ for(const {geometry,matrices,colors,kind} of groves.values()){
+  const material=trees.facet(0xffffff,kind);
   const batch=new T.InstancedMesh(geometry,material,matrices.length);
   for(let i=0;i<matrices.length;i++){batch.setMatrixAt(i,matrices[i]);batch.setColorAt(i,colors[i]);}
   batch.castShadow=batch.receiveShadow=true;

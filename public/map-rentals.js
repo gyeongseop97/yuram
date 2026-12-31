@@ -1,6 +1,6 @@
 import {coastPoint} from "./region-coordinates.js";
 import {mapFormat} from "./map-format.js";
-import {riverFleet} from "./daegu-river.js";
+import {rentalFleet as riverFleet} from "./daegu-river.js";
 
 // One small, reusable SVG button per parked vehicle, independent of POI filters.
 // Icon paths use a 24-unit grid with the vehicle facing right.
@@ -20,8 +20,8 @@ const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b
 
 function makePin(svg,surface,site,mini){
   const {rental,name,model}=site,{color,short}=types[rental];
-  const {path}=types[model==="tandem"?"bike":model==="moto"?"moto":rental];
-  const compact={formula:"내 포뮬러",cart:"내 카트",tandem:"2인 자전거",moto:"내 바이크"};
+  const {path}=types[model==="tandem"?"bike":model==="moto"||model==="roadMoto"?"moto":rental];
+  const compact={formula:"내 포뮬러",cart:"내 카트",tandem:"2인 자전거",moto:"내 바이크",roadMoto:"내 바이크"};
   const text=mini?(rental==="river"?"":short):compact[model]??name.replace("유람자전거","자전거");
   const height=mini?17:27,font=mini?9:12,icon=mini?13:18;
   const width=Math.ceil((text.length-.6*Number(text.includes(" ")))*font)+icon+(mini?8:17);

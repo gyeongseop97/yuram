@@ -63,10 +63,16 @@ const designs=new Map();
 export function trafficGeometry(model,distant){
   let design=designs.get(model);
   if(!design){
-    const original=trafficCoachwork(model);
-    const {v,windows}=original;
-    design={near:{v,windows,body:combine(original,false)},far:{v,windows,body:combine(original,true)}};
+    design={source:trafficCoachwork(model)};
     designs.set(model,design);
   }
-  return distant?design.far:design.near;
+  // A model seen only across a junction never needs its close-up buffers.
+  // Both versions share the glazing and the source is released once baked.
+  const key=distant?"far":"near";
+  if(!design[key]){
+    const {v,windows}=design.source;
+    design[key]={v,windows,body:combine(design.source,distant)};
+    if(design.near&&design.far)design.source=null;
+  }
+  return design[key];
 }

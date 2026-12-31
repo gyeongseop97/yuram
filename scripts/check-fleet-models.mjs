@@ -31,7 +31,13 @@ for(const eye of carRentals){
   }
 }
 assert.deepEqual(seen,new Set(Object.keys(carSpecs)));
-assert.deepEqual(Object.keys(carSpecs).filter(isElectric),["gt","evy"]);
+assert.deepEqual(new Set(Object.keys(carSpecs).filter(isElectric)),new Set(["gt","evy","shuttle"]));
+for(const [id,seats,top] of [["trek",2,1.92],["shuttle",4,1.96],["rally",4,1.524],["apex",2,1.303]]){
+ const v=styles.find(spec=>spec.model===id);
+ assert.equal(v.capacity,seats);
+ assert.equal(v.top,top);
+ assert(seen.has(id),id+" in replicated traffic");
+}
 for(const name of seen){
   assert(listPrice[name]>0);
   assert.match(thumbnail(name),/^<svg/);

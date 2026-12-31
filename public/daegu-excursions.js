@@ -4,11 +4,26 @@ import {spark,groundY,wheel,roofPoint,wheelSeat} from "./daegu-spark.js";
 import {ridge} from "./daegu-apsan.js";
 import {cablePeriod,cableDoor,cableSeats} from "./daegu-cable.js";
 import {vehicle,onFloor} from "./daegu-cabin.js";
+import {cityBusAt,fleetCount} from "./daegu-transit.js";
+import {cityLines} from "./daegu-services.js";
+import {grade} from "./daegu-grade.js";
+import {passengerService} from "./resident-coach.js";
 import {riverHire,hill} from "./daegu-river.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {gatTrail} from "./palgong.js";
 
 const rad=Math.PI/180,clamp=n=>Math.max(0,Math.min(1,n));
+const passengers=passengerService("daegu",{
+ count:fleetCount,
+ outOfRange:p=>p.x<48280||p.x>51340||p.y<39540||p.y>40990||p.daeguRide?.kind?.startsWith("metro"),
+ height:p=>grade(p.x-50000,p.y-40000),
+ chairPoint:(bus,chair)=>onFloor({...bus,h:0},{kind:"bus",chair}),
+ at(index,clock){
+  const p=cityBusAt(index,clock);if(!p)return null;
+  const stops=cityLines.scenic,sign=index%2?-1:1;
+  return {...p,x:p.x+50000,y:p.y+40000,first:p.stopId===stops[sign===1?0:stops.length-1]};
+ }
+});
 const visitor=(id,n)=>({id:"trip-"+id+"-"+n,...residentAppearance(631+n),outing:id});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const face=(a,b)=>Math.atan2(b.x-a.x,a.z-b.z)/rad;
@@ -162,7 +177,7 @@ function rentals(list,here,clock){
 }
 
 export function excursions(clock,anchor,players,sparse){
- const here=localDaegu(anchor),list=[];
+ const here=localDaegu(anchor),list=passengers(clock,anchor,players,sparse?2:3);
  if(distance(here,spark)<94&&(anchor.daeguRide?.kind==="spark"||distance(here,spark)<65))wheelVisitors(list,clock,players);
  if(here.x>11860&&here.x<12860&&here.z< -11260)hikers(list,here,clock,ascent,122,.98,"gatbawi");
  if(here.x< -680&&here.x> -1600&&here.z>4700&&here.z<5320){

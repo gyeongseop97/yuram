@@ -1,4 +1,6 @@
 import * as T from "three";
+import {settleSnow} from "./powder.js";
+import {roadReturn} from "./road-return.js";
 
 // 노면 도료. 아스팔트 위에 칠한 선은 두께가 없고, 아스팔트의 굵은 골재 결이 도료 위로 비치며,
 // 바퀴가 지나는 자리부터 군데군데 닳아 바닥이 드러난다. 블록처럼 솟거나 줄눈이 지지 않는다.
@@ -51,6 +53,8 @@ export function paintWear(material,{wear=1}={}){
   const key=Object.hasOwn(material,"customProgramCacheKey")?material.customProgramCacheKey:before?()=>before.toString():null;
   material.onBeforeCompile=function(shader,renderer){
     before?.call(this,shader,renderer);
+    roadReturn(shader,true);
+    settleSnow(shader,"paintWorld",".51");
     shader.uniforms.paintLook={value:new T.Vector3(wear,0,0)};
     shader.vertexShader="varying vec3 paintWorld;\n"+shader.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
       vec4 paintPoint=vec4(transformed,1.);

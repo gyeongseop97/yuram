@@ -1,4 +1,5 @@
 import {roads,roadProfile as laneData} from "./daegu-layout.js";
+import {paintWheelPaths} from "./street-wear.js";
 
 // West of Jukjeon the surveyed width covers only the carriageway.
 // Share one kerb envelope between paving, planting and signal poles.
@@ -378,6 +379,8 @@ export function paintLanes(g,segments,u,v,scale,vectors){
       g.stroke();tagPaint(g);
     }
     for(const run of plan.geometry.runs){
+      if(close&&typeof document!=="undefined"&&g.drawImage&&!r.tunnel&&!r.bridge&&!plan.layer)
+        paintWheelPaths(g,run,plan,u,v,(g.canvas?.width??Infinity)/scale);
       guidance(g,r,plan,run,stripe,close);
       const broken=plan.brokenSouthOfGate&&run.at(-1).z< -2000;
       if(broken)g.setLineDash([3,5]);

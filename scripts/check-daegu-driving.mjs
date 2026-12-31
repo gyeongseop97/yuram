@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import {bounds,buildings,roads,places,daeguWalkable} from "../public/daegu-layout.js";
 import {footprints} from "../public/daegu-geography.js";
 import {carFits,driveCar,carExit,pedalStep} from "../public/daegu-car-motion.js";
-import {lineOpen} from "../public/daegu-path.js";
+import {daeguPoint} from "../public/region-coordinates.js";
+import {lineOpen,route} from "../public/daegu-path.js";
 import {carRentals,carSpecs,gearFor,engineRpm} from "../public/daegu-car.js";
 import {parkPoint} from "../public/daegu-pools.js";
 import {church} from "../public/daegu-cathedral.js";
@@ -26,7 +27,7 @@ const entrance={x:(a.x+b.x)/2-1.4,z:(a.z+b.z)/2+1.4};
 assert.ok(Math.hypot(entrance.x-places.station.x,entrance.z-places.station.z)<24);
 assert.ok(daeguWalkable(entrance)&&lineOpen(places.station,entrance));
 const rental=carRentals.find(p=>p.place==="station");
-assert.ok(lineOpen(places.station,localDaegu(rental.access)));
+assert.ok(route(daeguPoint(places.station),rental.access).length,"walk to station parking");
 
 // The nave and its aisles are open to pedestrians, never cars. A parked
 // rental inside must not allow a driver or passengers to resume there.
@@ -65,7 +66,7 @@ console.log("Daegu driving:",samples,"centreline points including",bridges,"brid
 
 // Leave the road at Daegu station and return across the same forecourt.
 // The loose surface adds drag and reduces grip, without locking the car.
-const lot=carRentals.find(p=>p.place==="daegu");
+const lot={x:145.43,z:-719.81}; // Same gravel patch even after moving the hire bay.
 function forecourt(model){
   const car={...lot,model,heading:80,speed:18,steer:0};
   for(let n=0;n<85;n++)driveCar(car,.05,1,0,false);
@@ -88,7 +89,8 @@ const start={x:-5298.1,z:-2854.7,heading:252.522188,speed:0,steer:0};
 const expected={suv:[15,36.99,4],sedan:[11.6,34.91,6],sport:[3,32.88,7],
   box:[4.4,36.52,9],coupe:[3.5,32.25,8],mini:[6.7,35.2,7],gt:[2.4,32.54,2],cross:[7.1,34.45,7],
   evy:[4.8,33.2,1],peak:[3.3,32.06,8],wagon:[5.8,34.49,8],retro:[6.1,34.71,5],
-  bmw:[5.8,33.19,8],g80:[5.1,34.04,8]};
+  bmw:[5.8,33.19,8],g80:[5.1,34.04,8],
+  trek:[6.6,36.6,8],shuttle:[8.2,35.96,1],rally:[5.2,33.19,6],apex:[2.9,30.99,7]};
 for(const rate of [20,60,120])for(const [model,spec] of Object.entries(carSpecs)){
   const car={...start,model},stop={...start,model,speed:100/3.6};
   let hundred;

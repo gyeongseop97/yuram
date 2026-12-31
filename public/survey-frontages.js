@@ -5,6 +5,13 @@ const names={0:"온결 패션",1:"바른안경",5:"빛 사진관",6:"하루제�
  27:"한결 스포츠",32:"은빛공방",38:"초록커피",39:"가방가게",41:"헤어살롱",42:"신발가게",44:"달빛호프",
  45:"동네식당",46:"한끼버거",47:"하루마트"};
 export const tradeName=k=>names[k];
+// Share the same dimmer with hanok windows. A variable instead of a
+// material registry lets streamed districts release their own meshes.
+export let tradeLights=0;
+export function updateTradeLights(night,hour){
+ tradeLights=night*(hour>=7&&hour<22?.69:.25);
+}
+function tradeIllumination(){this.emissiveIntensity=tradeLights;}
 export function ringId([a,b]){
  return b&&[...a,...b].map(v=>Math.round(v*10)).join(":");
 }
@@ -65,7 +72,19 @@ export function storefronts(T,root,wx,wz,ground,open){
    panel(0,1,-.065,.712,.23,-.04,1,39,255,127);
    panel(-.008,1.008,.71,1,.395,-.04,1,1,255,39);
    for(const u of [0,.37,.61,.98])panel(u,u+.02,-.045,.71,.278,.227,2,47,4,76);
+   // Project the counters, aprons, door pull and header toward the street.
+   // All UVs reuse the same atlas so the district is still one draw.
+   panel(.556,.566,.245,.398,.357,.229,140,76,142,99);
+   for(const [l,r] of [[.023,.365],[.632,.977]]){
+     panel(l,r,.023,.204,.355,.227,9,103,93,122);
+     panel(l-.003,r+.003,.204,.244,.419,.227,7,95,93,102);
+     panel(l,r,.588,.616,.341,.227,17,48,80,50);
+   }
    if([6,7,9,38,44,45,46].includes(k)){
+     for(const start of [.047,.652])for(let i=0;i<3;i++){
+       const u=start+i*.093;
+       panel(u,u+.048,.244,.308+.014*(i%2),.337,.236,15+i*12,86,23+i*12,95);
+     }
      quad([0,.651,.73],[1,.651,.73],[1,.718,.26],[0,.718,.26],2,3,7,26);
      panel(0,1,.624,.651,.735,.69,3,33,6,39);
    }
@@ -119,14 +138,17 @@ export function storefronts(T,root,wx,wz,ground,open){
        g.fillStyle="rgba(200,230,240,.1)";g.beginPath();g.moveTo(x,45);g.lineTo(x+30,45);g.lineTo(x+71,122);g.lineTo(x+34,122);g.fill();
      }
      fill(color,0,0,256,39);fill("#edc991",2,37,252,2);
-     g.textAlign="center";g.font="bold 22px 'Malgun Gothic', sans-serif";g.fillStyle="#fff5e2";g.fillText(names[k],128,27,216);
+     g.textAlign="center";g.font="700 22px 'Yuram Sign','Malgun Gothic',sans-serif";g.fillStyle="#fff5e2";g.fillText(names[k],128,27,203);
+     for(const x of [10,227])fill("#edc991",x,19,19,1.25);
    });
    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
    const geo=new T.BufferGeometry();
    geo.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
    geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
    geo.setIndex(indices);geo.computeVertexNormals();
-   root.add(new T.Mesh(geo,new T.MeshStandardMaterial({map,roughness:.84})));
+   const mat=new T.MeshStandardMaterial({map,roughness:.71,emissive:0xffdbac,emissiveMap:map,emissiveIntensity:0});
+   mat.onBeforeRender=tradeIllumination;
+   root.add(new T.Mesh(geo,mat));
  }
  return {add,finish};
 }

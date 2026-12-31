@@ -531,7 +531,7 @@ export function kerbContact(sections){
 // 구간을 따라 단면을 밀어 정점을 만든다. ground(x,z)는 차도 면의 높이.
 // 돌려주는 값: {stone:{position,uv,color,index}, walk:{…}}. color 는 미리 구운 음영이다.
 // flat 이면 바닥이 평평하다고 보고 보도 면의 중간 줄을 생략한다.
-export function sweepKerbs(sections,ground=()=>0,{flat=false}={}){
+export function sweepKerbs(sections,ground=()=>0,{flat=false,span}={}){
   const make=()=>({position:[],uv:[],color:[],index:[]});
   const stone=make(),walk=make(),rows=flat?1:3;
   // An elevated route can cross another road at the same x,z.
@@ -607,6 +607,7 @@ export function sweepKerbs(sections,ground=()=>0,{flat=false}={}){
     if(end!==a&&a.h>.01)quad(stone,i+4,i+6,i+8,i+9,side);
     if(sections[m+1]?.a!==b&&b.h>.01)quad(stone,j+4,j+6,j+8,j+9,-side);
     if(!bare)drains(a,b,i,j,side);
+    span?.(stone.position,i,j);
     prior=[j,wj];end=b;last=s;
   }
   return {stone,walk};

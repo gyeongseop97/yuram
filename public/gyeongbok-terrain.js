@@ -326,10 +326,11 @@ export function* gradePalaceMeshes(T,objects,height=palaceMeshHeight){
   const grid=terrainGrid(height);
   let count=0;
   for(const object of objects){
-    if(object.userData.flatBackground)continue;
+    if(object.userData.flatBackground||object.userData.snowBank)continue;
     if(object.userData.terrainAnchor){
       object.position.y+=height(object.userData.terrainAnchor);
     }else if(object.userData.followTerrain){
+      object.snowBank?.drape((x,z)=>sampleMeshHeight(height,{x:x+300,y:z+225}));
       yield* drapeTerrainMesh(T,object,grid);
     }else{
       const {x,z}=object.position;

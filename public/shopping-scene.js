@@ -2,6 +2,9 @@ import {signCanvas} from "./scenery-sign.js";
 import * as T from "three";
 import {batch} from "./home-scene.js";
 import {shops} from "./shopping-street.js";
+import {lobby,shopThreshold} from "./shop-threshold.js";
+import {dressShop} from "./shop-wings.js";
+import {updateTradeLights} from "./survey-frontages.js";
 
 const ivory=0xffefd8,brass=0xe7b868,wood=0xb67849,ink=0x243745,tea=0x6d4432;
 const themes={
@@ -11,11 +14,12 @@ const themes={
 };
 function plaque(parent,shop,y,z){
   const {sign,small}=themes[shop.kind];
-  const canvas=signCanvas(shop.name,3.92,.6125,{background:sign,subtitle:small});
+  const canvas=signCanvas(shop.name,3.92,.6125,{background:sign,subtitle:shop.district+"   ·   "+small});
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const mesh=new T.Mesh(new T.PlaneGeometry(3.92,.6125),new T.MeshBasicMaterial({map,toneMapped:false}));
   mesh.position.set(0,y,z);parent.add(mesh);
+  return mesh;
 }
 function clothes(b){
   // Jacket and skirt on a brass form, with a second rail of short coats.
@@ -125,13 +129,8 @@ function shopfront(city,shop){
   if(tile)root.scale.y=.736;
   const depth=coastal?.237:.067;
   b.box(frame,0,1.532,depth/2,6.44,3.744,depth+.01);
-  b.box(ink,0,.053,depth+.074,6.51,.428,.171);
-  b.box(base,0,1.336,depth+.082,1.464,2.566,.174);
-  b.box(0x435f67,0,1.464,depth+.178,1.178,1.914,.048);
-  for(const x of [-.57,0,.57])b.box(frame,x,1.459,depth+.224,.041,1.906,.071);
-  for(const y of [.565,1.877,2.385])b.box(frame,0,y,depth+.214,1.173,.041,.047);
-  for(const x of [-.093,.093])b.box(brass,x,1.12,depth+.294,.037,.421,.065,.014);
-  b.box(wood,0,.056,depth+.199,1.571,.11,.454);
+  for(const x of [-1.987,1.987])b.box(ink,x,.053,depth+.074,2.529,.428,.171);
+  lobby(b,shop,depth);
   for(const side of [-1,1]){
     const u=1.937*side;
     b.box(0xe9d7b9,u,1.434,depth+.022,2.307,2.24,.034);
@@ -159,8 +158,8 @@ function shopfront(city,shop){
   if(coastal)merch.position.z=.074;
   root.add(display);
   b.box(frame,0,3.025,.218,6.47,.796,.403);
-  b.box(brass,0,3.034,.454,4.042,.702,.131);
-  plaque(root,shop,3.034,.524);
+  b.box(brass,0,3.09,.54,4.042,.702,.273);
+  const sign=plaque(root,shop,3.09,.682);
   if(tile){
     for(const side of [-1,1])for(let i=0;i<6;i++)b.box(tea,side*(2.156+i*.17),3.008,.466,.071,.695,.16);
     for(const u of [-.63,-.21,.21,.63]){
@@ -184,26 +183,48 @@ function shopfront(city,shop){
   if(!tile)for(const x of [-3.074,3.074]){
     b.box(frame,x,2.277,.894,.041,.042,.886,0,-.58);
   }
+  const glow=batch(root);
+  dressShop(T,b,glow,city,shop,depth);
   const shell=b.finish();
   shell.receiveShadow=merch.receiveShadow=true;
-  return root;
+  return {root,update:shopThreshold(root,shop,city,shell,merch,sign,glow.finish(true))};
 }
 
 // Only load each frontage once on approach. Its sign and two batches disappear
 // together outside the local street, independently of the city's terrain LOD.
 export function makeShoppingStreet(outdoors,city,origin,floorHeight){
   const fronts=shops[city].map(shop=>({shop,group:null}));
-  return anchor=>{
+  const assemble=entry=>{
+    const {root,update}=shopfront(city,entry.shop);
+    root.visible=false;
+    entry.group=root;entry.update=update;
+  };
+  return (anchor,night=0,clock=Date.now(),delta=1/60,sparse=false)=>{
+    const hour=(clock/3600000+9)%24;
+    updateTradeLights(night,hour);
+    // At a run, prepare the next frontage before it enters the 95 m
+    // visibility circle. No speculative work when a visible shop needs
+    // assembly. Sample the actual street height only on entering range.
+    const vx=anchor?.vx||0,vy=anchor?.vy||0;
+    const lead=Math.min(1.85,54/Math.max(1,Math.hypot(vx,vy)));
+    let upcoming,built=false,best=95**2;
     for(const entry of fronts){
       const {shop}=entry;
-      const visible=!!anchor&&(anchor.x-shop.x)**2+(anchor.y-shop.y)**2<95**2;
-      if(visible&&!entry.group){
-        const root=entry.group=shopfront(city,shop);
+      const d2=anchor?(anchor.x-shop.x)**2+(anchor.y-shop.y)**2:Infinity;
+      const visible=d2<95**2;
+      if(visible&&!entry.group){assemble(entry);built=true;}
+      if(visible&&!entry.group.parent){
+        const root=entry.group;
         root.position.set(shop.wall.x-origin.x,floorHeight(shop),shop.wall.y-origin.y);
         root.rotation.y=shop.yaw;
         outdoors.add(root);
+      }else if(!entry.group&&!built&&d2<149**2&&(vx||vy)){
+        const d=(anchor.x+vx*lead-shop.x)**2+(anchor.y+vy*lead-shop.y)**2;
+        if(d<best){upcoming=entry;best=d;}
       }
       if(entry.group)entry.group.visible=visible;
+      if(visible)entry.update(anchor,d2,night,hour,delta,sparse);
     }
+    if(upcoming&&!built)assemble(upcoming);
   };
 }

@@ -80,7 +80,7 @@ function busPlaces(parties,players,clock){
   return places;
 }
 
-export function addCityVisitors(T,kit,models,{benches,stations,parkLife,floorHeight,seatAt,showMeal,water,room,neighborhood}){
+export function addCityVisitors(T,kit,models,{benches,stations,parkLife,floorHeight,seatAt,showMeal,water,room,neighborhood,chatTexture}){
   const stops=neighborhood?.stops??seoulStops,makeWalks=neighborhood?.createWalks??createVisitorWalks;
   const visitors=new Map();
   let walks=makeWalks(room);
@@ -140,7 +140,7 @@ export function addCityVisitors(T,kit,models,{benches,stations,parkLife,floorHei
     if(v.visible){showMeal({id:v.id},null,0);water(v.id,now,null);v.visible=false;}
     if(now-v.lastSeen>9000){models.dispose(v.model);v.model=null;v.camera=null;v.cat=null;}
   }
-  function update(clock,now,delta,anchor,inside,players,sparse){
+  function update(clock,now,delta,anchor,inside,players,sparse,weather){
     const range=sparse?62:90,{parties,t}=walks.at(clock),claimed=new Set();
     const cabinPlaces=inside?null:busPlaces(parties,players,clock);
     for(const p of parties)for(let side=0;side<(p.pair?2:1);side++){
@@ -261,8 +261,12 @@ export function addCityVisitors(T,kit,models,{benches,stations,parkLife,floorHei
           }
         }
       }
-      if(!seat&&vehicleFloor==null&&!v.camera?.visible&&!pose.pet)replyToWave(v,pose,players,clock);
-      models.update(v.model,pose,{now,clock,delta:poseDelta,seat,floor:vehicleFloor??floorHeight(pose),turnEase:1-Math.exp(-poseDelta*8)});
+      if(!seat&&vehicleFloor==null&&!v.camera?.visible&&!pose.pet){
+        if(!inside&&!pose.item&&!pose.bikeRide&&!pose.bike&&!pose.mounting&&!pose.gesture&&
+           distance<49&&(weather?.rain>.12||weather?.snow>.18))pose.umbrella=true;
+        replyToWave(v,pose,players,clock);
+      }
+      models.update(v.model,pose,{now,clock,delta:poseDelta,seat,chatTexture,floor:vehicleFloor??floorHeight(pose),turnEase:1-Math.exp(-poseDelta*8)});
       if(seat?.tray||v.hadMeal)showMeal(pose,seat,clock);
       if(seat?.footBath||v.wasBathing)water(v.id,now,seat,pose,clock);
       v.hadMeal=Boolean(seat?.tray);v.wasBathing=Boolean(seat?.footBath);
