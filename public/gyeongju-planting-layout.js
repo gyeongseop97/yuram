@@ -1,10 +1,11 @@
 // Rendering and pedestrian clearance use the same seeded positions in local metres.
 const cache=new WeakMap();
+const stationBed={width:2.1,depth:1.55,yaw:2.53};
 export function gyeongjuPlantings(parks,roads,stationExit,mounds=[]){
  if(cache.has(parks))return cache.get(parks);
  let seed=817204;
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- const trees=[],trunks=new Map(),lanes=new Map(),unit=16;
+ const trees=[],stationTrees=[],trunks=new Map(),lanes=new Map(),unit=16;
  const key=(x,z)=>Math.floor(x/unit)+","+Math.floor(z/unit);
  function add(tree){
   const k=key(tree.x,tree.z);
@@ -12,6 +13,7 @@ export function gyeongjuPlantings(parks,roads,stationExit,mounds=[]){
    for(const other of trunks.get(key(tree.x+dx*unit,tree.z+dz*unit))??[])
     if(Math.hypot(tree.x-other.x,tree.z-other.z)<Math.min(tree.height,other.height)*.43)return;
   trees.push(tree);if(!trunks.has(k))trunks.set(k,[]);trunks.get(k).push(tree);
+  if(tree.bed)stationTrees.push(tree);
  }
  for(const road of roads){
   for(let i=1;i<road.points.length;i++){
@@ -67,10 +69,14 @@ export function gyeongjuPlantings(parks,roads,stationExit,mounds=[]){
   }
  }
  if(stationExit){
-  const yaw=2.53,c=Math.cos(yaw),s=Math.sin(yaw);
-  for(const side of [-1,1])for(let i=0;i<6;i++){
-   const u=side*(18+i*5.7),v=9+(i%2)*2;
-   add({x:stationExit.x+u*c+v*s,z:stationExit.z-u*s+v*c,height:4+rand()*2,style:"round",palette:"deep"});
+  const yaw=stationBed.yaw,c=Math.cos(yaw),s=Math.sin(yaw);
+  // Split the east row around the bus entrance. Continue the same spacing
+  // beyond the turning lane, keeping all twelve raised beds in the plaza.
+  const rows=[[-12.3,-18,-32.8,-38.5,-44.2,-49.9],[18,23.7,29.4,35.1,40.8,46.5]];
+  for(const row of rows)for(const [i,u] of row.entries()){
+   const v=9+(i%2)*2;
+   const x=stationExit.x+u*c+v*s,z=stationExit.z-u*s+v*c,height=4+rand()*2;
+   if(!onPath(x,z))add({x,z,height,style:"round",palette:"deep",bed:stationBed});
   }
  }
  // Older pines frame the pond and the approach to Michu; keep the sightline across the water open.
@@ -85,8 +91,11 @@ export function gyeongjuPlantings(parks,roads,stationExit,mounds=[]){
  function blocked(p){
   for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)
    for(const t of trunks.get(key(p.x+dx*unit,p.z+dz*unit))??[])
-    if(Math.hypot(p.x-t.x,p.z-t.z)<t.height*.042+.13)return true;
+    if(t.bed){
+     const c=Math.cos(t.bed.yaw),s=Math.sin(t.bed.yaw),u=p.x-t.x,v=p.z-t.z;
+     if(Math.abs(u*c-v*s)<t.bed.width/2+.13&&Math.abs(u*s+v*c)<t.bed.depth/2+.13)return true;
+    }else if(Math.hypot(p.x-t.x,p.z-t.z)<t.height*.042+.13)return true;
   return false;
  }
- const result={trees,blocked};cache.set(parks,result);return result;
+ const result={trees,stationTrees,blocked};cache.set(parks,result);return result;
 }

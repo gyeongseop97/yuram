@@ -1,5 +1,5 @@
 import {addZone,addLandmarks,addObstacle,addLoft} from "./layout.js";
-import {stationSurfaces,stationBuildings,registerForecourt} from "./station-survey.js";
+import {stationSurfaces,stationBuildings,stationTrees,seoulloSpans,registerForecourt} from "./station-survey.js";
 import {terminalPose,terminalPoint} from "./rail-station-layout.js";
 import {plazaCafeFront,outletFront,terminalSpan,terminalDoorOffsets} from "./station-approach-plan.js";
 import {approachAt,stationRise,terraceGuardHeight,stationStairSupport,onStationStairGuard} from "./station-levels.js";
@@ -34,6 +34,8 @@ export function registerStation(){
     addObstacle((a[0]+next[0])/2,(a[1]+next[1])/2,Math.hypot(dx,dy),.10,-Math.atan2(dy,dx));
   }
   registerForecourt(addObstacle);
+  for(const [x,y] of stationTrees)addObstacle(x,y,.44,.44);
+  for(const {pier,angle} of seoulloSpans)if(pier)addObstacle(pier.x,pier.y,pier.width,pier.width,angle);
   for(const {x,y,w,d,angle} of [plazaCafeFront,outletFront])
     addObstacle(x-Math.sin(angle)*d/2,y-Math.cos(angle)*d/2,w,d,angle);
 

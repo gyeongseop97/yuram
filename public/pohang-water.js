@@ -235,10 +235,11 @@ export function skyDome(scene){
  fragmentShader:`varying vec3 dir;uniform float night,storm,clock;
  ${waterSkyShader}
  void main(){vec3 d=normalize(dir);float h=max(d.y,0.);
- float sun=dot(d,sunDir);vec3 c=skyAt(d);
- c+=mix(vec3(1.,.78,.39),vec3(.64,.76,.87),night)*(smoothstep(.9996,.99995,sun)+.17*pow(max(sun,0.),130.));
- vec2 st=floor(d.xz/(h+.08)*280.);float star=fract(sin(dot(st,vec2(12.9898,78.233)))*43758.5453);
- c+=night*step(.997,star)*smoothstep(.03,.32,h)*.45;
+ vec3 c=daylightSky(d,skyLow,skyHigh,solar,skyGlow,skyState,true,true);
+ if(night>.001){
+  vec2 st=floor(d.xz/(h+.08)*280.);float star=fract(sin(dot(st,vec2(12.9898,78.233)))*43758.5453);
+  c+=night*step(.997,star)*smoothstep(.03,.32,h)*.45;
+ }
  if(storm>.001){
   vec2 p=d.xz/(.22+h);float cloud=.5+.25*sin(p.x*3.1+p.y*1.7+clock*.09)+.20*sin(p.y*5.3+sin(p.x*4.)-clock*.12);
   vec3 overcast=mix(vec3(.083,.108,.15),vec3(.31,.36,.40),clamp(cloud*.64+(1.-h)*.28,0.,1.));

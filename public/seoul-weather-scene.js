@@ -200,8 +200,18 @@ export function makeSeasonFoliage(T) {
       before?.call(this, shader, renderer);
       shader.uniforms.breeze=breeze;
       if(kind==="leaf"||kind==="evergreen"){
-        shader.vertexShader="uniform vec3 breeze;\n"+shader.vertexShader.replace("#include <project_vertex>",`
+        // Relative shading is computed per vertex so a tree keeps its faceted
+        // silhouette at both LODs. Use the source normal, not the wind displacement.
+        shader.fragmentShader="varying vec2 crownLight;\n"+shader.fragmentShader;
+        shader.vertexShader="uniform vec3 breeze; varying vec2 crownLight;\n"+shader.vertexShader.replace("#include <project_vertex>",`
           #include <project_vertex>
+          vec3 facetAxis=normal;
+          #ifdef USE_INSTANCING
+            facetAxis=mat3(instanceMatrix)*facetAxis;
+          #endif
+          facetAxis=mat3(modelMatrix)*facetAxis;
+          facetAxis*=inversesqrt(max(1.e-6,dot(facetAxis,facetAxis)));
+          crownLight=vec2(facetAxis.y*.5+.5,dot(facetAxis.xz,vec2(.38,.52)));
           if(dot(breeze.xy,breeze.xy)>.000001){
             vec4 crown=vec4(transformed,1.);
             #ifdef USE_INSTANCING
@@ -239,7 +249,12 @@ export function makeSeasonFoliage(T) {
         "#include <color_fragment>", `#include <color_fragment>
           float foliageLight = .58 + dot(diffuseColor.rgb, vec3(.2126, .7152, .0722)) * .86;
           diffuseColor.rgb = mix(diffuseColor.rgb, seasonTint * foliageLight, seasonBlend);
-          ${kind==="leaf"?"diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.628,.714)*foliageLight*1.21,orchard*springMix);":""}`);
+          ${kind==="leaf"?"diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.628,.714)*foliageLight*1.21,orchard*springMix);":""}
+          ${kind==="leaf"||kind==="evergreen"?`
+            float canopy=smoothstep(.04,.98,crownLight.x);
+            vec3 depthTint=mix(vec3(.47,.63,.78),vec3(1.28,1.17,.98),canopy);
+            diffuseColor.rgb*=depthTint*(1.+.10*crownLight.y);
+          `:""}`);
     };
     material.customProgramCacheKey = () => "season-"+kind+(beforeKey ? "/"+beforeKey.call(material) : "");
   }
@@ -249,10 +264,10 @@ export function makeSeasonFoliage(T) {
     const winter = season === "winter";
     blush.value=season==="spring"?.97:0;
     // These low-poly crowns also supply the silhouette above the short trunk.
-    leafTint.value.setHex(winter ? 0x989b88 : season === "spring" ? 0x9bc75f : 0x5eab52);
+    leafTint.value.setHex(winter ? 0x989b88 : season === "spring" ? 0x82c868 : 0x50a462);
     if (winter) leafTint.value.lerp(frost, snow * .72);
     leafMix.value = winter ? .94 : season === "spring" ? .88 : season === "summer" ? .85 : 0;
-    groundTint.value.setHex(winter ? 0xc5c9bc : season === "spring" ? 0x9abc69 : 0x71984f);
+    groundTint.value.setHex(winter ? 0xc5c9bc : season === "spring" ? 0x89b965 : 0x619854);
     groundMix.value = winter ? .5 + snow * .3 : season === "autumn" ? snow * .38 : .73;
     evergreenTint.value.setHex(0xb5c9c8);
     evergreenMix.value = snow * .56 + (winter ? .07 : 0);

@@ -95,10 +95,17 @@ function onRoad(x,sign){
   p.x+=lateral*Math.cos(p.heading*rad);p.z+=lateral*Math.sin(p.heading*rad);
   return p;
 }
+// Shelter offsets from the bus door, fitted to the full pavement on each
+// side of the road. Boarding, alighting and the map share these positions.
+const shelterShift=[
+  [[2.25,1],[3,5.5],[0,5.5],[-1.75,5.25],[-2.5,-.25],[0,0]],
+  [[-1.5,-4.75],[10.25,-6],[1,-5.5],[1.75,-5.25],[2.5,.25],[0,.25]]
+];
 const busStops=[1,-1].flatMap(sign=>busMark.map((distance,i)=>{
   const p=onRoad(distance,sign),a=p.heading*rad;
+  const [dx,dz]=shelterShift[sign>0?0:1][i];
   return {kind:"bus",id:cityLines.scenic[i],name:busNames[i],sign,heading:p.heading,
-    x:p.x+Math.cos(a)*3.05+Math.sin(a)*3.49,z:p.z+Math.sin(a)*3.05-Math.cos(a)*3.49};
+    x:p.x+Math.cos(a)*3.05+Math.sin(a)*3.49+dx,z:p.z+Math.sin(a)*3.05-Math.cos(a)*3.49+dz};
 }));
 export const transitStops=[...subway,...busStops];
 export const stopFor=(id,sign)=>transitStops.find(p=>p.id===id&&(p.kind==="metro"||p.sign===sign));

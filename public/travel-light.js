@@ -56,7 +56,7 @@ export function travelLight(renderer){
       uniform float focal,sun,edgeWeight,eyeExposure;
       varying vec2 st;
       float depthAt(vec2 p){
-        float depth=texture2D(depthMap,p).r;
+        float depth=textureLod(depthMap,p,0.).r;
         return clip.x/(clip.y-depth);
       }
       #define HAS_DEPTH
@@ -111,7 +111,7 @@ export function travelLight(renderer){
         vec3 world=eye+relative;
 
         vec3 view=normalize(ray);
-        float dist=length(ray)*z;
+        float dist=dot(ray,view)*z;
         float facing=max(dot(solar,view),0.);
         float outdoors=weather.x;
         float direct=sun*outdoors*(1.-weather.y*.88);
@@ -122,7 +122,7 @@ export function travelLight(renderer){
           vec2 field=(world.xz-solar.xz*world.y/max(solar.y,.23))*.00054;
           float shadeMap=texture2D(grain,field+drift).r*.74+texture2D(grain,field*3.1+drift*2.).r*.26;
           float penumbra=smoothstep(.32,.74,shadeMap);
-          vec3 tint=mix(vec3(.70,.81,.98),vec3(1.26,1.13,1.015),penumbra);
+          vec3 tint=mix(vec3(.71,.82,.97),vec3(1.19,1.13,1.05),penumbra);
           color*=mix(vec3(1.),tint,direct*(1.-smoothstep(98.,270.,dist)));
         }
         // The depth buffer has no material IDs: horizontal surfaces also
@@ -137,13 +137,21 @@ export function travelLight(renderer){
           float glint=pow(max(0.,dot(reflect(view,n),solar)),22.);
           color+=wet*vec3(.20,.29,.42)*(glint+.22);
         }
-        color+=vec3(1.,.79,.51)*direct*(.073*pow(facing,9.)+.18*pow(facing,64.))*smoothstep(2.,48.,dist);
+        // Aerial perspective starts beyond the subject. Interpolate cool
+        // skylight into distant streets and amber haze towards a low sun.
+        float sun2=facing*facing,sun4=sun2*sun2,sun8=sun4*sun4;
+        float sun16=sun8*sun8,sun32=sun16*sun16;
+        float dusk=1.-smoothstep(.035,.42,solar.y);
+        float veil=smoothstep(15.,138.,dist)*(1.-smoothstep(200.,580.,dist));
+        vec3 airLight=mix(vec3(.25,.43,.68),vec3(.82,.39,.24),dusk*(.39+.61*sun2));
+        color=mix(color,airLight,direct*veil*(.125+.12*sun4));
+        color+=vec3(1.,.76,.48)*direct*(.067*sun8*facing+.13*sun32*sun32)*smoothstep(2.,48.,dist);
         if(z<42.){
           float radius=clamp(z*.009,.035,.125);
           vec2 s=pixel*clamp(focal*radius/z,1.,6.);
           float occ=shade(s*vec2(.34,.08),z,radius*.38)+shade(s*vec2(-.12,.48),z,radius*.50)
              +shade(s*vec2(.59,-.45),z,radius*.76)+shade(s*vec2(.61,.79),z,radius);
-          color*=1.-min(.16,occ*.078)*(1.-smoothstep(20.,42.,z));
+          color*=1.-vec3(1.,.96,.88)*min(.245,occ*.12)*(1.-smoothstep(20.,42.,z));
         }
         float evening=outdoors*(1.-sun);
         if(evening>.01){
@@ -151,7 +159,7 @@ export function travelLight(renderer){
           for(int j=0;j<8;j++){
             float a=float(j)*2.356;
             vec2 v=vec2(cos(a),sin(a))*pixel*(3.+float(j)*1.75);
-            aura+=texture2D(glowMap,st+v).rgb*.105;
+            aura+=textureLod(glowMap,st+v,0.).rgb*.105;
           }
           // Integrate mist along the visible ray, stopping at the first opaque surface.
           float path=min(dist,155.), mist=0.;
@@ -172,7 +180,12 @@ export function travelLight(renderer){
         float edgeFalloff=dot(st-.5,st-.5);
         color*=eyeExposure*(1.04-.42*edgeFalloff);
         float lum=travelLuma(color);
-        color=mix(vec3(lum),color,1.075);
+        // Recover blue skylight in the shadows without tinting captions
+        // or cranking saturation on signs, skin and evening lights.
+        float shadeFill=(1.-smoothstep(.035,.35,lum))*direct;
+        color=color*mix(vec3(1.),vec3(.86,.97,1.13),shadeFill)
+          +vec3(.001,.003,.006)*shadeFill;
+        color=mix(vec3(travelLuma(color)),color,1.057);
         color+=vec3(.015,.010,.002)*smoothstep(.42,1.,lum)*sun;
         gl_FragColor=vec4(max(color,vec3(0.)),1.);
         #include <tonemapping_fragment>

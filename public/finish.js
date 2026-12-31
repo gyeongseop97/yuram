@@ -1,16 +1,30 @@
+import {cloudLighting} from "./travel-sky.js";
 import {hdrSky} from "./sky-probe.js";
 import * as T from "three";
 import {waterLight} from "./water-shader.js";
 
 // 차체·유리·금속처럼 매끈한 면의 공용 마감.
 // 매끈한 면에는 그날의 하늘이 비친다. 물과 같은 하늘 값(waterLight)을 읽으므로 노을과 밤, 흐린 날이
-// 그대로 따라온다. 환경 맵을 굽거나 그림을 읽지 않고 식으로만 계산해 내장 그래픽에서도 가볍다.
+// 그대로 따라온다. 하늘 색은 수식으로 구하고 고품질의 매끄러운 면만 공용 구름 텍스처를 더 읽는다.
 //   sheen(material,options)   이미 만든 표준 재질에 하늘 비침을 더한다.
 //   paint(color,options)      자동차·버스의 도장.
 //   metal(color,options)      난간·기둥·휠 같은 금속.
 //   glazing(material,options) 비쳐 보이는 유리: 속은 비치고, 하늘과 햇빛은 또렷하게 남는다.
 //   pane(color,options)       건물 창유리: 속이 들여다보이지 않는 어두운 유리.
 //   resheen(material,source)  재질을 복제했을 때 원본의 마감을 다시 입힌다(셰이더 고리는 복제되지 않는다).
+const REFLECTION=`
+  ${cloudLighting}
+  uniform float coatTier;
+  uniform sampler2D coatCloud;
+  vec3 reflectedSky(vec3 sky,vec3 ray,float blur,float sunward,float drift,float dusk){
+    if(coatTier>1.5&&ray.y>.0&&ray.y<.77&&blur<.46){
+      vec2 uv=vec2(atan(ray.z,ray.x)*.15915494+drift,ray.y/.77);
+      vec3 data=textureLod(coatCloud,uv,1.4+blur*5.).rgb;
+      vec4 bank=bankLight(data,ray.y,sunward,dusk);
+      sky=mix(sky,bank.rgb,bank.a*.84*(1.-smoothstep(.22,.46,blur)));
+    }
+    return sky;
+  }`;
 const SKY=`
   uniform vec3 skyLow,skyHigh,skyGlow,solar,skyState;
   uniform vec4 sheenLook;   // x: 세기, y: 정면에서 비치는 몫, z: 바깥 빛이 닿는 정도(실내 0), w: 유리판의 일렁임
@@ -18,8 +32,12 @@ const SKY=`
     // 거친 면일수록 지평선이 넓게 번진다.
     float spread=.04+blur*.5;
     vec3 sky=mix(skyLow,skyHigh,smoothstep(-.06,.54+blur*.4,d.y));
-    float glow=(1.-smoothstep(.03,.46+blur*.3,abs(d.y)))*pow(max(0.,dot(d,solar)),2.5-blur*1.4);
-    sky=mix(sky,skyGlow,skyState.x*glow*.74);
+    float sunward=max(0.,dot(d,solar));sunward*=sunward;
+    float glow=(1.-smoothstep(.0,.35+blur*.3,abs(d.y)))*(.29+.71*sunward);
+    sky=mix(sky,skyGlow,skyState.x*glow*.79);
+    #ifdef YURAM_SKY_GLASS
+      sky=reflectedSky(sky,d,blur,sunward,skyState.y,skyState.x);
+    #endif
     // 지평선 아래에는 땅이 비친다: 하늘빛을 받은 길의 어두운 색.
     // 지평선 바로 위에는 건물과 나무가 서 있어, 하늘은 그 위에서부터 밝아진다.
     vec3 land=skyLow*vec3(.30,.29,.27);
@@ -30,8 +48,7 @@ const SKY=`
 // car's translation. Reuse the sky panorama instead of rendering six cube faces.
 const COAT=`
   uniform vec3 coatSun,coatTint;
-  uniform float coatTier;
-  uniform sampler2D coatCloud,coatPanorama;
+  uniform sampler2D coatPanorama;
   vec3 coatLight(vec3 ray, float facing,float rough){
     float polish=1.-smoothstep(.30,.69,rough);
     vec3 sky=sheenSky(ray,.035);
@@ -41,11 +58,6 @@ const COAT=`
       vec2 uv=vec2(az*.15915494+.5,asin(clamp(v,-1.,1.))*.31830989+.5);
       vec3 hdr=texture2D(coatPanorama,uv).rgb;
       sky=mix(sky,hdr,.24*polish);
-    }
-    if(coatTier>1.5 && v>.0 && v<.57 && skyState.z>.01){
-      vec2 uv=vec2(atan(ray.z,ray.x)*.15915494+skyState.y,v/.57);
-      vec4 cloud=textureLod(coatCloud,uv,2.+rough*3.);
-      sky=mix(sky,cloud.rgb,cloud.a*skyState.z*smoothstep(.01,.16,v)*.8);
     }
     float horizon=1.-smoothstep(.008,.11+rough*.12,abs(v-.055));
     sky*=1.-horizon*.57;
@@ -103,9 +115,11 @@ export function sheen(material,{strength=1,front=.1,glass=false,ripple=0,mask=nu
     const light=waterLight(T);
     Object.assign(shader.uniforms,{skyLow:light.skyLow,skyHigh:light.skyHigh,skyGlow:light.skyGlow,solar:light.solar,
       skyState:light.skyState,sheenLook:{value:look}});
-    if(coat)Object.assign(shader.uniforms,{coatPanorama:hdrSky,coatTier:light.surfaceTier,coatTint:light.sunTint,coatSun:light.sunDir,coatCloud:light.cloudMap});
+    const reflective=coat||glass||mask||ripple;
+    if(reflective)Object.assign(shader.uniforms,{coatTier:light.surfaceTier,coatCloud:light.cloudMap,skyWeather:light.skyWeather});
+    if(coat)Object.assign(shader.uniforms,{coatPanorama:hdrSky,coatTint:light.sunTint,coatSun:light.sunDir});
     const shine=coat?SHINE.replace("SHEEN_RIPPLE","SHEEN_RIPPLE\n    reflectedLight.indirectSpecular+=coatLight(sheenRay,sheenFacing,material.roughness)*sheenLook.z;"):SHINE;
-    let fragment=shader.fragmentShader.replace("#include <common>","#include <common>\n"+SKY+(coat?COAT:""))
+    let fragment=shader.fragmentShader.replace("#include <common>","#include <common>\n"+(reflective?"#define YURAM_SKY_GLASS\n"+REFLECTION:"")+SKY+(coat?COAT:""))
       .replace("#include <lights_fragment_end>",shine.replace("SHEEN_RIPPLE",ripple?RIPPLE:"").replace("SHEEN_MASK",mask?"sheenMask":"1."));
     if(mask)fragment=fragment.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
       float sheenMask=1.;

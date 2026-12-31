@@ -86,7 +86,7 @@
 #travel-expression span{position:absolute;bottom:-2px;right:-2px}
 #game-shell #nearby-controls .play-secondary #jump{width:58px;height:58px;padding-top:38px;font:700 11px var(--travel-type);color:var(--travel-ink);text-shadow:0 1px 2px white;z-index:0}
 #jump::before{inset:3px 1px 12px;background-image:url("./art/travel-ui/shoe.webp");z-index:-1}
-#game-shell #nearby-controls .play-secondary button:active:not(:disabled){transform:translateY(2px) scale(.96);box-shadow:0 0 0 2px #9cddff,0 1px #274954}
+#game-shell #nearby-controls .play-secondary button:active:not(:disabled){box-shadow:0 0 0 2px #9cddff,0 1px #274954}
 #game-shell #nearby-grid {--context-row-height:3.8rem;direction:rtl;gap:5px;padding:2px 3px 5px;scrollbar-gutter:auto}
 #game-shell #nearby-controls #nearby-grid .context-choice:not([hidden]) {
   --action-pic:var(--travel-compass);direction:ltr;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
@@ -117,7 +117,7 @@
 #game-shell #nearby-grid[data-single] .context-choice::after {content:"";position:absolute;inset:5px 5px 15px;background:var(--action-pic) center/contain no-repeat;pointer-events:none}
 #game-shell #nearby-grid[data-single] .context-choice small {display:none}
 #game-shell #nearby-grid[data-single] .context-choice span {z-index:1;box-sizing:border-box;max-width:100%;width:max-content;min-width:56px;margin-bottom:-2px;padding:4px 7px;background:var(--travel-blue);color:white;border-radius:4px 8px 4px 8px;font-size:12px;line-height:1.16;text-align:center;word-break:keep-all}
-#game-shell #nearby-controls #nearby-grid .context-choice:active:not(:disabled){transform:translateY(2px);box-shadow:0 0 0 2px #99e4ff,inset 0 2px 3px #34689745}
+#game-shell #nearby-controls #nearby-grid .context-choice:active:not(:disabled){box-shadow:0 0 0 2px #99e4ff,inset 0 2px 3px #34689745}
 #game-shell #nearby-grid[data-single] .context-choice:active::after{transform:translateY(2px) scale(.93)}
 #game-shell #nearby-controls #nearby-grid .context-choice:disabled{filter:grayscale(.65);opacity:.65}
 .chat-key {display:none}

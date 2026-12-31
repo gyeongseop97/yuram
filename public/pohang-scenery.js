@@ -10,7 +10,8 @@ export {surfboard};
 import {beachParasols} from "./coast-beach-seats.js";
 import {cafeBackdrop} from "./pohang-cafe-site.js";
 import {profileRows,sandCrest,seabedStops} from "./pohang-beach-profile.js";
-import {buildBeachFront,plantedSpot} from "./pohang-beach-front.js";
+import {buildBeachFront} from "./pohang-beach-front.js";
+import {promenadeTrees} from "./pohang-planting-layout.js";
 import {buildBeachAmenities} from "./beach-amenities-model.js";
 import {buildCoastalRetail} from "./coast-retail-model.js";
 import {buildPohangStation,buildCoastMarket,buildWaterfrontCafe} from "./pohang-station-model.js";
@@ -251,8 +252,7 @@ export function buildCoast(scene,paving,crowns){
    mesh.position.y+=groundY;mesh.updateMatrix();
    batch.matrices.push(mesh.matrix.clone());batch.colors.push(mesh.material.color);
   }});
- for(let z=-814;z<268;z+=32){
-  const site=plantedSpot(z);if(!site||Math.abs(z+805)<6)continue;const {x}=site;
+ for(const {x,z} of promenadeTrees){
   grove=Math.floor(z/320);
   trees.grow(x,z,{height:4.8+random()*1.8,spread:3.9+random()*1.5,palette:treePalettes.pine,style:random()<.6?"cloud":"branchy"});
  }
@@ -326,7 +326,7 @@ export function buildCoast(scene,paving,crowns){
  const updateRoundProps=roundPropDetail(root,tubeGeo,ovalGeo);
  const lamps=[],colors=[];
  const dot=(x,y,z,c)=>{lamps.push(x,y,z);const col=new T.Color(c);colors.push(col.r,col.g,col.b);};
- for(let z=-814;z<268;z+=96){const site=plantedSpot(z);if(site)dot(site.x+1.27,6.09,z,0xffda96);}
+ for(const {lampX,z} of promenadeTrees)if(lampX!=null)dot(lampX,6.09,z,0xffda96);
  for(let i=-3;i<=3;i++){const p=tavernPoint(i,3.65);dot(p.x,4.64,p.z,0xffce80);}
  for(let i=0;i<130;i++)dot(360+i*8.6,3+(i%6===0?17:0),680+Math.sin(i)*25,i%8?0xffd28b:0xd69173);
  const lp=new T.BufferGeometry();lp.setAttribute("position",new T.Float32BufferAttribute(lamps,3));lp.setAttribute("color",new T.Float32BufferAttribute(colors,3));

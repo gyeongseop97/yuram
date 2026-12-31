@@ -1,9 +1,29 @@
 // Corrections to the baked OpenStreetMap extract around Seoul Station. The mapped outline of
 // the concourse follows its roof in oblique imagery, about 15 m off the walls. These rings
 // are traced from the orthophoto instead and replace it for collision, map and rendering.
-import {stationSurfaces as bakedSurfaces,stationBuildings as bakedBuildings,stationTrees,seoulloDeck} from "./station-data.js";
+import {stationSurfaces as bakedSurfaces,stationBuildings as bakedBuildings,stationTrees as bakedTrees,seoulloDeck} from "./station-data.js";
 import {concourseArc,arcPoint,terminalPose,stationRise,stationApproaches,forecourtPlanters,eastPlazaOutline,exitDome} from "./station-approach-plan.js";
-export {stationTrees,seoulloDeck};
+export {seoulloDeck};
+// These five surveyed centres sit on the footway but the trunks straddle the kerb.
+// Set them back on the same pavement, retaining the seed order and the planted islands.
+const treeSetbacks=new Map([
+  ["441.18,483.68",[440.55,483.4]],["339.34,785.19",[339.05,784.53]],
+  ["155.31,1069.38",[154.8,1069.04]],["227.5,963.37",[226.9,962.96]],["209,989.49",[208.5,989.19]]
+]);
+export const stationTrees=bakedTrees.map(p=>treeSetbacks.get(p.join(","))??p);
+// Seoullo crosses the station junction. Keep the deck and its gardens on their
+// original alignment, but carry it from the pavement below, clear of live lanes.
+// Offsets are transverse and longitudinal metres in each deck section.
+const pierOffsets=new Map([[7,[3.45,0]],[8,[3.6,0]],[10,[0,19.5]]]);
+export const seoulloSpans=[];
+for(let i=1;i<seoulloDeck.length;i++){
+  const [ax,ay]=seoulloDeck[i-1],[bx,by]=seoulloDeck[i];
+  const x=(ax+bx)/2,y=(ay+by)/2,dx=bx-ax,dy=by-ay;
+  if(x< -185||x>290)continue;
+  const length=Math.hypot(dx,dy),angle=Math.atan2(dx,dy),[u,v]=pierOffsets.get(i)??[0,0];
+  const pier=length>15?{u,v,x:x+(dy*u+dx*v)/length,y:y+(dy*v-dx*u)/length,width:1.92}:null;
+  seoulloSpans.push({x,y,angle,length,pier});
+}
 const TERMINAL=331947843;
 const round=p=>p.map(v=>Math.round(v*100)/100);
 export function arcRing(radius,from,to,step=2.5){

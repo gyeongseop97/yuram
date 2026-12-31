@@ -2171,11 +2171,6 @@ function jump(){
   me.jump=time;dirty=true;wakeSync();focusGame();
 }
 $("jump").addEventListener("click",jump);
-// A second finger on the jump button may not produce a click while the joystick is held.
-$("jump").addEventListener("pointerdown",event=>{
-  if(event.pointerType!=="touch"||event.isPrimary||!me.coast?.paraglider||me.coast.mode!=="walk")return;
-  event.preventDefault();jump();
-});
 function stand(){
   if(me.gesture?.kind==="templeBow"||me.gesture?.kind==="churchPrayer"){me.gesture=null;dirty=true;}
   if(me.seat!=null||me.groundSit){me.groundSit=false;me.seat=me.seatSide=null;dirty=true;}

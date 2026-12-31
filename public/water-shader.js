@@ -44,7 +44,7 @@ export function waterLight(T){
     // Colour and strength of the sparkle: the sun by day, the moon by night, dimmed under cloud.
     sunTint:{value:new T.Color(1,.95,.8)},
     // Twilight, how far the clouds have drifted, and how brightly they are lit.
-    skyState:{value:new T.Vector3(0,0,1)},surfaceTier:{value:2},
+    skyWeather:{value:new T.Vector3()},skyState:{value:new T.Vector3(0,0,1)},surfaceTier:{value:2},
     // How far the wind has carried the ripples (metres, x and z), how hard it blows, and the rain.
     surfaceWeather:{value:new T.Vector2()},streetTime:{value:0},breeze:{value:new T.Vector4(0,0,1,0)},
     cloudMap:{value:null},
@@ -64,11 +64,7 @@ export const waterSkyShader=`
   ${cloudShader}
   // The sky as the dome overhead paints it, clouds and sunset included.
   vec3 skyAt(vec3 d){
-    vec3 sky=mix(skyLow,skyHigh,smoothstep(-.06,.54,d.y));
-    float glow=(1.-smoothstep(.03,.46,abs(d.y)))*pow(max(0.,dot(d,solar)),2.5);
-    sky=mix(sky,skyGlow,skyState.x*glow*.74);
-    if(surfaceTier<.5)return sky;
-    return cloudscape(sky,d,skyState.y,skyState.z,skyState.x*(.38+.62*glow));
+    return daylightSky(d,skyLow,skyHigh,solar,skyGlow,skyState,surfaceTier>=.5,false);
   }
   vec3 waterSkyRay(vec3 ray){
     return skyAt(normalize(vec3(ray.x,max(.015,ray.y),ray.z)));

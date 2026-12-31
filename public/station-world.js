@@ -8,7 +8,7 @@ import {makeTreeBuilder} from "./lowpoly-trees.js";
 import {stationFrontage,buildStationFront} from "./station-frontage.js";
 import {buildOldStation} from "./culture-station-exterior.js";
 import {surveyedBlock} from "./seoul-survey.js";
-import {stationSurfaces,stationBuildings,stationTrees,seoulloDeck,forecourtSurfaces} from "./station-survey.js";
+import {stationSurfaces,stationBuildings,stationTrees,seoulloSpans,forecourtSurfaces} from "./station-survey.js";
 import {southWorldSurfaceHeight as ground,southWorldTerrainHeight,gradePalaceMeshes} from "./gyeongbok-terrain.js";
 import {standSign} from "./regional-stands.js";
 import {buildStationApproaches} from "./station-approach-world.js";
@@ -213,15 +213,13 @@ export function* buildStationBand(T,root,kit,band){
     const section=stationSections(T);
     const planter=profile(T,[[-.5,.713],[-.422,.726],[-.343,.788],[.326,.955],[.372,.996],
       [.475,1],[.5,.968],[.506,.872],[.521,.855]],{sides:16,key:"seoullo-pot"});
-    for(let i=1;i<seoulloDeck.length;i++){
-      const [ax,ay]=seoulloDeck[i-1],[bx,by]=seoulloDeck[i];
-      if((ax+bx)/2< -185||(ax+bx)/2>290)continue;
-      const x=(ax+bx)/2,y=(ay+by)/2,l=Math.hypot(bx-ax,by-ay);
-      const g=groupAt(x,y,Math.atan2(bx-ax,by-ay));
+    for(const {x,y,angle,length:l,pier} of seoulloSpans){
+      const g=groupAt(x,y,angle);
       box(0x9ca29f,0,14.3,0,9.7,1.3,l+.03,g);
       for(const side of [-1,1])box(0xbec4bb,side*4.78,15.55,0,.13,1.2,l,g);
-      if(l>15){
-        box(0xa6aaa3,0,6.5,0,1.92,14,1.92,g).geometry=section.pier;
+      if(pier){
+        box(0xa6aaa3,pier.u,6.5,pier.v,pier.width,14,pier.width,g).geometry=section.pier;
+        if(pier.u)box(0x9ca29f,0,13.41,pier.v,9.45,.84,2.04,g);
         cylinder(0xafb5a9,-2.8,15.4,0,1.15,.92,16,g).geometry=planter;
         dome(g,-2.8,15.827,0,.971,.10,.971,0x6d5841);
         for(const [u,v,h,c] of [[-.417,-.361,1.376,0x638052],[.423,-.192,1.092,0x849d60],[-.026,.439,1.173,0x719356]])

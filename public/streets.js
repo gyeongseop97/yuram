@@ -7,7 +7,8 @@ import {signCanvas} from "./scenery-sign.js";
 import {gardenLamp} from "./outdoor-fixtures.js";
 import {profile,turned,cushion} from "./model-profiles.js";
 import {gradePalaceMeshes,palaceMeshHeight} from "./gyeongbok-terrain.js";
-import {graniteBox} from "./seoul-granite.js";
+import {graniteBox,graniteBoxGeometry} from "./seoul-granite.js";
+import {graniteMaterial} from "./granite-material.js";
 import {
   route,entranceWalk,pavilions,city,estateOutline,stonewallVerge,palacePaths,palaceCourts,palaceGardens,palacePlantings,palacePond,palaceWalls,
   gate,ticket,ticketGuide,ticketForecourt,bridge,middle,hall,stoneHall,stoneFountain,court,courtAngle,fountain,garden,spawn,addObstacle,solidAt,withObstacleScope
@@ -196,8 +197,14 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
   ribbon(route,2.78,2.95,stonewallCurb,.060);
   ribbon(route,-2.65,-2.57,gold,.020);
   ribbon(route,2.57,2.65,gold,.020);
-  // Keep the entrance paving above the adjoining avenue pavement where their footprints meet.
-  ribbon(entranceWalk,-7.2,7.2,pavingMaterial,.054);
+  // The forecourt owns all paving up to its boundary. In particular the two
+  // ticket paths used to overlap the approach on the same plane by the gate.
+  const forecourt=placed(ticketForecourt);
+  const square=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>({
+    x:forecourt.x+x*ticketForecourt.width/2,y:forecourt.z+y*ticketForecourt.depth/2
+  }));
+  const entranceCoverage=[square];
+  ribbon(entranceWalk,-7.2,7.2,pavingMaterial,.054,entranceCoverage);
   plot(estateOutline,earthMaterial,.008);
   plot(stonewallVerge,gardenMaterials.lawn,.010);
   for(const {outline,kind} of palaceGardens)plot(outline,gardenMaterials[kind],.017);
@@ -214,7 +221,7 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
   }
   ribbon(royalAxis,-halfWay,halfWay,royalWay,.050);
   // Keep the existing path priority at forks while giving each point only one path surface.
-  const palacePathCoverage=[roadOutline];
+  const palacePathCoverage=[roadOutline,...entranceCoverage];
   for(const {points,width,surface,edge} of palacePaths.slice().reverse()){
     const half=width/2,height=.039;
     ribbon(points,-half,half,surface==="stone"?pavingMaterial:gravelMaterial,height,palacePathCoverage);
@@ -256,8 +263,10 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
       stones.userData.followTerrain=true;target.add(stones);
     }
   }
-  const s=placed(spawn),forecourt=placed(ticketForecourt);
-  paved(forecourt.x,forecourt.z,ticketForecourt.width,ticketForecourt.depth,.025);
+  const s=placed(spawn);
+  // Underlap the higher approach by 12 cm so draping the two meshes on
+  // different terrain triangles cannot expose the grass at their shared edge.
+  paved(forecourt.x,forecourt.z,ticketForecourt.width+.24,ticketForecourt.depth+.24,.025);
 
   function line(a,b){
     const dx=b.x-a.x,dz=b.y-a.y,len=Math.hypot(dx,dz),angle=-Math.atan2(dz,dx);
@@ -669,7 +678,8 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
     const raised=spec.raised??.39,lo=(n)=>-w/2+n*w/bays;
     // Buildings that stand on a terrace or gate tower leave the ground below them clear.
     const solid=!spec.noCollision;
-    box(0xb4ae9e,0,raised/2,0,w+1.4,raised,d+1.1,g);
+    if(spec.name===gate.name)graniteBox(T,g,0,raised/2,0,w+1.4,raised,d+1.1,angle);
+    else box(0xb4ae9e,0,raised/2,0,w+1.4,raised,d+1.1,g);
     // An enterable hall: the middle bay (two when the bay count is even) stands open, the
     // body is a shell of walls round a furnished room, and steps lead up to the floor.
     // spec.fit places the room inside a surveyed model instead: its own size, floor height
@@ -824,19 +834,31 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
 
   const gp=placed(gate);
   const gateGroup=pavilion({...gate,w:14.2,d:8.1,h:4.35,bays:3,angle:Math.PI/2,gate:true,raised:.29,sign:"門漢大"});
-  const plateau=box(0xb6afa0,5.1,.11,0,11.5,.22,16.4,gateGroup);
-  plateau.position.set(0,.10,8.0);plateau.scale.set(17.5,.20,10.0);
-  for(let j=0;j<3;j++)box(0xaaa69b,0,.055+j*.055,13.2-j*.47,8.0,.10,.61,gateGroup);
+  // Cut stones sit on a continuous recessed core. Each tread projects slightly
+  // past its riser and meets the next one without overlapping its top.
+  function stoneCourse(parent,x,z,width,depth,base,top,count){
+    const pitch=width/count,h=top-base;
+    box(0x807d74,x,base+(h-.014)/2,z-.018,width-.026,h-.014,depth-.036,parent);
+    for(let i=0;i<count;i++){
+      graniteBox(T,parent,x+(i-(count-1)/2)*pitch,base+h/2,z,pitch-.012,h,depth);
+    }
+  }
+  graniteBox(T,gateGroup,0,.10,7.90,17.5,.20,9.8,Math.PI/2);
+  // The level landing ends at 12.8 m. Only the last 73 cm descend to the plaza.
+  const gateTread=.73/3;
+  for(let j=0;j<3;j++){
+    const top=.088+j*.037,z=13.53-(j+.5)*gateTread;
+    stoneCourse(gateGroup,0,z,8,gateTread,-.02,top,6);
+  }
+  for(const side of [-1,1])stoneCourse(gateGroup,side*6.375,12.825,4.75,.05,.03,.19,4);
   for(const side of [-1,1]){
-    for(let i=0;i<8;i++)box(0xaaa79a,side*7.38,.36,4.3+i*1.11,.31,.64,.31,gateGroup);
-    box(0x9a9a91,side*7.38,.61,8.2,.33,.16,8.35,gateGroup);
+    for(let i=0;i<8;i++)graniteBox(T,gateGroup,side*7.38,.36,4.3+i*1.11,.31,.64,.31);
+    graniteBox(T,gateGroup,side*7.38,.61,8.2,.33,.16,8.35);
     block(gp.x+8.2,gp.z-side*7.38,8.35,.38,0,.70);
   }
   const tp=placed(ticket);
   const kiosk=new T.Group();kiosk.name=ticket.name;kiosk.position.set(tp.x,0,tp.z);kiosk.rotation.y=ticket.angle;scene.add(kiosk);
   const front=ticket.d/2;
-  const threshold=placed(fromBuilding(ticket,0,2.56));
-  paved(threshold.x,threshold.z,9.4,5.1,.068,ticket.angle);
   const booth=new T.Mesh(new T.BoxGeometry(ticket.w,3.03,ticket.d),stoneMaterial);
   booth.position.y=1.54;kiosk.add(uvScale(booth,1.75,1.2));
   box(0x8b8c7e,0,.15,0,ticket.w+.11,.28,ticket.d+.12,kiosk);
@@ -897,17 +919,32 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
     blockLocal(hallSite,-.25+side*3.66,23.34,.22,1.43,1.80);
   }
   for(const part of hallModel.children)part.position.y+=.81;
-  box(0xaaa591,-.25,.50,5.95,39.7,1,42.5,hallModel);
-  box(0xb7ae99,-.25,.91,7.075,27.10,1.82,31.15,hallModel);
-  for(const [height,z,width,depth] of [[1.003,5.95,39.7,42.5],[1.823,7.075,27.1,31.15]]){
+  for(const [height,z,width,depth] of [[1,5.95,39.7,42.5],[1.82,7.075,27.1,31.15]]){
+    // The flagstones are the sole top surface. Do not leave a second face
+    // millimetres below the tiles, which flickers towards the rear of the court.
+    const wall=new T.Mesh(graniteBoxGeometry(T,width,height,depth,true),graniteMaterial(T));
+    wall.position.set(-.25,height/2,z);hallModel.add(wall);
     const terrace=new T.Mesh(new T.PlaneGeometry(width,depth),terraceStone);
     terrace.rotation.x=-Math.PI/2;terrace.position.set(-.25,height,z);
     terrace.receiveShadow=true;hallModel.add(uvScale(terrace,width/3.2,depth/3.2));
+    const sideWidth=width/2-3.6,front=z+depth/2;
+    for(const side of [-1,1]){
+      const x=-.25+side*(3.6+sideWidth/2);
+      stoneCourse(hallModel,x,front+.045,sideWidth,.09,height-.19,height-.018,Math.ceil(sideWidth/1.38));
+      stoneCourse(hallModel,x,front+.032,sideWidth,.064,height-.80,height-.65,Math.ceil(sideWidth/1.7));
+    }
   }
   for(const [start,end,bottom,top] of [[29.06,27.2,0,1],[24.06,22.65,1.05,1.82]]){
+    const depth=(start-end)/5,rise=(top-bottom)/5;
     for(let step=0;step<5;step++){
-      const depth=(start-end)/5,height=bottom+(top-bottom)*(step+1)/5;
-      box(0xb0ab9a,-.25,height/2,start-(step+.5)*depth,7.2,height,depth+.025,hallModel);
+      const height=bottom+rise*(step+1);
+      stoneCourse(hallModel,-.25,start-(step+.5)*depth,7.1,depth,bottom-.06,height,5);
+    }
+    // Match the sloping cheek stones to the two existing stair-edge colliders.
+    for(const side of [-1,1]){
+      const cheek=graniteBox(T,hallModel,-.25+side*3.66,(bottom+top)/2+.04,(start+end)/2,
+        .22,.35,Math.hypot(start-end,top-bottom));
+      cheek.rotation.x=Math.atan2(top-bottom,start-end);
     }
   }
   const c=placed(court);
@@ -916,7 +953,7 @@ export function buildJeongdong(T,scene,kit,{deferGyeongbok=false}={}) {
     const dx=side*4.35,dz=10-i*2.93;
     const px=c.x+dx*Math.cos(courtAngle)+dz*Math.sin(courtAngle);
     const pz=c.z-dx*Math.sin(courtAngle)+dz*Math.cos(courtAngle);
-    orient(box(0x9d9e91,px,.36,pz,.36,.72,.28),courtAngle);block(px,pz,.36,.29,courtAngle,.72);
+    orient(graniteBox(T,scene,px,.36,pz,.36,.72,.28),courtAngle);block(px,pz,.36,.29,courtAngle,.72);
   }
   const pavilionModels=new Map();
   const rebuiltPorches={

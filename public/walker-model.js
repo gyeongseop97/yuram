@@ -1455,6 +1455,8 @@ export function makeWalkerModels(T, scene, {wx, wz}, createItemProp, hasSunShado
       headJoint.rotation.y+=model.handle*.42;
     }
     body.rotation.z=riding?model.bankAngle:scooting?0:-(fall?.weight??0)*1.48;
+    model.footContact=groundedRig&&rider<.1&&!position.daeguRide&&!fall&&!acting?
+      Math.max(0,1-lift*2.8):0;
     model.shadow.visible = !seat&&!scooting&&rider<.1&&!hasSunShadow();
     // A driver or passenger left in the cached sun map would still flash
     // across the moving bodywork. Save only actual casters on boarding,

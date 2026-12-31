@@ -134,7 +134,20 @@ export function supportSites(sections,clearance){
     if(style==="ring"&&road.bridge&&road.points[0].z>2500)continue; // ringPiers
     const r=style==="link"?.66:1.08;
     if(!clearance.isClear(a.x,a.z,Math.SQRT2*r+.5,{accept:()=>true,ignore:other=>other===road}))continue;
-    sites.push({s,r,cap:half*.93});last=a.d;
+    // The wider cap can catch a vehicle beside an otherwise clear column.
+    // Cover the full rectangle in overlapping discs, below the deck only.
+    const cap=half*.93,n=Math.ceil(cap*2),radius=Math.hypot((r+.32)*.5,cap/n)+.15;
+    let open=true;
+    for(let i=0;i<n&&open;i++)for(const v of [-r-.32,0,r+.32]){
+      const u=cap*((2*i+1)/n-1),x=a.x-u*s.uz+v*s.ux,z=a.z+u*s.ux+v*s.uz;
+      if(!clearance.isClear(x,z,radius,{ignore:q=>{
+        if(q===road)return true;
+        const gap=a.y-1.52-roadHeight(x,z,null,q);
+        return gap>=4.2||gap<=-.79;
+      }})){open=false;break;}
+    }
+    if(!open)continue;
+    sites.push({s,r,cap});last=a.d;
   }
   return sites;
 }

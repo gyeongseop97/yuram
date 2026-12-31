@@ -234,11 +234,18 @@ function* masonry(random,o){
       // 돌 가장자리까지의 거리(픽셀). 모서리는 둥글리고, 가장자리 선은 조금 거칠게 한다.
       const a=Math.min(du,w-du),b=Math.min(dv,h-dv),r=o.round;
       const edge=(a<r&&b<r?r-Math.hypot(r-a,r-b):Math.min(a,b))+speck*o.ragged;
-      const face=smooth(half,half+o.bevel,edge);
+      // Thin mineral deposits in the pores next to the joint. Bake once into
+      // the existing albedo and relief atlas instead of sampling another map.
+      const notch=Math.max(0,-speck*2.6-soft*.74-.52);
+      const face=smooth(half,half+o.bevel,edge-notch*o.bevel*.61);
+      const rim=1-smooth(half+o.bevel,half+o.bevel+o.wear*2.6,edge);
+      const deposit=rim*(.27+notch+Math.max(0,soft));
       let light=o.base*tone[id]*(1+(broad(s,t)-.5)*o.cloudy+soft*o.mottled)+grit*o.grit;
       if(chip<darkShare)light-=darkDrop;else if(chip>1-paleShare)light+=paleRise;
       // 모서리는 닳아서 조금 밝다.
-      light+=face*(1-smooth(half+o.bevel,half+o.bevel+o.wear,edge))*o.arris;
+      light+=face*(1-smooth(half+o.bevel,half+o.bevel+o.wear,edge))*o.arris*1.8;
+      light-=deposit*13;
+      light+=speck*o.grit*1.65+soft*o.grit*.72;
       const seam=o.jointLight+grit*o.grit*1.5,heat=warm[id]*face+o.cast;
       const p=i*4;
       color[p]=(seam*cast[0])*(1-face)+(light+heat)*face;
@@ -246,7 +253,7 @@ function* masonry(random,o){
       color[p+2]=(seam*cast[2])*(1-face)+(light-heat*1.3)*face;
       color[p+3]=255;
       const fu=du/w-.5,fv=dv/h-.5;
-      const top=o.rise+lift[id]+lean[id*2]*fu+lean[id*2+1]*fv+soft*o.rough+grit*o.pit+(o.dome??0)*(1-(fu*fu+fv*fv)*4);
+      const top=o.rise-deposit*13+lift[id]+lean[id*2]*fu+lean[id*2+1]*fv+soft*o.rough+grit*o.pit+(o.dome??0)*(1-(fu*fu+fv*fv)*4);
       height[i]=o.sunk+(top-o.sunk)*face+(1-face)*grit*o.pit*2;
     }
     if(y%48===47)yield;
@@ -355,7 +362,7 @@ function* asphalt(random){
       const u=x/size,v=y/size,grit=random()-random(),chip=random();
       // 골재 한 알은 두세 픽셀. 알갱이 결과 그보다 넓은 얼룩을 겹친다.
       const stone=tiny(u,v)-.5,soft=fine(u,v)-.5;
-      let light=188+stone*46+soft*16+(patchy(u,v)-.5)*10+grit*17;
+      let light=188+stone*53+soft*21+(patchy(u,v)-.5)*16+grit*22;
       if(chip<.05)light-=26;else if(chip>.94)light+=34;
       const tint=(random()-.5)*5,p=i*4;
       color[p]=light-5+tint;color[p+1]=light;color[p+2]=light+5-tint;color[p+3]=255;

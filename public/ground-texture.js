@@ -25,10 +25,10 @@ const kinds={
   gravel:{picture:"gravel",span:2.6,patch:.16,relief:1,far:.5,feel:"gravel"},    // 마사토·자갈
   sand:{picture:"sand",span:4.2,patch:.2,relief:.7,far:.45,feel:"sand"},         // 모래밭
   soil:{picture:"earth",span:2.2,patch:.4,relief:1.2,far:.5,feel:"earth"},       // 화단 흙
-  slab:{picture:"slab",span:2.4,patch:.13,relief:.6,bond:[.6,.3,.5,.1],feel:"stone"},        // 화강석 판석 600×300
-  flag:{picture:"flag",span:3.6,patch:.13,relief:.55,bond:[.9,.6,.5,.09],feel:"stone"},      // 큰 판석 900×600
-  block:{picture:"block",span:1.6,patch:.15,relief:.6,bond:[.2,.1,.5,.12],feel:"stone"},     // 보도블록 200×100
-  brick:{picture:"brick",span:1.92,patch:.15,relief:.55,bond:[.24,.12,.5,.17],feel:"stone"}, // 점토 벽돌 240×120
+  slab:{picture:"slab",span:2.4,patch:.13,relief:.6,bond:[.6,.3,.5,.175],feel:"stone"},        // 화강석 판석 600×300
+  flag:{picture:"flag",span:3.6,patch:.13,relief:.55,bond:[.9,.6,.5,.155],feel:"stone"},      // 큰 판석 900×600
+  block:{picture:"block",span:1.6,patch:.15,relief:.6,bond:[.2,.1,.5,.185],feel:"stone"},     // 보도블록 200×100
+  brick:{picture:"brick",span:1.92,patch:.15,relief:.55,bond:[.24,.12,.5,.205],feel:"stone"}, // 점토 벽돌 240×120
   sett:{picture:"sett",span:1.6,patch:.15,relief:.8,bond:[.1,.1,.5,.14],feel:"stone"},       // 사고석 100
   tile:{picture:"tile",span:1.6,patch:.08,relief:.4,bond:[.4,.4,0,.05],feel:"stone"},        // 정사각 타일 400
   bakseok:{picture:"bakseok",span:6,patch:.17,relief:.7,feel:"stone"},                        // 궁궐 박석
@@ -244,6 +244,7 @@ function groundShader(kind,turn,before,mask){
       vec3 groundU,groundV;
       // 이 자리에 결을 얼마나 입힐지(0~1).
       float groundShare;
+      float mineralWear;
       // 돌의 (칸, 줄) 번호로 0~1 값 둘을 뽑는다.
       vec2 groundPick(vec2 p){
         uvec2 q=uvec2(ivec2(p))*uvec2(1597334673u,3812015801u);
@@ -251,6 +252,7 @@ function groundShader(kind,turn,before,mask){
         return vec2(float(n>>8),float((n*2654435769u)>>8))*(1./16777216.);
       }
       `+shader.fragmentShader.replace("#include <roughnessmap_fragment>",`
+      mineralWear=0.;
       groundShare=${mask?`clamp(${mask},0.,1.)`:"1."};
       if(groundShare>0.){
         // 면이 어느 쪽을 보는지에 따라 위에서, 또는 옆에서 본 좌표로 깐다.
@@ -282,10 +284,10 @@ function groundShader(kind,turn,before,mask){
             float lush=clamp(near*.72+broad*.28,0.,1.);
             #if GROUND_DETAIL>1
               vec2 clump=texture2D(groundPatch,groundAt*.139).rg;
-              lush=mix(lush,clump.x,.54*(1.-away));
+              lush=mix(lush,clump.x,.49-.30*away);
               tone*=1.+(clump.y-.5)*.38*(1.-away);
             #endif
-            grain*=mix(vec3(1.06,.98,.82),vec3(.64,.96,.98),smoothstep(.15,.85,lush));
+            grain*=mix(vec3(1.05,.98,.71),vec3(.49,.83,.89),smoothstep(.15,.85,lush));
           }
           if(groundBond.w>0.){
             // 돌 한 장 한 장의 밝기를 조금씩 달리한다. 돌이 두어 픽셀보다 작아지면 거둔다(멀리서 자글거리지 않게).
@@ -295,7 +297,10 @@ function groundShader(kind,turn,before,mask){
             vec2 pick=(groundPick(stone)-.5)*groundBond.w*seen;
             tone*=1.+pick.x;
             // 장마다 누른 기·푸른 기도 조금 다르다.
-            grain*=vec3(1.+pick.y*.3,1.,1.-pick.y*.4);
+            grain*=vec3(1.+pick.y*.48,1.,1.-pick.y*.62);
+            // The face is smoother than the porous joint. Use this tile's
+            // own albedo, so the roughness stays registered on rotated paving.
+            mineralWear=smoothstep(.59,1.05,grain.g)*seen*clamp(.57+pick.x+near*.48,.37,1.);
           }
         #else
           grain=textureGrad(groundMap,lay,groundDx*groundLay.x,groundDy*groundLay.x).rgb*groundGain.rgb;
@@ -307,6 +312,7 @@ function groundShader(kind,turn,before,mask){
         diffuseColor.rgb*=mix(vec3(1.),mix(vec3(1.),grain,groundTurn.z)*tone,groundShare);
       }
       #include <roughnessmap_fragment>
+      roughnessFactor*=1.-.24*mineralWear*groundShare;
       // Only surfaces facing upwards retain snow. Vertical risers stay dry.
       if(groundShare>.0 && groundV.y==0. && (pavingWeather.x>.002 || pavingWeather.y>.002)){
         float pool=.46;
@@ -317,7 +323,7 @@ function groundShader(kind,turn,before,mask){
         float drift=smoothstep(.03,.85,pavingWeather.y);
         float film=groundShare*pavingWeather.x*(1.-drift);
         diffuseColor.rgb*=1.-film*(.20+.23*pool);
-        roughnessFactor=mix(roughnessFactor,.145,clamp(film*seal*(.67+.78*pool),0.,.93));
+        roughnessFactor=mix(roughnessFactor,.145,clamp(film*seal*(.56+.74*pool+.29*mineralWear),0.,.93));
       }`).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
       #if GROUND_DETAIL>1
       {

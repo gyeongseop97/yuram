@@ -22,13 +22,21 @@ function board(host,x,y,z,w,h,main,sub,mode="route",angle=0){
   plane.position.set(x,y,z);plane.rotation.y=angle;host.add(plane);
   return plane;
 }
+// Keep shared station transfer points in place, but put their freestanding
+// entrance signs on the adjacent pavement instead of the centre of the road.
+const pylonShift={sincheonRail:[-3,-10],chilseong:[1.25,-3.5],myeongdeok:[-1.25,-3.75]};
+export function stopAnchor(q){
+  const [dx,dz]=pylonShift[q.id]??[0,0];
+  return {x:q.x+dx,z:q.z+dz};
+}
 function stops(root,builder){
   const glass=glassFinish(new T.MeshStandardMaterial({color:0xbad5df,transparent:true,opacity:.34,depthWrite:false}));
   const groups=[];
   for(const q of transitStops){
     if(q.exit||metroEntrances[q.id])continue; // Canopy and marker stream with the entrance tile.
     const g=new T.Group();root.add(g);groups.push(g);
-    g.name=q.name;g.position.set(q.x,grade(q.x,q.z),q.z);
+    const {x,z}=stopAnchor(q);
+    g.name=q.name;g.position.set(x,grade(x,z),z);
     const {box,finish}=builder(g);
     if(q.kind==="bus"){
       g.rotation.y=(-90-q.heading)*rad;

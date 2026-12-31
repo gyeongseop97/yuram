@@ -228,7 +228,19 @@ const entrances=[
   ["damti",5289.3,1595.7,-0.5107,3,8250807406],
   ["damti",5311.1,1556.8,2.5795,4,8250807407,1]
 ];
+// Pavement corrections in metres after the lane survey. Keep the source
+// nodes above intact. The landing, stair mesh and car walls all use this
+// adjusted centre. Three narrow sites only have room for a marker.
+const pavement=new Map([
+  [8246400637,[.75,-.75]],[8246400641,[0,-.25]],[8246406809,[0,0,1]],
+  [8246429893,[0,0,1]],[8246429895,[0,-2]],[8246733385,[0,.25]],
+  [8246733390,[.25,-1]],[8246733391,[0,-.5]],[8246827932,[5.25,2.25]],
+  [8246827936,[.75,0,1]],[8246893299,[-2.25,-2.25]],[8246924718,[0,.25]],
+  [8250744597,[-.25,-1]],[8250744605,[-.25,-.25]],
+  [8250735999,[1,-3.75]],[8250736002,[.5,-2.5]]
+]);
 export const metroGates=entrances.map(([station,x,z,yaw,exit,id,compact])=>{
   const {name,ref}=metroCentres[station];
-  return {station,x,z,yaw,exit,id,name,compact,line:ref===130?12:Math.floor(ref/100)};
+  const [dx,dz,marker]=pavement.get(id)??[0,0];
+  return {station,x:x+dx,z:z+dz,yaw,exit,id,name,compact:compact||marker,line:ref===130?12:Math.floor(ref/100)};
 });

@@ -1,6 +1,6 @@
 import {mapFormat} from "./map-format.js";
 
-const slop=7,tapMs=420;
+const tapMs=650;
 const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 const gap=(a,b)=>Math.max(12,Math.hypot(a.x-b.x,a.y-b.y));
 
@@ -8,7 +8,7 @@ export function bindMapGestures(surface,{getView,setView,onTap}){
   const contacts=new Map(),mouseEvents=surface.ownerDocument??surface;
   let touchEnded=-Infinity,blockedMouse=null;
   const point=event=>({x:event.clientX,y:event.clientY});
-  const moved=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)>=slop;
+  const moved=(a,contact)=>Math.hypot(a.x-contact.start.x,a.y-contact.start.y)>=(contact.type==="touch"?11:7);
   function updateCursor(){
     surface.classList?.toggle("map-panning",contacts.size>1||[...contacts.values()].some(contact=>contact.drag));
   }
@@ -41,12 +41,13 @@ export function bindMapGestures(surface,{getView,setView,onTap}){
       if(contacts.size)return;
     }else{
       event.preventDefault();
+      if(event.isPrimary&&contacts.size)clearMapGestures();
       if(contacts.size>=2||[...contacts.values()].some(contact=>contact.type==="mouse"))return;
     }
     const start=point(event);
     contacts.set(pointerId,{type:pointerType,start,current:start,at:event.timeStamp,target:event.target,drag:false,pinch:false});
     if(contacts.size===2)for(const contact of contacts.values())contact.pinch=true;
-    if(pointerType==="touch")surface.setPointerCapture(pointerId);
+    if(pointerType==="touch")try{surface.setPointerCapture(pointerId);}catch{/* Finish on the document. */}
     if(contacts.size===2)updateCursor();
   });
   function move(event){
@@ -69,7 +70,7 @@ export function bindMapGestures(surface,{getView,setView,onTap}){
       zoom(state,gap(before,other)/gap(after,other),start,end);
       return;
     }
-    if(!contact.drag&&!moved(after,contact.start))return;
+    if(!contact.drag&&!moved(after,contact))return;
     const start=projected(contact.drag?before:contact.start),end=projected(after);
     if(!contact.drag){
       contact.drag=true;
@@ -79,7 +80,7 @@ export function bindMapGestures(surface,{getView,setView,onTap}){
     }
     if(start&&end)setView({...view,x:view.x+start.x-end.x,y:view.y+start.y-end.y});
   }
-  surface.addEventListener("pointermove",event=>{if(event.pointerType==="touch")move(event);});
+  mouseEvents.addEventListener("pointermove",event=>{if(event.pointerType==="touch")move(event);},true);
   mouseEvents.addEventListener("pointermove",event=>{if(event.pointerType==="mouse")move(event);},true);
   function finish(event,activate){
     const {pointerId,timeStamp}=event,contact=contacts.get(pointerId);
@@ -89,14 +90,16 @@ export function bindMapGestures(surface,{getView,setView,onTap}){
     // A finger still on the map can pan immediately after the other finger lifts.
     if(contact.pinch)for(const remaining of contacts.values())remaining.drag=true;
     updateCursor();
-    const tapped=activate&&!contact.drag&&!contact.pinch&&!moved(point(event),contact.start);
+    const tapped=activate&&!contact.drag&&!contact.pinch&&!moved(point(event),contact);
     if(contact.type==="mouse"){
       if(tapped)blockedMouse=null;
     }else if(tapped&&timeStamp-contact.at<tapMs)onTap(event,contact.target);
   }
-  surface.addEventListener("pointerup",event=>{if(event.pointerType==="touch")finish(event,true);});
+  mouseEvents.addEventListener("pointerup",event=>{if(event.pointerType==="touch")finish(event,true);},true);
   mouseEvents.addEventListener("pointerup",event=>{if(event.pointerType==="mouse")finish(event,event.button===0);},true);
-  for(const name of ["pointercancel","lostpointercapture"])surface.addEventListener(name,event=>finish(event,false));
+  for(const name of ["pointercancel","lostpointercapture"])mouseEvents.addEventListener(name,event=>{
+    if(name!=="lostpointercapture"||!surface.hasPointerCapture(event.pointerId))finish(event,false);
+  },true);
   surface.addEventListener("click",event=>{
     if(!event.isTrusted)return;
     const touch=event.pointerType==="touch"||event.sourceCapabilities?.firesTouchEvents;

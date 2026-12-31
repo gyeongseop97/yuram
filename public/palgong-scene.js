@@ -22,10 +22,21 @@ function mapLots(){
       const p=line[k],r=(p.x-x/10)**2+(p.z-z/10)**2;
       if(r<best){best=r;chosen=p;}
     }
-    if(mountainAt(x/10,z/10)?.p.spur&&mountainAt(x/10,z/10).d<10+Math.hypot(w,d)/20)continue;
+    const near=mountainAt(x/10,z/10);
+    if(near?.p.spur&&near.d<10+Math.hypot(w,d)/20)continue;
+    // Leave the projecting shop awnings behind the widened outside lane.
+    let setback=0;
+    if(near&&near.d<near.width+Math.hypot(w,d)/20+1.2){
+      const c=Math.cos(a/1000),s=Math.sin(a/1000);
+      for(const u of [-w/20,w/20])for(const v of [-d/20,d/20]){
+        const q=mountainAt(x/10+c*u+s*v,z/10-s*u+c*v);
+        if(q)setback=Math.max(setback,q.width+1.2-q.d);
+      }
+    }
     const p=chosen,bin=segment*Math.floor(p.index/segment);
     if(!grid.has(bin))grid.set(bin,[]);
-    grid.get(bin).push({x:x/10,z:z/10,w:w/10,d:d/10,h:h/10,levels,a:a/1000,p,dist:Math.sqrt(best)});
+    const shift=setback*(near?.side??0);
+    grid.get(bin).push({x:x/10-shift*p.dz,z:z/10+shift*p.dx,w:w/10,d:d/10,h:h/10,levels,a:a/1000,p,dist:Math.sqrt(best)});
   }
   return grid;
 }
@@ -329,7 +340,10 @@ function groupFor(first,assets){
           if(check&&(check.p.spur||check.d<check.width+1))continue;
           const trunk=.064+height*.009;
           if(close)prop=roadsideProp("tree",tx,tz,p.h+y,trunk*.6,height*.55);
-          if(close)for(const branch of [-1,1])put(1,at(p,x+branch*height*.088,y+height*.49,t),[.087,height*.32,.087],0x493824,yaw,-branch*.58);
+          if(close)for(const branch of [-1,1]){
+            const angle=branch===s?.58:.29;
+            put(1,at(p,x+branch*height*.16*Math.sin(angle),y+height*.49,t),[.087,height*.32,.087],0x493824,yaw,-branch*angle);
+          }
           put(1,at(p,x,y+height*.32-.5,t),[trunk,height*.72+1,trunk],0x4e4034,yaw);
           const canopy=height*(close?.293:.35);
           for(let l=0;l<(close?5:3);l++){
@@ -337,10 +351,24 @@ function groupFor(first,assets){
             const size=canopy*(.62+rand()*.48);
             const h=y+height*(l===0?.91:.66+rand()*.14);
             const color=[0x609544,0x538e49,0x9fb936,0x86ab38,0xafbf57,0x47855d][Math.floor(rand()*6)];
-            put(2,at(p,x+Math.cos(dir)*canopy*.55,h,t+Math.sin(dir)*canopy*.56),[size,size*(.87+rand()*.44),size*.91],color,dir,rand()*.35);
+            const tall=size*(.87+rand()*.44),reach=Math.max(tall,size);
+            const pos=at(p,x+Math.cos(dir)*canopy*.55,h,t+Math.sin(dir)*canopy*.56);
+            // Check low lobes individually, including the opposite side of
+            // hairpin turns. Leave high crowns and the random sequence alone.
+            if(close||u<edge+8||check&&check.d<check.width+canopy*2.2){
+              const road=mountainAt(pos[0],pos[2]);
+              if(road&&road.d<road.width+reach+.1)pos[1]=Math.max(pos[1],road.h+4.2+reach);
+            }
+            put(2,pos,[size,tall,size*.91],color,dir,rand()*.35);
           }
           prop=null;
-          if(u<edge+8)for(let j=0;j<3;j++)put(2,at(p,x+s*rand(),y+.27,t+j*.98),[1.24,.48+rand(),1.05],j===1?0x687e39:0x45592e,rand());
+          if(u<edge+8)for(let j=0;j<3;j++){
+            const pos=at(p,x+s*rand(),y+.27,t+j*.98);
+            const road=close&&mountainAt(pos[0],pos[2]);
+            const width=road?Math.max(0,Math.min(1.24,road.d-road.width-.1)):1.24;
+            const high=.48+rand(),turn=rand();
+            if(width>.2)put(2,pos,[width,high,width*.847],j===1?0x687e39:0x45592e,turn);
+          }
         }
       }
     }

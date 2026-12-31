@@ -19,8 +19,12 @@ export function gyeongjuStreets(){
   const cuts=roads.filter(r=>r.kind==="crossing"&&r.points.length>1)
     .map(r=>({a:r.points[0],b:r.points.at(-1),width:r.width}));
   // 승강장 쪽은 광장 가장자리가 연석이므로 버스 진입로의 그쪽 가장자리는 비워 둔다.
-  const boarding=(road,at)=>road===busLane&&
-    (plaza.x-at.x)*at.nx+(plaza.z-at.z)*at.nz>0&&Math.hypot(plaza.x-at.x,plaza.z-at.z)<130;
+  const end=busLane.points.at(-1);
+  const boarding=(road,at)=>road===busLane&&(
+    // The last bend turns past the plaza centre. Keep its west edge flush
+    // through the turn instead of starting a detached two-metre kerb.
+    Math.hypot(at.x-end.x,at.z-end.z)<13?at.nx<0:
+    (plaza.x-at.x)*at.nx+(plaza.z-at.z)*at.nz>0&&Math.hypot(plaza.x-at.x,plaza.z-at.z)<130);
   const sections=net.kerbs({
     edge:r=>r.kind==="street"?gutter:0,
     height:r=>r.kind==="street"?kerbHeight:laneKerb,

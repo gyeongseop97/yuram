@@ -10,6 +10,7 @@ import {edgeProfile,furnishing} from "./sculpted-surfaces.js";
 import {previewSamples} from "./edge-quality.js";
 import {skyProbe} from "./sky-probe.js";
 import {speedLens,lightSpeedPass} from "./speed-lens.js";
+import {walkerContacts} from "./walker-contact.js";
 import {travelLight} from "./travel-light.js";
 import {snowTexture} from "./powder.js";
 import {makeSurfaceWeather} from "./surface-weather.js";
@@ -166,9 +167,9 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   }
   resize();
   const skyUniforms={
-    cloudMap:{value:cloudMap()},drift:{value:0},cloudLight:{value:1},
+    skyWeather:waterLight(T).skyWeather,cloudMap:{value:cloudMap()},drift:{value:0},cloudLight:{value:1},
     horizon:{value:new T.Color(0xcce4f0)},zenith:{value:new T.Color(0x367ec5)},
-    solar:{value:new T.Vector3(-.6,.66,.34)},twilight:{value:0},twilightTint:{value:new T.Color(0xffa978)}
+    solar:{value:new T.Vector3(-.6,.66,.34)},twilight:{value:0},twilightTint:{value:new T.Color(0xff773b)}
   };
   const sky=new T.Mesh(new T.SphereGeometry(705,32,20),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,uniforms:skyUniforms,
@@ -187,10 +188,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       ${cloudShader}
       void main(){
         vec3 direction=normalize(skyDirection);
-        vec3 color=mix(horizon,zenith,smoothstep(-.06,.54,direction.y));
-        float glow=(1.-smoothstep(.03,.46,abs(direction.y)))*pow(max(0.,dot(direction,solar)),2.5);
-        color=mix(color,twilightTint,twilight*glow*.74);
-        gl_FragColor=vec4(cloudscape(color,direction,drift,cloudLight,twilight*(.38+.62*glow)),1.);
+        gl_FragColor=vec4(daylightSky(direction,horizon,zenith,solar,twilightTint,
+          vec3(twilight,drift,cloudLight),true,true),1.);
         #include <colorspace_fragment>
       }
     `
@@ -215,7 +214,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   sun.castShadow=true;
   sun.shadow.mapSize.setScalar(handheld?1024:2048);
   Object.assign(sun.shadow.camera,{left:-shadowReach,right:shadowReach,top:shadowReach,bottom:-shadowReach,near:10,far:420});
-  sun.shadow.bias=-.00035;sun.shadow.normalBias=.045;
+  sun.shadow.bias=handheld?-.00023:-.00014;sun.shadow.normalBias=handheld?.036:.025;
   const shadowRight=new T.Vector3().crossVectors(new T.Vector3(0,1,0),sunDirection).normalize();
   const shadowUp=new T.Vector3().crossVectors(sunDirection,shadowRight).normalize();
   const worldUp=new T.Vector3(0,1,0);
@@ -236,7 +235,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const carDoors=doorTimeline();
   const wx=x=>x-origin.x,wz=y=>y-origin.y;
   const drawPalaceSky=regional?null:addPalaceSky(T,heavens,{
-    sunDirection:sunDirection.clone().multiplyScalar(142),landscape:outdoors,
+    landscape:outdoors,
     cityOrigin:{x:wx(plazaSites.sejong.x)-21,z:wz(plazaSites.sejong.y)+14},
     cityExclusions:[stationBounds,westBounds,corridorBounds,plazaBounds,gbBounds,bukchonBounds,hwangudanBounds,cheonggyeBounds,songhyeonBounds,
       {minX:45,maxX:560,minY:30,maxY:420}]
@@ -318,6 +317,14 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   if(!regional)addDocks(deoksExtras,dock=>dock.y>=28&&dock.area!=="west"&&dock.area!=="station",southWorldSurfaceHeight);
   if(!regional)addDocks(corridorRoot,dock=>dock.y<28&&dock.y>-280&&dock.area!=="cheonggye"&&dock.area!=="west",southWorldSurfaceHeight);
   const createItemProp=makeItemProps(T,kit);
+  const contacts=walkerContacts(T,scene);
+  // A skipped visitor animation has a complete pose from the last frame.
+  // Reuse its descendants' world transforms only while attached to this
+  // stationary scene. Forced transforms (including a changed parent) win.
+  function updateVisitorMatrices(force){
+    if(this.holdPose&&!force&&!this.matrixWorldNeedsUpdate&&this.parent===scene)return;
+    T.Group.prototype.updateMatrixWorld.call(this,force);
+  }
   const walkerModels=makeWalkerModels(T,scene,kit,createItemProp,()=>renderer.shadowMap.enabled&&sun.castShadow);
   const regionalPrograms=new WeakMap(),preparingScenery=new WeakSet();
   const seaside=coast?.create(outdoors,coast.play,walkerModels,{...kit,chatTexture,prepareScenery});
@@ -422,13 +429,13 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
   const palacePeople=addPalacePeople(T,outdoors,kit,outdoorWalkers,{floorHeight:point=>floorHeight(point),labelSprite:(...args)=>labelSprite(...args),handheld});
   const streetPeople=addStreetPeople(T,outdoors,kit,outdoorWalkers,{floorHeight,labelSprite,handheld});
   const nightSky=addNightSky(T,heavens,randomFrom(173408));
-  const dayHorizon=new T.Color(0xc7eaff),nightHorizon=new T.Color(0x23384f);
-  const dayZenith=new T.Color(0x247ad0),nightZenith=new T.Color(0x080e21);
-  const dayFog=new T.Color(0xc6dbe3),nightFog=new T.Color(0x1b2b40);
-  const ambientDay=new T.Color(0xe1efff),ambientNight=new T.Color(0xa7c1ff);
+  const dayHorizon=new T.Color(0xa9deff),nightHorizon=new T.Color(0x274771);
+  const dayZenith=new T.Color(0x1464c8),nightZenith=new T.Color(0x080e29);
+  const dayFog=new T.Color(0xb5d7ed),nightFog=new T.Color(0x1b2b40);
+  const ambientDay=new T.Color(0xdcefff),ambientNight=new T.Color(0xa7c1ff);
   const cloudHorizon=new T.Color(0xc8d0d5),cloudZenith=new T.Color(0x879bab),cloudNight=new T.Color(0x18283c);
-  const warmHorizon=new T.Color(0xedb49a),warmZenith=new T.Color(0x63718d);
-  const sunlightDay=new T.Color(0xffedcf),sunlightWarm=new T.Color(0xffa568);
+  const warmHorizon=new T.Color(0xff9b60),warmZenith=new T.Color(0x494780);
+  const sunlightDay=new T.Color(0xfff0d7),sunlightWarm=new T.Color(0xffa568);
   const bounceDay=new T.Color(0xc49b74),bounceDusk=new T.Color(0xeb9364);
   const snowBounce=new T.Color(0xdce8fa),pavementBounce=new T.Color(0x706e69);
   const winterGround=new T.Color(0xa1a7a3),ordinaryGround=new T.Color(0x86765a);
@@ -818,7 +825,8 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const required=indoors?[inside]:area?[area]:[];
     const requireDistrict=district=>{if(!required.includes(district))required.push(district);};
     // Street corners at either end of Sejong-daero share a foreground with the next district.
-    if(area===corridor&&y>=-321&&y<-266)requireDistrict(plaza);
+    // From the northern crossing the square is already visible past the signals.
+    if(area===corridor&&y>=-321&&y<-215)requireDistrict(plaza);
     if(area===plaza&&y>-326)requireDistrict(corridor);
     if(area===corridor&&y>103&&x<550)requireDistrict(deoks);
     if(area===deoks&&y>103&&x>=442&&nearCorridor)requireDistrict(corridor);
@@ -1432,6 +1440,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     skyUniforms.twilight.value=twilight*(1-cloud*.77)*(1-fog);
     skyUniforms.drift.value=(clock%14400000)/14400000;
     skyUniforms.cloudLight.value=(1-night)*(1-fog)*(1-cloud*.66);
+    waterSky.skyWeather.value.set(cloud,fog,night);
     waterSky.skyState.value.set(skyUniforms.twilight.value,skyUniforms.drift.value,skyUniforms.cloudLight.value);
     waterSky.sunTint.value.copy(sunGlint).lerp(warmGlint,twilight*.6).lerp(moonGlint,night)
       .multiplyScalar((1-.65*night)*(1-cloud*.72)*(1-fog*.8));
@@ -1440,11 +1449,11 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     const ripple=waterSky.breeze.value,windStep=Math.min(delta,.1);
     ripple.x=(ripple.x+(.30+atmosphere.windX*.45)*windStep)%8192;ripple.y=(ripple.y+(.21+atmosphere.windZ*.45)*windStep)%8192;
     ripple.z=Math.min(2.2,.72+Math.hypot(atmosphere.windX,atmosphere.windZ)*.5);ripple.w=atmosphere.rain;
-    skyUniforms.horizon.value.copy(dayHorizon).lerp(warmHorizon,twilight*.57).lerp(cloudHorizon,cloud*.85)
+    skyUniforms.horizon.value.copy(dayHorizon).lerp(warmHorizon,twilight*.82).lerp(cloudHorizon,cloud*.85)
       .lerp(fogHorizon,fog).lerp(nightHorizon,night);
-    skyUniforms.zenith.value.copy(dayZenith).lerp(warmZenith,twilight*.65).lerp(cloudZenith,cloud*.87)
+    skyUniforms.zenith.value.copy(dayZenith).lerp(warmZenith,twilight*.93).lerp(cloudZenith,cloud*.87)
       .lerp(fogHorizon,fog*.58).lerp(nightZenith,night).lerp(cloudNight,cloud*night*.55);
-    scene.fog.color.copy(dayFog).lerp(warmHorizon,twilight*.34).lerp(cloudHorizon,cloud*.8)
+    scene.fog.color.copy(dayFog).lerp(warmHorizon,twilight*.56).lerp(cloudHorizon,cloud*.8)
       .lerp(fogHorizon,fog).lerp(nightFog,night);
     scene.background=sameStation(insideId,"station-hall")||insideId==="ktx-coach"?skyUniforms.horizon.value:null;
     scene.fog.density=indoors?.0039:.0039+cloud*.00065+fog*.016;
@@ -1471,7 +1480,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       hemi.groundColor.lerp(bounceDay,.43*clear).lerp(bounceDusk,.38*clear*lowSun)
         .lerp(pavementBounce,.21*atmosphere.roadWetness)
         .lerp(snowBounce,.48*atmosphere.roadSnow).lerp(nightFog,night*.64);
-      sun.color.lerp(sunlightWarm,.38*lowSun*clear).lerp(overcastAmbient,cloud*.36);
+      sun.color.lerp(sunlightWarm,.28*lowSun*clear).lerp(overcastAmbient,cloud*.36);
       scene.fog.color.lerp(skyUniforms.horizon.value,.27*(1-fog));
     }
     // The sky follows the route; modeled buildings stay fixed in the world.
@@ -1657,7 +1666,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
       drawPond?.(now*.001,night);
       if(deoksRoot.parent===outdoors&&distanceToDistrict(anchor,deoksBounds)<120)drawWater(now*.001,night,anchor);
       nightSky(night*(1-cloud*.91)*(1-fog*.89));
-      drawPalaceSky?.(clock,night,{cloud,fog,twilight,direction:weather?skyUniforms.solar.value:undefined,haze:scene.fog.color});
+      drawPalaceSky?.(clock,night,{cloud,fog,twilight,haze:scene.fog.color});
       birds.update(clock,delta,roster);
     }
     const parkedNearby=new Set();
@@ -1738,6 +1747,7 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         updateTableTray(player,null,clock);return;}
       if(!model){model=walkerModels.create(player.coat??0xab5947,player.nickname,labelSprite,player.nickname??player.id);models.set(player.id,model);}
       else if(!model.group.parent)scene.add(model.group);
+      model.group.holdPose=false;
       model.streetVisitor=index>=roster.length&&daegu&&/^(duo|outing|shopping)-/.test(player.id);
       // Skip expensive floor, seating and water queries as well as posing distant walkers.
       // Active rides, chats, still photography and returning models must refresh immediately.
@@ -1746,11 +1756,17 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
         const idle=!player.stepping&&!player.gesture&&!player.item&&!player.crossing;
         const near=distanceSq<14*14;
         let gap=distanceSq>55*55?(idle?220:125):distanceSq>25*25?(idle?110:65):daegu&&!near?40:0;
-        if(schedule&&!near&&!player.crossing&&!player.gesture){
+        if(schedule&&distanceSq>6*6&&!player.crossing&&!player.gesture){
           actorBounds.center.copy(model.group.position);actorBounds.center.y+=.8;
-          if(!lastView.intersectsSphere(actorBounds))gap=Math.max(gap,idle?188:88);
+          if(!lastView.intersectsSphere(actorBounds))gap=Math.max(gap,near?(idle?76:48):(idle?188:88));
         }
-        if(now-model.lastResidentFrame<gap)return;
+        if(now-model.lastResidentFrame<gap){
+          if(!model.chatSprite&&!model.emote.visible&&!model.inCabin&&model.group.parent===scene){
+            model.group.holdPose=true;
+            model.group.updateMatrixWorld=updateVisitorMatrices;
+          }
+          return;
+        }
       }
       model.headJoint.visible=true;
       for(const skin of model.skinParts)skin.visible=true;
@@ -2286,9 +2302,16 @@ export function makeWorld(container,{onCatFlee,catSeed,graphics="high",coast=nul
     for(const model of models.values()){
       if(!model.group.visible||!model.group.parent)continue;
       const limit=distanceLimit*(model.distant ? .89 : 1.10);
-      walkerModels.setDistant(model,!state.photoCapture&&model!==anchorModel&&
-        camera.position.distanceToSquared(model.group.position)>limit*limit);
+      const rangeSq=camera.position.distanceToSquared(model.group.position);
+      if(model.footContact&&!indoors){
+        // Replace the legacy disc at night, never stack two contact shadows.
+        model.shadow.visible=false;
+        contacts.add(model,rangeSq);
+      }
+      const distant=!state.photoCapture&&model!==anchorModel&&rangeSq>limit*limit;
+      if(!model.group.holdPose||distant!==model.distant)walkerModels.setDistant(model,distant);
     }
+    contacts.flush(sun.castShadow);
     const downhill=me.sport==="sled"||me.sport==="luge";
     const windSpeed=windOff||driving?0:roadView?groundSpeed:
       state.amusementRide?seatSpeed:gliding?glideWindSpeed(anchor.vx,anchor.vy):downhill||isCycling(me)||me.coast?.mode==="scooter"?Math.hypot(me.vx??0,me.vy??0):0;

@@ -219,7 +219,8 @@ export function buildSejongCorridor(T,scene,kit){
     block(0x393e3b,x,y,.36,.30,.11,3.23,angle);
     obstacle(x,y,.20,.20);
   }
-  for(const [x,y,angle] of [[472.5,-254,Math.PI],[481,-285,0],[515.2,-247,Math.PI],[525.1,-290.9,0],
+  // Place each post beside the crossing on its own corner pavement.
+  for(const [x,y,angle] of [[472,-245.8,Math.PI],[471.5,-290,0],[525,-245.8,Math.PI],[525.1,-290.9,0],
     [481,108,Math.PI/2],[523.4,94.6,-Math.PI/2],[481.6,292,Math.PI/2],[524.2,282.9,-Math.PI/2]])signal(x,y,angle);
 
   const trees=makeTreeBuilder(T,group,{rand:random,clearance:{meshFits:()=>true,trim:()=>true}});
@@ -368,18 +369,19 @@ function buildCorridorFacades({T,group,wx,wz,box,matte,block:buildBlock,obstacle
   }
 
   // Koreana's slim tower and repeated horizontal ribbons are visible from the whole street.
-  const hotel={x:454.8,y:-47.8,w:20.4,d:59.2};
+  // Keep the south wall fixed and pull the north end back from the diagonal side road.
+  const hotel={x:454.8,y:-45.8,w:20.4,d:55.2};
   at(hotel.x,hotel.y);
   mass(0xa6a59a,hotel.x,hotel.y,hotel.w+3.0,hotel.d+2.8,7.2);
   mass(0x779398,hotel.x,hotel.y,hotel.w,hotel.d,76.4,7.2);
   for(let i=0;i<21;i++){
     const level=8+i*3.55;
-    block(i%5?0xd2cbc0:0xbdbbb1,465.12,hotel.y,.27,59.15,.65,level);
-    block(0xb9bbb3,444.47,hotel.y,.20,59.15,.55,level);
-    for(const side of [-1,1])block(0xc0beb4,hotel.x,hotel.y+side*29.70,20.5,.17,.57,level);
+    block(i%5?0xd2cbc0:0xbdbbb1,465.12,hotel.y,.27,hotel.d-.05,.65,level);
+    block(0xb9bbb3,444.47,hotel.y,.20,hotel.d-.05,.55,level);
+    for(const side of [-1,1])block(0xc0beb4,hotel.x,hotel.y+side*(hotel.d/2+.1),20.5,.17,.57,level);
   }
   windows({...hotel,base:8.6,levels:20,columns:17,pitch:3.55,colors:[0x4f7185,0x638899,0x46687e],ratio:.93,gap:.63});
-  block(0xd6cec1,hotel.x,hotel.y,20.9,59.5,1.1,83.4);
+  block(0xd6cec1,hotel.x,hotel.y,20.9,hotel.d+.3,1.1,83.4);
   block(0x7f8985,hotel.x-2.7,hotel.y+3.4,13,18.6,3.25,84.45);
   block(0x393f3f,466.73,-47.8,.17,24.2,5.05,.32);
   block(0xd9d7cb,467.71,-47.8,2.5,17.4,.43,4.78);

@@ -21,34 +21,37 @@ function gradientTexture(T,size,draw){
 }
 
 
-function sunDisk(T,parent,direction){
-  const map=gradientTexture(T,128,ctx=>{
-    const glow=ctx.createRadialGradient(64,64,0,64,64,63);
-    glow.addColorStop(0,"rgba(255,250,208,1)");glow.addColorStop(.17,"rgba(255,251,222,1)");
-    glow.addColorStop(.19,"rgba(255,248,202,.64)");glow.addColorStop(.25,"rgba(255,241,186,.30)");
-    glow.addColorStop(.49,"rgba(255,236,192,.12)");glow.addColorStop(1,"rgba(255,238,199,0)");
-    ctx.fillStyle=glow;ctx.fillRect(0,0,128,128);
-  });
-  const sun=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,fog:false,toneMapped:false}));
-  sun.position.copy(direction??new T.Vector3(-86,97,52)).normalize().multiplyScalar(598);
-  sun.position.x+=centre.x;sun.position.z+=centre.z;
-  sun.scale.set(48,48,1);sun.name="Daytime sun";parent.add(sun);
-  return sun;
-}
-
 function ridgeMesh(T,parent,{bearing,span,radius,heights,day,night}){
   const positions=[],colors=[],indices=[];
-  // Retain each surveyed peak, adding small shoulders and directional facets between them.
-  const last=(heights.length-1)*8;
+  // Preserve all surveyed peaks. Fold the foothills towards the valley
+  // and taper both ends below eye level instead of cutting vertical cliffs.
+  const last=(heights.length-1)*16;
+  const depth=radius>550?1:0;
   for(let i=0;i<=last;i++){
-    const j=Math.min(heights.length-2,i>>3),f=i/8-j;
+    const j=Math.min(heights.length-2,i>>4),f=i/16-j;
     const angle=bearing-span/2+span*i/last;
-    const height=heights[j]*(1-f)+heights[j+1]*f+Math.sin(f*Math.PI)*(2.7*Math.sin(i*.82)+1.45*Math.cos(i*2.66));
-    const lip=polar(angle,radius),front=polar(angle,radius-70),back=polar(angle,radius+21);
-    positions.push(front.x,-8,front.z,lip.x,height,lip.z,back.x,-7,back.z);
-    const tint=.91+.042*Math.sin(i*.75)+.024*Math.cos(i*1.89);
-    colors.push(1.26,1.31,1.3,tint*.82,tint*1.03,tint,.83,.89,.88);
-    if(i){const a=(i-1)*3,b=i*3;indices.push(a,b,a+1,a+1,b,b+1,a+1,b+1,a+2,a+2,b+1,b+2);}
+    const taper=Math.max(0,1-Math.min(i,last-i)/10);
+    const wave=Math.sin(i*.36)+.48*Math.sin(i*.79)+.23*Math.cos(i*2.4);
+    const h=heights[j]*(1-f)+heights[j+1]*f+Math.sin(f*Math.PI)*wave*2.8-12*taper;
+    const spur=Math.sin(i*.109+2.5)+.45*Math.cos(i*.49);
+    // Bend the folds towards the valley. Offset light and shade along
+    // each contour instead of stretching a single colour down the face.
+    const rows=4;
+    for(let row=0;row<=rows;row++){
+      const s=row/rows,q=1-s;
+      const p=polar(angle+q*(.8+spur*.29),radius-98*q+7*spur*Math.sin(s*Math.PI));
+      const y=-38*q*q+h*s-3*q+spur*.10*h*Math.sin(s*Math.PI);
+      positions.push(p.x,y,p.z);
+      const u=i+q*(11+spur*2.8);
+      const fold=.033*Math.sin(u*.24+1.8)+.016*Math.cos(u*.51)+.012*Math.sin(u*1.31);
+      const lit=fold*s+depth*.13;
+      const mist=q*q*(1+spur*.085);
+      colors.push(.71+lit+mist*.89,.93+lit+mist*.66,.93+lit+mist*.72);
+      if(i&&row){
+        const b=i*(rows+1)+row-1,a=b-rows-1;
+        indices.push(a,b,a+1,a+1,b,b+1);
+      }
+    }
   }
   const geometry=new T.BufferGeometry();geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices);
@@ -134,14 +137,14 @@ function cityBackdrop(T,parent,sky,{origin,exclusions}={}){
   return [glass,roofs,towerMat];
 }
 
-export function addPalaceSky(T,scene,{sunDirection,landscape,cityOrigin,cityExclusions}={}){
+export function addPalaceSky(T,scene,{landscape,cityOrigin,cityExclusions}={}){
   const sky=new T.Group();sky.name="Deoksugung sky and distant Seoul";scene.add(sky);
   const hills=ridges.map(ridge=>ridgeMesh(T,sky,ridge)),city=cityBackdrop(T,landscape??sky,sky,{origin:cityOrigin,exclusions:cityExclusions});
-  const sun=sunDisk(T,sky,sunDirection);
+
   const cityDay=[new T.Color(0xffffff),new T.Color(0xd5dde2),new T.Color(0x8c999d)];
   const cityNight=[new T.Color(0x596a7c),new T.Color(0x536479),new T.Color(0x566673)];
-  const cloudDay=new T.Color(0xffffff),cloudWarm=new T.Color(0xffc795);
-  return function update(now,night,{cloud=.13,fog=0,twilight=0,direction,haze}={}){
+  const cloudDay=new T.Color(0xffffff);
+  return function update(now,night,{cloud=.13,fog=0,twilight=0,haze}={}){
     for(const {material,day,night:dark} of hills){
       material.color.copy(day).lerp(dark,night);
       if(haze)material.color.lerp(haze,fog*.83+cloud*.17);
@@ -153,14 +156,5 @@ export function addPalaceSky(T,scene,{sunDirection,landscape,cityOrigin,cityExcl
     const lit=night+twilight*.32>.44;
     city[0].map=city[0].userData.windows[Number(lit)];
     if(lit)city[0].color.lerp(cloudDay,.57);
-    const light=Math.max(0,1-night*1.35);
-    if(direction){
-      sun.position.copy(direction).multiplyScalar(598);
-      sun.position.x+=centre.x;
-      sun.position.z+=centre.z;
-    }
-    sun.material.opacity=light*(1-cloud)**1.65*(1-fog*.92);
-    sun.material.color.copy(cloudDay).lerp(cloudWarm,twilight*.76);
-    sun.visible=sun.material.opacity>.025&&sun.position.y>0;
   };
 }

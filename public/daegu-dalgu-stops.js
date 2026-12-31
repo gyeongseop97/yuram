@@ -104,10 +104,17 @@ const nodes=[
 // These four stop pins sit at the rear of the sidewalk, inside the
 // surveyed shop corners. Move the shelter towards the kerb, away from the wall.
 const clearance=new Map([[9357734670,1],[9357734759,1.75],[9357734827,2],[9357734845,1.25]]);
+// A nearby side street can cut across one corner of a canopy even when
+// its centre has sufficient clearance from Dalgubeol-daero.
+const corners=new Map([
+  [8250460489,[-2,-2.25]],[8250460494,[1.5,-1.5]],[9357734759,[0,.25]],
+  [8250534019,[-.5,-.25]],[8250534018,[1.25,-.5]],[8250690336,[.5,-.75]]
+]);
 export const dalguStops=nodes.map(([x,z,yaw,gap,name,exit,id])=>{
   // A bus node may be on the lane itself. Put its shelter on the pavement.
   const move=Math.max(0,(exit?2.5:1.9)+1.1-gap)-(clearance.get(id)??0);
-  return {x:x+move*Math.sin(yaw),z:z+move*Math.cos(yaw),yaw,name,exit,id};
+  const [dx,dz]=corners.get(id)??[0,0];
+  return {x:x+move*Math.sin(yaw)+dx,z:z+move*Math.cos(yaw)+dz,yaw,name,exit,id};
 });
 import {metroGates} from "./daegu-metro.js";
 const stopsByBlock=new Map(),block=(x,z)=>Math.floor(x/64)*2048+Math.floor(z/64);

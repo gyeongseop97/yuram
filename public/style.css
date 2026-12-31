@@ -193,7 +193,8 @@ dialog input,dialog code{display:block;width:100%;padding:9px;border-radius:7px;
 #game{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;background:linear-gradient(150deg,var(--pine-8),var(--pine-5))}
 #game-shell :is(.top,.experience){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #game-shell :is(input,textarea,[contenteditable]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
-#game-shell button{touch-action:manipulation}
+#game-shell button,#game-shell summary{touch-action:manipulation}
+#game-shell :is(#jump,#travel-expression,#arcade-act,[data-arcade-move],[data-drive],#car-flash,#car-drift,#car-gas,#car-brake,#car-steering button,[data-line]){touch-action:none}
 #game:active{cursor:grabbing}
 #game canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
 #loading-game{position:absolute;z-index:1;inset:0;display:grid;place-items:center;margin:0}

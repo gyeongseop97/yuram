@@ -1,5 +1,5 @@
 import * as T from "three";
-import {nearbySignals,signalColor} from "./daegu-signals.js";
+import {nearbySignals,signalColor,walkPosts} from "./daegu-signals.js";
 import {crossingRoutes,walkGreen} from "./daegu-crosswalks.js";
 import {surfaceAt} from "./daegu-art-grid.js";
 import {parts} from "./travel-parts.js";
@@ -98,11 +98,16 @@ function makeBatches(parent){
 
 // All nearby pedestrian signals share one post batch and two LED batches.
 function pedestrianLights(parent){
- const post=parts(T),box=new T.BoxGeometry(),pole=new T.CylinderGeometry(.045,.067,2.68,8);
- post.add(pole,iron,0,1.34,0);
- post.add(box,0x303b42,0,2.41,.045,.43,.83,.21);
- post.add(box,0x0a1219,0,2.41,.16,.385,.78,.04);
- for(const y of [2.41,2.81])post.add(box,iron,0,y,.22,.43,.024,.19);
+ const box=new T.BoxGeometry(),hanging=[];
+ function caseGeometry(suspended){
+   const post=parts(T);
+   if(suspended)post.add(new T.CylinderGeometry(.045,.045,.38,8),iron,0,2.93,0);
+   else post.add(new T.CylinderGeometry(.045,.067,2.68,8),iron,0,1.34,0);
+   post.add(box,0x303b42,0,2.41,.045,.43,.83,.21);
+   post.add(box,0x0a1219,0,2.41,.16,.385,.78,.04);
+   for(const y of [2.41,2.81])post.add(box,iron,0,y,.22,.43,.024,.19);
+   return post.finish();
+ }
  function figure(walk){
    const g=parts(T),y=walk?2.21:2.61,c=walk?0x36ff9c:0xff3937;
    g.add(new T.CircleGeometry(.038,12),c,walk?.026:0,y+.109,.189);
@@ -113,22 +118,32 @@ function pedestrianLights(parent){
    }
    return g.finish();
  }
- const shapes=[post.finish(),figure(false),figure(true)],lit=new T.MeshLambertMaterial({vertexColors:true}),
+ const shapes=[caseGeometry(false),figure(false),figure(true)],lit=new T.MeshLambertMaterial({vertexColors:true}),
    leds=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),batches=[],sites=[];
  const m=new T.Matrix4(),off=new T.Matrix4().makeScale(0,0,0);
- let capacity=0;
+ let capacity=0,hangingShape;
  function rebuild(heads){
+   let used=0;
    sites.length=0;
    for(const h of heads){
      if(!crossingRoutes(h).length)continue;
-     for(const side of [-1,1]){
-       const d=(h.zebra.half+1.02)*side;
-       const x=h.zebra.x-d*h.uz-1.56*h.ux,z=h.zebra.z+d*h.ux-1.56*h.uz;
+     for(const {x,z,side,suspended} of walkPosts(h)){
        m.makeRotationY(Math.atan2(side*h.uz,-side*h.ux));
-       m.setPosition(x,surfaceAt(x,z),z);
-       sites.push({h,matrix:m.clone()});
+       m.setPosition(x,suspended?surfaceAt(h.x,h.z)+5.86-3.10:surfaceAt(x,z),z);
+       if(suspended){
+         if(used===hanging.length){
+           const sign=new T.Mesh(hangingShape??=caseGeometry(true),lit);
+           sign.name="횡단보도 현수식 보행 신호";
+           sign.matrixAutoUpdate=false;
+           parent.add(sign);hanging.push(sign);
+         }
+         const sign=hanging[used++];
+         sign.visible=true;sign.matrix.copy(m);sign.matrixWorldNeedsUpdate=true;
+       }
+       sites.push({h,matrix:m.clone(),suspended});
      }
    }
+   for(let i=used;i<hanging.length;i++)hanging[i].visible=false;
    if(sites.length>capacity){
      for(const mesh of batches){mesh.removeFromParent();mesh.dispose();}
      capacity=2**Math.ceil(Math.log2(sites.length));batches.length=0;
@@ -140,7 +155,7 @@ function pedestrianLights(parent){
    }
    for(const mesh of batches){mesh.count=sites.length;mesh.visible=sites.length>0;}
    if(!sites.length)return;
-   sites.forEach((s,i)=>batches[0].setMatrixAt(i,s.matrix));
+   sites.forEach((s,i)=>batches[0].setMatrixAt(i,s.suspended?off:s.matrix));
    batches[0].instanceMatrix.needsUpdate=true;
  }
  function update(time){
@@ -160,10 +175,11 @@ export function drawSignals(parent){
   let walkers,batch,x=Infinity,z=Infinity,lastRadius;
   const heads=[],levels=[],phases=[],m=new T.Matrix4(),tint=new T.Color();
   // Local +Z faces incoming drivers and local +X points towards the kerb.
-  function matrix(h,y,reach=0,front=0,length=1){
+  function matrix(h,y,reach=0,front=0,length=1,skew=0){
     const {ux,uz}=h;
-    return m.set(-uz*length,0,-ux,h.x+uz*reach-ux*front,
-      0,1,0,y,ux*length,0,-uz,h.z-ux*reach-uz*front,0,0,0,1);
+    if(reach)front+=h.along;
+    return m.set(-uz*length+ux*skew,0,-ux,h.x+uz*reach-ux*front,
+      0,1,0,y,ux*length+uz*skew,0,-uz,h.z-ux*reach-uz*front,0,0,0,1);
   }
   return (time,camera,night=0,quality)=>{
     const eye=camera.position,radius=quality==="low"?128:quality==="medium"?174:222;
@@ -180,7 +196,7 @@ export function drawSignals(parent){
       for(let i=0;i<heads.length;i++){
         const h=heads[i],y=levels[i]=surfaceAt(h.x,h.z);
         poles.setMatrixAt(i,matrix(h,y));
-        arms.setMatrixAt(i,matrix(h,y,0,0,h.offset+.78));
+        arms.setMatrixAt(i,matrix(h,y,0,0,h.offset+.78,h.along));
         boards.setMatrixAt(i,matrix(h,y+height,h.offset));
       }
       poles.instanceMatrix.needsUpdate=arms.instanceMatrix.needsUpdate=boards.instanceMatrix.needsUpdate=true;

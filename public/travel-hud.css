@@ -143,15 +143,36 @@ body:has(dialog[open]) #game-shell #quick-slots,#game-shell:has(#chat-input:focu
   #game-shell{--slot-width:min(492px,calc(100% - 18px))}
   #game-shell .top .brand img{filter:drop-shadow(0 2px 3px #11284466)}
   #game-shell #quick-slots{gap:3px;bottom:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none;grid-template-columns:repeat(10,minmax(34px,1fr))}
-  #game-shell .scene-wrap:has(#quick-slots:not([hidden])) :is(#joystick,.game-hud,.peer-hud){bottom:65px}
+  /* Keep companion actions above the entire moving pad, including its
+     touch area. The slot row may move the pad without resizing it. */
+  #game-shell .scene-wrap{
+    --pad-bottom:12px;
+    --pad-height:var(--drive-size,104px);
+    --pad-top:calc(var(--pad-bottom) + var(--pad-height) + 10px);
+  }
+  #game-shell .scene-wrap:has(#quick-slots:not([hidden])){--pad-bottom:65px}
+  #game-shell .scene-wrap #joystick,
+  #game-shell .scene-wrap:has(#quick-slots:not([hidden])) .game-hud{bottom:var(--pad-bottom)}
+  #game-shell .scene-wrap .peer-hud,
+  #game-shell .scene-wrap #car-flash:not([hidden]){
+    left:var(--drive-left,var(--travel-edge));bottom:var(--pad-top);
+  }
+  #game-shell .scene-wrap:has(>#car-flash:not([hidden])) .peer-hud{
+    left:calc(var(--drive-left,var(--travel-edge)) + 59px);
+  }
   #game-shell #chat-input{font-size:16px}
   #quick-slots kbd{font-size:9px;top:2px;left:3px}
   #quick-slots i{font-size:20px}
   #bag-pins>div{grid-template-columns:repeat(5,1fr)}
 }
+@media (orientation:landscape) and (max-height:560px) and (max-width:810px),
+       (orientation:landscape) and (max-height:560px) and (pointer:coarse){
+  #game-shell .scene-wrap{--pad-bottom:7px;--pad-height:var(--drive-size,92px)}
+  #game-shell .scene-wrap .peer-hud{flex-direction:row;align-items:flex-end}
+}
 @media(orientation:landscape) and (max-height:520px){
   #game-shell #quick-slots{width:min(424px,calc(100% - 310px));bottom:4px}
-  #game-shell .scene-wrap:has(#quick-slots:not([hidden])) :is(#joystick,.game-hud,.peer-hud){bottom:var(--play-bottom,10px)}
+  #game-shell .scene-wrap:has(#quick-slots:not([hidden])){--pad-bottom:var(--play-bottom,10px)}
 }
 @media(prefers-reduced-transparency:reduce){#game-shell{--glass:#142a41}#quick-slots button.empty{background:#25364a}}
 @media(prefers-reduced-motion:reduce){#quick-slots button{transition:none}}
@@ -211,7 +232,6 @@ body:has(dialog[open]) #game-shell #quick-slots,#game-shell:has(#chat-input:focu
 #game-shell [data-car-pad] #nearby-controls .play-secondary #car-brake[data-held]{
   background:#b34637e8;box-shadow:inset 0 0 0 3px #ffc5af8f;
 }
-#game-shell .scene-wrap[data-car-pad] .peer-hud{left:var(--drive-left);bottom:calc(75px + var(--drive-size))}
 #game-shell [data-car-pad] #nearby-controls #nearby-grid{
   --context-row-height:45px;gap:4px;padding:1px 0 3px;
 }
@@ -228,7 +248,6 @@ body:has(dialog[open]) #game-shell #quick-slots,#game-shell:has(#chat-input:focu
 }
 @media (orientation:landscape) and (max-height:520px){
   #game-shell .scene-wrap[data-car-pad]{--drive-size:clamp(54px,16dvh,69px)}
-  #game-shell .scene-wrap[data-car-pad] .peer-hud{bottom:calc(16px + var(--drive-size))}
   #game-shell .scene-wrap[data-car-pad] #quick-slots{
     left:calc(var(--drive-left) + var(--drive-width) + 10px);
     right:calc(var(--drive-right) + var(--drive-width) + 10px);

@@ -19,7 +19,7 @@ import {drawMarket,createMarketStaff} from "./gyeongju-market-model.js";
 import {drawGyeongjuBikeDockSteps} from "./gyeongju-bike-model.js";
 import {gyeongjuBikeDocks} from "./gyeongju-bike.js";
 import {tower,insideObservatory,observatoryCameraBlocked} from "./gyeongju-observatory.js";
-import {districtMeshes,randomSeed,registerDistrictLod,updateDistrictBatches} from "./gyeongju-mesh.js";
+import {districtMeshes,randomSeed,localFrame,registerDistrictLod,updateDistrictBatches} from "./gyeongju-mesh.js";
 import {drawBuilding,illuminatedRoofMaterial} from "./gyeongju-architecture.js";
 import {magnolia,stationHall,busShelter,stoneGate} from "./gyeongju-landmarks.js";
 import {createCheomseongdae} from "./cheomseongdae-survey.js";
@@ -208,7 +208,18 @@ function drawCarriageway(k,chain,streets){
   });
   lay(k,quads,L.walkBase,0xffffff,"walk");
  }
- if(chain.roads.has(busLane))return;
+ if(chain.roads.has(busLane)){
+  // The collision surface has a round end. Continue the asphalt to that
+  // edge, with a flush stone border where the plaza meets the turning bay.
+  const {q,dx,dz}=chain.frames.at(-1);
+  const cap=r=>Array.from({length:17},(_,i)=>{
+   const a=Math.PI*i/16,u=Math.cos(a)*r,v=Math.sin(a)*r;
+   return {x:q.x-dz*u+dx*v,z:q.z+dx*u+dz*v};
+  });
+  k.polygon(cap(q.half+gutter),L.walkBase,0xffffff,"walk");
+  k.polygon(cap(q.half),L.street,0xffffff,"asphalt");
+  return;
+ }
  const half=road.width/2,start=(chain.trim[0]?.s??0)+.6,end=chain.length-(chain.trim[1]?.s??0)-.6;
  const crossed=u=>chain.marks.some(m=>Math.abs(u-m.d)<m.half+.5);
  // The centre line stops inside another carriageway, the edge line also at an alley mouth.
@@ -274,7 +285,7 @@ function waterFeature(root,park,rng){
   matte:color=>new T.MeshStandardMaterial({color,roughness:.86})});
 }
 function* streetFurniture(k,p,nearest,isStation,glowMat){
- const fixtures=new T.Group(),{rise}=gyeongjuStreets();
+ const fixtures=new T.Group(),{rise,net}=gyeongjuStreets();
  const lines=roads.filter(r=>r.kind==="street"&&r.points[0].x>-3000&&
   (r.name==="포석로"||r.name==="태종로"||r.name==="계림로"));
  const points=[];
@@ -299,6 +310,8 @@ function* streetFurniture(k,p,nearest,isStation,glowMat){
  function freeSpot(x,z,tx,tz,radius){
   for(const offset of [0,-1.4,1.4,-2.8,2.8]){
    const px=x+tx*offset,pz=z+tz*offset;
+   // Crossings and pedestrian lanes can be walkable across the carriageway.
+   if(net.space(px,pz)<radius+.16)continue;
    if([[0,0],[radius,0],[-radius,0],[0,radius],[0,-radius]].every(([u,v])=>gyeongjuWalkable({x:px+u,z:pz+v})))return {x:px,z:pz};
   }
   return null;
@@ -316,7 +329,7 @@ function* streetFurniture(k,p,nearest,isStation,glowMat){
   if(!planter)continue;
   const {x:cx,z:cz}=planter;
   streetPlanter(T,fixtures,cx,cz,i);
-  k.staticModel(fixtures);fixtures.clear();
+  k.lifted(rise(cx,cz),()=>k.staticModel(fixtures));fixtures.clear();
  }
 }
 export function obstacleGrid(){
@@ -329,6 +342,20 @@ export function obstacleGrid(){
   }
  }
  return p=>(cells.get(tag(p.x,p.z))??[]).some(b=>contains(p,b.points));
+}
+function stationPlanter(k,{x,z,bed}){
+ const {width:w,depth:d,yaw}=bed,at=localFrame(x,z,yaw);
+ // The lawn is 9 cm under the plaza datum. Sink the masonry below both
+ // surfaces and set the soil just beneath the pale granite coping.
+ k.piece(x,.03,z,w-.05,.34,d-.05,0x928e81,yaw);
+ const rim=.13;
+ for(const side of [-1,1]){
+  const a=at(0,side*(d-rim)/2),b=at(side*(w-rim)/2,0);
+  k.piece(a.x,.24,a.z,w,.1,rim,0xbab4a4,yaw);
+  k.piece(b.x,.24,b.z,rim,.1,d-2*rim,0xbab4a4,yaw);
+ }
+ const u=w/2-.1,v=d/2-.1;
+ k.polygon([at(-u,-v),at(u,-v),at(u,v),at(-u,v)],.217,0x805d40,"dirt");
 }
 function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof,insideBuilding,stationGlass,motion){
  const k=districtMeshes(root,{lod:true,streaming:true,pavingIndex:kit.paving}),relevant=x=>stationSide(x)===isStation;
@@ -345,11 +372,7 @@ function* buildDistrict(root,eye,isStation,kit,glowMat,waterMaterials,bridgeRoof
   k.polygon(stationBusBay,streetLevels.street,0xffffff,"asphalt");
   busShelter(k,places.stationBus,transferShelterYaw.stationBus,"경주역");
   add(at,()=>stationHall(k,at,stationGlass,glowMat));
-  for(const side of [-1,1])for(let i=0;i<6;i++){
-   const u=side*(18+i*5.7),v=9+(i%2)*2,angle=2.53;
-   const x=at.x+u*Math.cos(angle)+v*Math.sin(angle),z=at.z-u*Math.sin(angle)+v*Math.cos(angle);
-   k.piece(x,.21,z,2.1,.40,1.55,0xb5b0a4,angle);
-  }
+  for(const tree of gyeongjuPlantings(parks,roads,at,mounds).stationTrees)stationPlanter(k,tree);
  }else{
   add(places.cheomseongdae,function*(){
    root.userData.flowers=yield* observatoryGarden(root,places.cheomseongdae,nearest);

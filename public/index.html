@@ -426,11 +426,11 @@
       </picture></h1>
     </div>
     <div class="top-game-actions">
-      <button id="wallet-open" type="button" data-native-touch aria-haspopup="dialog" aria-controls="wallet-dialog" aria-label="지갑 열기" title="지갑과 일거리 (B)" aria-keyshortcuts="B">
+      <button id="wallet-open" type="button" aria-haspopup="dialog" aria-controls="wallet-dialog" aria-label="지갑 열기" title="지갑과 일거리 (B)" aria-keyshortcuts="B">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffcc6830"/><path d="m6.5 8 2.7 8.5L12 8l2.8 8.5L17.5 8M5.5 11h13"/></svg>
         <span id="wallet-balance">지갑</span>
       </button>
-      <button id="bag-open" class="quiet" type="button" data-native-touch aria-haspopup="dialog" aria-label="가방 열기" aria-keyshortcuts="I" title="가방 (I)">
+      <button id="bag-open" class="quiet" type="button" aria-haspopup="dialog" aria-label="가방 열기" aria-keyshortcuts="I" title="가방 (I)">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 6V5a3 3 0 0 1 6 0v1M5 11a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><rect x="8" y="13" width="8" height="5" rx="1.5"/></svg>
         <span class="header-label">가방</span>
       </button>
@@ -481,7 +481,7 @@
           <div id="desktop-map-settings" role="group" aria-label="지도와 장소 이동"></div>
         </div>
       </details>
-      <button id="controls-help-open" class="quiet" type="button" data-native-touch aria-haspopup="dialog" aria-controls="controls-help" aria-label="조작 안내" title="조작 안내"><span aria-hidden="true">?</span></button>
+      <button id="controls-help-open" class="quiet" type="button" aria-haspopup="dialog" aria-controls="controls-help" aria-label="조작 안내" title="조작 안내"><span aria-hidden="true">?</span></button>
     </div>
   </header>
   <main>
@@ -519,7 +519,7 @@
               <p role="status">술을 마시고 따릉이를 타면 넘어질 수 있어요. 일어난 뒤 다시 탈 수 있어요.</p>
               <button id="bike-fall-tip-dismiss" class="quiet" type="button">다시 보지 않기</button>
             </div>
-            <button id="map-toggle" class="minimap" type="button" data-native-touch aria-label="미니맵, 큰 지도 열고 닫기" aria-keyshortcuts="M" title="지도 (M)" aria-controls="map-panel" aria-expanded="false">
+            <button id="map-toggle" class="minimap" type="button" aria-label="미니맵, 큰 지도 열고 닫기" aria-keyshortcuts="M" title="지도 (M)" aria-controls="map-panel" aria-expanded="false">
               <svg id="mini-world" viewBox="404 231 126 126" aria-hidden="true">
                 <g id="mini-landscape"></g>
                 <g id="mini-route-path" visibility="hidden"><polyline/><circle/></g>
@@ -537,7 +537,7 @@
               <button type="button" id="car-right" aria-label="오른쪽으로 조향"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 6 11 10-11 10"/></svg></button>
             </div>
           </div>
-          <div id="quick-slots" role="group" aria-label="가방 퀵슬롯 · 1부터 0까지" data-native-touch data-scroll-actions hidden></div>
+          <div id="quick-slots" role="group" aria-label="가방 퀵슬롯 · 1부터 0까지" data-scroll-actions hidden></div>
           <section id="sea-fishing" aria-label="바다낚시 조작" hidden>
             <div class="fishing-readout">
               <p role="status"></p>
@@ -590,15 +590,15 @@
                 <button type="button" data-emoji="✨" aria-label="반짝임">✨</button>
               </div>
             </div>
-            <button type="button" id="food-effects-open" aria-haspopup="dialog" aria-controls="food-effects-dialog" data-native-touch hidden>
+            <button type="button" id="food-effects-open" aria-haspopup="dialog" aria-controls="food-effects-dialog" hidden>
               <span class="food-icon" aria-hidden="true"></span><span class="food-bonus"></span><time></time><span class="food-more" hidden></span>
             </button>
-            <button id="work-tracker" data-native-touch type="button" hidden title="일거리 길찾기"><span></span><small></small></button>
+            <button id="work-tracker" type="button" hidden title="일거리 길찾기"><span></span><small></small></button>
             <div class="walking-guide" id="driving-guide" hidden>
               <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" aria-hidden="true"><path/></svg>
               <div><strong></strong><small></small></div>
-              <button id="auto-drive" type="button" data-native-touch aria-pressed="false">자율주행</button>
-              <button id="driving-guide-stop" type="button" aria-label="차량 안내 중지" data-native-touch>중지</button>
+              <button id="auto-drive" type="button" aria-pressed="false">자율주행</button>
+              <button id="driving-guide-stop" type="button" aria-label="차량 안내 중지">중지</button>
             </div>
             <div class="walking-guide" id="walking-guide" hidden>
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m6 12 4-4 4 1 3 4h3 M13 10l-2 6-4 5 M11 15l4 3 1 4"/></svg>
@@ -632,7 +632,7 @@
                 <button id="nearby-fourth" type="button" class="quiet context-choice" hidden><span></span><small id="nearby-fourth-type" data-category-text aria-hidden="true"></small></button>
               </div>
               <div class="play-secondary">
-                <button id="travel-expression" type="button" data-native-touch aria-label="감정과 몸짓" aria-haspopup="dialog" aria-controls="expression-wheel" aria-keyshortcuts="T" title="감정과 몸짓"><span aria-hidden="true">T</span></button>
+                <button id="travel-expression" type="button" aria-label="감정과 몸짓" aria-haspopup="dialog" aria-controls="expression-wheel" aria-keyshortcuts="T" title="감정과 몸짓"><span aria-hidden="true">T</span></button>
                 <button id="jump" type="button" class="quiet" disabled>점프</button>
                 <button id="car-drift" type="button" data-native-touch aria-label="누르고 있는 동안 드리프트" aria-keyshortcuts="Shift" hidden>
                   <svg viewBox="0 0 32 25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
@@ -718,9 +718,9 @@
                   <button id="landmark-guide" type="button" class="quiet activity-button" aria-haspopup="dialog" aria-controls="landmark-guide-dialog" hidden>설명 읽기</button>
                 </div>
                 <div class="play-held" role="group" aria-label="물건과 식사">
-                  <button id="use-item" type="button" class="quiet" data-native-touch hidden><small></small><span data-primary-label></span></button>
-                  <button id="use-second-item" type="button" class="quiet" data-native-touch hidden><small></small><span data-primary-label></span></button>
-                  <button id="dining-eat" type="button" class="quiet" data-native-touch hidden>먹기</button>
+                  <button id="use-item" type="button" class="quiet" hidden><small></small><span data-primary-label></span></button>
+                  <button id="use-second-item" type="button" class="quiet" hidden><small></small><span data-primary-label></span></button>
+                  <button id="dining-eat" type="button" class="quiet" hidden>먹기</button>
                 </div>
               </div>
             </div>

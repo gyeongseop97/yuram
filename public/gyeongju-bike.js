@@ -4,7 +4,7 @@ import {gyeongjuPoint} from "./region-coordinates.js";
 // their approach positions so riding up to any rack also permits a return.
 const racks=[
  ["hwangnidan","황리단길 포석로",-195.71,-374,86,"포석로 북쪽에서 한옥 골목을 돌아 대릉원 돌담길로 가 보세요."],
- ["daereungwon","대릉원 정문",291,63,145,"정문 밖 돌담길에서 동쪽으로 가면 첨성대 관람길이 이어져요."],
+ ["daereungwon","대릉원 정문",291,64.12,145,"정문 밖 돌담길에서 동쪽으로 가면 첨성대 관람길이 이어져요."],
  ["cheomseongdae","첨성대 관람길",613.2,189.15,0,"첨성대 남쪽 갈림길에서 계림과 교촌마을 쪽으로 내려가 보세요."],
  ["woljeong","월정교 북쪽",546.5,683.5,180,"월정교 북문 앞 남천 둑길에서 반납하고 걸어서 다리를 건너 보세요."]
 ];

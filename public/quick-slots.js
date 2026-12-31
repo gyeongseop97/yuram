@@ -86,6 +86,7 @@ export function bindSlots({avatar,owner,ready,busy,time,request,use,open,notice}
     last=stamp;
     buttons.forEach((b,i)=>{
       const k=layout[i],p=items.get(k),held=!!p&&!Number.isInteger(p.source);
+      b.dataset.actionTarget=k??"";
       b.classList.toggle("in-hand",held);
       b.classList.toggle("empty",!p);
       const hint=p?foodHint(k):"";

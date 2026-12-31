@@ -9,6 +9,7 @@ export const spaceWalkRoute=(from,to)=>pavilionRoute(from,to)??stairRoute(from,t
 import {expansionWildlife} from "./expansion-wildlife.js";
 import {promenade,headland,onHeadland,canCrossBeachEdge} from "./pohang-layout.js";
 import {sandEdge,profileRows} from "./pohang-beach-profile.js";
+import {promenadeObstacle} from "./pohang-planting-layout.js";
 import {makeCoastPaths} from "./coast-walking-route.js";
 import {inCafeBounds,cafeCameraWall,cafeRoof,cafeStep} from "./coast-cafe.js";
 import {cafeBackdrop,cafeFootprint,onCafeApron} from "./pohang-cafe-site.js";
@@ -38,6 +39,7 @@ for(const b of blocks)for(let x=Math.floor(b.minX/80);x<=Math.floor(b.maxX/80);x
   const cell=x+","+z;if(!blocksByCell.has(cell))blocksByCell.set(cell,[]);blocksByCell.get(cell).push(b);
  }
 export function coastObstacle(p,height,stationFeet=height){
+ if(height<6&&promenadeObstacle(p))return true;
  if(height<4.55&&amenityObstacle(p))return true;
  if(cafeCameraWall(p,height)||tavernObstacle(p,height)||beachMarketObstacle(p,height)||rodKioskObstacle(p,height))return true;
  if(stationObstacle(p,stationFeet)||pavilionObstacle(p,height))return true;

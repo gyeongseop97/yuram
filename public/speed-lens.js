@@ -77,7 +77,9 @@ export const exposureGLSL=`
         vec2 depths=vec2(depthAt(front),depthAt(back));
         blend*=1.-smoothstep(vec2(.18),vec2(.55),abs(depths-z)/z);
       #endif
-      accum+=texture2D(colorMap,front).rgb*blend.x+texture2D(colorMap,back).rgb*blend.y;
+      // Both render targets have a single level. Avoid implicit gradients
+      // across silhouettes where adjacent pixels skip this loop.
+      accum+=textureLod(colorMap,front,0.).rgb*blend.x+textureLod(colorMap,back,0.).rgb*blend.y;
       weights+=blend.x+blend.y;
     }
     return mix(base,accum/weights,smoothstep(.01,.38,amount));

@@ -2,21 +2,10 @@ import * as T from "three";
 import {groundMaterial} from "./ground-texture.js";
 import {coastalMasonry} from "./pohang-masonry.js";
 import {bukchonPavers} from "./bukchon-surfaces.js";
-import {beachLimits,beachAccess,sandEdge,sandCrest,cycleX,upperRoadEdge,wallSolid,accessHeight} from "./pohang-beach-profile.js";
+import {beachLimits,beachAccess,sandEdge,sandCrest,wallSolid,accessHeight} from "./pohang-beach-profile.js";
+import {promenadeTrees,pitWidth,beachSection as section} from "./pohang-planting-layout.js";
 
 const [north,south]=beachLimits;
-// Keep the bicycle lane distinct from the sea-side paving where the beach pinches by the pier.
-function section(z){
- const end=sandEdge(z),red=Math.min(cycleX(z),end-2.4);
- return {end,red,start:Math.min(upperRoadEdge(z),red-2.6)};
-}
-export function plantedSpot(z){
- const {end,red,start}=section(z);
- // Use wide tree pits on the road side. Narrow reaches have occasional planting in the plaza.
- const x=red-start>5.1?(start+red-1.5)*.5:end-red>10?red+4.25:null;
- if(x===null||Math.abs(z+179)<8||Math.abs(z+86)<24||Math.abs(z+126)<8)return null;
- return {x,z};
-}
 export function buildBeachFront(root,rows,{box,post}){
  const batches=new Map(),wallUv=[];
  function quad(layer,a,b,c,d){
@@ -84,10 +73,9 @@ export function buildBeachFront(root,rows,{box,post}){
   for(let j=0;j<2;j++)box(root,0xa47d59,x-.32,2.57+j*.17,z,.09,.135,1.99);
  }
  // The public cycleway continues to the pavilion and around the headland; keep the pier entrance open.
- for(let z=-814;z<268;z+=32){
-  const p=plantedSpot(z);if(!p||Math.abs(z+805)<6)continue;
-  box(root,0x8c8880,p.x,1.901,z,2.42,.034,2.42);
-  box(root,0x625e4f,p.x,1.927,z,2.10,.035,2.10);
-  if((z+814)%96===0){post(root,0x56615c,p.x+1.27,3.96,z,.064,4.22,.064);post(root,0xf1dfb9,p.x+1.27,6.09,z,.23,.15,.23);}
+ for(const {x,z,lampX} of promenadeTrees){
+  box(root,0x8c8880,x,1.901,z,pitWidth,.034,pitWidth);
+  box(root,0x625e4f,x,1.927,z,2.10,.035,2.10);
+  if(lampX!=null){post(root,0x56615c,lampX,3.96,z,.064,4.22,.064);post(root,0xf1dfb9,lampX,6.09,z,.23,.15,.23);}
  }
 }

@@ -1,32 +1,93 @@
 import * as T from "three";
 import {randomSeed} from "./gyeongju-mesh.js";
 
+// A cylindrical atlas keeps the small wooded spurs and the broken treeline
+// off the mesh. Each strip wraps around the valley without a vertical seam.
+const stripWidth=2048,stripHeight=96;
+function mountainAtlas(){
+ const width=stripWidth,rows=stripHeight,mask=width-1,rng=randomSeed(6093);
+ const pixels=new Uint8Array(width*rows*3*4);
+ function profile(...octaves){
+  const values=new Float32Array(width);
+  for(const [period,weight] of octaves){
+   const knots=Array.from({length:width/period},()=>weight*(rng()*2-1));
+   for(let x=0;x<width;x++){
+    const i=Math.floor(x/period),t=x/period-i;
+    values[x]+=knots[i]+(knots[(i+1)%knots.length]-knots[i])*t*t*(3-2*t);
+   }
+  }
+  return values;
+ }
+ // Shade, sunlit forest and suspended mist, from the distant ridge inward.
+ const palette=[
+  [[82,107,132],[117,145,164],[130,153,171]],
+  [[65,96,112],[113,144,147],[142,166,170]],
+  [[48,82,81],[105,136,108],[138,159,149]]
+ ];
+ for(const [band,[shade,sun,mist]] of palette.entries()){
+  const crest=profile([32,2.2],[8,1.5],[4,.95],[2,.85],[1,1.1]);
+  const spur=profile([128,11],[64,7],[16,3],[4,1.5],[1,1]);
+  const drift=profile([128,36],[32,8]),fold=profile([128,.19],[32,.11],[16,.08]);
+  // Irregular patches of canopy break up the long fall lines of the gullies.
+  const canopy=Array.from({length:13},()=>profile([32,.18],[8,.14],[4,.065],[2,.045]));
+  for(let y=0;y<rows;y++){
+   const t=1-y/(rows-1),haze=Math.min(1,t*t*1.6+.08*t);
+   const low=canopy[y>>3],high=canopy[(y>>3)+1],v=(y%8)/8,row=(band*rows+y)*width;
+   for(let x=0;x<width;x++){
+    // Tributary gullies fan out below the crest. A second set of darker
+    // foothills interrupts the valleys before they disappear into mist.
+    const below=y<44+spur[x],s=below?1-t-.45:t;
+    const patch=low[x]+(high[x]-low[x])*v;
+    const u=x+s*drift[x]+patch*9+(below?437:0);
+    const i=Math.floor(u),f=u-i;
+    const slope=fold[i&mask]*(1-f)+fold[(i+1)&mask]*f;
+    const foliage=patch+(rng()-.5)*.21;
+    const light=Math.max(0,Math.min(1,(below?.32:.55)+slope+foliage));
+    const air=below?haze*.57:Math.min(1,haze+.12);
+    const k=(row+x)*4;
+    for(let c=0;c<3;c++){
+     const ground=shade[c]+(sun[c]-shade[c])*light;
+     pixels[k+c]=ground+(mist[c]-ground)*air;
+    }
+    pixels[k+3]=y<90+crest[x]?255:0;
+   }
+  }
+ }
+ const map=new T.DataTexture(pixels,width,rows*3);
+ map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping;
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;
+ return map;
+}
+
 // The old town hills started past the camera's far plane. Draw three overlapping
 // ridges in one pass, behind the district, without extending the depth range.
 export function mountainHorizon(root){
- const rng=randomSeed(821),positions=[],colors=[],indices=[];
+ const rng=randomSeed(821),positions=[],uv=[],indices=[];
  const count=320;
  for(let band=0;band<3;band++){
   const phase=rng()*5,radius=1130-band*80;
-  const top=new T.Color([0x9dbdd3,0x7ca2b6,0x648c96][band]);
-  const foot=new T.Color([0xd1e1ed,0xc0d6dd,0xadc6bb][band]);
   const start=positions.length/3;
-  for(let i=0;i<count;i++){
+  for(let i=0;i<=count;i++){
    const a=i/count*Math.PI*2;
-   const height=radius*(.124-.032*band+.028*Math.sin(5*a+phase)+.018*Math.sin(11*a)+
-    .009*Math.cos(25*a+phase)+.003*Math.sin(61*a+phase)+.005*rng());
-   const x=Math.sin(a)*radius,z=Math.cos(a)*radius;
-   positions.push(x,-22,z,x,height,z);
-   const light=.93+.068*Math.cos(a*14+phase)+.04*Math.sin(a*42+phase);
-   colors.push(foot.r,foot.g,foot.b,top.r*light,top.g*light,top.b*light);
-   const j=start+i*2,k=start+(i+1)%count*2;
+   if(i===count)positions.push(...positions.slice(start*3,start*3+6));
+   else{
+    const height=radius*(.124-.032*band+.028*Math.sin(5*a+phase)+.018*Math.sin(11*a)+
+     .009*Math.cos(25*a+phase)+.003*Math.sin(61*a+phase)+.005*rng());
+    const x=Math.sin(a)*radius,z=Math.cos(a)*radius;
+    positions.push(x,-22,z,x,(height+22)*1.06-22,z);
+   }
+   const u=2*i/count,pad=.5/stripHeight;
+   uv.push(u,(band+pad)/3,u,(band+1-pad)/3);
+   if(!i)continue;
+   const k=start+i*2,j=k-2;
    indices.push(j,j+1,k,k,j+1,k+1);
   }
  }
  const geometry=new T.BufferGeometry();
  geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
- geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices);
- const material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false,depthWrite:false});
+ geometry.setAttribute("uv",new T.Float32BufferAttribute(uv,2));geometry.setIndex(indices);
+ const material=new T.MeshBasicMaterial({map:mountainAtlas(),alphaTest:.5,side:T.DoubleSide,fog:false,depthWrite:false});
  const hills=new T.Mesh(geometry,material);
  hills.name="경주 분지의 산등성이";hills.renderOrder=91;root.add(hills);
  const day=new T.Color(0xffffff),dark=new T.Color(0x223452);
